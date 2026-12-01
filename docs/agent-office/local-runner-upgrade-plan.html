@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="D-Flow 로컬 에이전트의 실행 구조, ERP·MES·APS 통합 개발과 공장별 전환, 단계별 검증 기준을 정리한 계획서">
+<title>D-Flow WBS 에이전트 업그레이드 계획서</title>
+<style>
+:root {
+  color-scheme: light;
+  --ink: #172d29;
+  --muted: #435a54;
+  --paper: #f5f6f0;
+  --card: #fffef9;
+  --line: #cdd9d1;
+  --green: #196148;
+  --mint: #e0efe5;
+  --blue: #143f58;
+  --ice: #e8eff4;
+  --brown: #724025;
+  --sand: #f6e9da;
+  --deep: #102e27;
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 1rem; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font: 1rem/1.7 system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  overflow-wrap: break-word; word-break: keep-all;
+}
+a { color: var(--green); text-underline-offset: .24em; }
+a:focus-visible, summary:focus-visible { outline: 3px solid #3d885e; outline-offset: 4px; }
+header, footer { background: var(--deep); color: #fffef9; }
+.wrap { width: min(1160px, calc(100% - 3rem)); margin-inline: auto; }
+.hero { padding-block: 2.4rem 3.4rem; }
+.mast { display: flex; justify-content: space-between; gap: .8rem 2rem; flex-wrap: wrap; padding-bottom: 1rem; border-bottom: 1px solid #537166; }
+.mast strong { letter-spacing: .035em; }
+.mast time, .hero p { color: #cbe3d5; }
+h1, h2, h3, p, figure { margin: 0; }
+h1, h2, h3 { line-height: 1.23; }
+h1 { margin: 2.15rem 0 .85rem; font-size: clamp(2rem, 5.6vw, 4.4rem); letter-spacing: -.055em; max-width: 18ch; }
+.hero p { max-width: 49em; font-size: clamp(1rem, 1.75vw, 1.18rem); }
+.toc { display: flex; flex-wrap: wrap; gap: .4rem 1.45rem; padding-block: .9rem; border-bottom: 1px solid var(--line); }
+.toc a { font-weight: 650; }
+section { margin-block: 3rem; }
+h2 { font-size: clamp(1.52rem, 3.2vw, 2.35rem); letter-spacing: -.038em; margin-bottom: .55rem; }
+h3 { font-size: 1.08rem; }
+.lead { color: var(--muted); max-width: 66em; margin-bottom: 1.1rem; }
+.panel { background: var(--card); border: 1px solid var(--line); border-radius: .8rem; padding: clamp(.85rem, 2.5vw, 1.5rem); }
+.panel + .panel, .panel + details, details + .panel { margin-top: 1rem; }
+.flow {
+  display: grid; grid-template-columns: repeat(var(--columns, 4), minmax(0, 1fr));
+  gap: 1.65rem; padding: 0; margin: 0; list-style: none;
+}
+.flow > li, .tile { position: relative; min-width: 0; padding: .95rem; border-radius: .5rem; background: var(--mint); }
+.flow > li:not(:last-child)::after {
+  content: "→"; position: absolute; left: calc(100% + .24rem); top: 50%;
+  transform: translateY(-50%); color: var(--muted); font-size: 1.15rem;
+}
+.flow small, .eyebrow { display: block; font-weight: 750; margin-bottom: .35rem; color: var(--green); }
+.flow p, .tile p { margin-top: .45rem; font-size: .92rem; }
+.flow .test, .tile.test { background: var(--ice); color: var(--blue); }
+.flow .test small { color: var(--blue); }
+.flow .review, .tile.review { background: var(--sand); color: var(--brown); }
+.flow .review small { color: var(--brown); }
+figcaption { margin-top: .75rem; color: var(--muted); font-size: .92rem; }
+.grid { display: grid; grid-template-columns: repeat(var(--columns, 3), minmax(0, 1fr)); gap: .8rem; }
+.insight {
+  padding: .8rem 1rem; margin-top: 1rem; background: var(--mint);
+  border-inline-start: .25rem solid var(--green); border-radius: .2rem;
+}
+.subhead { margin: 1.2rem 0 .65rem; }
+.details { margin-top: 1rem; }
+details { border-top: 1px solid var(--line); padding-block: .68rem; }
+details:last-child { border-bottom: 1px solid var(--line); }
+summary { cursor: pointer; font-weight: 720; }
+details p { margin: .55rem 0 0 1.15rem; color: var(--muted); }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; min-width: 37rem; border-collapse: collapse; text-align: left; }
+th, td { padding: .65rem .75rem; vertical-align: top; border-bottom: 1px solid var(--line); }
+thead th { background: var(--mint); }
+tbody th { width: 23%; }
+tbody tr:last-child > * { border-bottom: 0; }
+.sources { margin-top: .6rem; font-size: .88rem; color: var(--muted); }
+.metrics strong { display: block; margin-top: .1rem; font-size: clamp(1.5rem, 4vw, 2.3rem); line-height: 1.13; letter-spacing: -.05em; }
+.metrics p { color: var(--muted); }
+.footer { padding-block: 1rem; }
+footer a { color: #cbe3d5; }
+@media (max-width: 780px) {
+  .flow { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+  .flow > li:not(:last-child)::after { content: "↓"; top: calc(100% - .08rem); left: 50%; transform: translateX(-50%); }
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 500px) {
+  .wrap { width: calc(100% - 1.5rem); }
+  .hero { padding-block: 1.25rem 2rem; }
+  h1 { margin-top: 1.45rem; }
+  section { margin-block: 2.1rem; }
+  .grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media print {
+  :root { --paper: #fff; }
+  header, footer { background: white; color: var(--ink); }
+  .mast time, .hero p, footer a { color: var(--muted); }
+  .wrap { width: 100%; }
+  .toc { display: none; }
+  .hero { padding-block: .5rem 0; }
+  section { margin-block: 1.5rem; }
+  h2, h3 { break-after: avoid; }
+  .tile, .flow > li, tr { break-inside: avoid; }
+  table { min-width: 0; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap hero">
+    <div class="mast"><strong>D-Flow · 에이전트 오피스</strong><time datetime="2026-12-02">2026년 12월 2일 · 검토안</time></div>
+    <h1>WBS 에이전트 업그레이드 계획</h1>
+    <p>로컬 PC 한 대에서 연결과 위임을 검증한다. ERP·MES·APS 재구축에서는 팀별 개발을 병렬로 진행하고, 시스템 간 계약과 통합 증거를 확인한 뒤 공장별 전환을 결정한다.</p>
+  </div>
+</header>
+<main class="wrap">
+  <nav class="toc" aria-label="목차">
+    <a href="#runner">로컬 실행</a><a href="#program">프로그램 WBS</a><a href="#integration">통합 시나리오</a><a href="#operation">운영 통제</a><a href="#rollout">도입과 검증</a><a href="local-runner-upgrade-plan.md">상세 계획서</a>
+  </nav>
+
+  <section id="runner">
+    <h2>PC 등록부터 WBS 검수까지</h2>
+    <p class="lead">현재 D-Flow에는 WBS 위임, 선행 판정, 검수·반려가 있다. 등록된 러너가 백그라운드에서 실행을 맡으면 프로젝트마다 PAT와 설정 파일을 수동으로 준비하는 단계가 줄어든다.</p>
+    <figure class="panel">
+      <ol class="flow">
+        <li><small>사용자 · 웹</small><h3>PC 연결</h3><p>브라우저에서 연결 승인. 로컬 저장소 선택 후 권한, 기본 브랜치, 실행 도구, 시험 작업을 확인한다.</p></li>
+        <li><small>D-Flow</small><h3>WBS 위임과 배정</h3><p>명세·입력·수용 기준을 기록하고, 선행 조건과 기기 접근 범위가 맞는 주문을 내보낸다.</p></li>
+        <li class="test"><small>등록된 로컬 PC</small><h3>작업과 검증</h3><p>러너가 HTTPS로 주문을 가져온다. 실행별 작업 공간에서 변경하고 실제 테스트 결과를 수집한다.</p></li>
+        <li class="review"><small>검수자 · 웹</small><h3>결과 확인과 승인</h3><p>명세 버전, 변경, 테스트 결과를 비교한다. 반려하면 사유를 다음 시도에 연결한다.</p></li>
+      </ol>
+      <figcaption>WBS 담당자는 업무를 책임진다. 등록 기기는 실행을 맡고, 각 시도는 만료 시각을 가진 실행 소유권으로 추적한다.</figcaption>
+    </figure>
+    <p class="sources"><a href="../../kit/README.md">기존 킷 설치 방식</a> · <a href="../../src/content/manual/11-agents.md">현재 위임·승인 절차</a></p>
+  </section>
+
+  <section id="program">
+    <h2>프로그램 WBS와 실행 환경</h2>
+    <p class="lead">ERP·MES·APS와 공통 기준정보를 여러 팀에 맡긴다. 팀별 구현 주문과 통합 시험 주문에는 각각 담당자와 검수 결과를 지정한다.</p>
+    <div class="panel">
+      <div class="grid">
+        <article class="tile"><h3>ERP</h3><p>생산오더·품목·BOM·공정·수불. 재무·재고 반영과 대사 책임을 명시한다.</p></article>
+        <article class="tile"><h3>APS</h3><p>설비·인력 제약과 생산계획. 계획 버전, 공장 범위와 유효 기간을 함께 넘긴다.</p></article>
+        <article class="tile"><h3>MES</h3><p>작업 지시, 실적·불량·LOT 추적. 모의 생산 결과를 ERP·APS에 전달한다.</p></article>
+      </div>
+      <h3 class="subhead">공통 작업</h3>
+      <div class="grid">
+        <article class="tile test"><h3>계약·기준정보</h3><p>책임 팀, 스키마 버전, 예제 거래, 구·신 버전 호환 범위를 합의한다.</p></article>
+        <article class="tile test"><h3>이관·통합 검증</h3><p>정확한 빌드와 테스트 데이터로 업무 흐름, 수불·금액, 변경 영향과 예외를 대조한다.</p></article>
+        <article class="tile review"><h3>공장별 전환</h3><p>현업·운영이 전환 창, 복구 범위, 지원 인력과 진행 여부를 결정한다.</p></article>
+      </div>
+      <p class="insight"><strong>첫 적용은 한 D-Flow 프로젝트 안에서 여러 저장소를 사용한다.</strong> 프로젝트가 나뉘는 조직에서는 양쪽 권한을 확인한 인계 기록으로 연결한다. 인계에는 수신할 계약 버전과 검증 증거가 필요하다.</p>
+      <p class="sources"><a href="../../supabase/migrations/0019_calendar.sql">현행 프로젝트 내부 의존성</a> · <a href="../../.claude/skills/dflow-wbs-nlevel/references/wbs-nlevel-md-contract.md">D-Flow 프로그램 WBS 규약</a></p>
+    </div>
+  </section>
+
+  <section id="integration">
+    <h2>생산오더 한 건으로 끝까지 검증</h2>
+    <p class="lead">계약과 기준정보를 먼저 합의한다. 공장 코드, 수량 단위, 계획 유효 시각을 고정한 시험 데이터를 같은 거래에 적용한다.</p>
+    <figure class="panel">
+      <ol class="flow">
+        <li><small>ERP</small><h3>생산오더 발행</h3><p>품목·BOM·공정과 수량 단위를 계약 버전과 함께 전달한다.</p></li>
+        <li><small>APS</small><h3>생산 계획 계산</h3><p>납기, 공장별 가용 설비, 순서 제약을 적용하고 계획 버전을 발행한다.</p></li>
+        <li class="test"><small>MES 시험 환경</small><h3>모의 생산</h3><p>계획 버전에 맞춰 작업을 지시하고 생산·불량·LOT 실적을 생성한다.</p></li>
+        <li class="review"><small>ERP · APS</small><h3>수불 대사와 재계획</h3><p>재고 수량과 실적을 대조하고, 적용된 실적을 기준으로 계획을 갱신한다.</p></li>
+      </ol>
+      <figcaption>이전 계획의 늦은 도착, 실적 이벤트의 중복·역순·누락, 단위 불일치를 재현한다. 중복 실적이 재고에 다시 반영되거나 이전 계획이 최신 계획을 덮는지 검사한다.</figcaption>
+    </figure>
+    <figure class="panel">
+      <h3 class="eyebrow">후속 통합 작업이 시작되는 조건</h3>
+      <ol class="flow">
+        <li><small>계약</small><h3>v2 승인</h3><p>생산·수신 팀이 호환 범위와 예제 거래를 확인한다.</p></li>
+        <li><small>Git · CI</small><h3>반영된 빌드 확인</h3><p>보호 브랜치 반영 기록, 필수 검사, 산출물 해시를 확인한다.</p></li>
+        <li class="test"><small>통합 환경</small><h3>지정 버전 배포</h3><p>환경에서 동작 중인 빌드와 데이터·계약 버전을 대조한다.</p></li>
+        <li class="review"><small>D-Flow</small><h3>시험 착수 허용</h3><p>버전이 일치해야 착수한다. 구버전이면 대기 사유를 표시한다.</p></li>
+      </ol>
+      <figcaption>개발 검수, Git 반영, 시험 환경 배포, 운영 전환은 각각 증거를 남긴다. 입력이 변경되면 영향을 받는 미착수 주문을 보류하고 기존 검수 기록을 보존한다.</figcaption>
+      <p class="sources"><a href="https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue">GitHub 머지 큐</a> · <a href="https://slsa.dev/spec/v1.2/provenance">SLSA 산출물 출처</a></p>
+    </figure>
+  </section>
+
+  <section id="operation">
+    <h2>팀이 늘어날 때의 운영 통제</h2>
+    <p class="lead">여유 슬롯과 권한이 있는 환경에 배정하고, 통합 DB·시험 장비·라이선스처럼 공유하는 자원은 점유 상태와 대기 팀을 보여준다.</p>
+    <div class="panel grid">
+      <article class="tile"><h3>개발자 PC</h3><p>격리된 워크트리, 합성 데이터, 변경·테스트·검토용 PR을 맡긴다.</p></article>
+      <article class="tile test"><h3>팀 공용 러너</h3><p>사내 테스트 데이터와 통합 DB는 승인된 환경에 둔다. 접근·전송·로그 보존 범위를 정책으로 제한한다.</p></article>
+      <article class="tile review"><h3>공장 시험 러너</h3><p>공장별 시뮬레이터나 시험 장비를 사용한다. 운영 DB와 현장 제어 장비 쓰기는 지정된 운영 절차에서 수행한다.</p></article>
+    </div>
+    <p class="sources"><a href="https://csrc.nist.gov/pubs/sp/800/82/r3/final">NIST OT 환경 보안 가이드</a></p>
+    <div class="details" aria-label="실패 상황별 대응">
+      <details open><summary>PC가 끊기거나 이전 실행이 늦게 결과를 보낼 때</summary><p>실행 소유권과 체크포인트를 확인한다. 재배정이 끝난 이전 시도의 보고는 접수하지 않는다. 외부 변경 결과가 불명확하면 확인 후 재개한다. 웹 중단은 기기가 프로세스 종료를 확인할 때 완료 처리한다.</p></details>
+      <details open><summary>같은 변경이 여러 번 반영될 가능성이 있을 때</summary><p>제출 키로 재보고를 식별하고, 공유 DB 이관과 장비 사용은 자원별로 순서를 정한다. 저장소는 보호 브랜치의 필수 검사와 반영 기록으로 확인한다. 응답 유실과 중단·완료 동시 발생을 시험한다.</p></details>
+      <details open><summary>이관이나 전환 리허설에서 불일치가 발견됐을 때</summary><p>해당 공장의 후속 전환을 보류한다. 건수와 수량·금액 합계, LOT·참조관계, 예외 건을 대조하고 복구 후 새로 발생한 거래의 보존·재처리 방법도 점검한다. 현업과 운영 책임자가 진행 여부를 기록한다.</p></details>
+    </div>
+    <p class="sources"><a href="https://learn.microsoft.com/en-us/dynamics365/guidance/implementation-guide/prepare-go-live-checklist">Microsoft 운영 전환 체크리스트</a></p>
+  </section>
+
+  <section id="rollout">
+    <h2>시범 운영에서 다공장 적용까지</h2>
+    <p class="lead">현재 에이전트 허브·오피스는 한 번에 주문을 최대 2,000건 조회한다. 대규모 적용 전 권한별 집계와 커서 조회를 검증하고, 화면 결과가 실제 주문과 일치하는지 확인한다.</p>
+    <div class="panel table-wrap" role="region" aria-label="단계별 도입과 통과 기준" tabindex="0">
+      <table>
+        <thead><tr><th scope="col">단계</th><th scope="col">시험 범위</th><th scope="col">통과 기준</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">한 대</th><td>준비된 Mac mini, 저장소 1개, 실습 WBS</td><td>연결부터 첫 검수 카드까지 10분 목표. 웹 중단과 반려 후 재실행 재현.</td></tr>
+          <tr><th scope="row">최대 네 대</th><td>Mac·Windows, 두 대 경합부터 시작</td><td>절전·단절·재시도 후 중복 완료 접수 0건. 정상 연결 시 중단 확인의 95%가 30초 이내.</td></tr>
+          <tr><th scope="row">팀·저장소 확장</th><td>2팀·2저장소부터 배정·인계를 검증한 뒤 부하 시험</td><td>잘못된 계약·배포 버전 착수 0건. 조회 누락과 권한 밖 접근 0건.</td></tr>
+          <tr><th scope="row">한 공장 → 다공장</th><td>ERP·MES·APS 통합, 데이터 이관, 전환·복구 리허설</td><td>현업이 핵심 거래와 인수 시험 결과에 서명. 복구 시험과 전환 창 검증 후 다음 공장으로 확대.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <figure class="panel">
+      <h3 class="eyebrow">대규모 부하 시험의 시작값</h3>
+      <div class="grid metrics">
+        <div class="tile"><strong>5,000건</strong><p>WBS 최하위 작업</p></div>
+        <div class="tile"><strong>20개</strong><p>대상 저장소</p></div>
+        <div class="tile"><strong>50건</strong><p>동시 실행</p></div>
+      </div>
+      <figcaption>위 수치는 검증에 사용할 초기 목표다. 기준 부하와 순간 요청 두 배를 시험한다. 자격을 갖춘 빈 슬롯이 있는 주문은 배정까지 95%가 30초 이내를 목표로 한다.</figcaption>
+      <p class="sources"><a href="../../src/lib/data/agentHub.ts">에이전트 허브 현재 조회</a> · <a href="../../src/lib/data/agentSeatmap.ts">오피스 현재 조회</a> · <a href="../../src/lib/repositories/supabase/wbs.ts">WBS 커서 조회</a></p>
+    </figure>
+  </section>
+</main>
+<footer><div class="wrap footer"><a href="local-runner-upgrade-plan.md">상세 계획서</a> · <a href="agent-office-demo-wbs.md">첫 실습 WBS</a> · <a href="agent-office-guide.html">4대 PC 가이드</a> · <a href="mes-agent-office-map.html">MES 재구축 준비 안내판</a></div></footer>
+</body>
+</html>
