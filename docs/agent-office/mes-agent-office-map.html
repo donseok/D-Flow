@@ -1,0 +1,1218 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MES 에이전트 오피스 지도</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Layout: 공장 현장 안내판처럼 — 큰 그림 한 장, 그 아래 단계별 흐름 카드. 장소 색(웹·터미널·Claude Code)과 차례 색(나·PC)으로 읽는다. */
+:root {
+  --bg: #F3F5F7;
+  --panel: #FFFFFF;
+  --ink: #18212B;
+  --muted: #5B6773;
+  --line: #D5DCE3;
+  --accent: #0D6E8A;
+  --accent-soft: #DCEFF4;
+  --me: #B45309;        /* 내 차례 */
+  --me-soft: #FDF0DD;
+  --pc: #0D6E8A;        /* PC 차례 */
+  --pc-soft: #DCEFF4;
+  --web: #2F5FD0;
+  --web-soft: #E3EAFB;
+  --term: #3B4652;
+  --term-soft: #E6E9ED;
+  --cc: #A8481F;
+  --cc-soft: #F8E6DC;
+  --gem: #5B4BC4;
+  --gem-soft: #ECE9FA;
+  --gpt: #1F7A55;
+  --gpt-soft: #DFF2E9;
+  --warn: #B42318;
+  --warn-soft: #FDE7E5;
+  --code-bg: #1E2833;
+  --code-fg: #E6EDF3;
+  --f-body: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12181F; --panel: #1A222B; --ink: #E7ECF1; --muted: #9AA6B2; --line: #2D3843;
+    --accent: #5FC1DC; --accent-soft: #163541;
+    --me: #F2A649; --me-soft: #3A2A14; --pc: #5FC1DC; --pc-soft: #163541;
+    --web: #8AA9F5; --web-soft: #1D2A4A; --term: #B9C3CD; --term-soft: #26303A;
+    --cc: #F09A70; --cc-soft: #3B2418; --gem: #AFA4F5; --gem-soft: #2A2550;
+    --gpt: #6FD3A6; --gpt-soft: #173A2C; --warn: #FF8A80; --warn-soft: #3D1A18;
+    --code-bg: #0C1117; --code-fg: #E6EDF3;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12181F; --panel: #1A222B; --ink: #E7ECF1; --muted: #9AA6B2; --line: #2D3843;
+  --accent: #5FC1DC; --accent-soft: #163541;
+  --me: #F2A649; --me-soft: #3A2A14; --pc: #5FC1DC; --pc-soft: #163541;
+  --web: #8AA9F5; --web-soft: #1D2A4A; --term: #B9C3CD; --term-soft: #26303A;
+  --cc: #F09A70; --cc-soft: #3B2418; --gem: #AFA4F5; --gem-soft: #2A2550;
+  --gpt: #6FD3A6; --gpt-soft: #173A2C; --warn: #FF8A80; --warn-soft: #3D1A18;
+  --code-bg: #0C1117; --code-fg: #E6EDF3;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0;
+  background: var(--bg); color: var(--ink);
+  font-family: var(--f-body); font-size: 15px; line-height: 1.6;
+}
+.wrap {
+  max-width: 1080px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 32px 64px;
+  display: flex; flex-direction: column; gap: 56px;
+}
+h1, h2, h3 { margin: 0; text-wrap: balance; line-height: 1.3; }
+h1 { font-size: clamp(26px, 4.4vw, 38px); font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-size: 22px; font-weight: 700; }
+h3 { font-size: 16px; font-weight: 700; }
+p { margin: 0; }
+code, .mono { font-family: var(--f-mono); font-size: 0.92em; }
+
+/* 머리 */
+.hero { display: flex; flex-direction: column; gap: 14px; }
+.eyebrow { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; color: var(--accent); }
+.thesis { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 17px; font-weight: 500; }
+.thesis .chip { padding: 6px 12px; border-radius: 999px; font-weight: 700; }
+.chip.me { background: var(--me-soft); color: var(--me); }
+.chip.pc { background: var(--pc-soft); color: var(--pc); }
+.thesis .to { color: var(--muted); }
+
+.sec { display: flex; flex-direction: column; gap: 18px; }
+.sec-head { display: flex; flex-direction: column; gap: 4px; }
+.sec-head p { color: var(--muted); }
+
+.legend { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+
+/* ── 1. 큰 그림 ── */
+.map {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+  padding: 24px; display: grid; gap: 14px;
+  grid-template-columns: 1fr minmax(0, 2.2fr) 1fr;
+  grid-template-areas:
+    "gem me gpt"
+    ".   a1 ."
+    ".   web ."
+    ".   a2 ."
+    "pcs pcs pcs"
+    ".   a3 ."
+    ".   repo .";
+  align-items: center;
+}
+.node {
+  border-radius: 12px; padding: 14px 16px; text-align: center;
+  display: flex; flex-direction: column; gap: 4px; align-items: center;
+}
+.node .big { font-size: 26px; line-height: 1; }
+.node .name { font-weight: 700; font-size: 16px; }
+.node .sub { font-size: 13px; color: var(--muted); }
+.n-me { grid-area: me; background: var(--me-soft); border: 2px solid var(--me); }
+.n-me .name { color: var(--me); }
+.n-gem { grid-area: gem; background: var(--gem-soft); border: 1px dashed var(--gem); }
+.n-gem .name { color: var(--gem); }
+.n-gpt { grid-area: gpt; background: var(--gpt-soft); border: 1px dashed var(--gpt); }
+.n-gpt .name { color: var(--gpt); }
+.n-web { grid-area: web; background: var(--web-soft); border: 2px solid var(--web); padding: 16px; }
+.n-web .name { color: var(--web); }
+.web-split { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; margin-top: 8px; }
+.web-split div { background: var(--panel); border-radius: 8px; padding: 10px; font-size: 14px; }
+.web-split b { display: block; color: var(--ink); }
+.web-split small { color: var(--muted); font-size: 12.5px; }
+.pcs { grid-area: pcs; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.n-pc { background: var(--pc-soft); border: 2px solid var(--pc); }
+.n-pc .name { color: var(--pc); }
+.n-pc.lead { border-width: 3px; }
+.n-pc .tag { font-size: 11.5px; font-weight: 700; background: var(--pc); color: var(--panel); border-radius: 999px; padding: 2px 8px; }
+.n-repo { grid-area: repo; background: var(--term-soft); border: 2px solid var(--term); }
+.n-repo .name { color: var(--term); }
+.vlink { display: flex; justify-content: center; gap: 28px; font-size: 13px; font-weight: 500; color: var(--muted); }
+.vlink span { display: inline-flex; align-items: center; gap: 4px; }
+.vlink .arr { font-size: 18px; color: var(--accent); font-weight: 700; }
+.a1 { grid-area: a1; } .a2 { grid-area: a2; } .a3 { grid-area: a3; }
+.side-tag { font-size: 12px; color: var(--muted); }
+
+/* ── 2. 구독 3개 ── */
+.trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.ai {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+  padding: 18px; display: flex; flex-direction: column; gap: 10px;
+}
+.ai .role { font-size: 13px; font-weight: 700; padding: 3px 10px; border-radius: 999px; align-self: flex-start; }
+.ai .who { font-size: 20px; font-weight: 700; }
+.ai ul { margin: 0; padding-left: 18px; color: var(--ink); display: flex; flex-direction: column; gap: 4px; }
+.ai.claude { border: 2px solid var(--cc); }
+.ai.claude .role { background: var(--cc-soft); color: var(--cc); }
+.ai.claude .who { color: var(--cc); }
+.ai.gem .role { background: var(--gem-soft); color: var(--gem); }
+.ai.gem .who { color: var(--gem); }
+.ai.gpt .role { background: var(--gpt-soft); color: var(--gpt); }
+.ai.gpt .who { color: var(--gpt); }
+.ai .when { margin-top: auto; font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 10px; }
+.note {
+  border-radius: 10px; padding: 12px 16px; font-size: 14px;
+  background: var(--accent-soft); color: var(--ink);
+  display: flex; gap: 10px; align-items: flex-start;
+}
+.note b { color: var(--accent); }
+.note.warn { background: var(--warn-soft); }
+.note.warn b { color: var(--warn); }
+
+/* ── 3. PC 4대 ── */
+.pcgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.pccard {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+  overflow: hidden; display: flex; flex-direction: column;
+}
+.pccard .top { background: var(--pc-soft); padding: 14px 14px 12px; display: flex; flex-direction: column; gap: 2px; }
+.pccard.lead .top { background: var(--pc); color: var(--panel); }
+.pccard.lead .top .r { color: var(--panel); opacity: .9; }
+.pccard .top .t { font-weight: 700; font-size: 17px; }
+.pccard .top .r { font-size: 13px; color: var(--pc); font-weight: 500; }
+.pccard dl { margin: 0; padding: 12px 14px 14px; display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; font-size: 13.5px; }
+.pccard dt { color: var(--muted); }
+.pccard dd { margin: 0; font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
+.common {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
+  background: var(--panel); border: 1px dashed var(--line); border-radius: 10px; padding: 12px 16px; font-size: 14px;
+}
+.common b { color: var(--accent); }
+.common .pill { background: var(--bg); border-radius: 999px; padding: 3px 10px; }
+
+/* ── 4. 준비 순서 ── */
+.steps { display: flex; flex-direction: column; gap: 10px; counter-reset: s; }
+.step {
+  display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 14px; align-items: center;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px;
+}
+.step .num {
+  width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
+  font-weight: 700; font-size: 18px; background: var(--bg); color: var(--ink);
+}
+.step .body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.step .body p { color: var(--muted); font-size: 14px; }
+.step .body code { background: var(--bg); padding: 1px 6px; border-radius: 5px; color: var(--ink); }
+.place { font-size: 12.5px; font-weight: 700; padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
+.place.web { background: var(--web-soft); color: var(--web); }
+.place.term { background: var(--term-soft); color: var(--term); }
+.place.cc { background: var(--cc-soft); color: var(--cc); }
+.step .times { font-size: 12px; color: var(--muted); font-weight: 500; }
+.step .right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.step.go { border: 2px solid var(--accent); }
+.step.go .num { background: var(--accent); color: var(--panel); }
+.phase-label { font-size: 12.5px; font-weight: 700; color: var(--muted); letter-spacing: .04em; margin-top: 6px; }
+
+/* ── 5. 작업 한 건 흐름 ── */
+.flow-box { overflow-x: auto; }
+.flow {
+  display: flex; align-items: stretch; gap: 0; min-width: 880px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px 18px 18px;
+  position: relative;
+}
+.fnode {
+  flex: 1; min-width: 0; border-radius: 12px; padding: 14px 10px; text-align: center;
+  display: flex; flex-direction: column; gap: 6px; align-items: center;
+}
+.fnode .big { font-size: 24px; line-height: 1; }
+.fnode .t { font-weight: 700; font-size: 15px; }
+.fnode .d { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+.fnode .who { font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 2px 9px; }
+.fnode.me { background: var(--me-soft); }
+.fnode.me .who { background: var(--me); color: var(--panel); }
+.fnode.pc { background: var(--pc-soft); }
+.fnode.pc .who { background: var(--pc); color: var(--panel); }
+.fnode .d code { font-size: 11.5px; }
+.farr { width: 26px; flex: none; display: grid; place-items: center; color: var(--muted); font-size: 20px; font-weight: 700; }
+.loop {
+  margin-top: 10px; display: flex; justify-content: center; gap: 8px; align-items: center;
+  font-size: 13.5px; color: var(--me); font-weight: 500;
+}
+.loop .pill { border: 1.5px dashed var(--me); border-radius: 999px; padding: 4px 12px; }
+
+/* ── 6. 하루 일과 ── */
+.day { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.slot {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.slot .when { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 17px; }
+.slot .when .big { font-size: 22px; }
+.slot ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.slot code { background: var(--bg); padding: 1px 6px; border-radius: 5px; }
+
+/* ── 7. 조심 ── */
+.warns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.w {
+  background: var(--panel); border: 1px solid var(--line); border-top: 4px solid var(--warn);
+  border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 8px;
+}
+.w .big { font-size: 24px; line-height: 1; }
+.w h3 { color: var(--warn); }
+.w p { font-size: 14px; color: var(--muted); }
+
+/* 명령 상자 */
+.cmds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.cmd {
+  background: var(--code-bg); color: var(--code-fg); border-radius: 12px; padding: 14px 16px;
+  display: flex; flex-direction: column; gap: 6px; min-width: 0;
+}
+.cmd .lbl { font-size: 12px; font-weight: 700; letter-spacing: .04em; opacity: .75; }
+.cmd pre { margin: 0; font-family: var(--f-mono); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }
+.cmd .c { opacity: .6; }
+
+footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 16px; }
+footer code { background: var(--panel); padding: 1px 6px; border-radius: 5px; }
+
+/* ── 준비 순서: 링크 ── */
+a.step { color: inherit; text-decoration: none; transition: border-color .15s, transform .15s; }
+a.step:hover { border-color: var(--accent); }
+a.step:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+/* ── 상세 설정 ── */
+.progress { display: flex; align-items: center; gap: 12px; font-size: 13.5px; color: var(--muted); margin-top: 6px; }
+.progress .bar { flex: 1; max-width: 320px; height: 8px; background: var(--line); border-radius: 999px; overflow: hidden; }
+.progress .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .25s; }
+.dstep { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; scroll-margin-top: 16px; }
+.dstep:target { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.dh { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 16px 18px; border-bottom: 1px solid var(--line); background: var(--bg); }
+.dn { width: 48px; height: 48px; border-radius: 12px; background: var(--ink); color: var(--panel); display: grid; place-items: center; font-weight: 700; font-size: 22px; }
+.dt { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.dt h3 { font-size: 18px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.done { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 500; color: var(--muted); cursor: pointer; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.done input { width: 18px; height: 18px; accent-color: var(--accent); }
+.dstep.is-done .dn { background: var(--accent); }
+.dstep.is-done .done { color: var(--accent); border-color: var(--accent); }
+.db { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+.db .lead { font-size: 15px; }
+.hint { font-size: 13.5px; color: var(--muted); }
+.h4 { font-size: 15px; margin: 6px 0 0; }
+h4 { margin: 0; font-size: 15px; }
+
+.path { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 13.5px; font-weight: 500; }
+.path span { background: var(--web-soft); color: var(--web); border-radius: 6px; padding: 3px 9px; }
+.path span + span::before { content: "›"; color: var(--muted); margin: 0 6px 0 -1px; font-weight: 700; display: inline-block; transform: translateX(-10px); width: 0; }
+.path span + span { margin-left: 10px; }
+.path.inline { display: inline-flex; vertical-align: middle; margin: 0 2px; }
+
+.twin { display: grid; grid-template-columns: minmax(0,1fr) 28px minmax(0,1fr); gap: 10px; align-items: stretch; }
+.sw { border: 1.5px solid var(--web); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.sw-h { font-weight: 700; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.sw-h small { font-size: 12px; color: var(--muted); font-weight: 500; }
+.sw-arrow { display: grid; place-items: center; font-size: 22px; font-weight: 700; color: var(--web); }
+ol.mini { margin: 0; padding-left: 20px; font-size: 14px; display: flex; flex-direction: column; gap: 3px; }
+
+.ok, .tip { border-radius: 10px; padding: 11px 14px; font-size: 14px; line-height: 1.6; }
+.ok { background: var(--gpt-soft); }
+.ok > b:first-child { color: var(--gpt); margin-right: 6px; }
+.tip { background: var(--accent-soft); }
+.tip > b:first-child { margin-right: 6px; }
+.tip.warn { background: var(--warn-soft); }
+.tip.warn > b:first-child { color: var(--warn); }
+.ok code, .tip code, .db p code, .hint code, .h4 code { background: var(--bg); padding: 1px 6px; border-radius: 5px; }
+
+.memo { border: 1.5px dashed var(--me); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; background: var(--me-soft); }
+.memo-h { font-weight: 700; color: var(--me); }
+.url { font-family: var(--f-mono); font-size: 13px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; overflow-wrap: anywhere; }
+.url mark { background: var(--me); color: var(--panel); border-radius: 4px; padding: 0 4px; }
+.memo p { font-size: 13.5px; }
+
+.tbl-box { overflow-x: auto; }
+table.kv { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.kv th { text-align: left; font-size: 12.5px; color: var(--muted); font-weight: 700; padding: 6px 10px; border-bottom: 1.5px solid var(--line); white-space: nowrap; }
+table.kv td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.kv td:first-child { font-weight: 500; white-space: nowrap; }
+table.kv tr.hot td { background: var(--warn-soft); }
+table.kv td.hint { font-size: 13px; }
+table.kv td.same { color: var(--muted); white-space: nowrap; }
+table.kv td.diff { color: var(--warn); font-weight: 700; white-space: nowrap; }
+
+.sub4 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.sub4 .s { border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; position: relative; }
+.s-n { font-size: 12px; font-weight: 700; color: var(--accent); letter-spacing: .04em; }
+.must { font-size: 11.5px; background: var(--warn); color: var(--panel); border-radius: 999px; padding: 1px 8px; vertical-align: middle; margin-left: 4px; }
+.sub4 p { font-size: 14px; }
+
+.spec, .expect { border-radius: 12px; overflow: hidden; border: 1px solid var(--line); }
+.spec-h, .expect-h { font-size: 13px; font-weight: 700; padding: 8px 14px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.spec pre, .expect pre { margin: 0; padding: 14px; font-family: var(--f-mono); font-size: 13px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--panel); }
+.expect p { padding: 0 14px 12px; font-size: 13.5px; color: var(--muted); }
+
+.code { position: relative; background: var(--code-bg); color: var(--code-fg); border-radius: 10px; min-width: 0; }
+.code pre { margin: 0; padding: 14px 16px; padding-right: 64px; font-family: var(--f-mono); font-size: 13px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.copy { position: absolute; top: 8px; right: 8px; font: inherit; font-size: 12px; font-weight: 700; color: var(--code-fg); background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.2); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+.copy:hover { background: rgba(255,255,255,.22); }
+.copy:focus-visible { outline: 2px solid var(--accent); }
+
+.tabs { display: flex; gap: 6px; border-bottom: 1.5px solid var(--line); }
+.tab { font: inherit; font-weight: 700; font-size: 14px; background: none; border: none; border-bottom: 3px solid transparent; padding: 8px 14px; color: var(--muted); cursor: pointer; margin-bottom: -1.5px; }
+.tab[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
+.tab:focus-visible { outline: 2px solid var(--accent); }
+.tabp { display: flex; flex-direction: column; gap: 10px; }
+
+.mock { border: 1.5px solid var(--line); border-radius: 12px; overflow: hidden; }
+.mock-h { background: var(--bg); padding: 10px 14px; font-weight: 700; border-bottom: 1px solid var(--line); }
+.mrow { display: grid; grid-template-columns: 130px minmax(0,1fr); gap: 12px; padding: 11px 14px; border-bottom: 1px solid var(--line); align-items: start; font-size: 14px; }
+.mrow:last-child { border-bottom: none; }
+.mrow.hot { background: var(--warn-soft); }
+.ml { font-weight: 700; color: var(--muted); }
+.mv { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; min-width: 0; }
+.mv small { font-size: 12.5px; color: var(--muted); }
+.mv .warn-t { color: var(--warn); font-weight: 500; }
+.field { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 3px 10px; font-family: var(--f-mono); font-size: 13px; }
+.cb.on { color: var(--ink); font-weight: 700; }
+.cb.off { color: var(--muted); text-decoration: line-through; }
+.btn { display: inline-block; background: var(--accent); color: var(--panel); border-radius: 6px; padding: 3px 12px; font-weight: 700; font-size: 13px; }
+.mrow:last-child .mv { flex-direction: row; flex-wrap: wrap; align-items: center; }
+
+.split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.col-h { font-weight: 700; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.col-h small { font-weight: 500; color: var(--muted); font-size: 12.5px; }
+.badge { width: 24px; height: 24px; border-radius: 6px; background: var(--ink); color: var(--panel); display: inline-grid; place-items: center; font-size: 13px; }
+
+ol.trail { margin: 0; padding: 0; list-style: none; counter-reset: t; display: flex; flex-direction: column; gap: 0; }
+ol.trail li { counter-increment: t; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0 10px 40px; position: relative; border-left: 2px solid var(--line); margin-left: 14px; font-size: 14px; }
+ol.trail li::before { content: counter(t); position: absolute; left: -15px; width: 28px; height: 28px; border-radius: 50%; background: var(--panel); border: 2px solid var(--accent); color: var(--accent); font-weight: 700; display: grid; place-items: center; font-size: 13px; }
+ol.trail li:last-child { border-left-color: transparent; }
+ol.trail code { background: var(--bg); padding: 2px 8px; border-radius: 5px; font-weight: 500; }
+ol.trail .hint { flex-basis: 100%; }
+
+/* 좁은 화면 */
+@media (max-width: 820px) {
+  .map {
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas:
+      "me me"
+      "gem gpt"
+      "a1 a1"
+      "web web"
+      "a2 a2"
+      "pcs pcs"
+      "a3 a3"
+      "repo repo";
+    padding: 16px;
+  }
+  .pcs, .pcgrid, .warns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .trio, .day, .cmds { grid-template-columns: 1fr; }
+}
+@media (max-width: 480px) {
+  .web-split { grid-template-columns: 1fr; }
+  .pcgrid, .warns { grid-template-columns: 1fr; }
+  .step { grid-template-columns: 36px minmax(0, 1fr); }
+  .step .num { width: 36px; height: 36px; font-size: 16px; }
+  .step .right { grid-column: 2; align-items: flex-start; flex-direction: row; gap: 8px; }
+  .vlink { gap: 14px; flex-wrap: wrap; }
+}
+@media (max-width: 820px) {
+  .twin { grid-template-columns: 1fr; }
+  .sw-arrow { transform: rotate(90deg); }
+  .sub4, .split { grid-template-columns: 1fr; }
+}
+@media (max-width: 480px) {
+  .dh { grid-template-columns: 40px minmax(0,1fr); }
+  .dn { width: 40px; height: 40px; font-size: 18px; }
+  .done { grid-column: 1 / -1; justify-self: start; }
+  .mrow { grid-template-columns: 1fr; gap: 6px; }
+}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+
+  <header class="hero">
+    <div class="eyebrow">MES 재구축 준비 · 에이전트 오피스 · PC 4대</div>
+    <h1>웹에서 맡기면, PC 4대가 일하고, 나는 결재만 합니다</h1>
+    <div class="thesis">
+      <span class="chip me">나: 맡기기</span><span class="to">→</span>
+      <span class="chip pc">PC 4대: 작성·보고</span><span class="to">→</span>
+      <span class="chip me">나: 승인</span><span class="to">→</span>
+      <span class="chip pc">머지 PC: 합치기</span>
+    </div>
+  </header>
+
+  <!-- 1 -->
+  <section class="sec">
+    <div class="sec-head">
+      <h2>한 장으로 보기</h2>
+      <p>D-Flow 웹이 가운데서 일을 나눠 주고, PC들은 결과를 GitHub에 올립니다.</p>
+    </div>
+    <div class="map">
+      <div class="node n-gem">
+        <div class="big">📚</div>
+        <div class="name">Gemini</div>
+        <div class="sub">긴 자료 요약 도우미</div>
+      </div>
+      <div class="node n-me">
+        <div class="big">🧑‍💼</div>
+        <div class="name">나 (관리자)</div>
+        <div class="sub">맡기고 · 지켜보고 · 승인</div>
+      </div>
+      <div class="node n-gpt">
+        <div class="big">🔍</div>
+        <div class="name">GPT</div>
+        <div class="sub">결과 검토 도우미</div>
+      </div>
+
+      <div class="vlink a1"><span><span class="arr">↓</span> 작업 맡기기</span><span><span class="arr">↑</span> 현황·승인 요청</span></div>
+
+      <div class="node n-web">
+        <div class="name">🌐 D-Flow 웹 · MES 재구축 준비 프로젝트</div>
+        <div class="web-split">
+          <div><b>WBS 작업표</b><small>무엇을, 누가(어느 PC)</small></div>
+          <div><b>에이전트 오피스</b><small>지금 누가 뭘 하는지 현황판</small></div>
+        </div>
+      </div>
+
+      <div class="vlink a2"><span><span class="arr">↓</span> PC가 자기 작업을 가져감</span><span><span class="arr">↑</span> 진행·완료 보고</span></div>
+
+      <div class="pcs">
+        <div class="node n-pc lead">
+          <span class="tag">합치기 담당</span>
+          <div class="big">🖥️</div>
+          <div class="name">PC 1</div>
+          <div class="sub">Claude Code</div>
+        </div>
+        <div class="node n-pc">
+          <div class="big">💻</div>
+          <div class="name">PC 2</div>
+          <div class="sub">Claude Code</div>
+        </div>
+        <div class="node n-pc">
+          <div class="big">💻</div>
+          <div class="name">PC 3</div>
+          <div class="sub">Claude Code</div>
+        </div>
+        <div class="node n-pc">
+          <div class="big">💻</div>
+          <div class="name">PC 4</div>
+          <div class="sub">Claude Code</div>
+        </div>
+      </div>
+
+      <div class="vlink a3"><span><span class="arr">↓</span> 결과 문서를 브랜치로 올림</span></div>
+
+      <div class="node n-repo">
+        <div class="big">📁</div>
+        <div class="name">GitHub 저장소 <span class="mono">mes-rebuild-prep</span></div>
+        <div class="sub">현행 분석서 · 요구사항 · 아키텍처 결정 · 이관 계획</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2 -->
+  <section class="sec">
+    <div class="sec-head">
+      <h2>AI 구독 3개는 이렇게 나눠 씁니다</h2>
+    </div>
+    <div class="trio">
+      <div class="ai claude">
+        <span class="role">일꾼</span>
+        <div class="who">Claude</div>
+        <ul>
+          <li>PC 4대에서 실제로 작업</li>
+          <li>작업 가져가기 · 보고 · 합치기</li>
+        </ul>
+        <div class="when">4대가 구독 1개를 나눠 씀 → 처음엔 PC당 1건씩</div>
+      </div>
+      <div class="ai gem">
+        <span class="role">자료 정리 담당</span>
+        <div class="who">Gemini</div>
+        <ul>
+          <li>기존 MES 매뉴얼·PDF·DB 스키마 요약</li>
+          <li>요약을 작업 명세의 참고자료로 붙임</li>
+        </ul>
+        <div class="when">언제: 작업을 맡기기 <b>전</b></div>
+      </div>
+      <div class="ai gpt">
+        <span class="role">검토 담당</span>
+        <div class="who">GPT</div>
+        <ul>
+          <li>에이전트가 낸 문서를 한 번 더 검토</li>
+          <li>지적 사항은 반려 사유로 사용</li>
+        </ul>
+        <div class="when">언제: 승인 버튼을 누르기 <b>전</b></div>
+      </div>
+    </div>
+    <div class="note"><b>ⓘ</b><span>에이전트 오피스에 직접 연결되는 AI는 <b>Claude뿐</b>입니다. Gemini와 GPT는 내가 옆에서 쓰는 도우미예요.</span></div>
+    <div class="note warn"><b>!</b><span>현행 MES 자료에 회사·고객 기밀이 있으면 외부 AI에 넣어도 되는지 먼저 확인하세요.</span></div>
+  </section>
+
+  <!-- 3 -->
+  <section class="sec">
+    <div class="sec-head">
+      <h2>PC 4대 역할 나누기</h2>
+      <p>PC마다 계정과 토큰만 다르고, 나머지는 모두 같습니다. 담당 영역은 예시입니다.</p>
+    </div>
+    <div class="pcgrid">
+      <div class="pccard lead">
+        <div class="top"><span class="t">🖥️ PC 1</span><span class="r">항상 켜 두는 PC · 합치기 담당</span></div>
+        <dl>
+          <dt>계정</dt><dd>개발-PC1</dd>
+          <dt>예시 담당</dt><dd>생산실적 현행 분석</dd>
+          <dt>추가 일</dt><dd><code>/dflow-merge</code></dd>
+        </dl>
+      </div>
+      <div class="pccard">
+        <div class="top"><span class="t">💻 PC 2</span><span class="r">일꾼</span></div>
+        <dl>
+          <dt>계정</dt><dd>개발-PC2</dd>
+          <dt>예시 담당</dt><dd>설비 현행 분석</dd>
+        </dl>
+      </div>
+      <div class="pccard">
+        <div class="top"><span class="t">💻 PC 3</span><span class="r">일꾼</span></div>
+        <dl>
+          <dt>계정</dt><dd>개발-PC3</dd>
+          <dt>예시 담당</dt><dd>품질 현행 분석</dd>
+        </dl>
+      </div>
+      <div class="pccard">
+        <div class="top"><span class="t">💻 PC 4</span><span class="r">일꾼</span></div>
+        <dl>
+          <dt>계정</dt><dd>개발-PC4</dd>
+          <dt>예시 담당</dt><dd>자재·물류 현행 분석</dd>
+        </dl>
+      </div>
+    </div>
+    <div class="common">
+      <b>4대 공통</b>
+      <span class="pill">같은 저장소</span>
+      <span class="pill">같은 프로젝트 ID</span>
+      <span class="pill">같은 Claude 구독</span>
+      <span class="pill">같은 GitHub 계정</span>
+      <b style="color:var(--warn)">PC마다 다름</b>
+      <span class="pill">D-Flow 계정 · 토큰 1줄</span>
+    </div>
+  </section>
+
+  <!-- 4 -->
+  <section class="sec" id="order">
+    <div class="sec-head">
+      <h2>준비 순서 (한 번만)</h2>
+      <p>위에서 아래로 차례대로 하면 됩니다. 단계를 누르면 아래 상세 설정으로 갑니다.</p>
+      <div class="legend">
+        <span><i class="dot" style="background:var(--web)"></i>웹 브라우저</span>
+        <span><i class="dot" style="background:var(--term)"></i>PC 터미널</span>
+        <span><i class="dot" style="background:var(--cc)"></i>Claude Code 입력칸</span>
+      </div>
+    </div>
+    <div class="steps">
+      <div class="phase-label">웹에서 (관리자 계정)</div>
+      <a class="step" href="#s1">
+        <div class="num">1</div>
+        <div class="body"><h3>에이전트 기능 켜기</h3><p>스위치 2개 켜고, 프로젝트 ID 메모</p></div>
+        <div class="right"><span class="place web">웹 · 관리자</span><span class="times">1번</span></div>
+      </a>
+      <a class="step" href="#s2">
+        <div class="num">2</div>
+        <div class="body"><h3>PC용 계정 4개 만들기</h3><p>개발-PC1~4, 프로젝트 권한은 <b>멤버</b></p></div>
+        <div class="right"><span class="place web">웹 · 관리자</span><span class="times">1번</span></div>
+      </a>
+      <a class="step" href="#s3">
+        <div class="num">3</div>
+        <div class="body"><h3>WBS · 명세 · 담당자 · 위임</h3><p>작업마다 명세를 쓰고 담당 PC를 정한 뒤 위임 체크</p></div>
+        <div class="right"><span class="place web">웹 · 관리자</span><span class="times">1번</span></div>
+      </a>
+
+      <div class="phase-label">PC마다 (4번 반복)</div>
+      <a class="step" href="#s4">
+        <div class="num">4</div>
+        <div class="body"><h3>토큰 발급</h3><p>그 PC에서 PC 계정으로 로그인, <b>두 칸 모두 체크</b></p></div>
+        <div class="right"><span class="place web">웹 · PC 계정</span><span class="times">× 4</span></div>
+      </a>
+      <a class="step" href="#s5">
+        <div class="num">5</div>
+        <div class="body"><h3>도구 설치 · 로그인 · 절전 끄기</h3><p>Mac은 brew, Windows는 WSL2 Ubuntu</p></div>
+        <div class="right"><span class="place term">각 PC 터미널</span><span class="times">× 4</span></div>
+      </a>
+      <a class="step" href="#s6">
+        <div class="num">6</div>
+        <div class="body"><h3>저장소 만들기 / 받기</h3><p>이 PC에서 1번 만들고, 나머지 PC는 받기만</p></div>
+        <div class="right"><span class="place term">각 PC 터미널</span><span class="times">1번 + 3번</span></div>
+      </a>
+      <a class="step" href="#s7">
+        <div class="num">7</div>
+        <div class="body"><h3>.env · 훅 · 연결 확인</h3><p>토큰 넣고, 실시간 신호 훅 등록, doctor로 확인</p></div>
+        <div class="right"><span class="place term">각 PC 터미널</span><span class="times">× 4</span></div>
+      </a>
+
+      <div class="phase-label">출발</div>
+      <a class="step" href="#s8">
+        <div class="num">8</div>
+        <div class="body"><h3>PC 1대로 시험 한 바퀴</h3><p>시키기 → 승인 → 합치기까지 끝까지</p></div>
+        <div class="right"><span class="place cc">PC 1 Claude Code</span><span class="times">1번</span></div>
+      </a>
+      <a class="step go" href="#s9">
+        <div class="num">9</div>
+        <div class="body"><h3>4대 동시에 시작</h3><p>각 PC에서 <code>/dflow-poll</code></p></div>
+        <div class="right"><span class="place cc">4대 Claude Code</span><span class="times">매일</span></div>
+      </a>
+    </div>
+  </section>
+
+  <!-- 상세 설정 -->
+  <section class="sec" id="setup">
+    <div class="sec-head">
+      <h2>상세 설정</h2>
+      <p>메뉴 경로는 <span class="path inline"><span>메뉴</span><span>메뉴</span><span>버튼</span></span> 순서로 누르면 됩니다. 끝낸 단계는 오른쪽 위 상자에 체크해 두세요(이 브라우저에만 저장).</p>
+      <div class="progress"><div class="bar"><i id="pbar"></i></div><span id="ptext">9단계 중 0 완료</span></div>
+    </div>
+
+    <!-- 1 -->
+    <article class="dstep" id="s1">
+      <header class="dh">
+        <div class="dn">1</div>
+        <div class="dt"><h3>에이전트 기능 켜기</h3><div class="chips"><span class="place web">웹 · 관리자</span><span class="times">1번</span></div></div>
+        <label class="done"><input type="checkbox" id="done-1" data-step="1"> 완료</label>
+      </header>
+      <div class="db">
+        <p class="lead">스위치가 <b>두 군데</b> 있고, 둘 다 켜야 메뉴가 나타납니다.</p>
+        <div class="twin">
+          <div class="sw">
+            <div class="sw-h">스위치 ① 워크스페이스에서 허용 <small>플랫폼 관리자</small></div>
+            <div class="path"><span>운영</span><span>설정</span><span>모듈·AI</span><span>모듈 사용 범위</span></div>
+            <ol class="mini"><li><b>에이전트</b> 체크</li><li>변경 내용 검토</li><li>변경 저장</li></ol>
+          </div>
+          <div class="sw-arrow">→</div>
+          <div class="sw">
+            <div class="sw-h">스위치 ② 프로젝트에서 사용 <small>프로젝트 관리자</small></div>
+            <div class="path"><span>MES 재구축 준비</span><span>프로젝트 설정</span><span>모듈·메뉴</span></div>
+            <ol class="mini"><li>꺼진 모듈 펼치기 → <b>에이전트</b> 체크</li><li>변경 내용 검토</li><li>변경 저장</li></ol>
+          </div>
+        </div>
+        <div class="ok"><b>✓ 확인</b> 왼쪽 메뉴에 <b>팀 › 에이전트</b>가 보이면 성공입니다.</div>
+        <div class="memo">
+          <div class="memo-h">📌 프로젝트 ID 메모하기 (7단계에서 4대 모두 같은 값으로 씀)</div>
+          <div class="url">https://d-flow-eight.vercel.app/p/<mark>여기-있는-긴-ID</mark>/wbs</div>
+          <p>주소창에서 <code>/p/</code>와 그다음 <code>/</code> 사이의 부분만 복사합니다.</p>
+        </div>
+      </div>
+    </article>
+
+    <!-- 2 -->
+    <article class="dstep" id="s2">
+      <header class="dh">
+        <div class="dn">2</div>
+        <div class="dt"><h3>PC용 계정 4개 만들기</h3><div class="chips"><span class="place web">웹 · 관리자</span><span class="times">1번</span></div></div>
+        <label class="done"><input type="checkbox" id="done-2" data-step="2"> 완료</label>
+      </header>
+      <div class="db">
+        <p class="lead">PC 하나에 D-Flow 계정 하나씩. 그래야 "이 작업은 PC 3 몫"이 구분됩니다.</p>
+        <div class="path"><span>워크스페이스</span><span>운영</span><span>멤버·초대</span><span>계정 추가</span></div>
+        <div class="tbl-box">
+          <table class="kv">
+            <thead><tr><th>입력 칸</th><th>넣을 값</th><th></th></tr></thead>
+            <tbody>
+              <tr><td>이름</td><td><b>개발-PC1</b> ~ <b>개발-PC4</b></td><td class="hint">오피스에 보이는 이름</td></tr>
+              <tr><td>이메일</td><td>계정마다 다른 주소</td><td class="hint">로그인 ID로만 씀 (메일은 안 감)</td></tr>
+              <tr><td>비밀번호</td><td>직접 정해서 메모</td><td class="hint">4단계에서 로그인할 때 필요</td></tr>
+              <tr><td>워크스페이스 역할</td><td><b>멤버</b></td><td></td></tr>
+              <tr class="hot"><td>이 프로젝트 권한</td><td><b>멤버</b> ← 꼭 바꾸기</td><td class="hint">기본값 "조회"로 두면 403 오류</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="ok"><b>✓ 확인</b>
+          <span class="path inline"><span>프로젝트</span><span>팀 구성</span><span>명단·권한</span></span>
+          에서 4개 계정이 상태 <b>활성</b>, 실효 역할 <b>멤버</b>이고 "계정 미연결"이 없으면 성공.</div>
+        <div class="tip"><b>💡</b> 내 관리자 계정도 같은 명단에 권한 <b>관리자</b>로 올려 두세요. 그래야 "승인 요청" 알림이 옵니다.</div>
+      </div>
+    </article>
+
+    <!-- 3 -->
+    <article class="dstep" id="s3">
+      <header class="dh">
+        <div class="dn">3</div>
+        <div class="dt"><h3>WBS · 명세 · 담당자 · 위임</h3><div class="chips"><span class="place web">웹 · 관리자</span><span class="times">1번 (작업 추가할 때마다)</span></div></div>
+        <label class="done"><input type="checkbox" id="done-3" data-step="3"> 완료</label>
+      </header>
+      <div class="db">
+        <div class="sub4">
+          <div class="s">
+            <div class="s-n">3-1</div>
+            <h4>WBS 올리기</h4>
+            <div class="path"><span>프로젝트 설정</span><span>일반</span><span>WBS 가져오기·내보내기</span><span>가져오기 마법사 열기</span></div>
+            <p><b>WBS 마크다운 (wbs.md)</b> 탭 → 파일 선택 → 미리보기에 오류 0 → <b>적용</b></p>
+            <p class="hint">wbs.md는 Claude Code에서 <code>/dflow-wbs</code>로 만들 수 있습니다.</p>
+          </div>
+          <div class="s">
+            <div class="s-n">3-2</div>
+            <h4>명세 본문 쓰기 <span class="must">필수</span></h4>
+            <div class="path"><span>작업 계획</span><span>작업 클릭</span><span>명세</span><span>명세 본문</span></div>
+            <p>비어 있으면 에이전트가 <b>착수를 거부</b>합니다. 연필 아이콘의 "에이전트 지시문"은 명세를 대신하지 못합니다.</p>
+          </div>
+          <div class="s">
+            <div class="s-n">3-3</div>
+            <h4>개인 담당자 지정</h4>
+            <div class="path"><span>작업 상세 패널</span><span>담당·단계</span><span>개인 담당자</span></div>
+            <p><b>개발-PC1~4</b> 중 하나. <b>담당팀만</b> 지정하면 PC가 자기 일로 인식하지 못합니다.</p>
+          </div>
+          <div class="s">
+            <div class="s-n">3-4</div>
+            <h4>위임 체크</h4>
+            <div class="path"><span>팀</span><span>에이전트</span><span>위임·승인</span></div>
+            <p>작업 줄의 체크 상자를 켭니다(1.5초 뒤 자동 저장). 오피스에 자리가 생기고 PC 자동 감시 대상이 됩니다.</p>
+          </div>
+        </div>
+        <div class="spec">
+          <div class="spec-h">명세 본문 예시 — MES 현행 분석 작업</div>
+<pre>목적: 현행 MES 생산실적 모듈의 화면·기능·데이터 흐름을 정리한다.
+참고자료: refs/생산실적-매뉴얼-요약.md  (Gemini로 요약해 저장소에 올려 둔 파일)
+산출물: docs/as-is/생산실적.md  (이 파일만 만들고 고친다)
+완료 기준:
+- 화면 목록 표 (화면명 · 기능 · 사용 부서)
+- 주요 테이블과 데이터 흐름도
+- 문제점 · 개선 요구 10개 이상, 출처 표시</pre>
+        </div>
+        <div class="tip"><b>💡</b> 에이전트는 <b>저장소 안 파일만</b> 읽을 수 있습니다. Gemini 요약본 같은 참고자료는 저장소의 <code>refs/</code> 폴더에 올려 두세요. 산출물 파일은 작업마다 달라야 합칠 때 충돌이 없습니다.</div>
+      </div>
+    </article>
+
+    <!-- 4 -->
+    <article class="dstep" id="s4">
+      <header class="dh">
+        <div class="dn">4</div>
+        <div class="dt"><h3>토큰 발급</h3><div class="chips"><span class="place web">웹 · PC 계정</span><span class="times">PC마다 1번 × 4</span></div></div>
+        <label class="done"><input type="checkbox" id="done-4" data-step="4"> 완료</label>
+      </header>
+      <div class="db">
+        <p class="lead"><b>그 PC의 브라우저</b>에서 시크릿 창을 열고 <b>개발-PCn</b> 계정으로 로그인합니다. 토큰을 메신저나 메일로 옮기지 않고 그 자리에서 바로 .env에 붙여 넣기 위해서입니다.</p>
+        <div class="path"><span>오른쪽 위 계정 메뉴</span><span>내 계정</span><span>개인 액세스 토큰(PAT)</span><span>새 토큰 발급</span></div>
+        <div class="mock">
+          <div class="mock-h">새 토큰 발급</div>
+          <div class="mrow"><span class="ml">① 이름</span><span class="mv"><span class="field">office-pc1</span><small>PC마다 office-pc2, pc3, pc4</small></span></div>
+          <div class="mrow"><span class="ml">② 허용 프로젝트</span><span class="mv">
+            <span class="cb off">☐ 이 워크스페이스의 전체 프로젝트</span>
+            <span class="cb on">☑ MES 재구축 준비</span></span></div>
+          <div class="mrow hot"><span class="ml">③ 스코프 ★</span><span class="mv">
+            <span class="cb on">☑ 조회 (work:read)</span>
+            <span class="cb on">☑ claim/release/완료보고 (work:claim)</span>
+            <small class="warn-t">두 칸 모두 체크. 화면엔 "조회 포함"이라 나오지만 조회 칸이 빠지면 403 오류가 납니다.</small></span></div>
+          <div class="mrow"><span class="ml">④ 만료</span><span class="mv"><span class="field">90일</span></span></div>
+          <div class="mrow"><span class="ml">⑤</span><span class="mv"><span class="btn">토큰 발급</span> → <span class="btn">복사</span><small class="warn-t">발급 직후 한 번만 보입니다</small></span></div>
+        </div>
+        <div class="tip warn"><b>!</b> 관리자 계정 토큰을 PC에 쓰지 마세요. 토큰을 잃어버리면 새로 발급하되 이름은 바꿔야 합니다(예: office-pc1-2).</div>
+      </div>
+    </article>
+
+    <!-- 5 -->
+    <article class="dstep" id="s5">
+      <header class="dh">
+        <div class="dn">5</div>
+        <div class="dt"><h3>도구 설치 · 로그인 · 절전 끄기</h3><div class="chips"><span class="place term">각 PC 터미널</span><span class="times">× 4</span></div></div>
+        <label class="done"><input type="checkbox" id="done-5" data-step="5"> 완료</label>
+      </header>
+      <div class="db">
+        <div class="tabs" role="tablist">
+          <button type="button" class="tab" role="tab" aria-selected="true" data-tab="mac">macOS</button>
+          <button type="button" class="tab" role="tab" aria-selected="false" data-tab="win">Windows (WSL2)</button>
+        </div>
+        <div class="tabp" data-panel="mac">
+          <p class="hint">먼저 nodejs.org에서 Node.js 24 LTS를 설치한 뒤, 터미널에서:</p>
+          <div class="code"><button type="button" class="copy">복사</button><pre>brew install git jq gh tmux
+curl -fsSL https://claude.ai/install.sh | bash
+# 새 터미널을 열고 버전 확인
+git --version && node --version && jq --version && gh --version && claude --version</pre></div>
+        </div>
+        <div class="tabp" data-panel="win" hidden>
+          <p class="hint">① PowerShell을 <b>관리자 권한</b>으로 열고:</p>
+          <div class="code"><button type="button" class="copy">복사</button><pre>wsl --install
+# 재부팅 → 시작 메뉴에서 Ubuntu 실행 → 리눅스 계정 만들기
+wsl -l -v    # VERSION 이 2 인지 확인</pre></div>
+          <p class="hint">② 여기부터는 전부 <b>Ubuntu 창</b>에서:</p>
+          <div class="code"><button type="button" class="copy">복사</button><pre>sudo apt update
+sudo apt install -y git curl jq gh tmux build-essential
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash
+# 창을 닫았다 다시 열고
+nvm install 24 && nvm alias default 24
+curl -fsSL https://claude.ai/install.sh | bash</pre></div>
+          <div class="tip warn"><b>!</b> 저장소는 Ubuntu 홈(<code>~/work</code>)에 둡니다. <code>C:\</code>나 <code>/mnt/c/</code> 아래에 두면 줄바꿈 오류가 납니다.</div>
+        </div>
+        <h4 class="h4">로그인 (OS 상관없이 PC마다 1번)</h4>
+        <div class="code"><button type="button" class="copy">복사</button><pre>gh auth login                 # GitHub.com → HTTPS → 웹 브라우저로 로그인
+git config --global user.name "내 이름"
+git config --global user.email "내 GitHub 이메일"
+claude                        # Claude 구독 계정으로 로그인한 뒤 /exit</pre></div>
+        <h4 class="h4">절전 끄기 (꺼지면 오피스에 "무응답"으로 뜸)</h4>
+        <div class="tbl-box">
+          <table class="kv">
+            <tbody>
+              <tr><td>Mac 데스크탑</td><td>시스템 설정 › 에너지 › <b>디스플레이가 꺼져 있을 때 자동으로 잠자지 않게 하기</b> 켜기</td></tr>
+              <tr><td>맥북</td><td><b>전원 연결 + 뚜껑 열어 두기</b> (뚜껑을 닫으면 잠듭니다)</td></tr>
+              <tr><td>Windows</td><td>설정 › 시스템 › 전원 및 배터리 › 화면 및 절전 › 전원 연결 시 절전 <b>안 함</b></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </article>
+
+    <!-- 6 -->
+    <article class="dstep" id="s6">
+      <header class="dh">
+        <div class="dn">6</div>
+        <div class="dt"><h3>저장소 만들기 / 받기</h3><div class="chips"><span class="place term">각 PC 터미널</span><span class="times">만들기 1번 + 받기 3번</span></div></div>
+        <label class="done"><input type="checkbox" id="done-6" data-step="6"> 완료</label>
+      </header>
+      <div class="db">
+        <div class="split">
+          <div class="col">
+            <div class="col-h"><span class="badge">A</span> 이 PC에서 1번만 <small>D-Flow 저장소가 있는 PC</small></div>
+            <p class="hint">GitHub에 빈 저장소를 만들고, D-Flow에서 에이전트 도구(킷)를 조립해 설치한 뒤 올립니다.</p>
+            <div class="code"><button type="button" class="copy">복사</button><pre>mkdir -p ~/work && cd ~/work
+gh repo create mes-rebuild-prep --private --clone
+cd mes-rebuild-prep
+
+# 킷 조립 → 설치 (kit/install.sh 를 바로 돌리지 말 것)
+sh ~/orca/D-Flow/scripts/kit-build.sh ~/dflow-kit
+sh ~/dflow-kit/install.sh ~/work/mes-rebuild-prep --hooks
+
+# 설치된 것만 골라서 올리기 (.env 는 올리지 않음)
+git add .claude/skills .claude/settings.json .gitattributes .gitignore
+git commit -m "에이전트 킷 설치"
+git branch -M main
+git push -u origin main</pre></div>
+            <p class="hint"><code>install.sh</code>가 .env 초안을 만들고 .gitignore에 넣어 줍니다. 실시간 신호 훅 파일도 이 PC에 복사됩니다.</p>
+          </div>
+          <div class="col">
+            <div class="col-h"><span class="badge">B</span> 나머지 PC 3대 <small>받기만 하면 도구도 따라옴</small></div>
+            <p class="hint">5단계에서 로그인한 GitHub 계정의 저장소를 받습니다.</p>
+            <div class="code"><button type="button" class="copy">복사</button><pre>mkdir -p ~/work && cd ~/work
+gh repo clone mes-rebuild-prep
+
+# 실시간 신호 훅 파일 받기
+mkdir -p ~/.dflow/hooks
+curl -fsSL https://raw.githubusercontent.com/donseok/D-Flow/main/kit/hooks/heartbeat.sh \
+  -o ~/.dflow/hooks/heartbeat.sh
+chmod +x ~/.dflow/hooks/heartbeat.sh</pre></div>
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <!-- 7 -->
+    <article class="dstep" id="s7">
+      <header class="dh">
+        <div class="dn">7</div>
+        <div class="dt"><h3>.env · 훅 · 연결 확인</h3><div class="chips"><span class="place term">각 PC 터미널</span><span class="times">× 4</span></div></div>
+        <label class="done"><input type="checkbox" id="done-7" data-step="7"> 완료</label>
+      </header>
+      <div class="db">
+        <h4 class="h4">7-1 · <code>~/work/mes-rebuild-prep/.env</code> 파일 작성</h4>
+        <div class="tbl-box">
+          <table class="kv env">
+            <thead><tr><th>줄</th><th>값</th><th>4대 같음?</th></tr></thead>
+            <tbody>
+              <tr><td><code>DFLOW_API_BASE</code></td><td>https://d-flow-eight.vercel.app</td><td class="same">같음</td></tr>
+              <tr><td><code>DFLOW_PROJECT_ID</code></td><td>1단계에서 메모한 프로젝트 ID</td><td class="same">같음</td></tr>
+              <tr class="hot"><td><code>DFLOW_PATS</code></td><td>4단계에서 복사한 <b>이 PC</b> 토큰</td><td class="diff">PC마다 다름</td></tr>
+              <tr><td><code>DFLOW_AS</code></td><td>(비워 둠)</td><td class="same">같음</td></tr>
+              <tr><td><code>DFLOW_AUTOMERGE</code></td><td>0 (승인 뒤 PC 1에서만 합치기)</td><td class="same">같음</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="code"><button type="button" class="copy">복사</button><pre>DFLOW_API_BASE=https://d-flow-eight.vercel.app
+DFLOW_PROJECT_ID=여기에_프로젝트_ID
+DFLOW_PATS=여기에_이_PC_토큰_전체
+DFLOW_AS=
+DFLOW_AUTOMERGE=0</pre></div>
+
+        <h4 class="h4">7-2 · 실시간 신호 훅 등록</h4>
+        <p class="hint">이게 있어야 오피스에 "업무 중"이 실시간으로 뜨고, 웹에서 <b>중단</b>을 누르면 1분 안에 PC가 멈춥니다. <code>~/.claude/settings.json</code>(Windows는 Ubuntu 홈)에 넣습니다.</p>
+        <div class="code"><button type="button" class="copy">복사</button><pre>{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 5,
+            "command": "if [ -x \"${HOME-}/.dflow/hooks/heartbeat.sh\" ]; then /bin/sh \"${HOME-}/.dflow/hooks/heartbeat.sh\"; else cat >/dev/null 2>&1 || :; fi"
+          }
+        ]
+      }
+    ]
+  }
+}</pre></div>
+        <div class="tip"><b>💡</b> 이미 settings.json이 있으면 Claude Code에 <i>"기존 ~/.claude/settings.json을 보존하고 이 PostToolUse 항목만 중복 없이 합쳐 줘"</i>라고 하면 됩니다. 등록 뒤에는 Claude Code를 새로 여세요.</div>
+
+        <h4 class="h4">7-3 · 연결 확인</h4>
+        <div class="code"><button type="button" class="copy">복사</button><pre>cd ~/work/mes-rebuild-prep
+sh .claude/skills/dflow-work/scripts/dflow.sh doctor
+sh .claude/skills/dflow-work/scripts/dflow.sh me
+sh .claude/skills/dflow-work/scripts/dflow.sh list --scope assigned</pre></div>
+        <div class="expect">
+          <div class="expect-h">이렇게 나오면 성공</div>
+<pre>base: https://d-flow-eight.vercel.app
+프로필 1: ab12cd34ef56 office-pc1 (계약 2.5, 프로젝트 1) [선택됨]
+1   RD   50   443b8ffe   생산실적 현행 분석</pre>
+          <p>맨 아래 줄의 <b>443b8ffe</b>가 주문 ID 앞 8자리입니다. 8단계에서 씁니다.</p>
+        </div>
+        <div class="tbl-box">
+          <table class="kv err">
+            <thead><tr><th>안 되면</th><th>뜻</th><th>고칠 곳</th></tr></thead>
+            <tbody>
+              <tr><td>3 · 401</td><td>토큰이 틀림</td><td>복사 누락·공백·만료 → 4단계 다시</td></tr>
+              <tr><td>5 · 403</td><td>권한 부족</td><td>토큰 조회 칸 빠짐 / 담당자가 이 PC 계정이 아님 / 프로젝트 권한이 "조회"</td></tr>
+              <tr><td>7 · 404</td><td>찾을 수 없음</td><td>주소 오타 / 에이전트 스위치 꺼짐 (1단계)</td></tr>
+              <tr><td>목록이 비어 있음</td><td>내 작업 없음</td><td>3-3 개인 담당자 · 3-4 위임 체크 확인</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="hint">doctor는 실패해도 정상 종료 코드를 내는 경우가 있으니 출력 글자를 꼭 읽으세요.</p>
+      </div>
+    </article>
+
+    <!-- 8 -->
+    <article class="dstep" id="s8">
+      <header class="dh">
+        <div class="dn">8</div>
+        <div class="dt"><h3>PC 1대로 시험 한 바퀴</h3><div class="chips"><span class="place cc">PC 1 Claude Code</span><span class="place web">웹 · 관리자</span><span class="times">1번</span></div></div>
+        <label class="done"><input type="checkbox" id="done-8" data-step="8"> 완료</label>
+      </header>
+      <div class="db">
+        <ol class="trail">
+          <li><span class="place term">터미널</span><code>cd ~/work/mes-rebuild-prep && claude</code> <span class="hint">저장소 폴더에서 열어야 명령이 인식됩니다</span></li>
+          <li><span class="place cc">Claude Code</span><code>/dflow-work</code> <span class="hint">주문 ID 앞 8자리 확인 (TSK 번호 아님)</span></li>
+          <li><span class="place cc">Claude Code</span><code>/dflow-dev 443b8ffe</code> <span class="hint">설계 → 작성 → 검증 → 보고까지 자동</span></li>
+          <li><span class="place web">웹</span><span class="path inline"><span>팀</span><span>에이전트</span><span>에이전트 오피스</span></span> <span class="hint">진행 구경</span></li>
+          <li><span class="place web">웹</span><span class="path inline"><span>위임·승인</span><span>승인 대기 카드</span><span>승인</span></span> <span class="hint">요약·GitHub 링크 확인 (GPT 검토는 여기서). 확인 창 없이 바로 승인됨</span></li>
+          <li><span class="place cc">Claude Code</span><code>/dflow-merge</code> <span class="hint">GitHub main에 문서가 들어왔는지 확인하면 끝</span></li>
+        </ol>
+        <div class="tip"><b>💡</b> 반려하면 같은 PC에서 <code>/dflow-dev 443b8ffe</code>를 다시 실행하세요. 같은 브랜치에 고친 내용이 올라갑니다.</div>
+      </div>
+    </article>
+
+    <!-- 9 -->
+    <article class="dstep" id="s9">
+      <header class="dh">
+        <div class="dn">9</div>
+        <div class="dt"><h3>4대 동시에 시작</h3><div class="chips"><span class="place cc">4대 Claude Code</span><span class="times">매일 아침</span></div></div>
+        <label class="done"><input type="checkbox" id="done-9" data-step="9"> 완료</label>
+      </header>
+      <div class="db">
+        <div class="code"><button type="button" class="copy">복사</button><pre>cd ~/work/mes-rebuild-prep && claude
+/dflow-poll --interval 60 --until 18:00</pre></div>
+        <div class="tbl-box">
+          <table class="kv">
+            <thead><tr><th>옵션</th><th>뜻</th><th>기본값</th></tr></thead>
+            <tbody>
+              <tr><td><code>--interval 60</code></td><td>몇 초마다 새 작업을 확인할지. 기다리는 동안 AI 사용량은 0</td><td>300초</td></tr>
+              <tr><td><code>--until 18:00</code></td><td>이 시각이 되면 멈춤. 자동 연장 없음</td><td>18:00</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="ok"><b>✓ 확인</b> 오피스 "에이전트" 보기에 PC마다 <b>★ 단독 감시</b> 자리가 보이면 성공.</div>
+        <div class="tip warn"><b>!</b> 사람이 지켜보는 낮 시간용입니다. 밤새 켜 두지 마세요. 같은 계정을 두 PC에서 돌리지 마세요.</div>
+      </div>
+    </article>
+  </section>
+
+  <!-- 5 -->
+  <section class="sec">
+    <div class="sec-head">
+      <h2>작업 한 건이 끝나기까지</h2>
+      <div class="legend">
+        <span><i class="dot" style="background:var(--me)"></i>내 차례</span>
+        <span><i class="dot" style="background:var(--pc)"></i>PC 차례 (자동)</span>
+      </div>
+    </div>
+    <div class="flow-box">
+      <div class="flow">
+        <div class="fnode me">
+          <span class="who">나</span><div class="big">📝</div>
+          <div class="t">맡기기</div>
+          <div class="d">명세 · 담당 PC<br>위임 체크</div>
+        </div>
+        <div class="farr">→</div>
+        <div class="fnode pc">
+          <span class="who">PC</span><div class="big">📥</div>
+          <div class="t">가져가기</div>
+          <div class="d">감시하다가<br>자기 작업 발견</div>
+        </div>
+        <div class="farr">→</div>
+        <div class="fnode pc">
+          <span class="who">PC</span><div class="big">✍️</div>
+          <div class="t">작성</div>
+          <div class="d">설계 → 작성<br>→ 스스로 검증</div>
+        </div>
+        <div class="farr">→</div>
+        <div class="fnode pc">
+          <span class="who">PC</span><div class="big">📤</div>
+          <div class="t">보고</div>
+          <div class="d">브랜치 올리고<br>"승인 대기"</div>
+        </div>
+        <div class="farr">→</div>
+        <div class="fnode me">
+          <span class="who">나 + GPT</span><div class="big">✅</div>
+          <div class="t">검토 · 승인</div>
+          <div class="d">오피스 카드에서<br>승인 또는 반려</div>
+        </div>
+        <div class="farr">→</div>
+        <div class="fnode pc">
+          <span class="who">PC 1</span><div class="big">🔗</div>
+          <div class="t">합치기</div>
+          <div class="d"><code>/dflow-merge</code><br>main에 반영</div>
+        </div>
+      </div>
+    </div>
+    <div class="loop"><span class="pill">↺ 반려하면 → PC가 같은 작업을 다시 작성 (자동)</span></div>
+    <div class="note warn"><b>!</b><span>웹에서 <b>승인</b>만 하면 저장소는 그대로입니다. PC 1에서 <b>/dflow-merge</b>를 해야 실제로 합쳐집니다.</span></div>
+  </section>
+
+  <!-- 6 -->
+  <section class="sec">
+    <div class="sec-head">
+      <h2>하루 일과</h2>
+    </div>
+    <div class="day">
+      <div class="slot">
+        <div class="when"><span class="big">🌅</span>아침</div>
+        <ol>
+          <li>오늘 할 작업에 명세 · 담당 PC · 위임 체크</li>
+          <li>PC 4대에서 <code>/dflow-poll</code> 시작</li>
+        </ol>
+      </div>
+      <div class="slot">
+        <div class="when"><span class="big">☀️</span>낮</div>
+        <ol>
+          <li>오피스 현황판 지켜보기</li>
+          <li>"결정 대기"면 그 PC에서 질문에 답하기</li>
+          <li>"승인 대기"면 GPT로 검토 → 승인/반려</li>
+        </ol>
+      </div>
+      <div class="slot">
+        <div class="when"><span class="big">🌙</span>저녁</div>
+        <ol>
+          <li>PC 1에서 <code>/dflow-merge</code></li>
+          <li>PC 2~4에서 <code>git pull</code></li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7 -->
+  <section class="sec">
+    <div class="sec-head">
+      <h2>이것만 조심하세요</h2>
+    </div>
+    <div class="warns">
+      <div class="w">
+        <div class="big">🔑</div>
+        <h3>토큰은 두 칸 체크</h3>
+        <p>조회 칸이 빠지면 403 오류로 작업을 못 가져갑니다.</p>
+      </div>
+      <div class="w">
+        <div class="big">📄</div>
+        <h3>명세는 비우지 않기</h3>
+        <p>명세가 비어 있으면 에이전트가 착수를 거부합니다.</p>
+      </div>
+      <div class="w">
+        <div class="big">👤</div>
+        <h3>담당은 사람(계정)으로</h3>
+        <p>팀만 지정하면 PC가 자기 일인 줄 모릅니다.</p>
+      </div>
+      <div class="w">
+        <div class="big">🚧</div>
+        <h3>겹치지 않게</h3>
+        <p>같은 파일을 두 PC에 맡기지 않기. 같은 계정을 두 PC에 쓰지 않기.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 명령 -->
+  <section class="sec">
+    <div class="sec-head">
+      <h2>쓰는 명령은 이것뿐</h2>
+    </div>
+    <div class="cmds">
+      <div class="cmd">
+        <span class="lbl">CLAUDE CODE 입력칸</span>
+<pre>/dflow-work                <span class="c"># 내 작업 · 주문 8자리 보기</span>
+/dflow-dev 443b8ffe        <span class="c"># 1건 직접 시키기</span>
+/dflow-poll --until 18:00  <span class="c"># 알아서 가져가기</span>
+/dflow-merge               <span class="c"># 승인된 것 합치기 (PC 1)</span></pre>
+      </div>
+      <div class="cmd">
+        <span class="lbl">PC 터미널 · 연결 확인</span>
+<pre>sh .claude/skills/dflow-work/scripts/dflow.sh doctor
+sh .claude/skills/dflow-work/scripts/dflow.sh me
+sh .claude/skills/dflow-work/scripts/dflow.sh list --scope assigned</pre>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    화면별 자세한 설명과 막혔을 때 해결법은 저장소의 <code>docs/agent-office/agent-office-guide.html</code> (5장 화면 · 9장 막힐 때)에 있습니다.
+  </footer>
+</div>
+<script>
+(function () {
+  var KEY = 'mes-office-setup-done';
+  var state = {};
+  try { state = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { state = {}; }
+  var boxes = document.querySelectorAll('.done input');
+  function paint() {
+    var n = 0;
+    boxes.forEach(function (b) {
+      var art = b.closest('.dstep');
+      if (b.checked) n++;
+      if (art) art.classList.toggle('is-done', b.checked);
+    });
+    var bar = document.getElementById('pbar'), txt = document.getElementById('ptext');
+    if (bar) bar.style.width = (n / boxes.length * 100) + '%';
+    if (txt) txt.textContent = boxes.length + '단계 중 ' + n + ' 완료';
+  }
+  boxes.forEach(function (b) {
+    b.checked = !!state[b.dataset.step];
+    b.addEventListener('change', function () {
+      state[b.dataset.step] = b.checked;
+      try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+      paint();
+    });
+  });
+  paint();
+
+  document.querySelectorAll('.copy').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var pre = btn.parentElement.querySelector('pre');
+      var text = pre.innerText;
+      function done(msg) { btn.textContent = msg; setTimeout(function () { btn.textContent = '복사'; }, 1500); }
+      function fallback() {
+        var r = document.createRange(); r.selectNodeContents(pre);
+        var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+        done('선택됨 · Ctrl+C');
+      }
+      try {
+        navigator.clipboard.writeText(text).then(function () { done('복사됨'); }, fallback);
+      } catch (e) { fallback(); }
+    });
+  });
+
+  document.querySelectorAll('.tabs').forEach(function (tabs) {
+    var root = tabs.parentElement;
+    tabs.querySelectorAll('.tab').forEach(function (t) {
+      t.addEventListener('click', function () {
+        tabs.querySelectorAll('.tab').forEach(function (x) { x.setAttribute('aria-selected', x === t ? 'true' : 'false'); });
+        root.querySelectorAll('.tabp').forEach(function (p) { p.hidden = p.dataset.panel !== t.dataset.tab; });
+      });
+    });
+  });
+})();
+</script>
+</body>
+</html>
