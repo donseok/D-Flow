@@ -299,6 +299,7 @@ export function WbsGanttSheet({
   useWbsRealtime({
     projectId,
     onChange: payload => {
+      if (payload.kind === 'structure') return
       // 실시간 규칙 2: 편집 중인 셀의 원격 값은 초안을 덮지 않고 보관/충돌 유도
       if (edit && edit.id === payload.id) {
         editSessionStore.setSession(`wbs:${edit.id}:${edit.field}`, 'wbs_cell', `${edit.id}:${edit.field}`, 'conflict', {

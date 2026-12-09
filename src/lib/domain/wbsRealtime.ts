@@ -11,6 +11,8 @@ export function wbsChannelTopic(projectId: string): string {
   return `project-${projectId}-wbs`
 }
 
+export type WbsChangeKind = 'structure'
+
 /** 트리거 broadcast 1건. 필드는 wbs_items 의 SELECT 정책이 전면 개방(0002)이라 프로젝트 멤버 전원이 이미 읽을 수 있는 값뿐이다. */
 export type WbsChangePayload = {
   id: string
@@ -21,6 +23,8 @@ export type WbsChangePayload = {
   updatedAt: string
   /** Optional only for older server payloads; explicit {} removes purged values. */
   custom?: CustomValues
+  /** 구조·메타 변경 신호(0062). 행 단위 패치 대상이 아니라 허브·오피스·보드·대시보드 재조회 트리거용이다. */
+  kind?: WbsChangeKind
 }
 
 /** numeric 은 경로에 따라 문자열로 실려 온다 — 수로 읽히지 않으면 null(값 없음)로 본다. */
@@ -46,6 +50,8 @@ export function parseWbsPayload(raw: unknown): WbsChangePayload | null {
   if (typeof id !== 'string' || id === '') return null
   if (typeof projectId !== 'string' || projectId === '') return null
   if (typeof updatedAt !== 'string' || updatedAt === '') return null
+  const rawKind = r.kind
+  if (rawKind !== undefined && rawKind !== 'structure') return null
   const custom = Object.prototype.hasOwnProperty.call(r, 'custom') ? parseCustomValues(r.custom) : null
   if (custom && !custom.ok) return null
   return {
@@ -55,6 +61,7 @@ export function parseWbsPayload(raw: unknown): WbsChangePayload | null {
     actualPct: toNumber(r.actual_pct),
     updatedAt,
     ...(custom?.ok ? { custom: custom.value } : {}),
+    ...(rawKind === 'structure' ? { kind: 'structure' as const } : {}),
   }
 }
 
@@ -107,6 +114,7 @@ export function applyWbsChange(
   payload: WbsChangePayload,
   opts: { today: string; calendar: DayCal },
 ): ComputedItem[] | null {
+  if (payload.kind === 'structure') return null
   const target = findNode(tree, payload.id)
   if (target === null) return null
 

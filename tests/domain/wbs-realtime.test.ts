@@ -183,3 +183,56 @@ describe('custom snapshots in WBS realtime', () => {
     expect(applyWbsChange(newer, payload({ quantity: 3 }, '2026-09-17T10:00:00.000102+09:00')!, { today: TODAY, calendar: CAL })).toBeNull()
   })
 })
+
+describe('구조·메타 변경 신호(kind: structure)', () => {
+  it('kind=structure 페이로드를 허용하고 알 수 없는 kind 값은 버린다(fail-closed)', () => {
+    const parsed = parseWbsPayload({
+      id: '00000000-0000-0000-0000-000000000000',
+      project_id: 'p1',
+      stage: null,
+      actual_pct: null,
+      updated_at: '2026-09-17T09:00:00.000Z',
+      kind: 'structure',
+    })
+    expect(parsed).toEqual({
+      id: '00000000-0000-0000-0000-000000000000',
+      projectId: 'p1',
+      stage: null,
+      actualPct: null,
+      updatedAt: '2026-09-17T09:00:00.000Z',
+      kind: 'structure',
+    })
+    expect(parseWbsPayload({
+      id: '00000000-0000-0000-0000-000000000000',
+      project_id: 'p1',
+      stage: null,
+      actual_pct: null,
+      updated_at: '2026-09-17T09:00:00.000Z',
+      kind: 'unknown',
+    })).toBeNull()
+    expect(parseWbsPayload({
+      id: '00000000-0000-0000-0000-000000000000',
+      project_id: 'p1',
+      stage: null,
+      actual_pct: null,
+      updated_at: '2026-09-17T09:00:00.000Z',
+      kind: null,
+    })).toBeNull()
+  })
+
+  it('applyWbsChange 는 kind=structure 신호를 행 패치하지 않고 null 을 돌려준다', () => {
+    const before = tree(40, 0)
+    // 설령 트리 안 항목 id 가 실려 와도 structure 신호는 행의 stage·actualPct 를 null 로 덮지 않는다
+    const p = parseWbsPayload({
+      id: 'a',
+      project_id: 'p1',
+      stage: null,
+      actual_pct: null,
+      updated_at: '2026-09-17T09:00:00.000Z',
+      kind: 'structure',
+    })!
+    expect(applyWbsChange(before, p, { today: TODAY, calendar: CAL })).toBeNull()
+    expect(findNode(before, 'a').actualPct).toBe(40)
+    expect(findNode(before, 'a').stage).toBe('ip')
+  })
+})

@@ -186,6 +186,41 @@ describe('AgentHubView', () => {
     expect(refresh).toHaveBeenCalledWith('p1')
   })
 
+  it('WBS 구조·메타 변경 신호(kind: structure)를 받으면 허브를 재조회하되 열린 상세 패널 수치는 덮어쓰지 않는다', async () => {
+    refresh.mockResolvedValue({
+      ok: true,
+      hub: hub({
+        rows: [
+          ...hub().rows,
+          { itemId: 'a2', code: 'TSK-A-02', name: '새 작업', depth: 0, parentId: null, isLeaf: true, milestone: false, assigneeName: '장', assigneeMine: true, canManage: false, canApprove: false, delegated: false, devWorkflow: false, stage: null, stageLocked: false, order: null, prompt: null, canToggle: true, waitReason: null },
+        ],
+      }),
+    })
+    await act(async () => { root.render(<AgentHubView initial={hub()} wbs={wbs({ items: [citem({ rolledActualPct: 40 })] })} timeZone="Asia/Seoul" />) })
+    await act(async () => { (host.querySelector('[data-hub-open="a1"]') as HTMLButtonElement).click() })
+    expect(host.querySelector('[data-detail-panel="a1"]')?.getAttribute('data-detail-actual')).toBe('40')
+
+    await act(async () => {
+      rt.broadcast!({
+        payload: {
+          id: '00000000-0000-0000-0000-000000000000',
+          project_id: 'p1',
+          stage: null,
+          actual_pct: null,
+          updated_at: '2026-09-14T10:00:00.000Z',
+          kind: 'structure',
+        },
+      })
+    })
+    // 상세 패널 실적%는 structure 신호의 actual_pct: null 로 덮이지 않는다
+    expect(host.querySelector('[data-detail-panel="a1"]')?.getAttribute('data-detail-actual')).toBe('40')
+
+    await act(async () => { vi.advanceTimersByTime(8_000) })
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(refresh).toHaveBeenCalledWith('p1')
+    expect(host.querySelector('[data-hub-row="a2"]')).not.toBeNull()
+  })
+
   it('허브에서 연 상세 패널도 실시간으로 따라온다', async () => {
     // 이 화면의 상세 패널 데이터(wbs.items)는 서버 페이지가 실어 준 값이라 refreshAgentHub 로는
     // 갱신되지 않는다. 허브만 바뀌고 패널이 낡으면 같은 화면이 서로 다른 숫자를 보여준다.
