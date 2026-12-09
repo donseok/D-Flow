@@ -17,23 +17,24 @@ export function agentTabs(projectId: string): ReadonlyArray<{ key: AgentTabKey; 
 }
 
 // 톤은 고정 도구 줄의 light 하나다 — 머리(AgentHero)에서 탭이 내려온 뒤 쓰이지 않던 dark 갈래를 지웠다(UI-2b BB4 이월, SP3b UI-3)
+// OfficeNav 가 TAB_TONE 을 참조하므로 내보내기는 유지한다.
 export const TAB_TONE = {
   light: { on: 'bg-action-soft text-action', off: 'text-fg-secondary hover:text-fg' },
 } as const
 
 export type TabTone = keyof typeof TAB_TONE
 
-export function AgentTabs({ projectId, tone = 'light' }: { projectId: string; tone?: TabTone }) {
+/** WBS ViewSwitch 와 같은 세그먼트 홈 + 흰 선택 칸(2026-12-09 WBS 디자인 통일). */
+export function AgentTabs({ projectId }: { projectId: string; tone?: TabTone }) {
   const pathname = usePathname()
   const { t } = useLocale()
-  const look = TAB_TONE[tone]
   return (
-    <nav aria-label={t('agentHub.tabs.aria')} className="flex items-center gap-1.5">
+    <nav aria-label={t('agentHub.tabs.aria')} className="inline-flex w-fit gap-0.5 rounded-(--radius-control) bg-surface-subtle p-0.5">
       {agentTabs(projectId).map(tab => {
         const active = pathname === tab.href
         return (
           <Link key={tab.key} href={tab.href} data-agent-tab={tab.key} aria-current={active ? 'page' : undefined}
-            className={`chip ${active ? look.on : look.off}`}>{t(tab.label)}</Link>
+            className={`rounded-(--radius-control) px-3 py-1 text-xs font-medium transition-[color,background-color] duration-(--motion-fast) ${active ? 'bg-surface font-semibold text-fg shadow-(--shadow-card)' : 'text-fg-secondary hover:text-fg'}`}>{t(tab.label)}</Link>
         )
       })}
     </nav>

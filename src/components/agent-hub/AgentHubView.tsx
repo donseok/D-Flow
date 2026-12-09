@@ -6,6 +6,7 @@
 // 그 패널이 요구하는 계산된 WBS 데이터(ComputedItem·의존·일정)는 서버 페이지가 허브와 함께 실어 준다.
 import type { PredecessorGate } from '@/lib/domain/agentWork'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { RefreshCw } from 'lucide-react'
 import type { AgentHub } from '@/lib/domain/agentHub'
 import type { ComputedItem, ProjectMember, TaskDependency } from '@/lib/domain/types'
 import { actorFromView, isProjectAdmin, type ProjectActorView } from '@/lib/domain/authz'
@@ -165,15 +166,19 @@ export function AgentHubView({ initial, wbs, timeZone, showTimeZone = false }: {
   )
   const tools = (
     <>
+      <span aria-hidden className="h-4 w-px bg-border" />
       <HubStatusBar projectId={hub.projectId} registered={hub.registered} enabled={hub.enabled}
         watchers={hub.watchers} isAdmin={hub.viewer.isAdmin} />
       <div className="ml-auto flex items-center gap-2 text-xs text-fg-secondary">
-        <span data-hub-stamp className={error ? 'text-warning' : ''}>
+        <span data-hub-stamp className={`tabular-nums ${error ? 'text-warning' : 'text-fg-muted'}`}>
           {error
             ? fill(t('agents.stamp.fail'), { time: `${hhmmss(error.at, timeZone)}${tzTag}`, message: error.message })
             : fill(t('agents.stamp.ok'), { time: `${hhmmss(hub.fetchedAt, timeZone)}${tzTag}` })}
         </span>
-        <button type="button" data-hub-refresh className="btn btn-ghost h-8 px-2 text-xs" onClick={() => { void refresh() }}>{t('agentHub.refresh')}</button>
+        <button type="button" data-hub-refresh className="btn btn-ghost h-8 gap-1.5 px-2.5 text-xs" onClick={() => { void refresh() }}>
+          <RefreshCw className="h-3.5 w-3.5" aria-hidden />
+          {t('agentHub.refresh')}
+        </button>
       </div>
     </>
   )

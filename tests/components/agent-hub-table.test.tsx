@@ -578,3 +578,25 @@ describe('DelegationTable — 승인 대기만·착수 대기 사유 펼침(2026
     expect(host.querySelector('[data-hub-row-extra="d1"]')).toBeNull()
   })
 })
+
+describe('DelegationTable — WBS 시각 통일(1단계 색 띠·들여쓰기 가이드·툴바 카드)', () => {
+  it('루트(1단계)마다 순환 색 띠(data-l1-band)가 자손까지 이어지고 depth 만큼 세로 들여쓰기 가이드가 그려진다', () => {
+    const tree: HubRow[] = [
+      row({ itemId: 'p1', code: 'PH-01', name: '단계1', depth: 0, parentId: null, isLeaf: false }),
+      row({ itemId: 'w1', code: 'WP-01', name: '묶음1', depth: 1, parentId: 'p1', isLeaf: false }),
+      row({ itemId: 't1', code: 'TSK-01', name: '작업1', depth: 2, parentId: 'w1', isLeaf: true }),
+      row({ itemId: 'p2', code: 'PH-02', name: '단계2', depth: 0, parentId: null, isLeaf: false }),
+      row({ itemId: 't2', code: 'TSK-02', name: '작업2', depth: 1, parentId: 'p2', isLeaf: true }),
+    ]
+    render({ rows: tree })
+    expect(host.querySelector('[data-hub-toolbar]')).not.toBeNull()
+    expect(host.querySelector('[data-hub-row="p1"] [data-l1-band]')?.getAttribute('data-l1-band')).toBe('0')
+    expect(host.querySelector('[data-hub-row="w1"] [data-l1-band]')?.getAttribute('data-l1-band')).toBe('0')
+    expect(host.querySelector('[data-hub-row="t1"] [data-l1-band]')?.getAttribute('data-l1-band')).toBe('0')
+    expect(host.querySelector('[data-hub-row="p2"] [data-l1-band]')?.getAttribute('data-l1-band')).toBe('1')
+    expect(host.querySelector('[data-hub-row="t2"] [data-l1-band]')?.getAttribute('data-l1-band')).toBe('1')
+    expect(host.querySelectorAll('[data-hub-row="p1"] [data-indent-guide]').length).toBe(0)
+    expect(host.querySelectorAll('[data-hub-row="w1"] [data-indent-guide]').length).toBe(1)
+    expect(host.querySelectorAll('[data-hub-row="t1"] [data-indent-guide]').length).toBe(2)
+  })
+})

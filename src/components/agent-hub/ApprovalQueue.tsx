@@ -56,7 +56,7 @@ function QueueCard({ q, projectId, isAdmin, onHub, onChanged, timeZone, showTime
   }
 
   return (
-    <li data-queue-card={q.orderId} className="rounded-lg border border-border bg-surface p-3">
+    <li data-queue-card={q.orderId} className="rounded-(--radius-control) border border-border bg-surface p-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div className="min-w-0">
           <span className="font-mono text-meta text-fg-secondary">{q.code}</span>
@@ -113,11 +113,18 @@ function QueueCard({ q, projectId, isAdmin, onHub, onChanged, timeZone, showTime
 export function ApprovalQueue({ queue, ...rest }: Props) {
   const { t } = useLocale()
   return (
-    <section aria-label={t('agents.state.wait')} className="rounded-xl border border-border bg-surface shadow-(--shadow-card) p-3">
-      <h2 className="mb-2 text-xs font-semibold text-fg-muted">{t('agents.state.wait')} {queue.length > 0 && <span className="ml-1 tabular-nums text-fg">{queue.length}</span>}</h2>
-      {queue.length === 0
-        ? <p className="text-xs text-fg-secondary">{t('agentHub.queue.empty')}</p>
-        : <ul className="space-y-2">{queue.map(q => <QueueCard key={q.orderId} q={q} {...rest} />)}</ul>}
+    <section aria-label={t('agents.state.wait')} className="card overflow-hidden">
+      <div className="flex items-center gap-2 border-b border-border bg-surface-subtle px-4 py-2.5">
+        <h2 className="text-xs font-semibold text-fg-secondary">{t('agents.state.wait')}</h2>
+        {queue.length > 0 && (
+          <span className="rounded-full bg-surface px-1.5 py-px text-meta font-semibold tabular-nums text-fg ring-1 ring-inset ring-border">{queue.length}</span>
+        )}
+      </div>
+      <div className="p-3">
+        {queue.length === 0
+          ? <p className="text-xs text-fg-muted">{t('agentHub.queue.empty')}</p>
+          : <ul className="space-y-2">{queue.map(q => <QueueCard key={q.orderId} q={q} {...rest} />)}</ul>}
+      </div>
     </section>
   )
 }

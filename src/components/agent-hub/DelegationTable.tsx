@@ -13,7 +13,7 @@
 // 상태 변형(hover·열림 여부로 display 를 바꾸는) 유틸은 쓰지 않는다 — globals.css 끝의 반응형
 // 안전망이 named layer 를 이겨 조용히 죽는다(CLAUDE.md). 조정 버튼은 상시 노출이다.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, ChevronRight, Pencil } from 'lucide-react'
+import { ChevronRight, Pencil } from 'lucide-react'
 import type { AgentHub, HubRow } from '@/lib/domain/agentHub'
 import { ageLabel } from '@/lib/domain/seatmap'
 import { useStageLabel } from '@/components/wbs/StageLabelsProvider'
@@ -68,15 +68,17 @@ const OPS_BY_STATUS: Readonly<Record<string, readonly OpButton[]>> = {
  * 맨 끝 "여유" 열은 남는 폭을 먹는 자리라 손잡이를 두지 않는다.
  */
 const COLS = [
-  { key: 'check', label: 'agentHub.col.check', w: 38, min: 32 },
+  { key: 'check', label: 'agentHub.col.check', w: 44, min: 38 },
   { key: 'code', label: 'agentHub.col.code', w: 126, min: 80 },
   { key: 'name', label: 'agentHub.col.name', w: 296, min: 140 },
   { key: 'owner', label: 'agentHub.col.owner', w: 88, min: 60 },
-  { key: 'state', label: 'agentHub.col.state', w: 182, min: 128 },
+  { key: 'state', label: 'agentHub.col.state', w: 208, min: 140 },
   { key: 'reason', label: 'agentHub.col.reason', w: 116, min: 72 },
   { key: 'agent', label: 'agentHub.col.agent', w: 162, min: 92 },
   { key: 'ops', label: 'agentHub.col.ops', w: 176, min: 96 },
 ] as const satisfies ReadonlyArray<{ key: string; label: DictKey; w: number; min: number }>
+/** WBS(WbsGanttSheet) 와 같은 1단계(루트) 색 스트립 팔레트 — 루트 순서대로 순환(rootIdx % 길이). */
+const L1_BAND = ['#3b82f6', '#14b8a6', '#8b5cf6', '#f59e0b', '#f43f5e', '#22c55e', '#06b6d4', '#64748b'] as const
 type ColKey = (typeof COLS)[number]['key']
 const COL_W = Object.fromEntries(COLS.map(c => [c.key, c.w])) as Record<ColKey, number>
 const COL_MIN = Object.fromEntries(COLS.map(c => [c.key, c.min])) as Record<ColKey, number>
@@ -140,15 +142,40 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
   const [stageOpt, setStageOpt] = useState<ReadonlyMap<string, string | null>>(() => new Map())
   // 착수 대기 사유 전문을 펼친 행. 칩을 누르면 열린다.
   const [reasonOpen, setReasonOpen] = useState<string | null>(null)
-  // 표 보기 — 열 너비, 고정 범위(1=위임·코드, 2=작업까지), 밀도.
+  // 표 보기 — 열 너비, 고정 범위(1=위임·코드, 2=작업까지), 밀도(기본 false = WBS 40px 행 높이).
   const [colW, setColW] = useState<Record<ColKey, number>>(COL_W)
   const [freeze, setFreeze] = useState<1 | 2>(1)
-  const [dense, setDense] = useState(true)
+  const [dense, setDense] = useState(false)
   const [onlyWait, setOnlyWait] = useState(false)
 
   const byId = useMemo(() => new Map(rows.map(r => [r.itemId, r])), [rows])
   const leaves = useMemo(() => leafDescendants(rows), [rows])
   const serverValues = useMemo(() => new Map(rows.filter(r => r.isLeaf).map(r => [r.itemId, r.delegated] as const)), [rows])
+  // 1단계(루트) 순번·2단계(depth 1) 그룹 — WBS 의 좌측 색 띠와 1/2단계 가로 경계선을 같은 규칙으로 그린다.
+  const l1Index = useMemo(() => {
+    const rootIdx = new Map<string, number>()
+    let seq = 0
+    for (const r of rows) {
+      if (r.depth === 0 || !r.parentId || !byId.has(r.parentId)) rootIdx.set(r.itemId, seq++)
+    }
+    const out = new Map<string, number>()
+    for (const r of rows) {
+      let cur: HubRow | undefined = r
+      while (cur && !rootIdx.has(cur.itemId) && cur.parentId) cur = byId.get(cur.parentId)
+      out.set(r.itemId, (cur ? rootIdx.get(cur.itemId) : undefined) ?? 0)
+    }
+    return out
+  }, [rows, byId])
+  const l2GroupId = useMemo(() => {
+    const out = new Map<string, string | null>()
+    for (const r of rows) {
+      if (r.depth === 0) { out.set(r.itemId, null); continue }
+      let cur: HubRow | undefined = r
+      while (cur && cur.depth > 1 && cur.parentId) cur = byId.get(cur.parentId)
+      out.set(r.itemId, cur && cur.depth === 1 ? cur.itemId : null)
+    }
+    return out
+  }, [rows, byId])
 
   const pend = usePendingDelegations<HubDelegationsResult>({
     serverValues,
@@ -330,11 +357,11 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
 
   const seg = (f: HubFilter, label: string) => (
     <button type="button" data-hub-filter={f} aria-pressed={filter === f} onClick={() => onFilter(f)}
-      className={`rounded-md px-2 py-1 text-xs ${filter === f ? 'bg-action-soft text-action' : 'text-fg-secondary hover:bg-surface-subtle'}`}>{label}</button>
+      className={`rounded-(--radius-control) px-3 py-1 text-xs font-medium transition-[color,background-color] duration-(--motion-fast) ${filter === f ? 'bg-surface font-semibold text-fg shadow-(--shadow-card)' : 'text-fg-secondary hover:text-fg'}`}>{label}</button>
   )
   const tool = (on: boolean, label: string, title: string, onClick: () => void, extra?: Record<string, string>) => (
     <button type="button" aria-pressed={on} title={title} onClick={onClick} {...extra}
-      className={`rounded-md border px-2 py-1 text-meta ${on ? 'border-border-focus bg-action-soft text-action' : 'border-border text-fg-secondary hover:bg-surface-subtle'}`}>{label}</button>
+      className={`btn h-9 px-3 text-xs ${on ? 'border border-border-focus bg-action-soft text-action' : 'btn-ghost'}`}>{label}</button>
   )
 
   // 고정 열 판정 — 마지막 고정 열에만 경계 그림자를 붙인다.
@@ -353,10 +380,10 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
   let leafSeq = 0
 
   return (
-    <section aria-label={t('agentHub.table.aria')} className="rounded-xl border border-border bg-surface shadow-(--shadow-card) p-3">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+    <section aria-label={t('agentHub.table.aria')}>
+      <div data-hub-toolbar className="card mb-2 flex flex-wrap items-center justify-between gap-2 p-2 sm:mb-3 sm:p-2.5">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1" role="group" aria-label={t('agents.scope.aria')}>{seg('mine', t('agentHub.filter.mine'))}{seg('all', t('agents.scope.all'))}</div>
+          <div className="inline-flex items-center gap-0.5 rounded-(--radius-control) bg-surface-subtle p-0.5" role="group" aria-label={t('agents.scope.aria')}>{seg('mine', t('agentHub.filter.mine'))}{seg('all', t('agents.scope.all'))}</div>
           {tool(onlyWait, `${t('agentHub.onlyWait')}${waitCount ? ` ${waitCount}` : ''}`, t('agentHub.onlyWaitTitle'), () => setOnlyWait(v => !v), { 'data-hub-only-wait': '' })}
           {(pend.isPending || pend.saving) && (
             <span data-hub-pending className="inline-flex items-center gap-1 text-meta text-fg-secondary">
@@ -365,15 +392,14 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
             </span>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           {tool(dense, t('agentHub.dense'), t('agentHub.denseTitle'), () => { const v = !dense; setDense(v); saveView({ freeze, dense: v }) })}
           {tool(freeze === 2, t('agentHub.freezeName'), t('agentHub.freezeNameTitle'), () => { const v = freeze === 2 ? 1 : 2; setFreeze(v); saveView({ freeze: v, dense }) })}
           {tool(false, t('agentHub.resetWidths'), t('agentHub.resetWidthsTitle'), resetAll)}
         </div>
       </div>
-      <p className="mb-2 text-meta text-fg-muted">{t('agentHub.help')}</p>
-      {notice && <p data-hub-notice role="status" className="mb-2 rounded-md bg-pending-weak px-2 py-1 text-xs text-pending">{notice}</p>}
-      <div ref={boxRef} data-shift="0" onScroll={onScroll} style={boxVars} className={s.box}>
+      {notice && <p data-hub-notice role="status" className="mb-2 rounded-(--radius-control) border border-border bg-pending-weak px-3 py-2 text-xs text-pending">{notice}</p>}
+      <div ref={boxRef} data-shift="0" onScroll={onScroll} style={boxVars} className={cls('card', s.box)}>
         <table className={cls(s.table, dense && s.dense)} style={{ minWidth: `${totalW}px` }}>
           <colgroup>
             {COLS.map(c => <col key={c.key} data-col={c.key} style={{ width: `${colW[c.key]}px` }} />)}
@@ -394,7 +420,7 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
             </tr>
           </thead>
           <tbody>
-            {visible.map(r => {
+            {visible.map((r, idx) => {
               const checked = pend.value(r.itemId)
               const isBusy = busy.has(r.itemId)
               const err = rowErr.get(r.itemId), warn = rowWarn.get(r.itemId)
@@ -412,11 +438,22 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
               const noteOpen = noteOp?.itemId === r.itemId ? noteOp : null
               const confirmOpen = confirmOp?.itemId === r.itemId ? confirmOp : null
               const showReason = reasonOpen === r.itemId && r.waitReason !== null
-              const zebra = r.isLeaf && leafSeq++ % 2 === 1
+              const hasExtra = editing === r.itemId || !!noteOpen || !!confirmOpen || showReason || !!err || !!warn
+              const zebra = r.depth >= 2 && leafSeq++ % 2 === 1
+              const bandIdx = l1Index.get(r.itemId) ?? 0
+              const bandColor = L1_BAND[bandIdx % L1_BAND.length]
+              const nextRow = visible[idx + 1]
+              const isL1End = !nextRow || (l1Index.get(nextRow.itemId) ?? 0) !== bandIdx
+              const isL2End = !isL1End && l2GroupId.get(r.itemId) != null && l2GroupId.get(nextRow.itemId) !== l2GroupId.get(r.itemId)
+              const depthCls = r.depth === 0 ? s.depth0 : r.depth === 1 ? s.depth1 : zebra && s.zebra
+              const nameWeight = r.depth === 0 ? 'font-semibold text-fg' : r.depth === 1 ? 'font-medium text-fg' : 'text-fg'
+              const rowStyle = { '--l1-color': bandColor } as React.CSSProperties
               return [
-                <tr key={r.itemId} data-hub-row={r.itemId}
-                  className={cls(s.row, !r.isLeaf && s.band, zebra && s.zebra, r.order?.state === 'WAIT' && s.mark)}>
+                <tr key={r.itemId} data-hub-row={r.itemId} style={rowStyle}
+                  className={cls(s.row, depthCls, !hasExtra && isL1End && s.l1End, !hasExtra && isL2End && s.l2End)}>
                   <td className={colCls('check')}>
+                    <span aria-hidden data-l1-band={bandIdx % L1_BAND.length} className="pointer-events-none absolute inset-y-0 left-0 w-2.5" style={{ backgroundColor: bandColor }} />
+                    {r.order?.state === 'WAIT' && <span aria-hidden className="pointer-events-none absolute inset-y-0 left-2.5 w-1 bg-action" />}
                     {r.isLeaf
                       ? <input type="checkbox" data-hub-toggle checked={checked} disabled={!r.canToggle}
                           title={!r.canToggle ? t('agentHub.toggle.denied') : checked ? t('agentHub.toggle.offTitle') : t('agentHub.toggle.onTitle')} aria-label={fill(t('agentHub.toggle.aria'), { code: r.code })}
@@ -425,26 +462,31 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
                         ? <ParentCheckbox count={leaves.get(r.itemId)!.length} state={parentState(r)} onClick={() => toggleParent(r)} />
                         : null}
                   </td>
-                  <td className={cls(colCls('code'), 'font-mono text-meta text-fg-secondary')}>
+                  <td className={cls(colCls('code'), 'font-mono text-meta tabular-nums text-fg-muted')}>
                     <span className={s.trunc} title={r.code}>{r.code}</span>
                   </td>
                   <td className={colCls('name')}>
-                    <span data-hub-name style={{ paddingLeft: `${r.depth * 16}px` }} className="flex min-w-0 items-center gap-1">
-                      {!r.isLeaf && (
+                    {Array.from({ length: r.depth }, (_, i) => (
+                      <span key={i} aria-hidden data-indent-guide className="pointer-events-none absolute inset-y-0 w-px bg-border" style={{ left: 8 + i * 16 + 12 }} />
+                    ))}
+                    <span data-hub-name style={{ paddingLeft: `${r.depth * 16}px` }} className="flex min-w-0 items-center">
+                      {!r.isLeaf ? (
                         <button type="button" data-hub-fold aria-expanded={!folded.has(r.itemId)} aria-label={fill(t('agentHub.fold.aria'), { code: r.code })}
-                          onClick={() => setFolded(s2 => setWith(s2, r.itemId, !s2.has(r.itemId)))} className="-my-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-muted hover:text-fg">
-                          {folded.has(r.itemId) ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                          onClick={() => setFolded(s2 => setWith(s2, r.itemId, !s2.has(r.itemId)))} className="mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-fg-muted hover:bg-border hover:text-fg">
+                          <ChevronRight size={14} strokeWidth={2} className={`transition-transform duration-150 ${folded.has(r.itemId) ? '' : 'rotate-90'}`} />
                         </button>
+                      ) : (
+                        <span aria-hidden data-toggle-spacer className="mr-1 w-6 shrink-0" />
                       )}
                       {onSelect
                         ? <button type="button" data-hub-open={r.itemId} onClick={() => onSelect(r.itemId)}
-                            title={r.name} className={cls(s.trunc, 'min-w-0 text-left hover:underline', r.isLeaf ? 'text-fg' : 'font-semibold text-fg')}>{r.name}</button>
-                        : <span className={cls(s.trunc, 'min-w-0', r.isLeaf ? 'text-fg' : 'font-semibold text-fg')} title={r.name}>{r.name}</span>}
+                            title={r.name} className={cls(s.trunc, 'min-w-0 text-left hover:text-action hover:underline', nameWeight)}>{r.name}</button>
+                        : <span className={cls(s.trunc, 'min-w-0', nameWeight)} title={r.name}>{r.name}</span>}
                       {canEditPrompt && (
                         <button type="button" data-hub-prompt-edit aria-label={fill(t('agentHub.prompt.editAria'), { code: r.code })} disabled={isBusy}
                           onClick={() => { setEditing(r.itemId); setDraft(r.prompt ?? '') }}
                           title={r.prompt ? fill(t('agentHub.prompt.title'), { prompt: r.prompt }) : t('agentHub.prompt.emptyTitle')}
-                          className={cls('-my-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded hover:text-fg', r.prompt ? 'text-action' : 'text-fg-muted')}>
+                          className={cls('ml-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg hover:bg-border hover:text-fg', r.prompt ? 'text-action' : 'text-fg-muted')}>
                           <Pencil className="h-3 w-3" />
                         </button>
                       )}
@@ -460,7 +502,7 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
                             title={r.stageLocked
                               ? t('agentHub.stage.lockedTitle')
                               : t('agentHub.stage.title')}
-                            onChange={e => changeStage(r, e.target.value)} className="app-input h-6 min-w-0 shrink py-0 text-meta">
+                            onChange={e => changeStage(r, e.target.value)} className={cls('app-input w-auto min-w-[76px] shrink-0 px-2 py-0 text-meta', dense ? 'h-6' : 'h-7')}>
                             <option value="">{stageName(null, stageDefault(null))}</option>
                             {STAGE_CODES.map(c => <option key={c} value={c}>{stageName(c, stageDefault(c))}</option>)}
                           </select>
@@ -468,7 +510,7 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
                           ? <span data-hub-stage-text className="shrink-0 text-meta text-fg-secondary">{stageName(r.stage, stageDefault(r.stage))}</span>
                           : null}
                       {r.order
-                        ? <span className={`chip shrink-0 ${STATE_TONE[r.order.state]}`}>{t(STATE_LABEL_KEY[r.order.state])}</span>
+                        ? <span className={`chip shrink-0 ${STATE_TONE[r.order.state]}`}><span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" />{t(STATE_LABEL_KEY[r.order.state])}</span>
                         : <span className="shrink-0 text-fg-muted">{NO_ORDER}</span>}
                     </span>
                   </td>
@@ -501,16 +543,18 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
                                 ? { kind: 'approve', orderId, expectedReportId: r.order?.reportId ?? null }
                                 : { kind: b.kind, orderId } as HubProcessOp)
                             }}
-                            className={`btn h-6 shrink-0 whitespace-nowrap px-2 text-meta ${b.kind === 'approve' ? 'btn-primary' : 'btn-ghost'}`}>{t(OP_LABEL_KEY[b.kind])}</button>
+                            className={`btn shrink-0 whitespace-nowrap px-2 text-meta ${dense ? 'h-6' : 'h-7'} ${b.kind === 'approve' ? 'btn-primary' : 'btn-ghost'}`}>{t(OP_LABEL_KEY[b.kind])}</button>
                         ))}
                       </span>
                     )}
                   </td>
                   <td />
                 </tr>,
-                (editing === r.itemId || noteOpen || confirmOpen || showReason || err || warn) ? (
-                  <tr key={`${r.itemId}-x`} data-hub-row-extra={r.itemId} className={s.extra}>
-                    <td colSpan={9} className="pb-2 pl-8">
+                hasExtra ? (
+                  <tr key={`${r.itemId}-x`} data-hub-row-extra={r.itemId} style={rowStyle}
+                    className={cls(s.extra, isL1End && s.l1End, isL2End && s.l2End)}>
+                    <td colSpan={9}>
+                      <span aria-hidden className="pointer-events-none absolute inset-y-0 left-0 w-2.5" style={{ backgroundColor: bandColor }} />
                       {showReason && r.waitReason && (
                         <p data-hub-reason-text className="mb-1 text-meta leading-relaxed text-fg-secondary">{r.waitReason.text}</p>
                       )}
@@ -560,6 +604,7 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
           </tbody>
         </table>
       </div>
+      <p className="mt-2 rounded-xl border border-border/70 bg-surface/70 px-3 py-2 text-meta text-fg-muted">{t('agentHub.help')}</p>
     </section>
   )
 }
