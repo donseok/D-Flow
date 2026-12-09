@@ -55,22 +55,27 @@ export function AgentHero({ nav, projectName, title, lede, tiles, aside }: {
   )
 }
 
-export function AgentFrame({ projectId, nav, projectName, title, lede, tiles, tools, children }: {
+export function AgentFrame({ projectId, nav, projectName, title, lede, tiles, tools, variant = 'document', flush = false, children }: {
   /** 프로젝트 화면이면 그 프로젝트의 탭을 단다. 전체 스튜디오처럼 프로젝트가 없는 화면은 nav 를 직접 준다. */
   projectId?: string; nav?: HeroNav
   /** 제목 위 eyebrow — 프로젝트 화면은 프로젝트명. */
   projectName: string; title: string; lede: ReactNode; tiles: HeroTile[]
   /** 이 화면에만 있는 조작부 — 헤더 아래 고정 줄. */
   tools?: ReactNode
+  /** 채움형('fill')이면 WBS 처럼 본문 그리드만 스크롤하고 머리·도구 줄을 고정한다. */
+  variant?: 'document' | 'fill'
+  flush?: boolean
   children: ReactNode
 }) {
   const compact = useCompactViewport()
   const navFor: HeroNav = nav ?? (tone => projectId === undefined ? null : <AgentTabs projectId={projectId} tone={tone} />)
   // 탭은 pinned 한 곳에만 — 컴팩트에서 AgentHero 대신 PageHeader 제목만(타일·막대는 조건부 렌더). 머리와 도구 줄에 탭이 두 번 나오지 않는다
   const tabs = navFor('light')
-  const pinned = tabs || tools ? <div data-agent-tools className="flex flex-wrap items-center gap-x-3 gap-y-2">{tabs}{tools}</div> : undefined
+  const pinned = tabs || tools
+    ? <div data-agent-tools className={`flex flex-wrap items-center gap-x-3 gap-y-2 ${variant === 'fill' ? 'pb-2' : ''}`}>{tabs}{tools}</div>
+    : undefined
   return (
-    <ProjectPageShell hero={compact ? <PageHeader title={title} /> : <AgentHero nav={null} projectName={projectName} title={title} lede={lede} tiles={tiles} />} pinned={pinned}>
+    <ProjectPageShell variant={variant} flush={flush} hero={compact ? <PageHeader title={title} /> : <AgentHero nav={null} projectName={projectName} title={title} lede={lede} tiles={tiles} />} pinned={pinned}>
       {children}
     </ProjectPageShell>
   )

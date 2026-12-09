@@ -380,8 +380,8 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
   let leafSeq = 0
 
   return (
-    <section aria-label={t('agentHub.table.aria')}>
-      <div data-hub-toolbar className="card mb-2 flex flex-wrap items-center justify-between gap-2 p-2 sm:mb-3 sm:p-2.5">
+    <section aria-label={t('agentHub.table.aria')} className="flex min-h-0 flex-1 flex-col">
+      <div data-hub-toolbar className="card mb-2 flex shrink-0 flex-wrap items-center justify-between gap-2 p-2 sm:mb-2.5 sm:p-2.5">
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex items-center gap-0.5 rounded-(--radius-control) bg-surface-subtle p-0.5" role="group" aria-label={t('agents.scope.aria')}>{seg('mine', t('agentHub.filter.mine'))}{seg('all', t('agents.scope.all'))}</div>
           {tool(onlyWait, `${t('agentHub.onlyWait')}${waitCount ? ` ${waitCount}` : ''}`, t('agentHub.onlyWaitTitle'), () => setOnlyWait(v => !v), { 'data-hub-only-wait': '' })}
@@ -398,8 +398,8 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
           {tool(false, t('agentHub.resetWidths'), t('agentHub.resetWidthsTitle'), resetAll)}
         </div>
       </div>
-      {notice && <p data-hub-notice role="status" className="mb-2 rounded-(--radius-control) border border-border bg-pending-weak px-3 py-2 text-xs text-pending">{notice}</p>}
-      <div ref={boxRef} data-shift="0" onScroll={onScroll} style={boxVars} className={cls('card', s.box)}>
+      {notice && <p data-hub-notice role="status" className="mb-2 shrink-0 rounded-(--radius-control) border border-border bg-pending-weak px-3 py-2 text-xs text-pending">{notice}</p>}
+      <div ref={boxRef} data-shift="0" onScroll={onScroll} style={boxVars} className={cls('card min-h-0 flex-1', s.box)}>
         <table className={cls(s.table, dense && s.dense)} style={{ minWidth: `${totalW}px` }}>
           <colgroup>
             {COLS.map(c => <col key={c.key} data-col={c.key} style={{ width: `${colW[c.key]}px` }} />)}
@@ -604,7 +604,7 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
           </tbody>
         </table>
       </div>
-      <p className="mt-2 rounded-xl border border-border/70 bg-surface/70 px-3 py-2 text-meta text-fg-muted">{t('agentHub.help')}</p>
+      <p className="mt-2 shrink-0 rounded-xl border border-border/70 bg-surface/70 px-3 py-1.5 text-meta text-fg-muted">{t('agentHub.help')}</p>
     </section>
   )
 }

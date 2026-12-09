@@ -4,11 +4,12 @@
    globals.css 를 건드리지 않으려고 모듈로 두며, 색은 전부 globals.css 의 기존 토큰을 참조한다.
    상태 변형 display 유틸을 쓰지 않는다(안전망). */
 
-/* 스크롤 상자 — .card 가 테두리·반경·그림자를 담당하고 여기서는 스크롤과 높이만 관리한다(이중 박스 제거). */
+/* 스크롤 상자 — .card 가 테두리·반경·그림자를 담당하고 채움형(PageFrame variant="fill") 안 남은 높이를 채워
+   표 본문만 상하·좌우 스크롤한다(WBS data-wbs-scroll-region 과 같은 구조). */
 .box {
   position: relative;
   overflow: auto;
-  max-height: clamp(360px, 72vh, 800px);
+  min-height: 180px;
   overscroll-behavior-x: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--color-border-input) var(--color-surface-subtle);

@@ -185,24 +185,24 @@ export function AgentHubView({ initial, wbs, timeZone, showTimeZone = false }: {
 
   return (
     <StageLabelsProvider labels={wbs.stageLabels}>
-    <AgentFrame projectId={hub.projectId} projectName={hub.projectName} title={t('agentHub.title')} lede={lede} tiles={tiles} tools={tools}>
-      <div className="space-y-4">
-        {wbs.membersError && <RosterLoadError error={wbs.membersError} />}
+    <AgentFrame variant="fill" flush projectId={hub.projectId} projectName={hub.projectName} title={t('agentHub.title')} lede={lede} tiles={tiles} tools={tools}>
+      <div className="flex h-full min-h-0 flex-col gap-2.5">
+        {wbs.membersError && <div className="shrink-0"><RosterLoadError error={wbs.membersError} /></div>}
         <DelegationTable rows={hub.rows} projectId={hub.projectId} isAdmin={hub.viewer.isAdmin} filter={filter} onFilter={setFilter}
           nowMs={nowMs} onHub={applyHub} onChanged={refresh} onSelect={setSelectedId} />
         <ApprovalQueue queue={hub.queue} projectId={hub.projectId} isAdmin={hub.viewer.isAdmin} onHub={applyHub} onChanged={refresh} timeZone={timeZone} showTimeZone={showTimeZone} />
         {selectedId && wbs.calendarError && (
-          <div data-hub-detail-unavailable>
+          <div data-hub-detail-unavailable className="shrink-0">
             <ConfigLoadError error={wbs.calendarError.error} keyName={wbs.calendarError.key} />
           </div>
         )}
         {selectedItem && wbs.levelLabels === null && (
-          <div data-hub-detail-unavailable>
+          <div data-hub-detail-unavailable className="shrink-0">
             <ConfigLoadError error={wbs.levelsError?.error ?? ''} keyName={wbs.levelsError?.key ?? 'core.level_labels'} />
           </div>
         )}
         {/* [RF5] 근무일을 찾지 못하면 일정 계산을 건너뛴다 — 간트와 같은 문구로 그 사유를 보인다(A-3 리뷰 P3) */}
-        {selectedItem && schedule.calendarError && <p role="status" data-hub-no-workday className="text-[12px] text-danger">{t('wbs.noWorkday')}</p>}
+        {selectedItem && schedule.calendarError && <p role="status" data-hub-no-workday className="shrink-0 text-[12px] text-danger">{t('wbs.noWorkday')}</p>}
         {selectedItem && wbs.levelLabels !== null && (
           <RowDetailPanel
             item={selectedItem}

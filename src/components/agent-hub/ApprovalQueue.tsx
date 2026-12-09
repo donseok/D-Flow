@@ -112,18 +112,22 @@ function QueueCard({ q, projectId, isAdmin, onHub, onChanged, timeZone, showTime
 
 export function ApprovalQueue({ queue, ...rest }: Props) {
   const { t } = useLocale()
-  return (
-    <section aria-label={t('agents.state.wait')} className="card overflow-hidden">
-      <div className="flex items-center gap-2 border-b border-border bg-surface-subtle px-4 py-2.5">
+  if (queue.length === 0) {
+    return (
+      <section aria-label={t('agents.state.wait')} className="card flex shrink-0 items-center justify-between gap-2 px-4 py-2.5">
         <h2 className="text-xs font-semibold text-fg-secondary">{t('agents.state.wait')}</h2>
-        {queue.length > 0 && (
-          <span className="rounded-full bg-surface px-1.5 py-px text-meta font-semibold tabular-nums text-fg ring-1 ring-inset ring-border">{queue.length}</span>
-        )}
+        <p className="text-xs text-fg-muted">{t('agentHub.queue.empty')}</p>
+      </section>
+    )
+  }
+  return (
+    <section aria-label={t('agents.state.wait')} className="card shrink-0 overflow-hidden">
+      <div className="flex items-center gap-2 border-b border-border bg-surface-subtle px-4 py-2">
+        <h2 className="text-xs font-semibold text-fg-secondary">{t('agents.state.wait')}</h2>
+        <span className="rounded-full bg-surface px-1.5 py-px text-meta font-semibold tabular-nums text-fg ring-1 ring-inset ring-border">{queue.length}</span>
       </div>
-      <div className="p-3">
-        {queue.length === 0
-          ? <p className="text-xs text-fg-muted">{t('agentHub.queue.empty')}</p>
-          : <ul className="space-y-2">{queue.map(q => <QueueCard key={q.orderId} q={q} {...rest} />)}</ul>}
+      <div className="max-h-[30vh] overflow-y-auto p-3">
+        <ul className="space-y-2">{queue.map(q => <QueueCard key={q.orderId} q={q} {...rest} />)}</ul>
       </div>
     </section>
   )

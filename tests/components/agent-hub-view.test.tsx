@@ -210,6 +210,11 @@ describe('AgentHubView', () => {
     expect(refresh).not.toHaveBeenCalled()
   })
 
+  it('WBS 와 같은 채움형 프레임(data-frame="fill")을 써서 페이지 전체가 아닌 표 영역만 스크롤된다', () => {
+    act(() => root.render(<AgentHubView initial={hub()} wbs={wbs()} timeZone="Asia/Seoul" />))
+    expect(host.querySelector('[data-frame="fill"]')).not.toBeNull()
+    expect(host.querySelector('[data-frame="document"]')).toBeNull()
+  })
   it('허브 컴포넌트는 router.refresh 를 쓰지 않는다(스펙 §7)', () => {
     // §7 의 금지는 허브 자체 흐름(잦은 위임 토글이 WBS 전체를 다시 그리지 못하게 하는 성능 예산)에 대한 것이다.
     // 이 검사는 agent-hub 소유 컴포넌트만 훑는다. 이름 클릭으로 여는 RowDetailPanel 은 components/wbs 소속이라
