@@ -84,7 +84,7 @@ export function LaneBoard({ map, selectedId, nowMs, busyOrderId, showFloorName, 
                   aria-label={`${seat.code} ${seat.name} ${t(STATE_LABEL[seat.state])}`}
                   onClick={() => onSelect(seat.orderId)}>
                   <span className={css.cardTop}>
-                    <Sprite character={seat.character} anim={seat.anim} />
+                    <Sprite character={seat.character} anim={seat.anim} seed={seat.agent ?? seat.orderId} />
                     <span className={css.cardText}>
                       <span className={css.cardZone}>{showFloorName ? `${floorName} · ${zoneLabel}` : zoneLabel}</span>
                       <span className={css.deskName}>{seat.code} {seat.name}</span>

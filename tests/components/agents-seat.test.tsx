@@ -4,6 +4,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Sprite } from '@/components/agents/Sprite'
+import { PORTRAIT_POOL, pickPortrait } from '@/components/agents/portraitPool'
 import { SeatCard, seatMetaLine, STATE_LABEL } from '@/components/agents/Seat'
 import { ZoneBlock } from '@/components/agents/ZoneBlock'
 import { FloorCard } from '@/components/agents/FloorCard'
@@ -33,53 +34,72 @@ beforeEach(() => { host = document.createElement('div'); document.body.appendChi
 afterEach(() => { act(() => root.unmount()); host.remove() })
 
 describe('Sprite', () => {
-  it('캐릭터·동작으로 배경 이미지와 프레임 수 클래스를 정한다', () => {
+  it('캐릭터·동작별 실사 포트레이트와 상태 VFX 오버레이를 그린다', () => {
     act(() => root.render(<Sprite character="cat" anim="idle_coffee" />))
     const el = host.querySelector('[data-sprite]') as HTMLElement
-    expect(el.style.backgroundImage).toContain('/sprites/cat/idle_coffee.png')
-    expect(el.dataset.frames).toBe('6')
-    expect(el.style.getPropertyValue('--frames')).toBe('6')
-    expect(el.style.getPropertyValue('--fps')).toBe('2')
+    const img = el.querySelector('img') as HTMLImageElement
+    expect(el.dataset.character).toBe('cat')
+    expect(el.dataset.anim).toBe('idle_coffee')
+    expect(el.dataset.still).toBeUndefined()
+    expect(img.getAttribute('src')).toBe('/agent-portraits/cat-relax.webp')
+    expect(el.querySelector('svg')).not.toBeNull()
   })
-  it('empty 는 공용 빈 의자 1프레임', () => {
+  it('empty 는 공용 빈 스튜디오 책상 이미지를 그린다', () => {
     act(() => root.render(<Sprite character="cat" anim="empty" />))
     const el = host.querySelector('[data-sprite]') as HTMLElement
-    expect(el.style.backgroundImage).toContain('/sprites/empty.png')
-    expect(el.dataset.frames).toBe('1')
+    const img = el.querySelector('img') as HTMLImageElement
+    expect(el.dataset.character).toBe('empty')
+    expect(el.dataset.anim).toBe('empty')
+    expect(img.getAttribute('src')).toBe('/agent-portraits/empty.webp')
   })
-  it('되감기는 stale 에만 붙는다 — 다른 동작은 양 끝이 극단이 아니라 주기만 두 배가 된다', () => {
-    act(() => root.render(<Sprite character="cat" anim="stale" />))
-    expect((host.querySelector('[data-sprite]') as HTMLElement).dataset.alt).toBe('1')
-    for (const a of ['typing', 'blocked', 'idle_look', 'rejected'] as const) {
-      act(() => root.render(<Sprite character="cat" anim={a} />))
-      expect((host.querySelector('[data-sprite]') as HTMLElement).dataset.alt).toBeUndefined()
-    }
-  })
-  it('글자가 그려진 세 동작만 좌우 반전을 되돌린다', () => {
-    for (const a of ['blocked', 'stale', 'rejected'] as const) {
+  it('방향성 기호(? · Zzz · ✕ · ✓)가 든 동작만 오른쪽 줄 좌우 반전을 되돌린다', () => {
+    for (const a of ['blocked', 'stale', 'rejected', 'done'] as const) {
       act(() => root.render(<Sprite character="cat" anim={a} />))
       expect((host.querySelector('[data-sprite]') as HTMLElement).dataset.glyph).toBe('1')
     }
-    act(() => root.render(<Sprite character="cat" anim="typing" />))
-    expect((host.querySelector('[data-sprite]') as HTMLElement).dataset.glyph).toBeUndefined()
+    for (const a of ['typing', 'design', 'verify', 'refactor', 'idle_coffee', 'idle_stretch', 'idle_look', 'waiting', 'empty'] as const) {
+      act(() => root.render(<Sprite character="cat" anim={a} />))
+      expect((host.querySelector('[data-sprite]') as HTMLElement).dataset.glyph).toBeUndefined()
+    }
   })
-  it('done 은 작업한 캐릭터의 기지개 시트 가운데 장에 멈추고, waiting 은 두리번 시트 실루엣이다(안 A)', () => {
+  it('done 은 정지 포즈(still)로, waiting 은 블루프린트 고스트(ghost)로 그린다', () => {
     act(() => root.render(<Sprite character="cat" anim="done" />))
     const d = host.querySelector('[data-sprite]') as HTMLElement
-    expect(d.style.backgroundImage).toContain('/sprites/cat/idle_stretch.png')
+    expect(d.dataset.character).toBe('cat')
     expect(d.dataset.still).toBe('1')
     expect(d.dataset.anim).toBe('done')
-    expect(d.style.getPropertyValue('--pose-frame')).toBe('2') // 5장 중 가운데
+    expect(d.querySelector('img')?.getAttribute('src')).toBe('/agent-portraits/cat-relax.webp')
     act(() => root.render(<Sprite character="dog" anim="waiting" />))
     const w = host.querySelector('[data-sprite]') as HTMLElement
-    expect(w.style.backgroundImage).toContain('/sprites/dog/idle_look.png')
+    expect(w.dataset.character).toBe('dog')
     expect(w.dataset.ghost).toBe('1')
     expect(w.dataset.still).toBeUndefined()
-    expect(w.dataset.frames).toBe('6')
+    expect(w.querySelector('img')?.getAttribute('src')).toBe('/agent-portraits/dog-work.webp')
   })
   it('reduceMotion 이면 정지 표식', () => {
     act(() => root.render(<Sprite character="cat" anim="typing" reduceMotion />))
     expect((host.querySelector('[data-sprite]') as HTMLElement).dataset.still).toBe('1')
+  })
+  it('5종 캐릭터 × 13종 동작 조합이 모두 예외 없이 포트레이트와 오버레이를 그린다', () => {
+    const chars = ['bot', 'cat', 'dog', 'human_m', 'human_f'] as const
+    const anims = ['typing', 'design', 'verify', 'refactor', 'idle_coffee', 'idle_stretch', 'idle_look', 'blocked', 'stale', 'rejected', 'done', 'waiting', 'empty'] as const
+    for (const c of chars) {
+      for (const a of anims) {
+        act(() => root.render(<Sprite character={c} anim={a} />))
+        expect(host.querySelector('[data-sprite] img')?.getAttribute('src')).toMatch(/^\/agent-portraits\/.+\.webp$/)
+        expect(host.querySelector('[data-sprite] svg')).not.toBeNull()
+      }
+    }
+  })
+  it('seed 가 주어지면 전체 PORTRAIT_POOL 에서 결정적으로 배정한다 — 같은 seed 는 늘 같은 인물, 풀 전체가 쓰인다', () => {
+    const a = pickPortrait('cat', 'jerry/mbp/w1')
+    const b = pickPortrait('dog', 'jerry/mbp/w1')
+    expect(a.id).toBe(b.id)
+    const seen = new Set<string>()
+    for (let i = 1; i <= 40; i++) seen.add(pickPortrait('cat', `team/pc/w${i}`).id)
+    expect(seen.size).toBe(PORTRAIT_POOL.length)
+    act(() => root.render(<Sprite character="cat" anim="typing" seed="jerry/mbp/w1" />))
+    expect((host.querySelector('[data-sprite]') as HTMLElement).dataset.portrait).toBe(a.id)
   })
 })
 

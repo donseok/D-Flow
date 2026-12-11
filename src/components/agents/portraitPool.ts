@@ -1,0 +1,100 @@
+// src/components/agents/portraitPool.ts — 수십 명 규모 프로젝트까지 확장 가능한 정적 실사 포트레이트 풀.
+// 런타임 외부 API 호출·비용 0원. public/agent-portraits/*.webp 에 인물을 추가하고 PORTRAIT_POOL 에
+// 한 줄만 등록하면 agentId(seed) FNV-1a 해시가 자동으로 전체 풀에 균등·결정적으로 배정한다.
+import { fnv1a32, type AnimName, type CharacterName } from '@/lib/domain/seatState'
+
+export interface PortraitProfile {
+  /** 고유 인물 ID (예: p01 · p02 … p30). */
+  id: string
+  /** 기본 업무 포즈(필수). 나머지 표정 포즈는 있으면 쓰고 없으면 자연스럽게 기본 컷으로 폴백한다. */
+  work: string
+  relax?: string
+  blocked?: string
+  stale?: string
+}
+
+export const EMPTY_PORTRAIT = '/agent-portraits/empty.webp'
+
+/**
+ * 20대 남녀 스튜디오 실사 인물 풀(340x310 3.3x 레티나 WebP, 장당 ~15KB).
+ * 앞 5개는 seed 가 없는 구형 호출부·단위 테스트의 CharacterName(5종) 폴백 기준선과 1:1 대응한다.
+ * 인원을 24~36명 이상으로 늘릴 때는 이 배열 끝에 항목만 추가하면 된다.
+ */
+export const PORTRAIT_POOL: readonly PortraitProfile[] = [
+  {
+    id: 'p01', // bot — 지우 (스카이블루 셔츠 · 화이트 헤드폰)
+    work: '/agent-portraits/bot-work.webp',
+    relax: '/agent-portraits/bot-relax.webp',
+  },
+  {
+    id: 'p02', // cat — 하린 (세이지 틸 가디건 · 슬림 안경 · 4종 포즈)
+    work: '/agent-portraits/cat-work.webp',
+    relax: '/agent-portraits/cat-relax.webp',
+    blocked: '/agent-portraits/cat-blocked.webp',
+    stale: '/agent-portraits/cat-stale.webp',
+  },
+  {
+    id: 'p03', // dog — 준호 (코발트 니트 스웨터 · 손 들기 포즈)
+    work: '/agent-portraits/dog-work.webp',
+    blocked: '/agent-portraits/dog-blocked.webp',
+  },
+  {
+    id: 'p04', // human_m — 도윤 (네이비 오버셔츠 · 슬림 안경)
+    work: '/agent-portraits/human_m-work.webp',
+    relax: '/agent-portraits/human_m-relax.webp',
+  },
+  {
+    id: 'p05', // human_f — 서연 (하이 포니테일 · 아이보리 블레이저 시크룩)
+    work: '/agent-portraits/human_f-work.webp',
+  },
+  {
+    id: 'p06', // 수아 (웨이브 중단발 · 크림 니트 가디건)
+    work: '/agent-portraits/p06-work.webp',
+    relax: '/agent-portraits/p06-relax.webp',
+  },
+]
+
+const LEGACY_INDEX: Record<CharacterName, number> = {
+  bot: 0,
+  cat: 1,
+  dog: 2,
+  human_m: 3,
+  human_f: 4,
+}
+
+/** 해시 뒤섞기(murmur3 fmix32) — w1·w2·w3 처럼 끝 글자만 다른 시드도 100인 풀에 고르게 흩어지게. */
+function mixHash(s: string): number {
+  let h = fnv1a32(s)
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0
+  return (h ^ (h >>> 16)) >>> 0
+}
+
+/**
+ * seed(agentId 등 고유 신원)가 있으면 전체 PORTRAIT_POOL 에서 결정적으로 인물을 고른다.
+ * 같은 에이전트는 평면도 · 상태 레인 · 에이전트 보기 어디서든 항상 같은 인물이다.
+ * seed 가 비어 있으면 기존 CharacterName(5종) 기준 인물로 폴백한다.
+ */
+export function pickPortrait(character: CharacterName, seed?: string | null): PortraitProfile {
+  const key = seed?.trim()
+  if (key) return PORTRAIT_POOL[mixHash(key) % PORTRAIT_POOL.length]
+  return PORTRAIT_POOL[LEGACY_INDEX[character] % PORTRAIT_POOL.length]
+}
+
+/** 인물의 현재 동작에 가장 어울리는 실사 포트레이트 경로를 고른다. */
+export function portraitSrc(profile: PortraitProfile, anim: AnimName): string {
+  if (anim === 'empty') return EMPTY_PORTRAIT
+  switch (anim) {
+    case 'idle_coffee':
+    case 'idle_stretch':
+    case 'idle_look':
+    case 'done':
+      return profile.relax ?? profile.work
+    case 'blocked':
+      return profile.blocked ?? profile.relax ?? profile.work
+    case 'stale':
+      return profile.stale ?? profile.work
+    default:
+      return profile.work
+  }
+}

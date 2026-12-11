@@ -69,7 +69,7 @@ export function SeatCard({ seat, side, selected, nowMs, busy, onSelect, onOp }: 
     <div className={`${css.seat} ${side === 'left' ? css.seatLeft : css.seatRight}`}>
       <div className={css.chair}>
         <span className={css.phaseSlot}><SeatHead seat={seat} nowMs={nowMs} /></span>
-        <Sprite character={seat.character} anim={seat.anim} />
+        <Sprite character={seat.character} anim={seat.anim} seed={seat.agent ?? seat.orderId} />
       </div>
       <div className={css.desk} data-state={seat.state} data-rejected={seat.rejected ? '1' : undefined}
         data-selected={selected ? '1' : undefined} data-owner={owner?.kind}>

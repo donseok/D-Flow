@@ -172,7 +172,7 @@ function Desk({ desk, host, nowMs, timeZone, selected, onSelect }: {
         <span className="relative flex flex-col items-center pb-2.5 pt-2"
           style={{ background: `linear-gradient(180deg, color-mix(in srgb, ${tone.color} 16%, var(--color-surface)), var(--color-surface))`, '--sm-cell-w': '102px', '--sm-cell-h': '93px' } as React.CSSProperties}>
           <span className="flex h-[58px] w-full items-end justify-center px-2">{topBubble(desk, host, nowMs, chatter, timeZone)}</span>
-          <span className={desk.kind === 'empty' ? 'opacity-60' : ''}><Sprite character={look.character} anim={look.anim} /></span>
+          <span className={desk.kind === 'empty' ? 'opacity-60' : ''}><Sprite character={look.character} anim={look.anim} seed={desk.raw ?? desk.key} /></span>
           <span className="flex h-[26px] items-end justify-center"><Nameplate desk={desk} /></span>
         </span>
         <span className={`flex flex-col gap-1 px-3 pb-3 pt-2 ${mine ? 'bg-action-soft' : ''}`}>
@@ -335,7 +335,7 @@ function Profile({ desk, host, nowMs, timeZone }: { desk: RosterDesk; host: Rost
       <div className="flex items-center gap-4">
         <span className="grid shrink-0 place-items-center rounded-2xl"
           style={{ background: `color-mix(in srgb, ${tone.color} 16%, var(--color-surface))`, '--sm-cell-w': '102px', '--sm-cell-h': '93px' } as React.CSSProperties}>
-          <Sprite character={look.character} anim={look.anim} />
+          <Sprite character={look.character} anim={look.anim} seed={desk.raw ?? desk.key} />
         </span>
         <div className="min-w-0">
           <p className="font-mono text-meta text-fg-muted">{host.label}</p>

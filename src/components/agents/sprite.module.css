@@ -1,0 +1,296 @@
+/* src/components/agents/sprite.module.css — D-Flow 실사 스튜디오 인물 포트레이트 & 상태 모션.
+   GPU 합성 속성(transform·opacity)만 써서 60fps 로 부드럽게 움직이고,
+   data-still="1" 과 prefers-reduced-motion 에서는 정지 포즈로 멈춘다. */
+
+.wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--sm-cell-w, 102px);
+  height: var(--sm-cell-h, 93px);
+  flex-shrink: 0;
+  user-select: none;
+}
+
+/* 스튜디오 라이브 캠 프레임 — 둥근 카드 + 미세 글래스 보더 + 상태 링 */
+.frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: clamp(10px, 14%, 15px);
+  overflow: hidden;
+  background: #EEF2F7;
+  border: 2px solid #E1E6EE;
+  box-shadow: 0 2px 8px rgba(16, 24, 40, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.photo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 28%;
+  transform-origin: 50% 42%;
+  pointer-events: none;
+}
+
+/* 상단 자연광 미세 반사 베벨 */
+.glass {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45);
+  pointer-events: none;
+}
+
+/* 모니터 화면 빛 반사 스윕 레이어 */
+.sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+
+/* 프레임 바깥까지 자연스럽게 걸치는 벡터 상태 VFX 오버레이 */
+.fx {
+  position: absolute;
+  inset: -4px;
+  width: calc(100% + 8px);
+  height: calc(100% + 8px);
+  pointer-events: none;
+  overflow: visible;
+}
+
+/* ── 상태별 프레임 톤 & 미세 생동감 모션 ── */
+
+/* 1) typing (구현/코딩) — 코발트-스카이 링 + 모니터 빛 깜빡임 + 자연 호흡 */
+.animTyping .frame {
+  border-color: #5DB1E5;
+  box-shadow: 0 3px 12px -4px rgba(36, 86, 230, 0.26), 0 0 0 2px rgba(93, 177, 229, 0.16);
+}
+.animTyping .photo {
+  animation: dfLiveWork 3.2s ease-in-out infinite;
+}
+.animTyping .sheen {
+  background: linear-gradient(115deg, transparent 35%, rgba(91, 215, 231, 0.22) 52%, transparent 70%);
+  animation: dfSheen 2.8s ease-in-out infinite;
+}
+
+/* 2) design (설계) — 스튜디오 바이올렛 링 */
+.animDesign .frame {
+  border-color: #A58BF0;
+  box-shadow: 0 3px 12px -4px rgba(139, 92, 246, 0.28), 0 0 0 2px rgba(165, 139, 240, 0.18);
+}
+.animDesign .photo {
+  animation: dfLiveBreathe 3.8s ease-in-out infinite;
+}
+
+/* 3) verify (검증) — 에메랄드 링 + 스캔 광선 */
+.animVerify .frame {
+  border-color: #4FC07E;
+  box-shadow: 0 3px 12px -4px rgba(16, 185, 129, 0.26), 0 0 0 2px rgba(79, 192, 126, 0.18);
+}
+.animVerify .photo {
+  animation: dfLiveBreathe 3.6s ease-in-out infinite;
+}
+.animVerify .sheen {
+  background: linear-gradient(180deg, transparent 30%, rgba(52, 211, 153, 0.26) 50%, transparent 70%);
+  animation: dfScanBeam 2.6s ease-in-out infinite;
+}
+
+/* 4) refactor (리팩터) — 민트 틸 링 + 반짝임 */
+.animRefactor .frame {
+  border-color: #2FB8AC;
+  box-shadow: 0 3px 12px -4px rgba(13, 148, 136, 0.26), 0 0 0 2px rgba(47, 184, 172, 0.18);
+}
+.animRefactor .photo {
+  animation: dfLiveBreathe 3.4s ease-in-out infinite;
+}
+
+/* 5~7) WAIT (커피 · 기지개 · 둘러보기) — 따스한 앰버/세이지 스튜디오 톤 */
+.animCoffee .frame,
+.animStretch .frame {
+  border-color: #F0B068;
+  box-shadow: 0 3px 12px -4px rgba(240, 176, 104, 0.34), 0 0 0 2px rgba(240, 176, 104, 0.16);
+}
+.animLook .frame {
+  border-color: #CBD5E1;
+  box-shadow: 0 2px 10px -3px rgba(16, 24, 40, 0.12);
+}
+.animCoffee .photo { animation: dfCozyFloat 4s ease-in-out infinite; }
+.animStretch .photo { animation: dfStretchZoom 3.6s ease-in-out infinite; }
+.animLook .photo { animation: dfLookPan 5.4s ease-in-out infinite; }
+
+/* 8) blocked (결정 대기) — 앰버 경고 펄스 링 + ? 배지 */
+.animBlocked .frame {
+  border-color: #F59E0B;
+  animation: dfBlockedRing 2s ease-in-out infinite;
+}
+.animBlocked .photo {
+  animation: dfLiveBreathe 2.8s ease-in-out infinite;
+}
+
+/* 9) stale (무응답 · 졸기) — 차분한 수면 쿨 틴트 + Zzz */
+.animStale .frame {
+  border-color: #94A3B8;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.1);
+}
+.animStale .photo {
+  filter: saturate(0.74) brightness(0.93) contrast(0.96);
+  animation: dfSleepDrift 4.4s ease-in-out infinite;
+}
+
+/* 10) rejected (반려 · 재작업) — 코랄 경고 링 + 식은땀 + ✕ 도장 */
+.animRejected .frame {
+  border-color: #D8563E;
+  box-shadow: 0 3px 12px -4px rgba(216, 86, 62, 0.3), 0 0 0 2px rgba(216, 86, 62, 0.16);
+}
+.animRejected .photo {
+  animation: dfRejectNudge 2.8s ease-in-out infinite;
+}
+
+/* 11) done (머지 완료) — 에메랄드 완료 링 + 정지 포즈 */
+.animDone .frame {
+  border-color: #10B981;
+  box-shadow: 0 3px 12px -4px rgba(16, 185, 129, 0.25), 0 0 0 2px rgba(16, 185, 129, 0.14);
+}
+
+/* 12) waiting (선행 대기) — D-Flow 코발트 블루프린트 글래스 실루엣 */
+.animWaiting .frame {
+  border: 1.5px dashed #3B6CF5;
+  background: #EAF0FF;
+  box-shadow: 0 2px 10px -4px rgba(36, 86, 230, 0.2);
+}
+.animWaiting .photo {
+  filter: grayscale(100%) sepia(100%) hue-rotate(194deg) saturate(2.1) brightness(1.06) contrast(0.92);
+  opacity: 0.54;
+  animation: dfGhostBreath 3s ease-in-out infinite;
+}
+
+/* 13) empty (빈자리) — 밝은 햇살 빈 스튜디오 책상 + 대기 LED */
+.animEmpty .frame {
+  border-color: #CBD5E1;
+  box-shadow: 0 1px 4px rgba(16, 24, 40, 0.06);
+}
+.animEmpty .photo {
+  object-position: center 54%;
+  opacity: 0.94;
+}
+
+/* ── 키프레임 ── */
+@keyframes dfLiveWork {
+  0%, 100% { transform: scale(1.03) translateY(0); }
+  50% { transform: scale(1.045) translateY(-1px); }
+}
+@keyframes dfLiveBreathe {
+  0%, 100% { transform: scale(1.02); }
+  50% { transform: scale(1.04); }
+}
+@keyframes dfCozyFloat {
+  0%, 100% { transform: scale(1.02) translateY(0); }
+  50% { transform: scale(1.04) translateY(-1.2px); }
+}
+@keyframes dfStretchZoom {
+  0%, 100% { transform: scale(1.02) translateY(0.5px); }
+  50% { transform: scale(1.06) translateY(-2px); }
+}
+@keyframes dfLookPan {
+  0%, 100% { transform: scale(1.05) translateX(0); }
+  35% { transform: scale(1.05) translateX(-2px); }
+  70% { transform: scale(1.05) translateX(2px); }
+}
+@keyframes dfSleepDrift {
+  0%, 100% { transform: scale(1.02) translateY(0); }
+  50% { transform: scale(1.02) translateY(2px); }
+}
+@keyframes dfRejectNudge {
+  0%, 100% { transform: scale(1.03) translateX(0); }
+  25% { transform: scale(1.035) translateX(-1px); }
+  75% { transform: scale(1.035) translateX(1px); }
+}
+@keyframes dfSheen {
+  0%, 100% { opacity: 0; transform: translateX(-24%); }
+  50% { opacity: 0.9; transform: translateX(18%); }
+}
+@keyframes dfScanBeam {
+  0%, 100% { opacity: 0.15; transform: translateY(-42%); }
+  50% { opacity: 0.85; transform: translateY(42%); }
+}
+@keyframes dfBlockedRing {
+  0%, 100% { box-shadow: 0 2px 10px -3px rgba(245, 158, 11, 0.35), 0 0 0 2px rgba(245, 158, 11, 0.22); }
+  50% { box-shadow: 0 3px 16px -2px rgba(245, 158, 11, 0.55), 0 0 0 4px rgba(245, 158, 11, 0.28); }
+}
+@keyframes dfGhostBreath {
+  0%, 100% { opacity: 0.44; }
+  50% { opacity: 0.68; }
+}
+
+/* ── 오버레이 VFX 개별 모션 ── */
+.badgeFloat { animation: dfBadgeFloat 1.9s ease-in-out infinite; }
+.steam1 { animation: dfSteam 2.6s ease-out infinite; }
+.steam2 { animation: dfSteam 2.6s ease-out 1.2s infinite; }
+.spark1 { transform-origin: 96px 20px; animation: dfSpark 1.8s ease-in-out infinite; }
+.spark2 { transform-origin: 18px 24px; animation: dfSpark 1.8s ease-in-out 0.65s infinite; }
+.spark3 { transform-origin: 100px 76px; animation: dfSpark 1.8s ease-in-out 1.2s infinite; }
+.zzz1 { animation: dfZzz 3s ease-out infinite; }
+.zzz2 { animation: dfZzz 3s ease-out 1s infinite; }
+.zzz3 { animation: dfZzz 3s ease-out 2s infinite; }
+.sweat { animation: dfSweat 1.9s ease-in infinite; }
+.waitDot1 { animation: dfWaitDot 1.5s ease-in-out infinite; }
+.waitDot2 { animation: dfWaitDot 1.5s ease-in-out 0.25s infinite; }
+.waitDot3 { animation: dfWaitDot 1.5s ease-in-out 0.5s infinite; }
+.standbyLed { animation: dfStandby 3.2s ease-in-out infinite; }
+.livePulse { animation: dfLivePulse 1.8s ease-in-out infinite; }
+
+@keyframes dfBadgeFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2.8px); }
+}
+@keyframes dfSteam {
+  0% { opacity: 0; transform: translateY(4px) scaleY(0.8); }
+  35% { opacity: 0.85; }
+  100% { opacity: 0; transform: translateY(-9px) scaleY(1.15); }
+}
+@keyframes dfSpark {
+  0%, 100% { opacity: 0.2; transform: scale(0.55) rotate(0deg); }
+  50% { opacity: 1; transform: scale(1.15) rotate(24deg); }
+}
+@keyframes dfZzz {
+  0% { opacity: 0; transform: translate(0, 4px) scale(0.75); }
+  25% { opacity: 0.95; }
+  80% { opacity: 0.65; }
+  100% { opacity: 0; transform: translate(6px, -11px) scale(1.12); }
+}
+@keyframes dfSweat {
+  0% { opacity: 0; transform: translateY(-2px) scaleY(0.75); }
+  22% { opacity: 0.95; transform: translateY(0) scaleY(1); }
+  85% { opacity: 0.85; transform: translateY(7px) scaleY(1.08); }
+  100% { opacity: 0; transform: translateY(10px) scaleY(0.8); }
+}
+@keyframes dfWaitDot {
+  0%, 100% { opacity: 0.3; transform: translateY(0); }
+  45% { opacity: 1; transform: translateY(-1.8px); }
+}
+@keyframes dfStandby {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 1; }
+}
+@keyframes dfLivePulse {
+  0%, 100% { opacity: 0.55; transform: scale(0.92); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+
+/* ── 정지 모드(done · reduceMotion · OS 선호) ── */
+.wrap[data-still="1"] *,
+.wrap[data-still="1"] {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wrap *,
+  .wrap {
+    animation: none !important;
+  }
+}
