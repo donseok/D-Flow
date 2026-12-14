@@ -91,3 +91,10 @@
   3. `RowDetailPanel → WbsAssigneeStagePanel → WbsSpecPanel`로 `unresolvedRefs`를 전달해 `reviewWorkSpec`이 프로젝트 내 미존재 선행 참조(`unresolved`)도 점검하도록 확장.
   4. 3B 인수인계 실사용 연결: 세션 RLS 기반 `getOfficeHandoffs` 서버 액션(관문 목록 등록)과 `OfficeHandoffs` 접이식 카드를 `DetailPanel`·`RosterBoard`에 추가하고, `.claude/skills/dflow-work/scripts/dflow.sh` `write_spec_cache`가 `depends_evidence[].handoff`를 중복 없이 `spec.md` 참고 섹션에 주입하도록 연동.
   - 남은 선택적 2차 확장: 3A 교차 파일 충돌·선택적 AI 의미 검토, 4A 자유 질문·러너 세션 전송, 4B 주간보고 시트 직접 반영.
+- 2026-12-14 독립 검증 뒤 수정(4건). 검증은 설계 대조·서버·화면 코드 검토와 실제 구동으로 했고, 아래는 그중 재현된 것이다.
+  1. 인수인계가 다음 작업의 spec.md 구조를 깨던 문제(3B): 선행 보고의 요약·브랜치·검사 이름에 줄바꿈과 제목(`## 수용 기준` 등)이 있으면 그대로 최상위 절이 됐다. `dflow.sh` `write_spec_cache` 가 요약을 줄마다 인용(`> `)으로 감싸고 한 줄 칸의 줄바꿈을 접는다. `officeEvidence` 도 branch·checks·links.label 의 줄바꿈·탭을 접어 싣는다(킷이 옛 판인 PC 보호). 보고 접수 검증(`validateEvidence`)은 바꾸지 않았다. 킷을 설치해 쓰는 저장소는 킷을 다시 설치해야 요약 쪽 수정이 적용된다.
+  2. 에이전트 보기의 기본 프로필에서 펼친 일지가 폴링 때 닫히던 문제(1B): 아무 자리도 고르지 않으면 프로필이 매 갱신마다 결정 대기 자리를 다시 골라, 읽던 일지가 다른 자리로 바뀌었다. 프로필 안을 누르면 그 자리를 고른 것으로 고정한다(`RosterBoard`). 건드리지 않은 프로필이 새 결정 대기 자리로 넘어가는 기존 동작은 유지. 고정한 자리가 완료 보고를 올리고 자리를 비우면 여전히 다른 자리로 넘어간다(남은 과제).
+  3. 브리핑 복사가 거절돼 뜬 선택 창이 다음 갱신에 사라지던 문제(2A): 복사문에 조회 시각이 들어 있어 본문이 바뀌면 창이 닫혔다. `CopyText` 의 `stable` 로 누른 시점의 본문을 유지하고 닫기 단추를 둔다. 실패하면 선택 창에 포커스·전체 선택. 좌석 질문·주간 초안은 본문이 바뀌면 닫는 기존 동작 유지.
+  4. 명세 점검의 「미정」 오탐(3A): 미정산·미정리·미정렬·미정의 같은 낱말을 미확정 문구로 잡았다. 낱말이 「미정」에서 끝나거나 조사·서술어가 붙을 때만 잡는다.
+  - 테스트: tests/skills/dflow-handoff-spec, tests/domain/office-evidence(신규)·office-review, tests/components/agents-journal·agents-seatmap-view 에 실패 사례를 먼저 추가해 고쳤다.
+  - 검증에서 나온 나머지(낮음)는 고치지 않았다: 주문 조회가 응답 상한(max_rows 1000)에 먼저 걸리는데 안내는 2,000건, 주간 초안의 승인 분류가 현재 상태 기준, 인수인계 확인 조회 실패가 「인계 없음」과 구분되지 않음(`depends.ts`), 좌석 머리의 선행 수와 카드 본문 수 불일치(중복 포함·제거), claim 경로의 스코프 직접 비교, 접근성 몇 가지.

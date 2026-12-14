@@ -188,6 +188,8 @@ stage 워크플로 재설계(마이그레이션 0082)를 계약에 반영. **엔
   `order_approved`(v2.2)는 그 선행에 `status='approved'` 주문이 하나라도 있는지다. 최신 주문이
   아니라 "아무 approved 주문" 이라 재발행을 겪은 선행에서도 승인 사실이 살아남는다.
   `work:read` 범위에서는 선행이 `reached:true`이고 **최신 주문이 `approved`**이며 검토 승인(`review_action='approve'`)된 완료 보고 요약이 있을 때 선택 필드 `handoff: { order_id, report_id, reported_at, summary, artifacts }` 가 추가된다(재발행·취소·미검토 등은 생략, 기존 필드 계약 불변).
+  `artifacts`(branch·head·links·checks)는 보고한 에이전트가 **제출한 값**이고 서버가 검증한 결과가 아니다. 한 줄짜리 칸(`branch`·`checks[].name/status`·`links[].label`)은 줄바꿈·탭을 공백으로 접어 싣는다.
+  `dflow.sh` 는 이 자료를 spec.md 「선행 작업 인수인계」 절에 참고로만 싣는다 — `summary` 는 줄마다 인용(`> `)으로 감싸, 선행 보고의 글이 이 작업의 절 구조·수용 기준과 섞이지 않게 한다.
 - **서버 선행 게이트(v2.3)**: claim 시 depends의 선행 항목 중 `reached`(= `stage` ∈ {`im`,`xx`} ∨ `order_approved` ∨ `actual_pct` ≥ 100 — 선행 기준 `final` 이면 위 SP5b 주석의 판정)가 false 인 것이 하나라도 있으면
   403 `dependency_not_met` + `unmet: [{external_ref, stage}]`. 선행 external_ref가 프로젝트에 없으면 미충족(fail-closed).
   dflow.sh 는 이 403 을 바디 `code` 로 판독해 **exit 4**(선행·상태로 인한 진행 불가)로 낸다 — 권한 403(exit 5)과 처방이 다르기 때문이다(구조 필드 판독이므로 "산문 파싱 금지" 위반이 아니다).

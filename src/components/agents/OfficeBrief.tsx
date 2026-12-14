@@ -97,7 +97,7 @@ export const OfficeBrief = memo(function OfficeBrief({ map, timeZone, panelRef, 
         <div className="pb-3">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3">
             <p className="text-meta text-fg-muted">{meta}</p>
-            <CopyText label={t('agents.brief.copy')} text={copy} />
+            <CopyText stable label={t('agents.brief.copy')} text={copy} />
           </div>
           <div className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr))]">
             {sections.map(s => <BriefSection key={s.heading} {...s} onSelect={onSelect} />)}

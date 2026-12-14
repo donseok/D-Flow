@@ -15,7 +15,11 @@ vi.mock('@/components/providers/LocaleProvider', async () => {
 })
 
 const refresh = vi.fn()
-vi.mock('@/app/actions/agentSeatmap', () => ({ refreshSeatmap: (...a: unknown[]) => refresh(...(a as [])) }))
+const journal = vi.fn()
+vi.mock('@/app/actions/agentSeatmap', () => ({
+  refreshSeatmap: (...a: unknown[]) => refresh(...(a as [])),
+  getOfficeJournal: (...a: unknown[]) => journal(...(a as [])),
+}))
 const runOp = vi.fn()
 vi.mock('@/app/actions/agentHub', () => ({ runHubProcessOp: (...a: unknown[]) => runOp(...(a as [])) }))
 import { SeatmapView } from '@/components/agents/SeatmapView'
@@ -421,5 +425,55 @@ describe('팀장 브리핑', () => {
     } finally { Reflect.deleteProperty(navigator, 'clipboard') }
     act(() => panel.querySelector<HTMLButtonElement>('li button')!.click())
     expect(host.querySelector('[data-panel]')?.textContent).toContain('TSK-04-01')
+  })
+  // 클립보드를 못 쓰는 환경(HTTP 자체 설치·권한 거부)에서는 선택 창이 유일한 복사 길이다 — 30초 갱신이 그 창을 지우면 안 된다.
+  it('복사가 거절돼 뜬 선택 창은 좌석표가 갱신돼도 누른 시점의 본문으로 남는다', async () => {
+    refresh.mockResolvedValue({ ok: true, seatmap: map({ fetchedAt: new Date(NOW + 61_000).toISOString() }) })
+    act(() => root.render(<SeatmapView initial={map()} pollMs={1000} timeZone="Asia/Seoul" />))
+    const panel = host.querySelector<HTMLDetailsElement>('[data-office-brief]')!
+    act(() => { panel.open = true; panel.dispatchEvent(new Event('toggle')) })
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) } })
+    try {
+      await act(async () => panel.querySelector('button')!.click())
+      expect(panel.querySelector('textarea')?.value).toContain('2026-09-14 18:00')
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+      expect(refresh).toHaveBeenCalled()
+      expect(panel.querySelector('p')?.textContent).toContain('2026-09-14 18:01')   // 화면의 기준 시각은 새 조회로 바뀌었다
+      expect(panel.querySelector('textarea')?.value).toContain('2026-09-14 18:00')   // 선택 창은 누른 시점 그대로
+    } finally { Reflect.deleteProperty(navigator, 'clipboard') }
+  })
+})
+
+describe('에이전트 보기 — 프로필 고정', () => {
+  const blocked = { state: 'BLOCKED', phase: 'blocked', anim: 'blocked', heartbeatPhase: 'blocked', note: '어느 DB?' } as const
+  const active = { state: 'ACTIVE', phase: 'build', anim: 'typing', heartbeatPhase: 'build', note: null } as const
+  const two = (at: number, a: Parameters<typeof makeSeat>[0], b: Parameters<typeof makeSeat>[0]) => map({
+    fetchedAt: new Date(at).toISOString(),
+    floors: [{ id: 'p1', name: 'proj-a', seatCount: 2, doneCount: 0, watchers: [], zones: [{ key: 'z1', code: 'WP-04', name: '주문 관리', summary: { work: 2, wait: 0, ready: 0, done: 0 }, seats: [
+      makeSeat({ orderId: 'oA', id8: 'oA', projectId: 'p1', itemId: 'iA', code: 'TSK-A', name: '에이', agent: 'hong/mbp/w1', lastSignalAt: new Date(at - 5000).toISOString(), ...a }),
+      makeSeat({ orderId: 'oB', id8: 'oB', projectId: 'p1', itemId: 'iB', code: 'TSK-B', name: '비', agent: 'hong/mbp/w2', lastSignalAt: new Date(at - 5000).toISOString(), ...b }),
+    ] }] }],
+  })
+  const profile = () => host.querySelector('[data-roster-profile]')!
+  beforeEach(() => {
+    journal.mockReset().mockResolvedValue({ ok: true, entries: [], hasMore: false })
+    window.localStorage.setItem('dflow.office.view', 'agent')
+    // 갱신 뒤: A 는 답을 받아 작업 중, B 가 새로 결정 대기
+    refresh.mockResolvedValue({ ok: true, seatmap: two(NOW + 1000, active, blocked) })
+  })
+
+  it('기본으로 뜬 프로필에서 일지를 펼치면 그 자리가 고정돼, 갱신으로 결정 대기 자리가 바뀌어도 읽던 일지가 열린 채 남는다', async () => {
+    act(() => root.render(<SeatmapView initial={two(NOW, blocked, active)} pollMs={1000} timeZone="Asia/Seoul" />))
+    await act(async () => profile().querySelector<HTMLButtonElement>('[data-journal="oA"] button[aria-expanded]')!.click())
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(refresh).toHaveBeenCalled()
+    expect(profile().querySelector('[data-journal="oA"] button[aria-expanded]')?.getAttribute('aria-expanded')).toBe('true')
+  })
+  it('프로필을 건드리지 않았으면 갱신 때 새 결정 대기 자리로 넘어간다(질문을 먼저 보여 주는 기존 동작)', async () => {
+    act(() => root.render(<SeatmapView initial={two(NOW, blocked, active)} pollMs={1000} timeZone="Asia/Seoul" />))
+    expect(profile().querySelector('[data-journal="oA"]')).not.toBeNull()
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(profile().querySelector('[data-journal="oB"]')).not.toBeNull()
+    expect(profile().querySelector('[data-journal="oA"]')).toBeNull()
   })
 })

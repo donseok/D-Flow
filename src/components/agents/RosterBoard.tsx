@@ -114,7 +114,9 @@ export function RosterBoard({ roster, nowMs, timeZone, onBrief }: {
           <HostCard key={h.key} host={h} nowMs={nowMs} timeZone={timeZone} selectedKey={current?.d.key ?? null} onSelect={setSelected} />
         ))}
       </div>
-      {current && <Profile onBrief={onBrief} desk={current.d} host={current.h} nowMs={nowMs} timeZone={timeZone} />}
+      {/* 프로필 안을 누르면(일지·인수인계 펼치기, 질문, 복사) 그 자리를 고른 것으로 친다 — 아무것도 고르지 않은 기본 프로필은
+          폴링 때마다 결정 대기 자리를 다시 고르므로, 읽던 일지가 다른 자리로 바뀌며 닫힌다. */}
+      {current && <Profile onPin={() => setSelected(current.d.key)} onBrief={onBrief} desk={current.d} host={current.h} nowMs={nowMs} timeZone={timeZone} />}
     </div>
   )
 }
@@ -320,7 +322,7 @@ function SignalGauge({ at, nowMs, lead }: { at: string | null; nowMs: number; le
   )
 }
 
-function Profile({ desk, host, nowMs, timeZone, onBrief }: { onBrief?: () => void; desk: RosterDesk; host: RosterHost; nowMs: number; timeZone: string }) {
+function Profile({ desk, host, nowMs, timeZone, onBrief, onPin }: { onPin: () => void; onBrief?: () => void; desk: RosterDesk; host: RosterHost; nowMs: number; timeZone: string }) {
   const chatter = useOfficeChatter()
   const { t } = useLocale()
   const tone = deskTone(desk)
@@ -329,7 +331,7 @@ function Profile({ desk, host, nowMs, timeZone, onBrief }: { onBrief?: () => voi
   const seat = desk.seat
   const owner = deskOwner(desk, t)
   return (
-    <aside data-roster-profile className="sticky top-(--frame-sticky-top) flex min-w-0 flex-[0_1_340px] flex-col gap-4 rounded-3xl border border-border bg-surface p-5 shadow-sm">
+    <aside data-roster-profile onClickCapture={onPin} className="sticky top-(--frame-sticky-top) flex min-w-0 flex-[0_1_340px] flex-col gap-4 rounded-3xl border border-border bg-surface p-5 shadow-sm">
       <div className="flex items-center gap-4">
         <span className="grid shrink-0 place-items-center rounded-2xl"
           style={{ background: `color-mix(in srgb, ${tone.color} 16%, var(--color-surface))`, '--sm-cell-w': '102px', '--sm-cell-h': '93px' } as React.CSSProperties}>

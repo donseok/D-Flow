@@ -17,3 +17,24 @@ it('빈 기준, 자기 참조, 미정 사항과 중복은 별도로 제시한다
       ['placeholder', '추후 결정'],
     ])
 })
+// 정산 앱 명세(점심 룰렛 실습)에 흔한 낱말이다 — '미정'이 다른 낱말의 앞머리일 뿐이면 미확정 문구가 아니다.
+it.each([
+  ['미정산 금액을 화면에 보여 준다'],
+  ['미정리 내역을 한곳에 모은다'],
+  ['목록은 미정렬 상태로 내려온다'],
+  ['미정의 동작은 오류로 처리한다'],
+])('다른 낱말의 일부인 미정은 미확정 문구로 보지 않는다 — %s', (line) => {
+  expect(reviewWorkSpec({ ...spec, spec: line, acceptance: ['기준'] }).map(f => f.key)).not.toContain('placeholder')
+})
+it.each([
+  ['담당자 미정'],
+  ['일정은 미정이다.'],
+  ['범위 미정임'],
+  ['(미정)'],
+  ['세부 규칙은 미정으로 둔다'],
+  ['미정인 항목은 따로 표시한다'],
+  ['아직 미정입니다'],
+  ['배포 일정미정'],
+])('실제 미확정 표현은 계속 찾는다 — %s', (line) => {
+  expect(reviewWorkSpec({ ...spec, spec: line, acceptance: ['기준'] }).map(f => [f.key, f.source])).toContainEqual(['placeholder', line])
+})

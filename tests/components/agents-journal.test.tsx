@@ -63,6 +63,45 @@ describe('업무 일지', () => {
     await click()
     expect(host.querySelector('textarea')?.value).toBe('질문 내용')
   })
+  it('복사에 실패하면 선택 창으로 포커스가 가고 본문 전체가 선택된다', async () => {
+    vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn().mockRejectedValue(new Error()) } })
+    act(() => root.render(<CopyText label="복사" text="질문 내용" />))
+    await click()
+    const area = host.querySelector('textarea')!
+    expect(document.activeElement).toBe(area)
+    expect([area.selectionStart, area.selectionEnd]).toEqual([0, '질문 내용'.length])
+  })
+  // 브리핑 본문에는 조회 시각이 들어 있어 좌석표가 갱신될 때마다 바뀐다 — 클립보드를 못 쓰는 환경(HTTP 자체 설치)에서는 선택 창이 유일한 복사 길이다.
+  it('stable 복사는 본문이 갱신돼도 실패 때 띄운 선택 창을 누른 시점의 본문으로 유지하고, 닫기로 닫는다', async () => {
+    vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn().mockRejectedValue(new Error()) } })
+    act(() => root.render(<CopyText stable label="복사" text="조회 12:00" />))
+    await click()
+    expect(host.querySelector('textarea')?.value).toBe('조회 12:00')
+    act(() => root.render(<CopyText stable label="복사" text="조회 12:01" />))
+    expect(host.querySelector('textarea')?.value).toBe('조회 12:00')
+    const close = [...host.querySelectorAll('button')].find(b => b.textContent === '닫기')!
+    await act(async () => close.click())
+    expect(host.querySelector('textarea')).toBeNull()
+  })
+  it('stable 복사에서 다시 눌러 성공하면 선택 창을 닫고 최신 본문을 복사한다', async () => {
+    const write = vi.fn().mockRejectedValueOnce(new Error()).mockResolvedValueOnce(undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText: write } })
+    act(() => root.render(<CopyText stable label="복사" text="조회 12:00" />))
+    await click()
+    act(() => root.render(<CopyText stable label="복사" text="조회 12:01" />))
+    await click()
+    expect(write).toHaveBeenLastCalledWith('조회 12:01')
+    expect(host.querySelector('textarea')).toBeNull()
+    expect(host.textContent).toContain('복사했습니다')
+  })
+  it('stable 이 아니면 본문이 바뀔 때 선택 창을 닫는다(좌석 질문·주간 초안은 본문이 곧 다른 내용이다)', async () => {
+    vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn().mockRejectedValue(new Error()) } })
+    act(() => root.render(<CopyText label="복사" text="질문 A" />))
+    await click()
+    expect(host.querySelector('textarea')?.value).toBe('질문 A')
+    act(() => root.render(<CopyText label="복사" text="질문 B" />))
+    expect(host.querySelector('textarea')).toBeNull()
+  })
 })
 
 it('결정 대기 질문에 주문의 메모로 답하고 산출물을 직접 열 수 있다', async () => {

@@ -8,7 +8,12 @@ import type { Seat } from '@/lib/domain/seatmap'
 import { formatStampIn } from '@/lib/i18n/format'
 import { fill, wbsHref } from './labelKeys'
 
-export function CopyText({ label, text }: { label: string; text: string }) {
+/**
+ * stable — 본문이 백그라운드 갱신으로 바뀌는 자리(브리핑: 조회 시각이 본문에 든다)에서 켠다.
+ * 복사가 거절돼 띄운 선택 창을 누른 시점의 본문으로 유지한다. 클립보드를 못 쓰는 환경(HTTP 자체 설치·권한 거부)에서는
+ * 이 창이 유일한 복사 길이라, 30초 갱신이 지우면 복사할 수 없다. 끄면(기본) 본문이 바뀔 때 창을 닫는다 — 좌석 질문·주간 초안은 본문이 바뀌면 다른 내용이다.
+ */
+export function CopyText({ label, text, stable = false }: { label: string; text: string; stable?: boolean }) {
   const { t } = useLocale()
   const [result, setResult] = useState<{ text: string; ok: boolean } | null>(null)
   useEffect(() => {
@@ -24,17 +29,21 @@ export function CopyText({ label, text }: { label: string; text: string }) {
       setResult({ text, ok: false })
     }
   }
-  const current = result?.text === text ? result : null
+  const current = result && (stable || result.text === text) ? result : null
   return (
     <div className="min-w-0 text-xs">
       <button type="button" className="cursor-pointer py-1 font-semibold text-action hover:underline" aria-live="polite" onClick={copy}>
         {current?.ok ? t('agents.copy.done') : label}
       </button>
       {current && !current.ok && (
-        <label className="block text-fg-secondary">
-          {t('agents.copy.failed')}
-          <textarea readOnly rows={4} className="mt-1 w-full rounded-lg border border-border bg-surface p-2" onFocus={e => e.target.select()} value={text} />
-        </label>
+        <>
+          <label className="block text-fg-secondary">
+            {t('agents.copy.failed')}
+            {/* 뜨는 즉시 포커스·전체 선택 — 바로 복사 단축키를 누를 수 있게 */}
+            <textarea readOnly autoFocus rows={4} className="mt-1 w-full rounded-lg border border-border bg-surface p-2" onFocus={e => e.target.select()} value={current.text} />
+          </label>
+          <button type="button" className="cursor-pointer py-1 font-semibold text-action hover:underline" onClick={() => setResult(null)}>{t('common.close')}</button>
+        </>
       )}
     </div>
   )
