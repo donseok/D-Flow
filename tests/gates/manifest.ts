@@ -62,6 +62,7 @@ export const ACTION_GATES: Readonly<Record<string, GateEntry>> = {
   // ── agentSeatmap — 좌석표(projectId 가 없으면 인자 워크스페이스 — D26)
   [`${A('agentSeatmap')}#getOfficeWeek`]: { guard: 'projectMember', module: 'agents', sample: [P, '2026-12-14', 'all'] },
   [`${A('agentSeatmap')}#getOfficeJournal`]: { guard: 'projectMember', module: 'agents', sample: [P, U] },
+  [`${A('agentSeatmap')}#getOfficeHandoffs`]: { guard: 'projectMember', module: 'agents', sample: [P, U] },
   [`${A('agentSeatmap')}#refreshSeatmap`]: { guard: 'session', module: 'agents', note: 'getActorForView + canViewAgents(인자 워크스페이스) — 층은 getSeatmap 이 그 워크스페이스로 거른다', sample: ['all', undefined, W], target: 'workspace' },
   // ── agentTokens — 계정 단위 PAT(P19)
   [`${A('agentTokens')}#createAgentToken`]: { guard: 'session', module: 'agents', note: '실제 소속 워크스페이스에 한정된 PAT 발급', target: 'session', sample: [{ name: 'gate-token', projectIds: null, scopes: ['work:read'], expiresDays: 30 }] },

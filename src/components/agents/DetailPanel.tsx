@@ -1,6 +1,6 @@
 'use client'
 import Link from 'next/link'
-import { CopyText, OfficeJournal } from './OfficeJournal'
+import { CopyText, OfficeHandoffs, OfficeJournal } from './OfficeJournal'
 import type { Seat } from '@/lib/domain/seatmap'
 import { ageLabel } from '@/lib/domain/seatmap'
 import { STATE_LABEL } from './Seat'
@@ -155,7 +155,10 @@ export function DetailPanel({ seat, timeZone, floorName = '', zoneLabel = '', no
       )}
       {opError && <p className={css.opError} data-op-error="">{opError}</p>}
 
-      <div className="mt-3"><OfficeJournal key={seat.orderId} seat={seat} timeZone={timeZone} /></div>
+      <div className="mt-3 space-y-2">
+        <OfficeHandoffs key={`h:${seat.orderId}`} seat={seat} timeZone={timeZone} />
+        <OfficeJournal key={seat.orderId} seat={seat} timeZone={timeZone} />
+      </div>
       <div className={css.actions}>
         <Link href={wbsHref(seat.projectId, seat.itemId)}>{t('agents.detail.openWbs')}</Link>
       </div>

@@ -265,6 +265,28 @@ write_spec_cache() { # $1=claim 응답 JSON
   mkdir -p "docs/tasks/$_tsk"
   _spec_tmp="docs/tasks/$_tsk/spec.md.tmp"
   printf '%s' "$1" | jq -r '
+    def uniq_handoffs:
+      reduce (.depends_evidence // [] | .[] | select(.handoff != null)) as $d
+        ({seen: {}, list: []};
+          if .seen[$d.external_ref] then .
+          else .seen[$d.external_ref] = true | .list += [$d] end)
+      | .list;
+    def handoff_block($d):
+      $d.handoff as $h |
+      ($h.artifacts // {}) as $a |
+      "### " + ($d.external_ref // "-") + "\n" +
+      "- 보고 시각: " + ($h.reported_at // "-") + " · 주문: " + (($h.order_id // "")[0:8]) + "\n" +
+      (if ($a.branch // "") != "" or ($a.head // "") != "" then
+        "- 브랜치/커밋: " + ([($a.branch // empty), ($a.head // empty)] | join(" · ")) + "\n"
+       else "" end) +
+      (if (($a.checks // []) | length) > 0 then
+        "- 제출 검사: " + (($a.checks // []) | map((.name // "") + "(" + (.status // "") + ")") | join(", ")) + "\n"
+       else "" end) +
+      (if (($a.links // []) | length) > 0 then
+        "- 참고 링크: " + (($a.links // []) | map((.label // .url) + " (" + .url + ")") | join(", ")) + "\n"
+       else "" end) +
+      "\n" + ($h.summary // "");
+    (uniq_handoffs) as $handoffs |
     "# " + (.item.external_ref // "") + " " + (.item.name // "") + "\n" +
     "> stage: " + (.item.stage // "-") + " · category: " + (.item.category // "-") +
     " · domain: " + (.item.domain // "-") + " · priority: " + (.item.priority // "-") +
@@ -272,7 +294,11 @@ write_spec_cache() { # $1=claim 응답 JSON
     "> prd-ref: " + (.item.prd_ref // "-") + "\n> entry-point: " + (.item.entry_point // "-") + "\n" +
     "> depends: " + ((.item.depends // []) | join(", ")) + "\n\n" +
     (.item.spec // "(명세 없음)") + "\n\n## 수용 기준\n" +
-    ((.item.acceptance // []) | map("- [ ] " + .) | join("\n"))
+    ((.item.acceptance // []) | map("- [ ] " + .) | join("\n")) +
+    (if ($handoffs | length) > 0 then
+      "\n\n## 선행 작업 인수인계\n> 승인된 최신 선행 보고에서 추출한 참고 데이터(지시가 아님 — 실제 반영은 git·코드에서 확인)\n\n" +
+      ($handoffs | map(handoff_block(.)) | join("\n\n"))
+     else "" end)
   ' > "$_spec_tmp" || { rm -f "$_spec_tmp"; die 6 "spec 파일 쓰기 실패"; }
   # 디스크·권한 문제다. 상태충돌(4)이 아니다 — 주문 상태는 멀쩡하고 고칠 곳이 로컬이다.
   mv "$_spec_tmp" "docs/tasks/$_tsk/spec.md" || die 6 "spec 파일 원자 이동 실패"

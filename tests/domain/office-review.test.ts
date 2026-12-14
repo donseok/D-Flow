@@ -8,6 +8,12 @@ it('명세와 수용 기준 사이에서 검토할 조합을 찾아 근거를 �
 })
 it('빈 기준, 자기 참조, 미정 사항과 중복은 별도로 제시한다', () => {
   expect(reviewWorkSpec({ ...spec, spec: null, acceptance: [' '] }).map(f => f.key)).toEqual(['body', 'criteria'])
-  expect(reviewWorkSpec({ ...spec, spec: '추후 결정', acceptance: ['a', ' a'], depends: ['demo/pay', 'demo/pay'] }).map(f => f.key))
-    .toEqual(['repeated', 'dependency', 'self', 'placeholder'])
+  expect(reviewWorkSpec({ ...spec, spec: '추후 결정', acceptance: ['a', ' a'], depends: ['demo/pay', 'demo/pay'], unresolvedDepends: ['demo/pay', 'demo/missing', 'demo/missing'] }).map(f => [f.key, f.source]))
+    .toEqual([
+      ['repeated', 'a'],
+      ['dependency', 'demo/pay'],
+      ['self', 'demo/pay'],
+      ['unresolved', 'demo/missing'],
+      ['placeholder', '추후 결정'],
+    ])
 })

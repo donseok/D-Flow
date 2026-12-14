@@ -29,7 +29,7 @@ export interface ItemRow {
 }
 /** 에이전트 위임 태그 — src/app/actions/wbsSpec.ts AGENT_TAG·dflow-poll 자동 착수 계약과 같은 값. 좌석표는 이 태그가 붙은 항목의 주문만 대상으로 한다. */
 export const AGENT_TAG = 'agent'
-export interface ReviewRow { id: string; work_order_id: string; review_action: 'approve' | 'reject' | null; review_note: string | null; created_at: string }
+export interface ReviewRow { id: string; work_order_id: string; review_action: 'approve' | 'reject' | null; review_note: string | null; summary?: string | null; created_at: string }
 /** 에이전트 보기의 보고 말풍선 재료 — 점유·보고 중 주문의 최근 보고 행(progress · completion). */
 export interface ReportRow { work_order_id: string; kind: 'progress' | 'completion'; summary: string; created_at: string }
 export interface WatcherRow {
@@ -64,6 +64,10 @@ export interface Seat {
   reportId: string | null
   /** 마지막 완료 보고 제출 시각. 승인 시각과 다르다. */
   completionReportedAt?: string | null
+  /** 마지막 완료 보고 요약(팀장 브리핑용 — DONE 좌석의 말풍선은 lastReport:null 로 계속 비워 둔다). */
+  completionSummary?: string | null
+  /** 선행 참조 수 — 0보다 크면 좌석 상세·프로필에서 선행 작업 인수인계 카드를 펼칠 수 있다. */
+  dependsCount?: number
   /** 재개 요청이 걸린 시각. null 이면 아직 아무도 누르지 않았다(0099). */
   resumeRequestedAt: string | null
   /** 그 요청을 이어받아야 하는 PC. 그 워크트리가 있는 PC 만 실제로 복구할 수 있다. */
@@ -231,6 +235,8 @@ function toSeat(o: OrderRow, item: ItemRow | undefined, review: ReviewRow | unde
     resumeRequestedHost: o.status === 'claimed' ? (o.resume_requested_host ?? null) : null,
     rejected: isRejected(input), reviewNote: review?.review_action === 'reject' ? review.review_note : null,
     reportId: review?.id ?? null, completionReportedAt: review?.created_at ?? null,
+    completionSummary: review?.summary?.trim() || null,
+    dependsCount: item?.depends?.length ?? 0,
     waitReason: null,
     canManage: rights.canManage, assigneeMine: rights.assigneeMine, canApprove: rights.canApprove,
     ...pickModel(o, item),

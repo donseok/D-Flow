@@ -20,12 +20,15 @@ describe('오피스 브리핑', () => {
   it('시간대 경계와 승인 완료 시각을 구분하고 주문별 마지막 보고만 표시한다', () => {
     const data = map([
       makeSeat({ state: 'ACTIVE', orderId: 'old', lastReport: { kind: 'progress', at: '2026-12-14T14:59:59Z', summary: '어제' } }),
-      makeSeat({ state: 'DONE', orderId: 'done', completionReportedAt: '2026-12-14T15:00:00Z' }),
+      makeSeat({ state: 'DONE', orderId: 'done', completionReportedAt: '2026-12-14T15:00:00Z', completionSummary: '메뉴 모델 테스트 통과' }),
       makeSeat({ state: 'ACTIVE', orderId: 'new', completionReportedAt: '2026-12-14T15:01:00Z', lastReport: { kind: 'progress', at: '2026-12-14T15:03:00Z', summary: '수정' } }),
     ])
     const brief = buildOfficeBrief(data, 'Asia/Seoul')
     expect(brief.stamp).toBe('2026-12-15 00:04')
-    expect(brief.updates.map(r => [r.seat.orderId, r.kind])).toEqual([['new', 'progress'], ['done', 'completion']])
+    expect(brief.updates.map(r => [r.seat.orderId, r.kind, r.summary])).toEqual([
+      ['new', 'progress', '수정'],
+      ['done', 'completion', '메뉴 모델 테스트 통과'],
+    ])
     expect(buildOfficeBrief(data, 'UTC').updates).toHaveLength(3)
   })
   it('선행 참조의 중복과 프로젝트를 구분하고 후속 작업을 한 번만 센다', () => {

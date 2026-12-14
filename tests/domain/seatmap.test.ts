@@ -469,4 +469,15 @@ describe('isLaterReport — µs 정밀도(DB timestamptz 와 같은 해상도)',
       expect(m.floors[0].zones[0].seats[0].reportId).toBe(R_LO)
     }
   })
+  it('승인 완료(DONE) 좌석은 말풍선(lastReport)은 비우되 브리핑용 완료 요약(completionSummary)과 선행 수(dependsCount)는 유지한다', () => {
+    const m = assembleSeatmap(rows({
+      orders: [order({ status: 'approved' })],
+      items: [{ id: 'i1', project_id: P1, code: 'TSK-01', name: '통합', parent_id: null, actual_pct: 100, assignee_member_id: null, tags: ['agent'], depends: ['a/1', 'a/2'] }],
+      reviews: [{ id: R_LO, work_order_id: order({}).id, review_action: 'approve', review_note: null, summary: '  완료 요약  ', created_at: '2026-09-14T08:59:55Z' }],
+    }), NOW)
+    const seat = m.floors[0].zones[0].seats[0]
+    expect(seat.lastReport).toBeNull()
+    expect(seat.completionSummary).toBe('완료 요약')
+    expect(seat.dependsCount).toBe(2)
+  })
 })

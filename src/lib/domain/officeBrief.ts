@@ -25,9 +25,9 @@ export function buildOfficeBrief(map: Seatmap, timeZone: string) {
       for (const seat of zone.seats) {
         const task = { project: floor.name, seat }
         const { state, waitReason, lastReport, completionReportedAt } = seat
-        // 승인 완료 좌석은 말풍선용 lastReport가 없어도 완료 보고 시각이 남아 있다.
+        // 승인 완료 좌석은 말풍선용 lastReport가 없어도 완료 보고 시각·요약이 남아 있다.
         const latest = completionReportedAt && (!lastReport || Date.parse(completionReportedAt) > Date.parse(lastReport.at))
-          ? { at: completionReportedAt, kind: 'completion' as const, summary: '' }
+          ? { at: completionReportedAt, kind: 'completion' as const, summary: seat.completionSummary ?? '' }
           : lastReport
         if (latest && formatDayIn(latest.at, timeZone) === today) updates.push({ ...task, ...latest })
         if (state === 'BLOCKED' || state === 'STALE' || state === 'OFFLINE' || state === 'REJECTED' || waitReason?.kind === 'agent_off') attention.push(task)

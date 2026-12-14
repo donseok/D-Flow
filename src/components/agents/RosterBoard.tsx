@@ -6,7 +6,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import type React from 'react'
 import Link from 'next/link'
-import { CopyText, OfficeJournal } from './OfficeJournal'
+import { CopyText, OfficeHandoffs, OfficeJournal } from './OfficeJournal'
 import type { Seatmap } from '@/lib/domain/seatmap'
 import { ageLabel } from '@/lib/domain/seatmap'
 import { pickCharacter, STALE_MS, OFFLINE_MS, type AnimName, type CharacterName } from '@/lib/domain/seatState'
@@ -398,6 +398,7 @@ function Profile({ desk, host, nowMs, timeZone, onBrief }: { onBrief?: () => voi
         <SignalGauge at={signalAt(desk)} nowMs={nowMs} lead={desk.kind === 'lead'} />
       </section>
 
+      {seat && <OfficeHandoffs key={`h:${seat.orderId}`} seat={seat} timeZone={timeZone} />}
       {seat && <OfficeJournal key={seat.orderId} seat={seat} timeZone={timeZone} />}
     </aside>
   )

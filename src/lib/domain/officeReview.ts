@@ -1,9 +1,10 @@
 /** 입력값에서 확인할 수 있는 문제만 제안한다. 승인 및 착수 판정과 독립적이다. */
 type SpecInput = {
   spec: string | null; acceptance: string[]; externalRef: string | null; depends: string[]
+  unresolvedDepends?: readonly string[]
 }
 export function reviewWorkSpec(input: SpecInput) {
-  const findings: { key: 'body' | 'criteria' | 'repeated' | 'self' | 'dependency' | 'placeholder' | 'optimal'; source?: string }[] = []
+  const findings: { key: 'body' | 'criteria' | 'repeated' | 'self' | 'dependency' | 'unresolved' | 'placeholder' | 'optimal'; source?: string }[] = []
   const body = input.spec?.trim() ?? ''
   const criteria = input.acceptance.map(s => s.trim()).filter(Boolean)
   if (!body) findings.push({ key: 'body' })
@@ -21,6 +22,8 @@ export function reviewWorkSpec(input: SpecInput) {
   const dep = repeated(input.depends)
   if (dep) findings.push({ key: 'dependency', source: dep })
   if (input.externalRef && input.depends.includes(input.externalRef)) findings.push({ key: 'self', source: input.externalRef })
+  const missing = [...new Set((input.unresolvedDepends ?? []).map(s => s.trim()).filter(s => s && s !== input.externalRef))]
+  if (missing.length) findings.push({ key: 'unresolved', source: missing.join(', ') })
   const lines = [...body.split('\n'), ...criteria]
   const pending = lines.find(s => /\b(?:TBD|TODO|FIXME)\b|추후\s*결정|미정/i.test(s))
   if (pending) findings.push({ key: 'placeholder', source: pending })

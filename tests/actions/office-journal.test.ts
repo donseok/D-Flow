@@ -41,9 +41,17 @@ describe('업무 일지 조회', () => {
     expect(query.order.mock.calls).toEqual([['created_at', { ascending: false }], ['id', { ascending: false }]])
     expect(query.limit).toHaveBeenCalledWith(21)
   })
-  it('빈 응답과 조회 실패를 구분한다', async () => {
-    expect(await getOfficeJournal(project, order)).toEqual({ ok: true, entries: [], hasMore: false })
-    query.limit.mockResolvedValueOnce({ error: { message: 'internal' } })
-    expect(await getOfficeJournal(project, order)).toEqual({ ok: false, error: '업무 일지를 불러오지 못했습니다.' })
+  it('빈 응답과 조회 실패를 구분하고 DB 오류는 서버 로그를 남긴다', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      expect(await getOfficeJournal(project, order)).toEqual({ ok: true, entries: [], hasMore: false })
+      query.maybeSingle.mockResolvedValueOnce({ error: { message: 'order-boom' } })
+      expect(await getOfficeJournal(project, order)).toEqual({ ok: false, error: '업무 일지를 불러오지 못했습니다.' })
+      query.limit.mockResolvedValueOnce({ error: { message: 'internal' } })
+      expect(await getOfficeJournal(project, order)).toEqual({ ok: false, error: '업무 일지를 불러오지 못했습니다.' })
+      expect(errSpy).toHaveBeenCalledTimes(2)
+    } finally {
+      errSpy.mockRestore()
+    }
   })
 })

@@ -1,10 +1,12 @@
 'use client'
+import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { getOfficeJournal } from '@/app/actions/agentSeatmap'
+import { getOfficeHandoffs, getOfficeJournal } from '@/app/actions/agentSeatmap'
 import { useLocale } from '@/components/providers/LocaleProvider'
 import type { OfficeEvidence } from '@/lib/domain/officeEvidence'
 import type { Seat } from '@/lib/domain/seatmap'
 import { formatStampIn } from '@/lib/i18n/format'
+import { fill, wbsHref } from './labelKeys'
 
 export function CopyText({ label, text }: { label: string; text: string }) {
   const { t } = useLocale()
@@ -152,6 +154,70 @@ export function OfficeJournal({ seat, timeZone }: { seat: Seat; timeZone: string
           <p className="mt-1 line-clamp-3 whitespace-pre-wrap [overflow-wrap:anywhere]">{latest.summary}</p>
         </>
       )}
+    </section>
+  )
+}
+
+type HandoffsResult = Awaited<ReturnType<typeof getOfficeHandoffs>>
+
+function HandoffList({ seat, timeZone }: { seat: Seat; timeZone: string }) {
+  const { t } = useLocale()
+  const [result, setResult] = useState<HandoffsResult | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  const { projectId, orderId } = seat
+  const failed = t('agents.handoff.failed')
+  useEffect(() => {
+    let ignore = false
+    getOfficeHandoffs(projectId, orderId).then(
+      data => { if (!ignore) setResult(data) },
+      () => { if (!ignore) setResult({ ok: false, error: failed }) },
+    )
+    return () => { ignore = true }
+  }, [projectId, orderId, attempt, failed])
+
+  if (!result) return <p role="status">{t('agents.handoff.loading')}</p>
+  if (!result.ok) return (
+    <p role="alert">
+      {result.error}{' '}
+      <button type="button" className="cursor-pointer font-semibold text-action" onClick={() => { setResult(null); setAttempt(n => n + 1) }}>{t('agents.journal.retry')}</button>
+    </p>
+  )
+  if (!result.items.length) return <p>{t('agents.handoff.empty')}</p>
+  return (
+    <div className="mt-1 space-y-2">
+      <p className="text-meta text-fg-muted">{fill(t('agents.handoff.count'), { total: result.totalDepends, ready: result.items.length })}</p>
+      <ul className="max-h-64 space-y-2 overflow-y-auto pr-1">
+        {result.items.map(card => (
+          <li key={card.ref} className="rounded-lg border border-border bg-surface p-2">
+            <div className="flex flex-wrap items-baseline justify-between gap-1 text-meta tabular-nums">
+              <Link href={wbsHref(seat.projectId, card.itemId)} className="font-semibold text-action hover:underline">
+                {card.code} {card.name} ↗
+              </Link>
+              <span className="text-fg-muted">
+                <time dateTime={card.reportedAt}>{formatStampIn(card.reportedAt, timeZone)}</time> · #{card.orderId.slice(0, 8)}
+              </span>
+            </div>
+            <p className="mt-1 whitespace-pre-wrap text-fg [overflow-wrap:anywhere]">{card.summary}</p>
+            <Artifacts data={card.artifacts} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/** 선행 참조가 있는 작업에서만 펼칠 수 있는 인수인계 카드(3B). 주문이 바뀌면 요청·상태를 폐기한다. */
+export function OfficeHandoffs({ seat, timeZone }: { seat: Seat; timeZone: string }) {
+  const { t } = useLocale()
+  const [open, setOpen] = useState(false)
+  if (!seat.dependsCount) return null
+  return (
+    <section data-handoffs={seat.orderId} className="min-w-0 rounded-xl border border-border bg-surface-subtle px-3 py-2 text-xs leading-relaxed text-fg-secondary">
+      <button type="button" aria-expanded={open} className="flex w-full cursor-pointer items-center justify-between gap-2 py-1" onClick={() => setOpen(v => !v)}>
+        <strong className="text-fg">{t('agents.handoff.title')} · {seat.dependsCount}</strong>
+        <span className="text-action">{t(open ? 'agents.journal.close' : 'agents.handoff.open')} {open ? '−' : '+'}</span>
+      </button>
+      {open && <HandoffList key={seat.orderId} seat={seat} timeZone={timeZone} />}
     </section>
   )
 }

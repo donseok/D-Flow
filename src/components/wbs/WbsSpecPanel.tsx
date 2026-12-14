@@ -51,7 +51,11 @@ const PRIORITY_KEYS: Record<WbsPriority, DictKey> = {
  * 하나의 항목에 dialog 하나만 뜨도록 RowDetailPanel 이 유일한 배치 주체다).
  * 편집 권한은 배정(§2.5)과 동일 — 프로젝트 관리자. editable=false 면 전 필드 읽기 전용.
  */
-export function WbsSpecPanel({ itemId, editable }: { itemId: string; editable: boolean }) {
+const EMPTY_UNRESOLVED: readonly string[] = []
+
+export function WbsSpecPanel({ itemId, editable, unresolvedRefs = EMPTY_UNRESOLVED }: {
+  itemId: string; editable: boolean; unresolvedRefs?: readonly string[]
+}) {
   const router = useRouter()
   const { t } = useLocale()
   const [loaded, setLoaded] = useState<WbsSpecDetail | 'error' | null>(null)
@@ -192,8 +196,8 @@ export function WbsSpecPanel({ itemId, editable }: { itemId: string; editable: b
     ? (delegated ? [...detail.tags.filter(tg => tg !== 'agent'), 'agent'] : detail.tags.filter(tg => tg !== 'agent'))
     : []
   const findings = useMemo(() => detail ? reviewWorkSpec({
-    ...detail, spec: specEditing ? specDraft : detail.spec,
-  }) : [], [detail, specDraft, specEditing])
+    ...detail, spec: specEditing ? specDraft : detail.spec, unresolvedDepends: unresolvedRefs,
+  }) : [], [detail, specDraft, specEditing, unresolvedRefs])
   const hasScalarBadge = detail &&
     (detail.category || detail.domain || priority || detail.model || displayTags.length > 0)
 

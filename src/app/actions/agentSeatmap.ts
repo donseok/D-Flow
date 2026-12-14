@@ -77,18 +77,131 @@ export async function getOfficeJournal(projectId: string, orderId: string): Prom
   const sb = await createServerClient()
   const order = await sb.from('agent_work_orders').select('id')
     .eq('project_id', projectId).eq('id', orderId).maybeSingle()
-  if (order.error) return { ok: false, error: t('agents.journal.failed') }
+  if (order.error) {
+    console.error('[getOfficeJournal] 주문 확인 실패:', order.error.message)
+    return { ok: false, error: t('agents.journal.failed') }
+  }
   if (!order.data) return { ok: false, error: t('common.err.denied') }
 
   const limit = 20
   const reports = await sb.from('agent_work_reports').select('id, created_at, kind, percent, summary, evidence, links')
     .eq('work_order_id', orderId)
     .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(limit + 1)
-  if (reports.error) return { ok: false, error: t('agents.journal.failed') }
+  if (reports.error) {
+    console.error('[getOfficeJournal] 보고 조회 실패:', reports.error.message)
+    return { ok: false, error: t('agents.journal.failed') }
+  }
   const entries = reports.data.slice(0, limit).map(({ evidence, links, ...row }) => ({
     ...row, artifacts: officeEvidence(evidence, links),
   }))
   return { ok: true, entries, hasMore: reports.data.length > limit }
+}
+
+export type OfficeHandoffCard = {
+  ref: string
+  itemId: string
+  code: string
+  name: string
+  orderId: string
+  reportId: string
+  reportedAt: string
+  summary: string
+  artifacts: OfficeEvidence
+}
+
+/**
+ * 후속 작업의 선행 인수인계 카드 조회(3B) — 같은 프로젝트의 중복 제거된 depends 만 대상.
+ * 최신 주문이 approved 이고 검토 승인(review_action='approve')된 완료 보고 요약만 반환해
+ * 재발행·재작업·취소·타 프로젝트 자료 혼입을 막는다.
+ */
+export async function getOfficeHandoffs(projectId: string, orderId: string): Promise<
+  { ok: true; items: OfficeHandoffCard[]; totalDepends: number } | { ok: false; error: string }
+> {
+  const t = await serverTranslator()
+  if (typeof projectId !== 'string' || !UUID_RE.test(projectId)) return { ok: false, error: t('err.invalidRequest') }
+  const g = await requireProjectMember(projectId)
+  if (!g.ok) return { ok: false, error: g.error }
+  const mod = await requireModule({ projectId }, 'agents')
+  if (!mod.ok) return { ok: false, error: mod.error }
+  if (typeof orderId !== 'string' || !UUID_RE.test(orderId)) return { ok: false, error: t('err.invalidRequest') }
+
+  const sb = await createServerClient()
+  const order = await sb.from('agent_work_orders').select('id, wbs_item_id')
+    .eq('project_id', projectId).eq('id', orderId).maybeSingle()
+  if (order.error) {
+    console.error('[getOfficeHandoffs] 주문 확인 실패:', order.error.message)
+    return { ok: false, error: t('agents.handoff.failed') }
+  }
+  if (!order.data) return { ok: false, error: t('common.err.denied') }
+  if (!order.data.wbs_item_id) return { ok: true, items: [], totalDepends: 0 }
+
+  const item = await sb.from('wbs_items').select('depends')
+    .eq('project_id', projectId).eq('id', order.data.wbs_item_id).maybeSingle()
+  if (item.error) {
+    console.error('[getOfficeHandoffs] 선행 참조 조회 실패:', item.error.message)
+    return { ok: false, error: t('agents.handoff.failed') }
+  }
+  const refs = [...new Set(((item.data?.depends as string[] | null) ?? []).map(s => s.trim()).filter(Boolean))]
+  if (!refs.length) return { ok: true, items: [], totalDepends: 0 }
+
+  const preds = await sb.from('wbs_items').select('id, code, name, external_ref')
+    .eq('project_id', projectId).in('external_ref', refs)
+  if (preds.error) {
+    console.error('[getOfficeHandoffs] 선행 항목 조회 실패:', preds.error.message)
+    return { ok: false, error: t('agents.handoff.failed') }
+  }
+  const predRows = (preds.data ?? []) as Array<{ id: string; code: string; name: string; external_ref: string }>
+  if (!predRows.length) return { ok: true, items: [], totalDepends: refs.length }
+
+  const predByRef = new Map(predRows.map(p => [p.external_ref, p]))
+  const predOrders = await sb.from('agent_work_orders').select('id, wbs_item_id, status')
+    .eq('project_id', projectId).in('wbs_item_id', predRows.map(p => p.id))
+    .order('created_at', { ascending: false }).order('id', { ascending: false })
+  if (predOrders.error) {
+    console.error('[getOfficeHandoffs] 선행 주문 조회 실패:', predOrders.error.message)
+    return { ok: false, error: t('agents.handoff.failed') }
+  }
+  // 항목별 최신 주문 1건만 보고 approved 인 경우만 허용(재발행·재작업·취소는 과거 카드를 쓰지 않는다).
+  const latestOrderByItem = new Map<string, { id: string; status: string }>()
+  for (const row of (predOrders.data ?? []) as Array<{ id: string; wbs_item_id: string | null; status: string }>) {
+    if (!row.wbs_item_id || latestOrderByItem.has(row.wbs_item_id)) continue
+    latestOrderByItem.set(row.wbs_item_id, { id: row.id, status: row.status })
+  }
+  const approvedOrderIds = [...latestOrderByItem.values()].filter(o => o.status === 'approved').map(o => o.id)
+  if (!approvedOrderIds.length) return { ok: true, items: [], totalDepends: refs.length }
+
+  const reports = await sb.from('agent_work_reports')
+    .select('id, work_order_id, created_at, summary, evidence, links, review_action')
+    .in('work_order_id', approvedOrderIds).eq('kind', 'completion')
+    .order('created_at', { ascending: false }).order('id', { ascending: false })
+  if (reports.error) {
+    console.error('[getOfficeHandoffs] 선행 완료 보고 조회 실패:', reports.error.message)
+    return { ok: false, error: t('agents.handoff.failed') }
+  }
+  const latestReportByOrder = new Map<string, {
+    id: string; created_at: string; summary: string; evidence: unknown; links: unknown; review_action: string | null
+  }>()
+  for (const r of (reports.data ?? []) as Array<{
+    id: string; work_order_id: string; created_at: string; summary: string; evidence: unknown; links: unknown; review_action: string | null
+  }>) {
+    if (!latestReportByOrder.has(r.work_order_id)) latestReportByOrder.set(r.work_order_id, r)
+  }
+
+  const items: OfficeHandoffCard[] = []
+  for (const ref of refs) {
+    const pred = predByRef.get(ref)
+    if (!pred) continue
+    const latestOrder = latestOrderByItem.get(pred.id)
+    if (!latestOrder || latestOrder.status !== 'approved') continue
+    const rep = latestReportByOrder.get(latestOrder.id)
+    if (!rep || rep.review_action !== 'approve' || !rep.summary?.trim()) continue
+    items.push({
+      ref, itemId: pred.id, code: pred.code, name: pred.name,
+      orderId: latestOrder.id, reportId: rep.id, reportedAt: rep.created_at,
+      summary: rep.summary.trim(), artifacts: officeEvidence(rep.evidence, rep.links),
+    })
+  }
+  return { ok: true, items, totalDepends: refs.length }
 }
 
 /** 기존 시트를 읽거나 쓰지 않는다. 프로젝트의 주차 규칙으로 에이전트 보고만 읽어 초안 재료를 반환한다. */

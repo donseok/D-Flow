@@ -84,4 +84,10 @@
 - 3A 기본 버전 완료. officeReview.ts와 WbsSpecPanel.tsx가 빈 명세·기준, 중복, 자기 참조, 미정 문구, 최적성 확인이 필요한 표현을 표시한다. 전체 WBS를 읽는 교차 파일 분석과 모델 기반 제안은 후속 과제다. 업무 일지의 증적 펼치기를 추가했다.
 - 3B 기본 버전 완료. work:read를 가진 클라이언트의 주문 상세·착수 응답에는 최신 승인 주문의 검토된 완료 보고에 한해 `depends_evidence[].handoff`가 추가된다. order_id, report_id, reported_at, summary와 artifacts(branch, head, links, checks)를 제공한다. 이전 주문, 취소·재작업, 미검토 등은 생략한다. 기존 branch/head_sha와 reached 계약은 유지했다. 별도 PC의 러너가 이 선택 필드를 실제로 사용하는지는 통합 확인이 필요하다. 인계 메모를 보고 요약에 적는다. 사용자 화면에는 일지의 산출물로 표시한다. API 관련 40건, 매뉴얼·명세 등 121건, 타입 검사 통과.
 - 4A·4B 기본 버전 구현. 일지의 세 가지 빠른 질문은 제출된 보고와 상태로 답한다. OfficeWeek와 getOfficeWeek는 프로젝트 시간대와 주차 시작 규칙을 사용해 선택한 주의 보고를 편집 가능한 초안으로 만든다. 서버에서 멤버·기능 권한을 재확인하며 주간 시트에는 쓰지 않는다. 전체 프로젝트 보고가 500건을 초과하면 최신 500건으로 먼저 제한한 뒤 범위를 필터링하고 한도를 표시한다. 1차 광범위 검사에서 Phase 영문 라벨 제거로 기존 허용 목록이 불필요해져 해당 예외를 삭제했다.
-- 전체 검증 완료. `npm run test -- --maxWorkers=3` 전체 회귀 1,185개 파일 / 16,232건 통과, `NODE_OPTIONS=--max-old-space-size=4096 npm run typecheck` 통과, `npm run lint` 에러 0건(변경 파일 경고 0건), `NODE_OPTIONS=--max-old-space-size=4096 npm run build` 통과. `.claude/skills/dflow-work/references/api-contract.md`에 선택 필드 `depends_evidence[].handoff` 설명을 반영했다. 로컬 Supabase는 Docker 이미지 풀링 대기 중이라 실DB·별도 PC 러너 통합 확인 및 커밋·푸시는 후속 단계로 남는다. 후속 확장 후보: 3A 교차 파일 분석·선택적 AI 의미 검토, 4A 자유 질문·러너 세션 전송, 4B 주간보고 시트 직접 반영.
+- 전체 검증 완료. `npm run test -- --maxWorkers=3` 전체 회귀 1,185개 파일 / 16,232건 통과, `NODE_OPTIONS=--max-old-space-size=4096 npm run typecheck` 통과, `npm run lint` 에러 0건(변경 파일 경고 0건), `NODE_OPTIONS=--max-old-space-size=4096 npm run build` 통과. `.claude/skills/dflow-work/references/api-contract.md`에 선택 필드 `depends_evidence[].handoff` 설명을 반영했다.
+- 최종 점검 후속 보강(1~4):
+  1. `DONE` 좌석의 완료 보고 요약(`completionSummary`)을 좌석표 스냅샷과 팀장 브리핑 '오늘 보고'에 연결(말풍선 `lastReport:null` 정책 유지).
+  2. `getOfficeJournal` DB 조회 오류에 `console.error` 서버 로깅 추가(에러 처리 3원칙 ① 준수).
+  3. `RowDetailPanel → WbsAssigneeStagePanel → WbsSpecPanel`로 `unresolvedRefs`를 전달해 `reviewWorkSpec`이 프로젝트 내 미존재 선행 참조(`unresolved`)도 점검하도록 확장.
+  4. 3B 인수인계 실사용 연결: 세션 RLS 기반 `getOfficeHandoffs` 서버 액션(관문 목록 등록)과 `OfficeHandoffs` 접이식 카드를 `DetailPanel`·`RosterBoard`에 추가하고, `.claude/skills/dflow-work/scripts/dflow.sh` `write_spec_cache`가 `depends_evidence[].handoff`를 중복 없이 `spec.md` 참고 섹션에 주입하도록 연동.
+  - 남은 선택적 2차 확장: 3A 교차 파일 충돌·선택적 AI 의미 검토, 4A 자유 질문·러너 세션 전송, 4B 주간보고 시트 직접 반영.

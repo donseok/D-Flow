@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { OfficeJournal, CopyText } from '@/components/agents/OfficeJournal'
+import { OfficeHandoffs, OfficeJournal, CopyText } from '@/components/agents/OfficeJournal'
 import { OfficeWeek } from '@/components/agents/OfficeWeek'
 import { makeSeat } from '../fixtures/seat'
 
@@ -12,11 +12,13 @@ vi.mock('@/components/providers/LocaleProvider', async () => {
   return { useLocale: () => ({ t }) }
 })
 const load = vi.hoisted(() => vi.fn())
-vi.mock('@/app/actions/agentSeatmap', () => ({ getOfficeJournal: load, getOfficeWeek: load }))
+const loadHandoffs = vi.hoisted(() => vi.fn())
+vi.mock('@/app/actions/agentSeatmap', () => ({ getOfficeJournal: load, getOfficeWeek: load, getOfficeHandoffs: loadHandoffs }))
 
 let host: HTMLDivElement, root: Root
 beforeEach(() => {
   load.mockReset()
+  loadHandoffs.mockReset()
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
@@ -92,4 +94,30 @@ it('프로젝트의 주간 초안에는 작업 링크와 후속 확인 후보가
   })
   await click(1)
   expect(copy).toHaveBeenCalledWith('수정본')
+})
+
+it('선행 작업 인수인계 카드는 선행이 있을 때만 보이며 펼칠 때 로드하고 재시도할 수 있다', async () => {
+  act(() => root.render(<OfficeHandoffs seat={makeSeat({ dependsCount: 0 })} timeZone="Asia/Seoul" />))
+  expect(host.textContent).toBe('')
+  expect(loadHandoffs).not.toHaveBeenCalled()
+
+  loadHandoffs.mockResolvedValueOnce({ ok: false, error: '조회 실패' }).mockResolvedValueOnce({
+    ok: true, totalDepends: 4,
+    items: [{
+      ref: 'lunch/TSK-01-01', itemId: 'item-1', code: 'TSK-01-01', name: '메뉴 모델',
+      orderId: 'abcdef12-0000-4000-8000-000000000001', reportId: 'r1',
+      reportedAt: at, summary: 'MenuItem 타입 확정',
+      artifacts: { branch: 'agent/m1', links: [{ url: 'https://example.com/pr/1', label: 'PR #1' }], checks: [{ name: 'vitest', status: 'pass' }] },
+    }],
+  })
+  act(() => root.render(<OfficeHandoffs seat={makeSeat({ orderId: 'o-int', dependsCount: 4 })} timeZone="Asia/Seoul" />))
+  expect(loadHandoffs).not.toHaveBeenCalled()
+  await click()
+  expect(loadHandoffs).toHaveBeenCalledWith('p1', 'o-int')
+  expect(host.querySelector('[role=alert]')?.textContent).toContain('조회 실패')
+  await click(1)
+  expect(host.textContent).toContain('선행 4건 중 1건 승인 완료')
+  expect(host.textContent).toContain('TSK-01-01 메뉴 모델')
+  expect(host.textContent).toContain('MenuItem 타입 확정')
+  expect(host.querySelector('a')?.getAttribute('href')).toBe('/p/p1/wbs?view=sheet&focus=item-1')
 })
