@@ -32,7 +32,7 @@ const TARGET_ITEM = {
 }
 const ctx = { params: Promise.resolve({ id: O1 }) }
 
-function useAdmin(queues: Record<string, Resp[]>) {
+function mockAdmin(queues: Record<string, Resp[]>) {
   const admin = {
     from: vi.fn((table: string) => {
       const resp: Resp = (queues[table] ?? []).shift() ?? { data: null, error: null }
@@ -69,7 +69,7 @@ beforeEach(() => {
 
 describe('claim 선행 게이트', () => {
   it('선행 stage=im → 통과(CAS 진행)', async () => {
-    useAdmin({
+    mockAdmin({
       integration_credentials: RUNNER.queue(),
       agent_work_orders: [
         { data: ORDER }, // 주문 로드
@@ -90,7 +90,7 @@ describe('claim 선행 게이트', () => {
   })
 
   it('선행 stage=ip → 403 dependency_not_met + unmet 배열', async () => {
-    useAdmin({
+    mockAdmin({
       integration_credentials: RUNNER.queue(),
       agent_work_orders: [
         { data: ORDER },
@@ -114,7 +114,7 @@ describe('claim 선행 게이트', () => {
   // 옛 케이스 '레거시 경로 + 선행 stage=ip → 403 dependency_not_met(동일 게이트 적용)' 의 후신 — 시크릿 경로가 삭제돼 게이트로 가는 길은
   // 위 토큰 경로 하나다. 옛 시크릿 Bearer 는 게이트에 닿기 전에 401 이고 주문·항목을 읽지 않는다.
   it('옛 시크릿 Bearer(env 에 AGENT_API_SECRET 설정) + body user_email → 401 — 선행 게이트·전이에 닿지 않는다', async () => {
-    const admin = useAdmin({
+    const admin = mockAdmin({
       integration_credentials: RUNNER.queue(),
       agent_work_orders: [{ data: ORDER }, { data: null }],
       ...credAxes([P1]),
@@ -135,7 +135,7 @@ describe('claim 선행 게이트', () => {
   })
 
   it('선행 ref 가 프로젝트에 없음 → 미충족(403) — fail-closed', async () => {
-    useAdmin({
+    mockAdmin({
       integration_credentials: RUNNER.queue(),
       agent_work_orders: [{ data: ORDER }], // depends 조회에서 ref 미발견 → 추가 주문 조회 없음
       ...credAxes([P1]),
@@ -153,7 +153,7 @@ describe('claim 선행 게이트', () => {
   })
 
   it('depends 빈 배열·null → 게이트 없이 통과', async () => {
-    useAdmin({
+    mockAdmin({
       integration_credentials: RUNNER.queue(),
       agent_work_orders: [{ data: ORDER }, { data: [{ id: O1 }] }],
       ...credAxes([P1]),
@@ -163,7 +163,7 @@ describe('claim 선행 게이트', () => {
     const res = await claimPOST(post(`http://l/api/v1/agent/work/${O1}/claim`, { agent: 'a' }, PAT.token), ctx)
     expect(res.status).toBe(200)
 
-    useAdmin({
+    mockAdmin({
       integration_credentials: RUNNER.queue(),
       agent_work_orders: [{ data: ORDER }, { data: [{ id: O1 }] }],
       ...credAxes([P1]),
@@ -179,7 +179,7 @@ describe('claim 선행 게이트', () => {
 // 자동 루프가 스스로 못 푸는 조건이었다(리허설에서 3회 재발).
 describe('선행 게이트 — approved 주문을 도달로 인정', () => {
   it("선행 stage='ip' 인데 approved 주문 있음 → claim 통과", async () => {
-    useAdmin({
+    mockAdmin({
       integration_credentials: RUNNER.queue(),
       agent_work_orders: [
         { data: ORDER },                    // 대상 주문
@@ -202,7 +202,7 @@ describe('선행 게이트 — approved 주문을 도달로 인정', () => {
 describe('depends_evidence', () => {
   it('선행의 최근 approved 주문 completion evidence 에서 branch·head_sha 추출, 없으면 null', async () => {
     const HEAD_SHA = 'a'.repeat(40)
-    useAdmin({
+    mockAdmin({
       wbs_items: [{ data: [{ id: DEP_ID, external_ref: DEP_REF, stage: 'im' }] }],
       agent_work_orders: [{ data: { id: 'ao-1' } }],
       agent_work_reports: [{ data: { evidence: { branch: 'main', head_sha: HEAD_SHA } } }],
@@ -210,7 +210,7 @@ describe('depends_evidence', () => {
     const result1 = await loadDependsInfo(mocks.createAdminClient(), { projectId: P1, depends: [DEP_REF] })
     expect(result1).toEqual([{ external_ref: DEP_REF, stage: 'im', branch: 'main', head_sha: HEAD_SHA, order_approved: true, actual_pct: null, reached: true }])
 
-    useAdmin({
+    mockAdmin({
       wbs_items: [{ data: [{ id: DEP_ID, external_ref: DEP_REF, stage: 'im' }] }],
       agent_work_orders: [{ data: null }], // approved 주문 없음
     })
@@ -221,7 +221,7 @@ describe('depends_evidence', () => {
 
 describe('loadDependsInfo — reached(계약 v2.3, 스펙 2026-09-15 §3.7)', () => {
   it('stage 가 null 이어도 실적 100 이면 reached — 위임하지 않은 사람 Task', async () => {
-    useAdmin({
+    mockAdmin({
       wbs_items: [{ data: [{ id: DEP_ID, external_ref: DEP_REF, stage: null, actual_pct: 100 }] }],
       agent_work_orders: [{ data: null }],
     })
@@ -229,7 +229,7 @@ describe('loadDependsInfo — reached(계약 v2.3, 스펙 2026-09-15 §3.7)', ()
     expect(d).toMatchObject({ stage: null, actual_pct: 100, order_approved: false, reached: true })
   })
   it('stage ip·실적 30·미승인이면 reached:false, 프로젝트에 없는 ref 도 false', async () => {
-    useAdmin({
+    mockAdmin({
       wbs_items: [{ data: [{ id: DEP_ID, external_ref: DEP_REF, stage: 'ip', actual_pct: 30 }] }],
       agent_work_orders: [{ data: null }],
     })
@@ -244,7 +244,7 @@ describe('loadDependsInfo — reached(계약 v2.3, 스펙 2026-09-15 §3.7)', ()
 // 똑같이 order_approved:false·head_sha:null 로 나왔다 — 실제 추적이 여기서 헤맸다.
 describe('loadDependsInfo — 조회 실패 위장 금지', () => {
   it('선행 주문 조회가 실패하면 던진다', async () => {
-    useAdmin({
+    mockAdmin({
       wbs_items: [{ data: [{ id: DEP_ID, external_ref: DEP_REF, stage: 'im' }] }],
       agent_work_orders: [{ data: null, error: { message: 'order boom' } }],
     })
@@ -253,12 +253,40 @@ describe('loadDependsInfo — 조회 실패 위장 금지', () => {
   })
 
   it('선행 완료 보고 조회가 실패하면 던진다', async () => {
-    useAdmin({
+    mockAdmin({
       wbs_items: [{ data: [{ id: DEP_ID, external_ref: DEP_REF, stage: 'im' }] }],
       agent_work_orders: [{ data: { id: 'ao-1' } }],
       agent_work_reports: [{ data: null, error: { message: 'report boom' } }],
     })
     await expect(loadDependsInfo(mocks.createAdminClient(), { projectId: P1, depends: [DEP_REF] }))
       .rejects.toThrow('report boom')
+  })
+})
+
+describe('선행 인수인계', () => {
+  async function read(includeHandoff: boolean, newer = false, review = 'approve') {
+    const approved = { id: 'approved', wbs_item_id: DEP_ID, status: 'approved' }
+    mockAdmin({
+      wbs_items: [{ data: [{ id: DEP_ID, external_ref: DEP_REF, stage: 'xx' }] }],
+      agent_work_orders: [{ data: approved }, { data: newer ? [{ ...approved, status: 'claimed', id: 'new' }, approved] : [approved] }],
+      agent_work_reports: [{ data: {
+        id: 'r1', created_at: '2026-12-14T08:00:00Z', summary: '테스트 통과', review_action: review,
+        evidence: { branch: 'demo', checks: [{ name: 'test', status: 'pass' }] },
+        links: [{ url: 'javascript:void(0)' }, { url: 'https://example.com/demo' }],
+      } }],
+    })
+    const [result] = await loadDependsInfo(mocks.createAdminClient(), { projectId: P1, depends: [DEP_REF], includeHandoff })
+    return result
+  }
+  it('최신 승인 보고와 검사 결과를 전달하고 비웹 링크를 제외한다', async () => {
+    const { handoff } = await read(true)
+    expect(handoff).toMatchObject({ order_id: 'approved', report_id: 'r1', summary: '테스트 통과' })
+    expect(handoff?.artifacts.links.map(l => l.url)).toEqual(['https://example.com/demo'])
+    expect(handoff?.artifacts.checks).toEqual([{ name: 'test', status: 'pass' }])
+  })
+  it('읽기 권한이 없거나 재발행·반려된 경우 인계 자료를 내리지 않는다', async () => {
+    expect((await read(false)).handoff).toBeUndefined()
+    expect((await read(true, true)).handoff).toBeUndefined()
+    expect((await read(true, false, 'reject')).handoff).toBeUndefined()
   })
 })

@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { reviewWorkSpec } from '@/lib/domain/officeReview'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
@@ -190,6 +191,9 @@ export function WbsSpecPanel({ itemId, editable }: { itemId: string; editable: b
   const displayTags = detail
     ? (delegated ? [...detail.tags.filter(tg => tg !== 'agent'), 'agent'] : detail.tags.filter(tg => tg !== 'agent'))
     : []
+  const findings = useMemo(() => detail ? reviewWorkSpec({
+    ...detail, spec: specEditing ? specDraft : detail.spec,
+  }) : [], [detail, specDraft, specEditing])
   const hasScalarBadge = detail &&
     (detail.category || detail.domain || priority || detail.model || displayTags.length > 0)
 
@@ -301,6 +305,18 @@ export function WbsSpecPanel({ itemId, editable }: { itemId: string; editable: b
             </div>
           ) : null}
           {refErr && <p className="text-xs font-medium text-danger" role="alert">{refErr}</p>}
+
+          <details key={itemId} data-spec-review className="rounded-lg border border-border bg-surface px-3 py-2 text-xs">
+            <summary className="cursor-pointer font-semibold text-fg">{t('agents.review.title')} · {findings.length}</summary>
+            <p className="mt-2 text-meta text-fg-muted">{t('agents.review.hint')}</p>
+            {findings.length === 0 && <p className="mt-2">{t('agents.review.none')}</p>}
+            <ul className="mt-1 space-y-2">
+              {findings.map(f => <li key={f.key} className="border-l-2 border-warning pl-2">
+                <p>{t(`agents.review.${f.key}` as const)}</p>
+                {f.source && <p className="mt-1 line-clamp-2 text-meta text-fg-muted [overflow-wrap:anywhere]" title={f.source}>{f.source}</p>}
+              </li>)}
+            </ul>
+          </details>
 
           <div>
             <div className="mb-1 flex items-center justify-between gap-2">

@@ -88,7 +88,7 @@ export async function fetchSeatmapRows(admin: AdminClient, projectIds: readonly 
     liveIds.length
       ? admin.from('agent_work_reports').select('work_order_id, kind, summary, created_at')
         .in('work_order_id', liveIds).gte('created_at', new Date(nowMs - REPORT_WINDOW_MS).toISOString())
-        .order('created_at', { ascending: false }).limit(500).then(r => must<ReportRow[]>('최근 보고', r))
+        .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(500).then(r => must<ReportRow[]>('최근 보고', r))
       : Promise.resolve([] as ReportRow[]),
   ])
   // 선행 항목 — ready 주문 항목의 depends 만 모아 프로젝트 안 external_ref 로 1회, 그 id 의 approved 주문 1회. ref 가 없으면 0회.

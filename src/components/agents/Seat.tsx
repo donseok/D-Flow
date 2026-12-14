@@ -10,7 +10,7 @@ import { PhaseBadge } from './PhaseBadge'
 import { ChatBubble, seatSpeech, useOfficeChatter } from './SeatSpeech'
 import { SeatOpsBar, type SeatOpHandler } from './SeatOpsBar'
 import { OwnerTag, ownerLabel } from './OwnerTag'
-import { fill, type Translate } from './labelKeys'
+import { fill, phaseLabel, type Translate } from './labelKeys'
 import { IconBlocked, IconDependency, IconDone, IconOffline, IconRejected, IconStale, IconWait } from './icons'
 import css from './seatmap.module.css'
 
@@ -25,7 +25,7 @@ export function seatMetaLine(seat: Seat, nowMs: number, t: Translate): string {
   switch (seat.state) {
     case 'ACTIVE': case 'REJECTED': return `${who} · ${ageLabel(seat.lastSignalAt, nowMs, t)}`
     case 'STALE': return fill(t('agents.meta.stale'), { who, age: ageLabel(seat.lastSignalAt, nowMs, t) })
-    case 'OFFLINE': return fill(t('agents.meta.offline'), { step: seat.phase, age: ageLabel(seat.lastSignalAt, nowMs, t) })
+    case 'OFFLINE': return fill(t('agents.meta.offline'), { step: phaseLabel(seat.phase, t), age: ageLabel(seat.lastSignalAt, nowMs, t) })
     case 'BLOCKED': return fill(t('agents.meta.blocked'), { who })
     case 'WAIT': return t('agents.state.wait')
     case 'READY': return seat.waitReason?.label ?? t('agents.meta.notStarted') // 짧은 라벨만 — 전문은 상세 패널(착수 대기 사유 스펙 §4)

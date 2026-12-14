@@ -49,7 +49,6 @@ const PROJECT_TYPE = /Process Innovation|\bPI\s*\(|\bPI\s*프로젝트/
 const PHASE_WORD = /\bPhase\b/
 const PHASE_ALLOW: Readonly<Record<string, string>> = {
   'src/lib/domain/levelSettings.ts': '단계 이름을 주입받지 못한 호출의 폴백 한 곳(FALLBACK_LEVEL_LABELS) — 옛 3단 표기를 그대로 둔다',
-  'src/components/agents/DetailPanel.tsx': '에이전트 좌석의 작업 국면 사다리(aria-label) — WBS 단계 이름이 아니다',
 }
 
 /** 사전의 문구는 소문자 phase 도 본다 — 'By phase' 꼴로 1레벨을 부르던 자리 */

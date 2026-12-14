@@ -5,7 +5,7 @@ import { isStageCode } from './stageLabels'
 import { fill, koTranslate, type Translate } from '@/lib/i18n/translate'
 
 export type WaitReasonKind = 'dependency' | 'agent_off' | 'agents_busy' | 'pickup'
-export interface WaitReason { kind: WaitReasonKind; label: string; text: string }
+export interface WaitReason { kind: WaitReasonKind; label: string; text: string; unmet?: UnmetDepend[] }
 
 const STAGE_KEY = { as: 'wbs.stageAs', ip: 'wbs.stageIp', im: 'wbs.stageIm', xx: 'wbs.stageXx' } as const
 
@@ -17,13 +17,14 @@ export function stageText(stage: string | null, labels?: Readonly<Partial<Record
 }
 
 export interface PredecessorLike {
+  id?: string
   external_ref: string; code: string; name: string; stage: string | null; order_approved: boolean
   /** 선행 충족 세 번째 축(스펙 2026-09-15 §3.7) — 실적 100 이면 충족. 선택 필드: 모르는 호출부는 앞의 두 축으로만 판정한다. */
   actual_pct?: number | null
   /** 선행 기준 final(SP5b D21)의 실적 축 재료 — 흐름 안 항목의 실적 100 은 충족이 아니다. 선택 필드: 모르면 흐름 밖으로 본다(SQL coalesce 와 같다) */
   dev_workflow?: boolean | null
 }
-export interface UnmetDepend { ref: string; found: boolean; code?: string; name?: string; stage?: string | null }
+export interface UnmetDepend { ref: string; itemId?: string; found: boolean; code?: string; name?: string; stage?: string | null }
 
 /** 미충족 선행 — 프로젝트의 선행 기준(SP5b D21 — claim 게이트와 같은 predecessorReachedFor)으로 판정. 프로젝트에 없는 ref 는 미충족(fail-closed, 클레임 게이트와 동일). */
 export function unmetDepends(depends: string[] | null, byRef: (ref: string) => PredecessorLike | undefined, gate: PredecessorGate = 'reached'): UnmetDepend[] {
@@ -32,7 +33,7 @@ export function unmetDepends(depends: string[] | null, byRef: (ref: string) => P
     const p = byRef(ref)
     if (!p) { out.push({ ref, found: false }); continue }
     if (predecessorReachedFor({ stage: p.stage, orderApproved: p.order_approved, actualPct: p.actual_pct, devWorkflow: p.dev_workflow }, gate)) continue
-    out.push({ ref, found: true, code: p.code, name: p.name, stage: p.stage })
+    out.push({ ref, found: true, itemId: p.id, code: p.code, name: p.name, stage: p.stage })
   }
   return out
 }
@@ -67,7 +68,7 @@ export function deriveWaitReason(args: {
   const unmet = unmetDepends(args.depends, args.predecessorByRef, gate)
   if (unmet.length > 0) {
     return {
-      kind: 'dependency', label: t('wait.label.dependency'),
+      kind: 'dependency', unmet, label: t('wait.label.dependency'),
       text: fill(t(gate === 'final' ? 'wait.dep.textFinal' : 'wait.dep.textReached'), { list: unmetDependsList(unmet, args.stageLabels, t) }),
     }
   }

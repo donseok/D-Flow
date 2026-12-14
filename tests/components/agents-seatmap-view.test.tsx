@@ -82,10 +82,9 @@ describe('SeatmapView', () => {
     expect(host.querySelector('[aria-label="확인 필요"]')?.textContent).toContain('proj-a')
   })
   it('갱신 스탬프는 서버·클라이언트 로컬 타임존과 무관하게 KST(Asia/Seoul) 기준으로 찍힌다', () => {
-    // NOW = 2026-09-14T09:00:00Z → KST 18:00:00. 이 실행 환경의 ICU 는 ko-KR 을 "18시 0분 0초" 로 렌더한다
-    // (콜론 포맷이 아니다) — 프로세스 TZ 와 무관하게 이 문자열이면 timeZone 고정이 실제로 적용된 것이다.
+    // UTC 09시는 서울 18시다. ICU 버전에 따라 한국어 시간 구분자가 다르다.
     act(() => root.render(<SeatmapView initial={map()} timeZone="Asia/Seoul" />))
-    expect(host.textContent).toContain('18시 0분 0초')
+    expect(host.textContent).toMatch(/갱신 (?:18시 0분 0초|18:00:00)/)
   })
   it('책상을 누르면 그 좌석의 상세 팝업이 열리고, 닫으면 사라진다', () => {
     act(() => root.render(<SeatmapView initial={map({ attention: [] })} timeZone="Asia/Seoul" />))
@@ -398,3 +397,29 @@ describe('SeatmapView — 잡담 켬/끔(2026-09-18)', () => {
   })
 })
 
+
+describe('팀장 브리핑', () => {
+  it('현재 범위의 병목을 보고 좌석과 선행 WBS 행을 열 수 있다', async () => {
+    const data = map()
+    data.floors[0].zones[0].seats[1].waitReason = { kind: 'dependency', label: '선행 대기', text: '대기', unmet: [
+      { ref: 'missing', found: false }, { ref: 'list', found: true, code: 'TSK-04-01', name: '목록', itemId: 'i1' },
+    ] }
+    act(() => root.render(<SeatmapView initial={data} timeZone="Asia/Seoul" />))
+    const panel = host.querySelector<HTMLDetailsElement>('[data-office-brief]')!
+    expect(panel.textContent).toContain('선행 대기 1건')
+    act(() => { panel.open = true; panel.dispatchEvent(new Event('toggle')) })
+    expect(panel.textContent).toContain('내 작업 · 2026-09-14 18:00')
+    expect(panel.textContent).toContain('참조를 찾을 수 없음 · missing')
+    expect(panel.querySelectorAll('a')).toHaveLength(1)
+    expect(panel.querySelector('a')?.getAttribute('href')).toBe('/p/p1/wbs?view=sheet&focus=i1')
+    const copy = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copy } })
+    try {
+      await act(async () => panel.querySelector('button')!.click())
+      expect(copy.mock.calls[0][0]).toContain('후속 1건 대기 · TSK-04-02')
+      expect(copy.mock.calls[0][0]).toContain('내 작업')
+    } finally { Reflect.deleteProperty(navigator, 'clipboard') }
+    act(() => panel.querySelector<HTMLButtonElement>('li button')!.click())
+    expect(host.querySelector('[data-panel]')?.textContent).toContain('TSK-04-01')
+  })
+})

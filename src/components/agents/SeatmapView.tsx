@@ -9,6 +9,7 @@ import { refreshSeatmap } from '@/app/actions/agentSeatmap'
 import { runHubProcessOp, type HubProcessOp } from '@/app/actions/agentHub'
 import { useLocale } from '@/components/providers/LocaleProvider'
 import { KO_LOCALE } from '@/lib/i18n/format'
+import { OfficeBrief } from './OfficeBrief'
 import { OfficeNav } from './OfficeNav'
 import { AttentionBand } from './AttentionBand'
 import { FloorCard } from './FloorCard'
@@ -36,7 +37,7 @@ const hhmmss = (iso: string, timeZone: string) => new Date(iso).toLocaleTimeStri
 /** 평면도(지켜보는 화면) · 상태 레인(처리하는 화면) · 에이전트(누가 어느 PC 어느 자리에서 일하는가, 2026-09-18). */
 type OfficeView = 'floor' | 'lane' | 'agent'
 const VIEW_KEY = 'dflow.office.view'
-/** '완료 포함' — 평면도에 머지 완료(최근 7일) 좌석까지 그릴지. 보기와 같이 이 브라우저에만 기억한다. */
+/** '완료 포함' — 평면도에 승인 완료(최근 7일) 좌석까지 그릴지. 보기와 같이 이 브라우저에만 기억한다. */
 const DONE_KEY = 'dflow.office.done'
 /** 잡담 켬/끔 — 끈 사람만 '0' 을 남긴다. 값이 없으면 켬(토글이 생기기 전 동작). */
 const CHATTER_KEY = 'dflow.office.chatter'
@@ -187,6 +188,14 @@ export function SeatmapView({ initial, pollMs = 30_000, projectId, projectName, 
   }, [])
 
   const sel = useMemo(() => findSeat(map, selected), [map, selected])
+  const briefRef = useRef<HTMLDetailsElement>(null)
+  const showBrief = () => {
+    const panel = briefRef.current
+    if (!panel) return
+    panel.open = true
+    panel.querySelector('summary')?.focus({ preventScroll: true })
+    panel.scrollIntoView({ block: 'start' })
+  }
   const popRef = useRef<HTMLDivElement>(null)
   const closeDetail = useCallback(() => { setSelected(null); setNote(null); setOpError(null) }, [])
   // Escape 로 닫고, 열릴 때 카드로 포커스를 옮긴다. 뒤 화면은 가리지 않으므로 스크롤은 막지 않는다.
@@ -237,9 +246,10 @@ export function SeatmapView({ initial, pollMs = 30_000, projectId, projectName, 
   )
   const body = (
     <>
+      <OfficeBrief projectId={projectId} map={map} timeZone={timeZone} panelRef={briefRef} onSelect={setSelected} />
       <AttentionBand items={map.attention} onSelect={setSelected} />
       <main className={css.stage}>
-        {view === 'agent' ? <RosterBoard roster={roster} nowMs={nowMs} timeZone={timeZone} /> : (
+        {view === 'agent' ? <RosterBoard onBrief={showBrief} roster={roster} nowMs={nowMs} timeZone={timeZone} /> : (
         <section className={css.floors} data-view={view} aria-label={view === 'floor' ? t('agents.floors.aria') : t('agents.lanes.aria')}>
           {map.floors.length === 0 && (projectId !== undefined
             ? (map.scope === 'mine'
@@ -276,7 +286,7 @@ export function SeatmapView({ initial, pollMs = 30_000, projectId, projectName, 
           <button type="button" className={css.popScrim} tabIndex={-1} aria-hidden="true" onClick={closeDetail} />
           <div className={css.pop} ref={popRef} tabIndex={-1}>
             <DetailPanel
-              seat={sel.seat} floorName={sel.floorName} zoneLabel={sel.zoneLabel} nowMs={nowMs}
+              seat={sel.seat} timeZone={timeZone} floorName={sel.floorName} zoneLabel={sel.zoneLabel} nowMs={nowMs}
               busy={busyOrderId === sel.seat.orderId}
               note={note} opError={opError} onOp={onOp} onClose={closeDetail}
               onNoteChange={text => setNote(prev => (prev ? { ...prev, text } : prev))}

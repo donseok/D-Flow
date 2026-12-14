@@ -26,7 +26,7 @@ const seat = (over: Partial<Seat> = {}): Seat => makeSeat({
 })
 
 /** 결재 배선은 SeatmapView 가 쥔다 — 사다리·사유 표시 시험에서는 아무 것도 하지 않는 기본값을 넘긴다. */
-const OPS = { busy: false, note: null, opError: null, onOp: () => {}, onNoteChange: () => {}, onNoteConfirm: () => {}, onNoteCancel: () => {} } as const
+const OPS = { timeZone: 'Asia/Seoul', busy: false, note: null, opError: null, onOp: () => {}, onNoteChange: () => {}, onNoteConfirm: () => {}, onNoteCancel: () => {} } as const
 
 let host: HTMLDivElement, root: Root
 beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host) })
@@ -35,20 +35,20 @@ afterEach(() => { act(() => root.unmount()); host.remove() })
 describe('DetailPanel — ladderPhase', () => {
   it('refactor 는 verify 칸을 data-now 로 표시하고 design·build 는 지나온 칸(data-done)', () => {
     act(() => root.render(<DetailPanel seat={seat({ phase: 'refactor', progress: 90 })}  nowMs={NOW} {...OPS} />))
-    const ul = host.querySelector('ul[aria-label="Phase"]')!
+    const ul = host.querySelector('ul[aria-label="작업 단계"]')!
     const nowLis = ul.querySelectorAll('li[data-now="1"]')
     expect(nowLis.length).toBe(1)
-    expect(nowLis[0].textContent).toMatch(/^verify/)
+    expect(nowLis[0].textContent).toMatch(/^검증/)
     const doneLis = ul.querySelectorAll('li[data-done="1"]')
     expect(doneLis.length).toBe(2)
-    expect([...doneLis].map(l => l.textContent?.match(/^[a-z]+/)?.[0])).toEqual(['design', 'build'])
+    expect([...doneLis].map(l => l.firstChild?.textContent)).toEqual(['설계', '구현'])
   })
   it('build 는 회귀 없이 그대로 build 칸을 data-now 로 표시한다', () => {
     act(() => root.render(<DetailPanel seat={seat({ phase: 'build', progress: 60 })}  nowMs={NOW} {...OPS} />))
-    const ul = host.querySelector('ul[aria-label="Phase"]')!
+    const ul = host.querySelector('ul[aria-label="작업 단계"]')!
     const nowLis = ul.querySelectorAll('li[data-now="1"]')
     expect(nowLis.length).toBe(1)
-    expect(nowLis[0].textContent).toMatch(/^build/)
+    expect(nowLis[0].textContent).toMatch(/^구현/)
   })
 })
 
@@ -99,8 +99,16 @@ describe('DetailPanel — 좌석 결재', () => {
     expect(host.textContent).toContain('이 좌석에는 처리할 것이 없습니다')
     expect(host.querySelector('[data-op-error]')?.textContent).toContain('상태가 바뀌어')
   })
-  it('머지 완료 좌석에서는 승인 취소와 재작업 요청이 뜬다', () => {
+  it('WBS에서 선택한 작업을 찾고 항목이 없으면 전체 목록으로 이동한다', () => {
+    act(() => root.render(<DetailPanel seat={seat()} nowMs={NOW} {...OPS} />))
+    expect(host.querySelector('a')?.getAttribute('href')).toBe('/p/p1/wbs?view=sheet&focus=i1')
+    act(() => root.render(<DetailPanel seat={seat({ itemId: null })} nowMs={NOW} {...OPS} />))
+    expect(host.querySelector('a')?.getAttribute('href')).toBe('/p/p1/wbs')
+  })
+  it('승인 완료 좌석에서는 승인 취소와 재작업 요청이 뜬다', () => {
     act(() => root.render(<DetailPanel seat={seat({ state: 'DONE' })}  nowMs={NOW} {...OPS} />))
+    expect(host.textContent).toContain('승인 완료')
+    expect(host.textContent).not.toContain('머지')
     expect([...host.querySelectorAll('[data-panel-op]')].map(b => (b as HTMLElement).dataset.panelOp)).toEqual(['unapprove', 'rework'])
   })
 })

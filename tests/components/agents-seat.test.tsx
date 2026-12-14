@@ -169,7 +169,7 @@ describe('seatMetaLine · STATE_LABEL', () => {
     const ko = (k: DictKey) => translate(k)
     expect(seatMetaLine(seat(), NOW, ko)).toBe('hong/mbp/w1 · 42초 전')
     expect(seatMetaLine(seat({ state: 'STALE' }), NOW, ko)).toBe('hong/mbp/w1 · 무응답 42초 전')
-    expect(seatMetaLine(seat({ state: 'OFFLINE', phase: 'build' }), NOW, ko)).toBe('build 에서 끊김 · 42초 전')
+    expect(seatMetaLine(seat({ state: 'OFFLINE', phase: 'build' }), NOW, ko)).toBe('구현 단계에서 끊김 · 42초 전')
     expect(seatMetaLine(seat({ state: 'WAIT' }), NOW, ko)).toBe('승인 대기')
     expect(seatMetaLine(seat({ state: 'READY', agent: null }), NOW, ko)).toBe('미착수')
     expect(seatMetaLine(seat({ state: 'READY', agent: null, waitReason: { kind: 'agent_off', label: '에이전트 꺼짐', text: '…' } }), NOW, ko)).toBe('에이전트 꺼짐')

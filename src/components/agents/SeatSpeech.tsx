@@ -3,6 +3,7 @@
 import { createContext, useContext } from 'react'
 import type { Seat } from '@/lib/domain/seatmap'
 import { memberChatter, memberReportBubble } from '@/lib/domain/officeChatter'
+import { fill, koTranslate as t } from '@/lib/i18n/translate'
 import { PHASE_LOOK } from './PhaseBadge'
 import css from './seatmap.module.css'
 
@@ -36,6 +37,14 @@ export function seatSpeech(seat: Seat | null | undefined, nowMs: number, chatter
   if (r) {
     const done = r.kind === 'completion'
     return { kind: done ? 'done' : 'report', opener: r.opener, text: r.text, color: done ? '#4FC07E' : PHASE_LOOK[seat.phase]?.color ?? '#5DB1E5' }
+  }
+  if (seat.state === 'BLOCKED') return { kind: 'nag', text: t('agents.speech.decision') }
+  const unmet = seat.waitReason?.unmet
+  if (seat.state === 'READY' && unmet?.length) {
+    const text = unmet.some(d => !d.found) ? t('agents.speech.missing')
+      : unmet.length === 1 ? fill(t('agents.speech.waiting'), { code: unmet[0].code ?? unmet[0].ref })
+        : fill(t('agents.speech.waitingMany'), { n: unmet.length })
+    return { kind: 'empty', text }
   }
   if (!chatter) return null
   const talk = memberChatter({ seat }, nowMs)

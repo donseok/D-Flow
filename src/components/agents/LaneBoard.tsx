@@ -52,7 +52,7 @@ function LaneSpeech({ seat, nowMs }: { seat: Seat; nowMs: number }) {
 
 /**
  * 상태 레인 보기 — 층·구역을 접고 상태별로 모아 세운다. 승인 대기와 손봐야 할 좌석이 한눈에 오며,
- * 평면도에는 그리지 않는 머지 완료(최근 7일) 좌석의 승인 취소·재작업 요청도 여기서 닿는다.
+ * 평면도에는 그리지 않는 승인 완료(최근 7일) 좌석의 승인 취소·재작업 요청도 여기서 닿는다.
  */
 export function LaneBoard({ map, selectedId, nowMs, busyOrderId, showFloorName, onSelect, onOp }: {
   map: Seatmap; selectedId: string | null; nowMs: number; busyOrderId: string | null
@@ -93,7 +93,7 @@ export function LaneBoard({ map, selectedId, nowMs, busyOrderId, showFloorName, 
                     </span>
                     <SeatMark state={seat.state} anim={seat.anim} />
                   </span>
-                  {HAS_SAY.includes(seat.state) && <LaneSpeech seat={seat} nowMs={nowMs} />}
+                  {(HAS_SAY.includes(seat.state) || seat.waitReason?.kind === 'dependency') && <LaneSpeech seat={seat} nowMs={nowMs} />}
                   {HAS_BAR.includes(seat.state) && <span className={css.bar}><i style={{ width: `${seat.progress}%` }} /></span>}
                 </button>
                 <SeatOpsBar seat={seat} busy={busyOrderId === seat.orderId} onOp={onOp} />

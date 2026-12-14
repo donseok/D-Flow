@@ -62,6 +62,8 @@ export interface Seat {
   note: string | null; rejected: boolean; reviewNote: string | null
   /** 이 주문의 최신 completion 보고 id(없으면 null) — 좌석에서 승인·반려할 때 "본 보고"로 서버에 보낸다(H1 Task 11). */
   reportId: string | null
+  /** 마지막 완료 보고 제출 시각. 승인 시각과 다르다. */
+  completionReportedAt?: string | null
   /** 재개 요청이 걸린 시각. null 이면 아직 아무도 누르지 않았다(0099). */
   resumeRequestedAt: string | null
   /** 그 요청을 이어받아야 하는 PC. 그 워크트리가 있는 PC 만 실제로 복구할 수 있다. */
@@ -228,7 +230,7 @@ function toSeat(o: OrderRow, item: ItemRow | undefined, review: ReviewRow | unde
     resumeRequestedAt: o.status === 'claimed' ? (o.resume_requested_at ?? null) : null,
     resumeRequestedHost: o.status === 'claimed' ? (o.resume_requested_host ?? null) : null,
     rejected: isRejected(input), reviewNote: review?.review_action === 'reject' ? review.review_note : null,
-    reportId: review?.id ?? null,
+    reportId: review?.id ?? null, completionReportedAt: review?.created_at ?? null,
     waitReason: null,
     canManage: rights.canManage, assigneeMine: rights.assigneeMine, canApprove: rights.canApprove,
     ...pickModel(o, item),

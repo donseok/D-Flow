@@ -39,3 +39,12 @@ describe('seatSpeech — 잡담 켬/끔', () => {
     expect(say?.text).toBe('로그인 화면 완료')
   })
 })
+
+it('잡담을 꺼도 결정과 선행 대기 사유를 설명하고 새 보고를 우선한다', () => {
+  const blocked = seat({ state: 'BLOCKED', phase: 'blocked' })
+  expect(seatSpeech(blocked, NOW, false)?.text).toContain('결정')
+  const ready = seat({ state: 'READY', waitReason: { kind: 'dependency', label: '', text: '', unmet: [{ found: true, code: 'TSK-A', ref: 'A' }] } })
+  expect(seatSpeech(ready, NOW, false)?.text).toContain('TSK-A')
+  blocked.lastReport = { kind: 'progress', summary: '실제 보고', at: new Date(NOW).toISOString() }
+  expect(seatSpeech(blocked, NOW, false)?.text).toBe('실제 보고')
+})

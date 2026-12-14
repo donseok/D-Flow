@@ -2,9 +2,11 @@
 // 에이전트 스튜디오의 세 번째 보기 '에이전트' — 작업 PC 한 줄에 자리(팀장·팀원 N)를 책상으로 늘어놓고,
 // 고른 자리의 프로필을 오른쪽에 보인다(2026-09-18 시안 v2, 사용자 결정으로 스튜디오 탭 안의 보기가 됐다).
 // 데이터는 스튜디오가 30초마다 읽는 좌석표 그대로를 agentRoster 로 다시 묶는다 — 폴링·범위(내 작업/전체)는 스튜디오 몫.
-// 좌석 단위 보고 이력·처리량·토큰 연결은 아직 데이터가 없어 그리지 않는다(시안 notes 의 NEW 항목).
+// 일지는 좌석이 가리키는 주문 단위로 펼칠 때만 조회한다.
 import { useMemo, useState, type ReactNode } from 'react'
 import type React from 'react'
+import Link from 'next/link'
+import { CopyText, OfficeJournal } from './OfficeJournal'
 import type { Seatmap } from '@/lib/domain/seatmap'
 import { ageLabel } from '@/lib/domain/seatmap'
 import { pickCharacter, STALE_MS, OFFLINE_MS, type AnimName, type CharacterName } from '@/lib/domain/seatState'
@@ -17,7 +19,7 @@ import { PhaseBadge } from './PhaseBadge'
 import { awayBubble, awayReason, leadChatter } from '@/lib/domain/officeChatter'
 import { ChatBubble, seatSpeech, useOfficeChatter } from './SeatSpeech'
 import { OwnerTag, ownerLabel, teamOwnerLabel, watcherOwnerLabel, type OwnerLabel } from './OwnerTag'
-import { fill, type Translate } from './labelKeys'
+import { fill, phaseLabel, STEP_KEY, wbsHref, type Translate } from './labelKeys'
 
 type Tone = { label: DictKey; color: string }
 const TONE: Record<string, Tone> = {
@@ -86,7 +88,8 @@ export function useRoster(map: Pick<Seatmap, 'floors'>): Roster {
   return useMemo(() => assembleRoster(map), [map])
 }
 
-export function RosterBoard({ roster, nowMs, timeZone }: {
+export function RosterBoard({ roster, nowMs, timeZone, onBrief }: {
+  onBrief?: () => void
   roster: Roster; nowMs: number
   /** 사무실 대사(계절·점심·퇴근 뒤)의 시간대 — 그 스튜디오 화면의 tz */
   timeZone: string
@@ -111,7 +114,7 @@ export function RosterBoard({ roster, nowMs, timeZone }: {
           <HostCard key={h.key} host={h} nowMs={nowMs} timeZone={timeZone} selectedKey={current?.d.key ?? null} onSelect={setSelected} />
         ))}
       </div>
-      {current && <Profile desk={current.d} host={current.h} nowMs={nowMs} timeZone={timeZone} />}
+      {current && <Profile onBrief={onBrief} desk={current.d} host={current.h} nowMs={nowMs} timeZone={timeZone} />}
     </div>
   )
 }
@@ -265,11 +268,6 @@ function Nameplate({ desk, size = 'sm' }: { desk: RosterDesk; size?: 'sm' | 'lg'
   )
 }
 
-const STEP_KEY: Record<string, DictKey> = {
-  design: 'agents.step.design', build: 'agents.step.build', verify: 'agents.step.verify', refactor: 'agents.step.refactor',
-  blocked: 'agents.state.blocked', rejected: 'agents.step.rejected', reported: 'agents.step.reported',
-}
-
 /** 등급 테두리 — 1 금 · 2 은 · 3 동 · 4 무광. 1등급만 은은하게 빛난다. */
 const TIER_RING: Record<ModelTier, { edge: string; glow: number }> = {
   1: { edge: '#F5C451', glow: 12 },
@@ -322,7 +320,7 @@ function SignalGauge({ at, nowMs, lead }: { at: string | null; nowMs: number; le
   )
 }
 
-function Profile({ desk, host, nowMs, timeZone }: { desk: RosterDesk; host: RosterHost; nowMs: number; timeZone: string }) {
+function Profile({ desk, host, nowMs, timeZone, onBrief }: { onBrief?: () => void; desk: RosterDesk; host: RosterHost; nowMs: number; timeZone: string }) {
   const chatter = useOfficeChatter()
   const { t } = useLocale()
   const tone = deskTone(desk)
@@ -365,20 +363,23 @@ function Profile({ desk, host, nowMs, timeZone }: { desk: RosterDesk; host: Rost
           <p className="text-sm font-semibold text-fg"><span className="font-mono text-fg-secondary">{seat.code}</span> {seat.name}</p>
           <Progress pct={seat.progress} color={tone.color} />
           <p className="text-meta text-fg-muted">{seat.heartbeatPhase
-            ? fill(t('agents.roster.progressStep'), { pct: seat.progress, step: seat.heartbeatPhase })
+            ? fill(t('agents.roster.progressStep'), { pct: seat.progress, step: phaseLabel(seat.heartbeatPhase, t) })
             : fill(t('agents.roster.progress'), { pct: seat.progress })}</p>
+          <Link className="self-start text-xs font-semibold text-action hover:underline" href={wbsHref(seat.projectId, seat.itemId)}>{t('agents.detail.openWbs')} →</Link>
         </section>
       )}
       {seat?.state === 'BLOCKED' && (
         <section className="rounded-2xl border border-[#F0B068] bg-[color-mix(in_srgb,#F0B068_12%,var(--color-surface))] p-3">
           <h3 className="text-xs font-bold text-fg">{t('agents.roster.needDecision')}</h3>
           <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere] text-sm text-fg-secondary">{seat.note ?? t('agents.roster.noBlockNote')}</p>
+          {seat.note && <CopyText label={t('agents.copy.note')} text={seat.note} />}
           <p className="mt-2 text-meta text-fg-muted">{t('agents.roster.answerWhere')}</p>
         </section>
       )}
       {desk.kind === 'lead' && desk.watcher && (
         <section className="flex flex-col gap-1 text-sm text-fg-secondary">
           <h3 className="text-meta font-bold text-fg-muted">{t('agents.roster.watch')}</h3>
+          {onBrief && <button type="button" onClick={onBrief} className="cursor-pointer self-start text-xs font-semibold text-action hover:underline">{t('agents.brief.open')} ↑</button>}
           <p>{(() => {
             const seats = fill(t('agents.roster.seats'), { busy: desk.watcher.busy ?? 0, slots: desk.watcher.slots ?? '—' })
             return desk.watcher.untilLabel ? fill(t('agents.roster.until'), { what: seats, until: desk.watcher.untilLabel }) : seats
@@ -397,9 +398,7 @@ function Profile({ desk, host, nowMs, timeZone }: { desk: RosterDesk; host: Rost
         <SignalGauge at={signalAt(desk)} nowMs={nowMs} lead={desk.kind === 'lead'} />
       </section>
 
-      <p className="border-t border-border pt-3 text-meta leading-relaxed text-fg-muted">
-        {t('agents.roster.historyNote')}
-      </p>
+      {seat && <OfficeJournal key={seat.orderId} seat={seat} timeZone={timeZone} />}
     </aside>
   )
 }

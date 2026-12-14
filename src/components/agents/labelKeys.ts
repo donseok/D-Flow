@@ -35,3 +35,17 @@ export function opWhyText(kind: SeatOpKind, why: string, t: Translate): string {
   const key = WHY_KEY[why]
   return key ? t(key) : why
 }
+
+export const STEP_KEY: Record<string, DictKey> = {
+  design: 'agents.step.design', build: 'agents.step.build', verify: 'agents.step.verify', refactor: 'agents.step.refactor',
+  blocked: 'agents.state.blocked', rejected: 'agents.step.rejected', reported: 'agents.step.reported',
+}
+
+export function phaseLabel(phase: string, t: Translate) {
+  return Object.hasOwn(STEP_KEY, phase) ? t(STEP_KEY[phase]) : phase
+}
+
+export function wbsHref(projectId: string, itemId: string | null) {
+  const base = `/p/${encodeURIComponent(projectId)}/wbs`
+  return itemId ? `${base}?view=sheet&focus=${encodeURIComponent(itemId)}` : base
+}

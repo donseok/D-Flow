@@ -64,7 +64,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     if (item) {
       const depends = (item as { depends?: string[] | null }).depends ?? []
       if (depends.length > 0) {
-        dependsInfo = await loadDependsInfo(admin, { projectId: row.project_id, depends })
+        dependsInfo = await loadDependsInfo(admin, { projectId: row.project_id, depends, includeHandoff: true })
       }
     }
     const full = order as {

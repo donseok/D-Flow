@@ -221,6 +221,7 @@ describe('assembleSeatmap — 착수 대기 사유(waitReason)', () => {
     const base = { orders: [ready()], items: [{ id: 'i1', project_id: P1, code: 'T', name: 'n', parent_id: 'z1', actual_pct: 0, assignee_member_id: null, tags: ['agent'], depends: ['M/T1'] }], watchers: [w()] }
     const dep = assembleSeatmap(rows({ ...base, predecessors: [{ id: 'x', project_id: P1, external_ref: 'M/T1', code: 'X', name: 'x', stage: 'ip', order_approved: false }] }), NOW)
     expect(seatOf(dep).waitReason?.kind).toBe('dependency')
+    expect(seatOf(dep).waitReason?.unmet).toMatchObject([{ itemId: 'x', ref: 'M/T1' }])
     expect(seatOf(dep).anim).toBe('waiting')
     const pick = assembleSeatmap(rows({ ...base, predecessors: [{ id: 'x', project_id: P1, external_ref: 'M/T1', code: 'X', name: 'x', stage: 'xx', order_approved: true }] }), NOW)
     expect(seatOf(pick).waitReason?.kind).toBe('pickup')
@@ -230,6 +231,7 @@ describe('assembleSeatmap — 착수 대기 사유(waitReason)', () => {
     const base = { orders: [ready()], items: [{ id: 'i1', project_id: P1, code: 'T', name: 'n', parent_id: 'z1', actual_pct: 0, assignee_member_id: null, tags: ['agent'], depends: ['M/T1'] }], watchers: [w()] }
     const other = assembleSeatmap(rows({ ...base, predecessors: [{ id: 'x', project_id: P2, external_ref: 'M/T1', code: 'X', name: 'x', stage: 'xx', order_approved: true }] }), NOW)
     expect(seatOf(other).waitReason?.kind).toBe('dependency')
+    expect(seatOf(other).waitReason?.unmet).toEqual([{ ref: 'M/T1', found: false }])
     expect(seatOf(other).waitReason?.text).toContain('M/T1(프로젝트에 없는 항목)')
     const same = assembleSeatmap(rows({ ...base, predecessors: [{ id: 'x', project_id: P1, external_ref: 'M/T1', code: 'X', name: 'x', stage: 'xx', order_approved: false }] }), NOW)
     expect(seatOf(same).waitReason?.kind).toBe('pickup')

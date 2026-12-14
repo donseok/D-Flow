@@ -1,16 +1,17 @@
 'use client'
 import Link from 'next/link'
+import { CopyText, OfficeJournal } from './OfficeJournal'
 import type { Seat } from '@/lib/domain/seatmap'
 import { ageLabel } from '@/lib/domain/seatmap'
 import { STATE_LABEL } from './Seat'
 import { useLocale } from '@/components/providers/LocaleProvider'
 import { opsFor, opSpec, type SeatOpKind } from './seatOps'
-import { OP_LABEL_KEY, OP_TITLE_KEY, fill, opWhyText, type Translate } from './labelKeys'
+import { OP_LABEL_KEY, OP_TITLE_KEY, fill, opWhyText, phaseLabel, wbsHref, type Translate } from './labelKeys'
 import { IconApprove, IconReject, IconResume, IconRework, IconStop, IconUnapprove } from './icons'
 import css from './seatmap.module.css'
 
 const LADDER: Array<{ phase: string; pct: number }> = [
-  { phase: 'design', pct: 25 }, { phase: 'build', pct: 60 }, { phase: 'verify', pct: 85 }, { phase: 'reported', pct: 100 }, { phase: 'merged', pct: 100 },
+  { phase: 'design', pct: 25 }, { phase: 'build', pct: 60 }, { phase: 'verify', pct: 85 }, { phase: 'reported', pct: 100 }, { phase: 'approved', pct: 100 },
 ]
 
 const OP_ICON: Record<SeatOpKind, () => React.JSX.Element> = {
@@ -20,7 +21,7 @@ const OP_ICON: Record<SeatOpKind, () => React.JSX.Element> = {
 
 function ladderPhase(seat: Seat): string {
   if (seat.state === 'WAIT') return 'reported'
-  if (seat.state === 'DONE') return 'merged'
+  if (seat.state === 'DONE') return 'approved'
   if (seat.phase === 'blocked' || seat.phase === 'rejected') return seat.progress < 25 ? 'design' : seat.progress < 60 ? 'build' : 'verify'
   if (seat.phase === 'refactor') return 'verify' // 사다리는 다섯 칸(스펙 §5); refactor 는 verify 칸에 놓는다
   return seat.phase
@@ -34,8 +35,8 @@ export function seatEyebrow(floorName: string, zoneLabel: string, seat: Seat, t:
   return `${floorName} · ${zoneLabel} · ${fill(t('agents.detail.order'), { id: seat.id8 })}`
 }
 
-export function DetailPanel({ seat, floorName = '', zoneLabel = '', nowMs, busy, note, opError, onOp, onNoteChange, onNoteConfirm, onNoteCancel, onClose }: {
-  seat: Seat | null; floorName?: string; zoneLabel?: string; nowMs: number
+export function DetailPanel({ seat, timeZone, floorName = '', zoneLabel = '', nowMs, busy, note, opError, onOp, onNoteChange, onNoteConfirm, onNoteCancel, onClose }: {
+  seat: Seat | null; timeZone: string; floorName?: string; zoneLabel?: string; nowMs: number
   busy: boolean
   note: NoteDraft | null
   opError: string | null
@@ -73,13 +74,18 @@ export function DetailPanel({ seat, floorName = '', zoneLabel = '', nowMs, busy,
       {seat.state === 'READY' && seat.waitReason && (
         <p className={css.waitReason} data-wait-reason={seat.waitReason.kind}><b>{seat.waitReason.label}</b> · {seat.waitReason.text}</p>
       )}
-      <ul className={css.ladder} aria-label="Phase">
+      {seat.waitReason?.unmet?.map(dep => dep.itemId && (
+        <Link key={dep.ref} href={wbsHref(seat.projectId, dep.itemId)} className="block py-1 text-xs font-semibold text-action hover:underline">
+          {t('agents.detail.predecessor')} · {dep.code} ↗
+        </Link>
+      ))}
+      <ul className={css.ladder} aria-label={t('agents.detail.steps')}>
         {LADDER.map((l, i) => (
           <li key={l.phase}
             data-done={seat.state !== 'READY' && (i < idx || (i === idx && (seat.state === 'WAIT' || seat.state === 'DONE'))) ? '1' : undefined}
             data-now={seat.state !== 'READY' && i === idx && seat.state !== 'WAIT' && seat.state !== 'DONE' ? '1' : undefined}
             data-bad={seat.rejected && i === idx ? '1' : undefined}>
-            {l.phase}<br /><b>{l.pct}</b>
+            {l.phase === 'approved' ? t('agents.step.approved') : phaseLabel(l.phase, t)}<br /><b>{l.pct}%</b>
           </li>
         ))}
       </ul>
@@ -87,7 +93,7 @@ export function DetailPanel({ seat, floorName = '', zoneLabel = '', nowMs, busy,
         <dt>{t('agents.detail.agent')}</dt><dd>{seat.agent ?? '—'}</dd>
         <dt>{t('agents.detail.progress')}</dt><dd>{seat.progress}%</dd>
         <dt>{t('agents.detail.lastSignal')}</dt><dd className={hbBad ? css.factBad : ''}>{showSignal ? ageLabel(seat.lastSignalAt, nowMs, t) : '—'}</dd>
-        <dt>heartbeat</dt><dd>{seat.heartbeatAt ? `${ageLabel(seat.heartbeatAt, nowMs, t)} · ${seat.heartbeatPhase ?? '—'}` : t('agents.detail.noHeartbeat')}</dd>
+        <dt>{t('agents.detail.heartbeat')}</dt><dd>{seat.heartbeatAt ? `${ageLabel(seat.heartbeatAt, nowMs, t)} · ${seat.heartbeatPhase ? phaseLabel(seat.heartbeatPhase, t) : '—'}` : t('agents.detail.noHeartbeat')}</dd>
         {seat.resumeRequestedAt && (
           <>
             <dt>{t('agents.detail.resumeRequested')}</dt>
@@ -97,7 +103,10 @@ export function DetailPanel({ seat, floorName = '', zoneLabel = '', nowMs, busy,
           </>
         )}
       </dl>
-      {seat.state === 'BLOCKED' && seat.note && <p className={css.quote}>{seat.note}</p>}
+      {seat.state === 'BLOCKED' && seat.note && <>
+        <p className={css.quote}>{seat.note}</p>
+        <CopyText label={t('agents.copy.note')} text={seat.note} />
+      </>}
       {seat.rejected && <p className={css.quote}>{fill(t('agents.detail.rejectNote'), { note: seat.reviewNote ?? t('agents.detail.noteNone') })}</p>}
 
       {/* 결재 — 좌석 위 결재 바와 같은 op 표를 큰 버튼으로. 사유가 필요한 op 는 아래 입력이 열린다. */}
@@ -146,8 +155,9 @@ export function DetailPanel({ seat, floorName = '', zoneLabel = '', nowMs, busy,
       )}
       {opError && <p className={css.opError} data-op-error="">{opError}</p>}
 
+      <div className="mt-3"><OfficeJournal key={seat.orderId} seat={seat} timeZone={timeZone} /></div>
       <div className={css.actions}>
-        <Link href={`/p/${seat.projectId}/wbs`}>{t('agents.detail.openWbs')}</Link>
+        <Link href={wbsHref(seat.projectId, seat.itemId)}>{t('agents.detail.openWbs')}</Link>
       </div>
     </div>
   )
