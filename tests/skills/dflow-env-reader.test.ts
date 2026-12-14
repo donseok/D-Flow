@@ -135,7 +135,7 @@ describe('load_dflow_env — .env 를 실행하지 않고 읽는다', () => {
       const f = join(tmp, 'unit.env')
       writeFileSync(f, `${line}\n`)
       const r = spawnSync(shell, ['-c', `${block}\nload_dflow_env "$1"; printf '[%s]' "\${DFLOW_X-unset}"`, 'unit', f],
-        { encoding: 'utf8', cwd: tmp, env: { PATH: process.env.PATH ?? '' } })
+        { encoding: 'utf8', cwd: tmp, env: { NODE_ENV: process.env.NODE_ENV, PATH: process.env.PATH ?? '' } })
       expect(r.stderr).toBe('')
       return r.stdout
     }
