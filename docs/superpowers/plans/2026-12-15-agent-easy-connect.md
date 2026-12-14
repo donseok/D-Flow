@@ -10,6 +10,76 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-15-agent-easy-connect-design.md` — 각 작업은 이 문서의 절 번호를 가리킨다. 구현자는 자기 작업이 가리키는 절을 먼저 읽는다.
 
+## 진행 상황과 이어서 할 일 (2026-12-15 아침에 멈춤)
+
+> 이 절이 실행 기록이다. 작업 폴더 `.superpowers/sdd/…` 의 기록(ledger)·지시서·리뷰 자료는 git 에 올라가지 않는다. 다른 PC 에서는 이 절을 보고 이어 가고, 작업을 끝낼 때마다 이 절의 표와 아래 체크박스를 고친다.
+
+### 어디까지 했나
+
+| 작업 | 상태 | 커밋 |
+|---|---|---|
+| Task 1 — 스크립트가 `.env` 를 실행하지 않고 읽기, 오류 뒤 처방, 빈 목록 안내 | **끝** (리뷰 통과, 수정 1회) | `4dd0de0c`, `5ba57bf8` |
+| Task 2 — `doctor` 가 원인을 말한다 | **테스트 초안만 있다** — 구현 전 | `tests/skills/dflow-doctor.test.ts.wip` |
+| Task 8 — 스킬 지시문에서 `.env` 소싱을 없앤다 | 안 함 | |
+| Task 3 — 서버가 킷을 내려 준다(`/api/kit/…`), `install.sh` | 안 함 | |
+| Task 4 — 한 줄 연결 `connect.sh` | 안 함 | |
+| Task 5 — 화면(「내 PC 연결」, 토큰 기본값, 계정 추가 안내) | 안 함 | |
+| Task 6 — 매뉴얼·킷 문서 | 안 함 | |
+| Task 7 — 전체 확인 | 안 함 | |
+
+- 브랜치 `feat/agent-easy-connect` (`main` `42f7d4a2` 에서 분기). `main` 은 건드리지 않았다.
+- 실행 순서: **2 → 8 → 3 → 4 → 5 → 6 → 7**. 2·8 은 같은 `dflow.sh` 를 고치고, 4 는 2·3 뒤, 6 은 4·5 뒤다.
+- 지금 사용자에게 달라진 것은 Task 1 뿐이다(스크립트 안쪽). 「내 PC 연결」 화면·연결 명령·킷 내려받기는 아직 없다.
+- 멈춘 시점의 상태: 전체 테스트 1,190 파일 / 16,305건 통과, 타입 검사 통과, `npm run lint` 오류 0(경고 15건은 이 작업과 무관한 기존 파일). `npm run build` 는 돌리지 않았다(Task 7).
+
+### 다른 PC 에서 이어 하는 법
+
+1. `git fetch origin && git switch feat/agent-easy-connect && npm install` (`npm install` 이 pre-push 훅을 건다).
+2. Claude Code 에 이렇게 시킨다: 「`docs/superpowers/plans/2026-12-15-agent-easy-connect.md` 의 "진행 상황과 이어서 할 일"을 읽고 Task 2 부터 이어서 구현해줘」.
+3. Task 2 는 테스트 초안의 이름에서 `.wip` 을 떼는 것으로 시작한다: `git mv tests/skills/dflow-doctor.test.ts.wip tests/skills/dflow-doctor.test.ts`. 구현 전이라 26건 가운데 24건이 실패하는 것이 정상이다. 초안은 리뷰받지 않았다 — 아래 "Task 2 를 구현할 때 지킬 결정"과 다르면 테스트를 고친다.
+
+### 계획 본문과 다르게 정한 것 (본문보다 우선한다)
+
+- **커밋**: 작업 브랜치에 작업마다 커밋한다. `main` 머지·push 는 사람이 정한다(Global Constraints 에 반영함).
+- **설명뿐인 테스트**: 본문이 `/* … */` 설명뿐인 테스트는 그 설명대로 실제 단언을 쓴다. 단언 없는 테스트는 두지 않는다.
+- **전체 테스트**: 구현자는 커밋 전에 `npm run test -- --maxWorkers=4`(약 90초)를 한 번 돌려도 된다. 빌드는 Task 7 에서 한다.
+- **타입 검사**: 구현자는 커밋 전에 `NODE_OPTIONS=--max-old-space-size=4096 npx tsc --noEmit --incremental false -p tsconfig.json`(약 15초)도 돌린다. 테스트 파일도 `next build` 의 타입 검사 대상인데 vitest 는 타입을 보지 않는다. Task 1 의 테스트에 `spawnSync` 의 `env` 에 `NODE_ENV` 가 빠진 타입 오류가 있었고, 멈출 때 찾아 고쳤다(조정자가 직접 고친 한 줄이라 리뷰를 거치지 않았다).
+- **Task 1 — 처방 줄**: 오류 뒤의 처방 한 줄은 터미널 여부와 무관하게 늘 찍고 `DFLOW_HINTS=0` 만 끈다. 빈 목록 안내만 "표준오류가 터미널일 때" 규칙을 따른다(`DFLOW_HINTS=1` 은 늘, `0` 은 절대). 계획의 오류 테스트가 비-터미널에서 처방을 기대해 본문끼리 부딪혔다.
+- **Task 1 — 우선순위**: `heartbeat.sh` 도 환경이 `.env` 를 이긴다(키마다). 예전에는 `.env` 가 덮었다.
+- **Task 1 — `.env` 값 규칙**(리뷰에서 추가): 따옴표 없는 값은 공백·탭 뒤의 `#` 부터 줄 끝까지를 주석으로 버린다(`KEY=값   # 설명`). 따옴표 값은 여는 따옴표와 다음 같은 따옴표 사이이고 그 뒤의 주석은 버린다. 닫는 따옴표 뒤에 다른 글자가 오면 따옴표 없는 규칙을 쓴다. 이스케이프(`\"`)는 다루지 않는다.
+- **Task 5 — 표식**: `data-connect-create`(만들기 단추)·`data-connect-check`(연결 확인 단추)를 더한다. 테스트가 쓰는데 Interfaces 목록에 빠졌다.
+- **모델**: 토큰을 다루는 셸 작업(1·2·4·8)의 구현·리뷰와 최종 전체 리뷰는 상위 모델, 3·5·6 은 중간 모델로 했다/한다.
+- **범위 밖으로 둔 것**: `dflow.sh` 가 토큰을 `curl -H` 인자로 넘기는 것은 이 작업 이전부터의 구조다. 스펙의 금지는 사용자가 붙여 넣는 명령줄·출력·로그다. 후속 제안으로 남긴다(`curl -K -` 로 표준입력에 싣기).
+
+### Task 2 를 구현할 때 지킬 결정
+
+1. **기존 테스트가 고정한 줄은 글자 그대로 둔다**(`tests/skills/dflow-key-select.test.ts` 163~187행): `프로필 3: CCCCCCCCCCCC 인증 실패`(고르지 않은 프로필은 그 뒤에 아무 글자도 없다), `⚠ 토큰이 3개인데 DFLOW_AS 가 없습니다 — 첫 토큰을 씁니다(.env 에 DFLOW_AS=<prefix>).`, `⚠ DFLOW_AS=… 에 맞는 토큰이 없습니다 — dflow.sh profiles 의 prefix 를 적으세요.` 원인은 다음 줄에 덧붙인다. `dflow-env-reader`·`dflow-errors`·`dflow-team-kit`(F1) 테스트도 `doctor` 를 돌린다 — 그 테스트를 고쳐서 맞추지 않는다.
+2. 실패한 프로필 줄: 401 은 `프로필 N: <prefix> 인증 실패`, 그 밖(네트워크·404·5xx)은 `프로필 N: <prefix> 확인 실패`. 고른 키면 끝에 ` [선택됨]`.
+3. 키가 여럿이면 권한·프로젝트·실패 점검은 **고른 키에 대해서만 문제**(`  ✗ `)로 센다. 고르지 않은 키의 실패는 경고(`  ⚠ `)다. 키와 무관한 점검(프로젝트 ID·훅·폴더)은 한 번만 센다.
+4. `DFLOW_AS` 가 어느 키와도 안 맞으면: 기존 `⚠ DFLOW_AS=…` 줄을 그대로 찍고 바로 아래에 문제 한 줄(고른 키가 없어 모든 명령이 멈춘다 + 할 일). 문제 1건으로 세고 그 `⚠` 줄을 경고로 또 세지 않는다. `⚠ 토큰이 N개인데…` 줄은 경고 1건이다.
+5. 바인딩한 프로젝트 = `DFLOW_PROJECT_ID` + `DFLOW_PROJECT_MAP` 오른쪽의 모든 UUID(`claim` 이 쓰는 `ALLOWED_PROJECTS` 를 그대로 쓴다). 빠진 프로젝트마다 문제 한 줄 — 그 ID 앞 8자와 쓸 수 있는 프로젝트 이름들(없으면 없다고).
+6. `/me` 응답에 `scopes` 나 `projects` 가 배열로 없으면(옛 서버) 문제로 단정하지 않고 "확인하지 못했다" 경고를 한 건씩 낸다. `token_expires_at` 이 없으면 만료 없음 — 경고하지 않는다.
+7. 토큰 형식 점검(`dflow_pat_` 접두)은 키마다, 그 키로 서버를 부르기 전에 한다. 형식이 틀린 키는 값의 어느 부분도 찍지 않는다(예: `프로필 N: (형식이 틀린 키)`).
+8. 종료 코드: `--strict` 없이는 지금처럼 0. `.env` 없음·토큰 없음·`DFLOW_API_BASE` 없음은 지금처럼 2(문구 유지). `--strict` 는 문제가 1건 이상이면 1. `doctor` 의 모르는 옵션은 2.
+9. `doctor` 의 출력은 전부 표준출력이다. `doctor` 안에서는 `api_raw` 의 표준오류를 버려 같은 말이 두 번 나오지 않게 한다. `profiles` 명령이 죽은 키(auth)와 닿지 않는 서버(unreachable)를 이미 가르므로 그 방법을 먼저 본다.
+10. 마지막 줄: 문제·경고가 모두 0 이면 정확히 `연결 준비 완료`, 아니면 정확히 `문제 N건 · 경고 M건`(N 이 0 이어도).
+11. 계획의 테스트 스케치에 나오는 `iso(+60)` 은 테스트 안에 두는 도우미다(지금부터 그만큼 뒤 날짜의 ISO 문자열).
+
+### 미뤄 둔 작은 지적 (마지막 전체 리뷰 때 고칠지 정한다)
+
+- Task 1: 소문자 키 거부, 토큰이 아닌 키의 "환경이 이긴다"에 테스트가 없다(리뷰어가 손으로 확인했다).
+- Task 1: 가짜 curl 틀이 `dflow-env-reader.test.ts`·`dflow-errors.test.ts` 에 거의 같은 꼴로 있다(공용 도우미로 뽑을 수 있다).
+- Task 1: `dflow.sh` 의 CR 제거 루프는 이제 환경에서 온 값에만 의미가 있다 — 주석이 그렇게 말하지 않는다.
+
+### 전부 끝난 뒤 남는 일
+
+1. **브랜치 전체 리뷰** 한 번(상위 모델) → 지적을 한 차례 고친다.
+2. **전체 검사**(Task 7): 타입 검사·`npm run lint`·`npm run test`·`npm run build`, 그리고 개발 서버를 띄워 `/api/kit/VERSION`·`connect.sh`·`dflow-kit.tgz` 가 로그인 없이 내려오는지 `curl` 로 본다.
+3. **실제 연결을 끝에서 끝까지**: 로컬 Supabase(colima)를 띄우고 실제 연결 키를 만들어, 빈 git 저장소 + 격리한 `HOME` 에서 `curl … | sh` 한 줄을 돌려 「연결 준비 완료」까지 가는지 본다. 가짜 curl 테스트만으로는 서버와 맞물리는지 알 수 없다.
+4. **`main` 머지와 push 는 사람이 정한다** — `main` push 가 곧 운영 배포다. 이 작업에는 마이그레이션이 없다. 배포 뒤 `https://d-flow-eight.vercel.app/api/kit/VERSION` 과 `npm run smoke:prod` 를 확인한다.
+5. **실제 PC 에서 한 줄 연결을 직접 해 본다.** 자동으로 확인하지 못하는 것: Windows(Git Bash·WSL), 자체 호스팅(standalone) 번들에 `kit-dist/` 가 들어가는지.
+6. 킷을 이미 쓰는 저장소는 **킷을 다시 설치**해야 이번 변경(과 `42f7d4a2` 의 인수인계 수정)이 들어간다.
+
 ## Global Constraints
 
 - 화면 문구는 한국어로 `src/lib/i18n/dict/*` 에만 둔다. 영어 사전·다크 테마를 만들지 않는다.
@@ -53,7 +123,7 @@
 - 값의 앞뒤 공백을 떼고, 양끝이 같은 따옴표(`"…"` 또는 `'…'`)면 한 쌍만 벗긴다. 값 안의 `$`·백틱·`;` 는 글자 그대로다.
 - 환경에 이미 값이 있는 KEY 는 덮지 않는다. **키마다** 판단한다(지금은 토큰이 환경에 있으면 파일 전체를 건너뛴다 — 그 조건을 없앤다). 읽은 값은 export 한다.
 
-- [ ] **Step 1: `tests/skills/dflow-env-reader.test.ts` 를 쓴다**
+- [x] **Step 1: `tests/skills/dflow-env-reader.test.ts` 를 쓴다**
 
 틀은 `tests/skills/dflow-handoff-spec.test.ts` 의 `setupRepo`(임시 폴더·가짜 curl·격리 HOME)를 따른다. 가짜 curl 은 받은 인자를 `<tmp>/curl.log` 에 한 줄로 남기고(`Authorization` 헤더 포함), `/api/v1/agent/me` 에 `{"ok":true,"contract_version":"2.5","user_email":"me@x.test","token_name":"맥북","scopes":["work:read","work:claim"],"projects":[]}`, `/api/v1/agent/work/mine` 에 `FAKE_MINE` 환경변수의 본문을 준다.
 
@@ -102,13 +172,13 @@ it('heartbeat 훅도 앱용 .env 줄을 실행하지 않는다', () => { /* test
 
 `poll.sh` 는 같은 입력으로 한 번 돌릴 실행 틀이 `tests/skills/dflow-team.test.ts` 에 있으면 그것으로 같은 단언을 더한다. 없으면 동일성 테스트와 "`set -a; .` 가 세 스크립트 어디에도 없다" 단언으로 갈음한다.
 
-- [ ] **Step 2: 돌려서 실패를 본다** — `npx vitest run tests/skills/dflow-env-reader.test.ts` → 전부 FAIL(첫 테스트는 `command not found`, 동일성 테스트는 표식 없음).
+- [x] **Step 2: 돌려서 실패를 본다** — `npx vitest run tests/skills/dflow-env-reader.test.ts` → 전부 FAIL(첫 테스트는 `command not found`, 동일성 테스트는 표식 없음).
 
-- [ ] **Step 3: `load_dflow_env` 를 세 스크립트에 넣고 기존 `set -a; . 파일; set +a` 를 바꾼다.** `dflow.sh` 는 "토큰이 환경에 없을 때만"이라는 바깥 조건을 없애고 파일이 있으면 늘 부른다. `heartbeat.sh` 는 지금처럼 어떤 실패에도 조용히 `exit 0` 한다.
+- [x] **Step 3: `load_dflow_env` 를 세 스크립트에 넣고 기존 `set -a; . 파일; set +a` 를 바꾼다.** `dflow.sh` 는 "토큰이 환경에 없을 때만"이라는 바깥 조건을 없애고 파일이 있으면 늘 부른다. `heartbeat.sh` 는 지금처럼 어떤 실패에도 조용히 `exit 0` 한다.
 
-- [ ] **Step 4: 통과를 본다** — 같은 명령 → PASS. `npx vitest run tests/skills/heartbeat-hook.test.ts tests/skills/dflow-team-kit.test.ts tests/skills/shell-syntax.test.ts` 도 PASS.
+- [x] **Step 4: 통과를 본다** — 같은 명령 → PASS. `npx vitest run tests/skills/heartbeat-hook.test.ts tests/skills/dflow-team-kit.test.ts tests/skills/shell-syntax.test.ts` 도 PASS.
 
-- [ ] **Step 5: `tests/skills/dflow-errors.test.ts` 를 쓴다**
+- [x] **Step 5: `tests/skills/dflow-errors.test.ts` 를 쓴다**
 
 가짜 curl 은 `FAKE_CODE`·`FAKE_BODY` 로 응답하고, `FAKE_CURL_EXIT` 가 있으면 그 코드로 죽는다. `.env` 는 `DFLOW_API_BASE=https://x.test` + 토큰 + `DFLOW_PROJECT_ID`.
 
@@ -154,13 +224,13 @@ it('목록이 비면 표준출력은 비우고, 안내는 표준오류로만 낸
 })
 ```
 
-- [ ] **Step 6: 실패를 본다** — `npx vitest run tests/skills/dflow-errors.test.ts` → FAIL.
+- [x] **Step 6: 실패를 본다** — `npx vitest run tests/skills/dflow-errors.test.ts` → FAIL.
 
-- [ ] **Step 7: 고친다.** `api_raw` 는 본문을 찍은 뒤 처방 한 줄을 표준오류에 더한다(스펙 §10.1 의 다섯 경우). 네트워크 실패 문구에 `$_base` 를 넣는다. `resolve_ref` 호출부 여섯 곳에 `|| exit $?`. 토큰 없음은 `tokens()` 의 한 줄로 끝낸다. `.env` 없음은 `base()`·`tokens()` 가 죽기 전에 `${DFLOW_ENV_FILE:-./.env}` 가 없는지 보고 "현재 폴더에 .env 가 없습니다(<절대경로>) — 저장소 최상위에서 실행하거나, 에이전트 화면의 「내 PC 연결」 명령을 실행하세요"를 낸다. `cmd_list` 는 걸러 낸 결과가 0건이면 `DFLOW_HINTS` 규칙에 따라 안내한다.
+- [x] **Step 7: 고친다.** `api_raw` 는 본문을 찍은 뒤 처방 한 줄을 표준오류에 더한다(스펙 §10.1 의 다섯 경우). 네트워크 실패 문구에 `$_base` 를 넣는다. `resolve_ref` 호출부 여섯 곳에 `|| exit $?`. 토큰 없음은 `tokens()` 의 한 줄로 끝낸다. `.env` 없음은 `base()`·`tokens()` 가 죽기 전에 `${DFLOW_ENV_FILE:-./.env}` 가 없는지 보고 "현재 폴더에 .env 가 없습니다(<절대경로>) — 저장소 최상위에서 실행하거나, 에이전트 화면의 「내 PC 연결」 명령을 실행하세요"를 낸다. `cmd_list` 는 걸러 낸 결과가 0건이면 `DFLOW_HINTS` 규칙에 따라 안내한다.
 
-- [ ] **Step 8: 통과를 본다** — 두 새 파일과 `npx vitest run tests/skills/` 전체 PASS.
+- [x] **Step 8: 통과를 본다** — 두 새 파일과 `npx vitest run tests/skills/` 전체 PASS.
 
-- [ ] **Step 9: 보고** — 바꾼 파일, 테스트 결과, 스펙과 다르게 한 점.
+- [x] **Step 9: 보고** — 바꾼 파일, 테스트 결과, 스펙과 다르게 한 점.
 
 ---
 
