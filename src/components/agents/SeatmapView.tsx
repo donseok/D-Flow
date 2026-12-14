@@ -8,7 +8,7 @@ import { seatmapChannelProjectIds } from '@/lib/domain/seatmap'
 import { refreshSeatmap } from '@/app/actions/agentSeatmap'
 import { runHubProcessOp, type HubProcessOp } from '@/app/actions/agentHub'
 import { useLocale } from '@/components/providers/LocaleProvider'
-import { KO_LOCALE } from '@/lib/i18n/format'
+import { formatTimeIn } from '@/lib/i18n/format'
 import { OfficeBrief } from './OfficeBrief'
 import { OfficeNav } from './OfficeNav'
 import { AttentionBand } from './AttentionBand'
@@ -32,7 +32,7 @@ function findSeat(map: Seatmap, orderId: string | null): { seat: Seat; floorName
   return null
 }
 
-const hhmmss = (iso: string, timeZone: string) => new Date(iso).toLocaleTimeString(KO_LOCALE, { hour12: false, timeZone })
+const hhmmss = (iso: string, timeZone: string) => formatTimeIn(iso, timeZone)
 
 /** 평면도(지켜보는 화면) · 상태 레인(처리하는 화면) · 에이전트(누가 어느 PC 어느 자리에서 일하는가, 2026-09-18). */
 type OfficeView = 'floor' | 'lane' | 'agent'

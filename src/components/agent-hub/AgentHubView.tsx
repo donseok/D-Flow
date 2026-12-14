@@ -23,14 +23,14 @@ import type { StageLabels } from '@/lib/settings/defs/project'
 import { RosterLoadError } from '@/components/members/RosterLoadError'
 import { ConfigLoadError } from '@/components/settings/ConfigLoadError'
 import { useLocale } from '@/components/providers/LocaleProvider'
-import { KO_LOCALE } from '@/lib/i18n/format'
+import { formatTimeIn } from '@/lib/i18n/format'
 import { fill } from '@/components/agents/labelKeys'
 import { HubStatusBar } from './HubStatusBar'
 import { AgentFrame, type HeroTile } from './AgentFrame'
 import { DelegationTable, type HubFilter } from './DelegationTable'
 import { ApprovalQueue } from './ApprovalQueue'
 
-const hhmmss = (iso: string, timeZone: string) => new Date(iso).toLocaleTimeString(KO_LOCALE, { hour12: false, timeZone })
+const hhmmss = (iso: string, timeZone: string) => formatTimeIn(iso, timeZone)
 const EMPTY_REFS: string[] = [] // 매 렌더 새 리터럴이면 패널 readiness useMemo 가 매번 다시 돈다 — 모듈 상수로 고정.
 
 /** RowDetailPanel 이 요구하는 계산된 WBS 묶음 — WBS 페이지가 WbsGanttSheet 에 넘기는 것과 같은 데이터(서버 페이지가 로드). */

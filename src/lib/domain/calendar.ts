@@ -89,6 +89,11 @@ export function stampIn(tz: string, at: Date | string): string {
   const p = partsIn(tz, typeof at === 'string' ? new Date(at) : at)
   return `${String(p.y).padStart(4, '0')}-${pad2(p.mo)}-${pad2(p.d)} ${pad2(p.h)}:${pad2(p.mi)}`
 }
+/** 그 tz 의 'HH:mm:ss'. Node·브라우저 ICU 의 로케일 구분자 차이로 인한 hydration 불일치를 막는다 */
+export function timeIn(tz: string, at: Date | string): string {
+  const p = partsIn(tz, typeof at === 'string' ? new Date(at) : at)
+  return `${pad2(p.h)}:${pad2(p.mi)}:${pad2(p.s)}`
+}
 /** instant t 에서 그 tz 의 벽시계 − UTC(ms) */
 function offsetMs(tz: string, t: number): number {
   const p = partsIn(tz, new Date(t))

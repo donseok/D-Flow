@@ -84,7 +84,7 @@ describe('SeatmapView', () => {
   it('갱신 스탬프는 서버·클라이언트 로컬 타임존과 무관하게 KST(Asia/Seoul) 기준으로 찍힌다', () => {
     // UTC 09시는 서울 18시다. ICU 버전에 따라 한국어 시간 구분자가 다르다.
     act(() => root.render(<SeatmapView initial={map()} timeZone="Asia/Seoul" />))
-    expect(host.textContent).toMatch(/갱신 (?:18시 0분 0초|18:00:00)/)
+    expect(host.textContent).toContain('갱신 18:00:00')
   })
   it('책상을 누르면 그 좌석의 상세 팝업이 열리고, 닫으면 사라진다', () => {
     act(() => root.render(<SeatmapView initial={map({ attention: [] })} timeZone="Asia/Seoul" />))

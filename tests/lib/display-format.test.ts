@@ -1,7 +1,7 @@
 // 화면 날짜 표기의 한 꼴(BUG-20)과 시작/종료 역전 문구의 한 문형(BUG-21).
 import { describe, expect, it } from 'vitest'
 import { t, type DictKey } from '@/lib/i18n/dict'
-import { formatDayIn, formatStampIn, formatYearMonth, formatYmd } from '@/lib/i18n/format'
+import { formatDayIn, formatStampIn, formatTimeIn, formatYearMonth, formatYmd } from '@/lib/i18n/format'
 import { dateOrderMessage } from '@/lib/i18n/dateOrder'
 import { fmtDate } from '@/components/wbs/shared'
 
@@ -20,6 +20,10 @@ describe('[BUG-20] 화면 날짜 표기 — 4자리 연도 YYYY-MM-DD(시각은 
     const at = '2026-10-03T23:30:00.000Z'
     expect(formatStampIn(at, 'Asia/Seoul')).toBe('2026-10-04 08:30')
     expect(formatStampIn(at, 'America/Los_Angeles')).toBe('2026-10-03 16:30')
+    expect(formatTimeIn('2026-10-03T15:00:05.000Z', 'Asia/Seoul')).toBe('00:00:05')
+    expect(formatTimeIn(at, 'America/Los_Angeles')).toBe('16:30:00')
+    expect(formatTimeIn('bad', 'Asia/Seoul')).toBe('—')
+    expect(formatTimeIn(at, null)).toBe('—')
     expect(formatDayIn(at, 'Asia/Seoul')).toBe('2026-10-04')
     expect(formatDayIn(new Date(at), 'America/Los_Angeles')).toBe('2026-10-03')
   })
