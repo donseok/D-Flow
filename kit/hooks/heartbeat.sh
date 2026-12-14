@@ -77,9 +77,49 @@ if [ -f "$_stamp" ]; then
 fi
 : > "$_stamp"
 
+# >>> load_dflow_env
+# .env 를 셸로 실행하지 않고 읽는다. dflow.sh·poll.sh·heartbeat.sh 는 따로 배포되므로(훅은 ~/.dflow/hooks)
+# 이 블록을 세 곳에 같은 글자로 둔다 — 테스트가 세 블록을 비교한다. 저장소의 .env 에는 앱 설정도 있어서
+# `. 파일` 로 실행하면 그 줄이 명령으로 돌고, 공백이 섞인 토큰 줄은 토큰을 명령 이름 삼아 오류 문구로 찍는다.
+# 그래서 키가 DFLOW_[A-Z0-9_]* 인 `KEY=값`·`export KEY=값` 줄만 받고 나머지 줄은 읽지도 실행하지도 않는다.
+# 값은 맨 앞 BOM·줄 끝 CR·앞뒤 공백을 떼고, 양끝이 같은 따옴표면 한 쌍만 벗긴다. $·백틱·; 는 글자 그대로다.
+# 환경에 이미 값이 있는 키는 덮지 않는다 — 키마다 판단한다(환경의 토큰이 .env 의 프로젝트 ID 를 막지 않게).
+# 파일 안에서 같은 키가 다시 나오면 셸로 읽을 때처럼 뒤의 것이 이긴다. 읽은 값은 export 한다.
+load_dflow_env() { # $1=파일. 읽을 수 없으면 1
+  [ -f "$1" ] && [ -r "$1" ] || return 1
+  _le_cr=$(printf '\r'); _le_tab=$(printf '\t'); _le_bom=$(printf '\357\273\277')
+  _le_first=1; _le_own=' '
+  while IFS= read -r _le_l || [ -n "$_le_l" ]; do
+    if [ -n "$_le_first" ]; then _le_first=''; _le_l=${_le_l#"$_le_bom"}; fi
+    _le_l=${_le_l%"$_le_cr"}
+    while :; do case "$_le_l" in ' '*|"$_le_tab"*) _le_l=${_le_l#?} ;; *) break ;; esac; done
+    case "$_le_l" in
+      "export "*|"export$_le_tab"*)
+        _le_l=${_le_l#export}
+        while :; do case "$_le_l" in ' '*|"$_le_tab"*) _le_l=${_le_l#?} ;; *) break ;; esac; done ;;
+    esac
+    case "$_le_l" in DFLOW_*=*) ;; *) continue ;; esac
+    _le_k=${_le_l%%=*}; _le_v=${_le_l#*=}
+    while :; do case "$_le_k" in *' '|*"$_le_tab") _le_k=${_le_k%?} ;; *) break ;; esac; done
+    case "$_le_k" in *[!ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_]*) continue ;; esac
+    while :; do case "$_le_v" in ' '*|"$_le_tab"*) _le_v=${_le_v#?} ;; *) break ;; esac; done
+    while :; do case "$_le_v" in *' '|*"$_le_tab") _le_v=${_le_v%?} ;; *) break ;; esac; done
+    case "$_le_v" in \"*\"|\'*\') _le_v=${_le_v#?}; _le_v=${_le_v%?} ;; esac
+    # 키는 위에서 [A-Z0-9_] 로 걸렀고 값은 변수로만 넘긴다 — eval 이 값을 해석하지 않는다.
+    case "$_le_own" in
+      *" $_le_k "*) ;;
+      *) eval "_le_cur=\${$_le_k:-}"; [ -z "$_le_cur" ] || continue; _le_own="$_le_own$_le_k " ;;
+    esac
+    eval "$_le_k=\$_le_v"; export "$_le_k"
+  done < "$1"
+  unset _le_cr _le_tab _le_bom _le_first _le_own _le_l _le_k _le_v _le_cur
+  return 0
+}
+# <<< load_dflow_env
+
 # 5) 인증: 루트 .env (팀원 워크트리에는 심링크가 있다). 토큰은 env 로만 다룬다 — 출력·기록 금지.
 [ -f "$_top/.env" ] || exit 0
-set -a; . "$_top/.env" 2>/dev/null; set +a
+load_dflow_env "$_top/.env" 2>/dev/null || exit 0
 _base="${DFLOW_API_BASE:-}"; [ -n "$_base" ] || exit 0
 _all="${DFLOW_PATS:-}"; [ -n "$_all" ] || _all="${DFLOW_PAT:-}"; [ -n "$_all" ] || exit 0
 _base=$(printf '%s' "$_base" | tr -d '\r'); _all=$(printf '%s' "$_all" | tr -d '\r')

@@ -47,16 +47,66 @@ die() { printf '%s\n' "$2" >&2; exit "$1"; }
 
 need() { command -v "$1" >/dev/null 2>&1 || die 2 "필요한 명령이 없습니다: $1"; }
 
+# 처방 한 줄 — 오류 본문 뒤에 표준오류로 "다음 할 일"을 붙인다. DFLOW_HINTS=0 이면 찍지 않는다(오류 자체는 늘 찍는다).
+hint() { [ "${DFLOW_HINTS:-}" = 0 ] || printf '→ %s\n' "$1" >&2; }
+# 오류가 아닌 안내(빈 목록 등)를 찍을지. DFLOW_HINTS=1 이면 늘, 0 이면 절대, 없으면 표준오류가 터미널일 때만 —
+# poll.sh 처럼 표준오류를 2>&1 로 함께 읽는 스크립트가 안내 문구를 오류로 오인하지 않게 한다.
+want_guide() { case "${DFLOW_HINTS:-}" in 1) return 0 ;; 0) return 1 ;; *) [ -t 2 ] ;; esac; }
+
 # ---- 설정·프로필 ----------------------------------------------------------
+# 설정이 비었을 때는 먼저 .env 가 있는지 본다 — 저장소 최상위가 아닌 곳에서 부르면 "미설정"보다 이 사실이 처방이다.
+die_if_no_env() {
+  _ef="${DFLOW_ENV_FILE:-./.env}"
+  [ ! -f "$_ef" ] || return 0
+  case "$_ef" in /*) ;; *) _ef="$PWD/${_ef#./}" ;; esac
+  die 2 "현재 폴더에 .env 가 없습니다($_ef) — 저장소 최상위에서 실행하거나, 에이전트 화면의 「내 PC 연결」 명령을 실행하세요."
+}
 base() {
-  [ -n "${DFLOW_API_BASE:-}" ] || die 2 "DFLOW_API_BASE 미설정 — .env 를 확인하세요."
+  [ -n "${DFLOW_API_BASE:-}" ] || { die_if_no_env; die 2 "DFLOW_API_BASE 미설정 — .env 를 확인하세요."; }
   printf '%s' "${DFLOW_API_BASE%/}"
 }
-# .env 자동 로드: 환경에 PAT 가 없을 때만, 파일이 있을 때만. 이미 export 된 값은 건드리지 않는다.
-if [ -z "${DFLOW_PATS:-}${DFLOW_PAT:-}" ]; then
-  _envf="${DFLOW_ENV_FILE:-./.env}"
-  if [ -f "$_envf" ]; then set -a; . "$_envf"; set +a; fi
-fi
+# >>> load_dflow_env
+# .env 를 셸로 실행하지 않고 읽는다. dflow.sh·poll.sh·heartbeat.sh 는 따로 배포되므로(훅은 ~/.dflow/hooks)
+# 이 블록을 세 곳에 같은 글자로 둔다 — 테스트가 세 블록을 비교한다. 저장소의 .env 에는 앱 설정도 있어서
+# `. 파일` 로 실행하면 그 줄이 명령으로 돌고, 공백이 섞인 토큰 줄은 토큰을 명령 이름 삼아 오류 문구로 찍는다.
+# 그래서 키가 DFLOW_[A-Z0-9_]* 인 `KEY=값`·`export KEY=값` 줄만 받고 나머지 줄은 읽지도 실행하지도 않는다.
+# 값은 맨 앞 BOM·줄 끝 CR·앞뒤 공백을 떼고, 양끝이 같은 따옴표면 한 쌍만 벗긴다. $·백틱·; 는 글자 그대로다.
+# 환경에 이미 값이 있는 키는 덮지 않는다 — 키마다 판단한다(환경의 토큰이 .env 의 프로젝트 ID 를 막지 않게).
+# 파일 안에서 같은 키가 다시 나오면 셸로 읽을 때처럼 뒤의 것이 이긴다. 읽은 값은 export 한다.
+load_dflow_env() { # $1=파일. 읽을 수 없으면 1
+  [ -f "$1" ] && [ -r "$1" ] || return 1
+  _le_cr=$(printf '\r'); _le_tab=$(printf '\t'); _le_bom=$(printf '\357\273\277')
+  _le_first=1; _le_own=' '
+  while IFS= read -r _le_l || [ -n "$_le_l" ]; do
+    if [ -n "$_le_first" ]; then _le_first=''; _le_l=${_le_l#"$_le_bom"}; fi
+    _le_l=${_le_l%"$_le_cr"}
+    while :; do case "$_le_l" in ' '*|"$_le_tab"*) _le_l=${_le_l#?} ;; *) break ;; esac; done
+    case "$_le_l" in
+      "export "*|"export$_le_tab"*)
+        _le_l=${_le_l#export}
+        while :; do case "$_le_l" in ' '*|"$_le_tab"*) _le_l=${_le_l#?} ;; *) break ;; esac; done ;;
+    esac
+    case "$_le_l" in DFLOW_*=*) ;; *) continue ;; esac
+    _le_k=${_le_l%%=*}; _le_v=${_le_l#*=}
+    while :; do case "$_le_k" in *' '|*"$_le_tab") _le_k=${_le_k%?} ;; *) break ;; esac; done
+    case "$_le_k" in *[!ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_]*) continue ;; esac
+    while :; do case "$_le_v" in ' '*|"$_le_tab"*) _le_v=${_le_v#?} ;; *) break ;; esac; done
+    while :; do case "$_le_v" in *' '|*"$_le_tab") _le_v=${_le_v%?} ;; *) break ;; esac; done
+    case "$_le_v" in \"*\"|\'*\') _le_v=${_le_v#?}; _le_v=${_le_v%?} ;; esac
+    # 키는 위에서 [A-Z0-9_] 로 걸렀고 값은 변수로만 넘긴다 — eval 이 값을 해석하지 않는다.
+    case "$_le_own" in
+      *" $_le_k "*) ;;
+      *) eval "_le_cur=\${$_le_k:-}"; [ -z "$_le_cur" ] || continue; _le_own="$_le_own$_le_k " ;;
+    esac
+    eval "$_le_k=\$_le_v"; export "$_le_k"
+  done < "$1"
+  unset _le_cr _le_tab _le_bom _le_first _le_own _le_l _le_k _le_v _le_cur
+  return 0
+}
+# <<< load_dflow_env
+# .env 자동 로드: 파일이 있으면 늘 읽는다. 이미 환경에 있는 값은 키마다 그대로 둔다.
+_envf="${DFLOW_ENV_FILE:-./.env}"
+[ ! -f "$_envf" ] || load_dflow_env "$_envf" || die 2 ".env 를 읽지 못했습니다: $_envf"
 # Windows 편집기가 남긴 CR 제거 — 값 끝의 \r 은 URL·Authorization 헤더를 깨뜨린다. 값은 변수로만 다룬다.
 _cr=$(printf '\r')
 for _v in DFLOW_API_BASE DFLOW_PATS DFLOW_PAT DFLOW_PROJECT_ID DFLOW_PROJECT_MAP DFLOW_AS; do
@@ -78,7 +128,8 @@ ALLOWED_PROJECTS=$(allowed_projects)
 LIST_CACHE="$CACHE_DIR/last-list-$(printf '%s|%s' "${ALLOWED_PROJECTS:-any}" "${DFLOW_AS:-}" | cksum | cut -d' ' -f1).json"
 # DFLOW_PATS(쉼표 구분) 우선, 없으면 DFLOW_PAT 단일. 토큰 문자열은 변수로만 다룬다.
 tokens() {
-  [ -n "${DFLOW_PATS:-}" ] || [ -n "${DFLOW_PAT:-}" ] || die 2 "DFLOW_PATS 또는 DFLOW_PAT 미설정"
+  [ -n "${DFLOW_PATS:-}" ] || [ -n "${DFLOW_PAT:-}" ] \
+    || { die_if_no_env; die 2 "DFLOW_PATS 또는 DFLOW_PAT 미설정 — .env 에 DFLOW_PATS=<연결 키> 를 넣으세요."; }
   if [ -n "${DFLOW_PATS:-}" ]; then printf '%s' "$DFLOW_PATS" | tr ',' '\n'
   else printf '%s\n' "$DFLOW_PAT"; fi
 }
@@ -105,12 +156,15 @@ profile_email() { # $1=token → 캐시에서 email, 없으면 /me 조회 후 �
 # 첫 토큰으로 물러서지 않는다. 다른 신원으로 조용히 도는 것이 이 선택이 막으려는 오동작이다.
 pick_token() { # $1=선택 값('' 허용) $2=1 이면 prefix 일치만(DFLOW_AS)
   _want="$1"; _found=''
-  for _t in $(tokens); do
+  # 토큰이 없으면 tokens 의 한 줄로 끝낸다 — $(tokens) 를 for 에 바로 쓰면 그 die 가 서브셸만 끝내고
+  # 빈 목록으로 내려와 "DFLOW_AS= 에 맞는 토큰이 없습니다"라는 엉뚱한 둘째 줄이 따라 나왔다.
+  _pt_toks=$(tokens) || exit $?
+  for _t in $_pt_toks; do
     [ -z "$_want" ] && { printf '%s' "$_t"; return 0; }
     [ "$(token_prefix "$_t")" = "$_want" ] && { printf '%s' "$_t"; return 0; }
   done
   [ -z "${2:-}" ] || die 2 "DFLOW_AS=$_want 에 맞는 토큰이 없습니다 — prefix 만 받습니다(dflow.sh profiles 로 확인)."
-  for _t in $(tokens); do
+  for _t in $_pt_toks; do
     _e=$(profile_email "$_t") || continue
     case "$_e" in *"$_want"*) _found="$_t"; break;; esac
   done
@@ -125,29 +179,35 @@ api_raw() { # $1=METHOD $2=PATH [$3=JSON body] — TOKEN env 필요. 성공 시 
   _base=$(base) || exit $?
   _code=$(curl -sS -o "$_body_tmp" -w '%{http_code}' -X "$1" \
     -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-    ${3:+--data "$3"} "$_base$2" 2>/dev/null) || { rm -f "$_body_tmp"; die 6 "네트워크 오류"; }
+    ${3:+--data "$3"} "$_base$2" 2>/dev/null) \
+    || { rm -f "$_body_tmp"; die 6 "네트워크 오류 — $_base 에 닿지 못했습니다(주소·네트워크·프록시를 확인하세요)."; }
   _body=$(cat "$_body_tmp"; rm -f "$_body_tmp")
+  case "$_code" in 2??) printf '%s' "$_body"; return 0 ;; esac
+  # 실패: 서버 본문을 그대로 찍고, 처방이 정해진 경우에만 그 뒤에 한 줄을 더한다. 종료 코드는 처방과 무관하다.
+  printf '%s\n' "$_body" >&2
+  _ecode=$(printf '%s' "$_body" | jq -r '.code // empty' 2>/dev/null)
   case "$_code" in
-    2??) printf '%s' "$_body"; return 0 ;;
-    401) printf '%s\n' "$_body" >&2; exit 3 ;;
+    401)
+      hint "연결 키가 틀렸거나 만료·폐기됐습니다 — 「개인 액세스 토큰(PAT)」에서 새 키를 받아 .env 의 DFLOW_PATS 를 바꾸세요."
+      exit 3 ;;
     403)
-      printf '%s\n' "$_body" >&2
       # 선행 미충족은 권한 문제가 아니라 상태 문제다 — 서버가 403 으로 내려보내지만
       # 호출부가 할 일은 "권한을 얻어라"가 아니라 "선행을 끝내고 다시 와라"이다.
-      if [ "$(printf '%s' "$_body" | jq -r '.code // empty' 2>/dev/null)" = "dependency_not_met" ]; then
-        exit 4
-      fi
+      [ "$_ecode" = "dependency_not_met" ] && exit 4
+      case "$_ecode" in
+        insufficient_scope) hint "이 연결 키에 필요한 권한이 없습니다 — 두 권한(work:read·work:claim)을 모두 켠 새 키를 받아 DFLOW_PATS 를 바꾸세요." ;;
+        forbidden_role) hint "그 프로젝트에서 조회 전용입니다 — 프로젝트 관리자에게 멤버 권한을 요청하세요." ;;
+      esac
       exit 5 ;;
-    404) printf '%s\n' "$_body" >&2; exit 7 ;;
+    404)
+      hint "주소(DFLOW_API_BASE)가 틀렸거나, 대상이 없거나 이 키로 볼 수 없거나, 그 프로젝트의 에이전트 기능이 꺼져 있습니다 — dflow.sh doctor 로 확인하세요."
+      exit 7 ;;
     409)
-      printf '%s\n' "$_body" >&2
       # 사람이 중단한 주문(2026-09-19)은 경합·상태 불일치와 처방이 다르다 — 재시도가 아니라 즉시 멈춤이다.
-      if [ "$(printf '%s' "$_body" | jq -r '.code // empty' 2>/dev/null)" = "cancelled" ]; then
-        exit 10
-      fi
+      [ "$_ecode" = "cancelled" ] && exit 10
       exit 4 ;;
-    4??) printf '%s\n' "$_body" >&2; exit 2 ;;
-    *)   printf '%s\n' "$_body" >&2; exit 6 ;;
+    4??) exit 2 ;;
+    *)   exit 6 ;;
   esac
 }
 
@@ -218,11 +278,13 @@ cmd_list() {
   # 자동 착수 경로(poll.sh·팀장)는 바인딩이 없으면 시작하지 않는다.
   [ -n "$ALLOWED_PROJECTS" ] || [ -n "$_anyp" ] \
     || printf '⚠ 프로젝트 바인딩 없음(DFLOW_PROJECT_ID·DFLOW_PROJECT_MAP) — 모든 프로젝트의 주문을 표시합니다.\n' >&2
+  _cnt=0
   if [ -n "$_all" ]; then
     for _t in $(tokens); do
       printf '== %s ==\n' "$(profile_email "$_t" || printf '?')"
       _body=$(TOKEN="$_t" api_raw GET "/api/v1/agent/work/mine?scope=$_scope") || exit $?
       printf '%s' "$_body" | jq '[.claimed[]?, .assigned[]?, .available[]?]' | filter_projects "$_anyp" | tee "$LIST_CACHE.tmp" | print_list
+      _cnt=$((_cnt + $(jq 'length' "$LIST_CACHE.tmp" 2>/dev/null || printf 0)))
       remember_ids "$LIST_CACHE.tmp"
     done
   else
@@ -230,13 +292,22 @@ cmd_list() {
     printf '%s' "$_body" | jq '[.claimed[]?, .assigned[]?, .available[]?]' | filter_projects "$_anyp" > "$LIST_CACHE.tmp" \
       || die 6 "목록 해석 실패"
     print_list < "$LIST_CACHE.tmp"
+    _cnt=$(jq 'length' "$LIST_CACHE.tmp" 2>/dev/null || printf 0)
   fi
   mv "$LIST_CACHE.tmp" "$LIST_CACHE" 2>/dev/null || true
   remember_ids "$LIST_CACHE"
+  # 빈 목록은 원인이 여럿인데(위임 안 함·담당자·프로젝트 ID 오타·조회 전용·기능 꺼짐) 출력 0줄·종료 0 이라
+  # 사람이 무엇을 볼지 모른다. 안내는 표준오류로만 낸다 — 표준출력은 다른 스크립트가 열 위치로 읽는 표다.
+  [ "${_cnt:-0}" -gt 0 ] 2>/dev/null || ! want_guide || cat >&2 <<'EOF'
+목록이 비었습니다. 확인할 것:
+  - 작업에 「에이전트 위임」이 체크돼 있는가 — 위임한 작업만 주문이 되어 여기 나옵니다
+  - 작업의 담당자가 이 연결 키의 주인(본인)인가
+  - dflow.sh doctor — 연결 키·주소·프로젝트 ID(DFLOW_PROJECT_ID)·권한을 한 번에 점검합니다
+EOF
 }
 
 cmd_show() {
-  _id=$(resolve_ref "$1")
+  _id=$(resolve_ref "$1") || exit $?
   _body=$(TOKEN="$TOK" api_raw GET "/api/v1/agent/work/$_id") || exit $?
   printf '%s' "$_body" | jq .
 }
@@ -321,7 +392,7 @@ check_project() { # $1=전체 UUID
 }
 
 cmd_claim() {
-  _id=$(resolve_ref "$1")
+  _id=$(resolve_ref "$1") || exit $?
   check_project "$_id"
   # ① show 로 선행 evidence 를 먼저 받아 로컬 검사 — 통과 전에는 claim 자체를 하지 않는다(결정 C-②).
   _detail=$(TOKEN="$TOK" api_raw GET "/api/v1/agent/work/$_id") || exit $?
@@ -338,7 +409,8 @@ cmd_claim() {
 }
 
 cmd_progress() {
-  _id=$(resolve_ref "$1"); _pct="$2"; _sum="$3"
+  _id=$(resolve_ref "$1") || exit $?
+  _pct="$2"; _sum="$3"
   [ "$_pct" -ge 0 ] 2>/dev/null && [ "$_pct" -le 99 ] || die 2 "pct 는 0~99 — 완료는 done 을 쓰세요."
   # claim 과 같은 신원 산출(agent_id_default) — heartbeat_agent 와 어긋나면 보고 행의 귀속이
   # 갈라진다. 라벨 결정론(§3) 은 이 경로에서도 유지된다(같은 자리는 늘 같은 문자열).
@@ -364,7 +436,8 @@ watcher_id_default() {
 }
 
 cmd_heartbeat() {
-  _id=$(resolve_ref "$1"); shift
+  _id=$(resolve_ref "$1") || exit $?
+  shift
   _phase=''; _note=''; _agent=''; _model=''
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -420,7 +493,8 @@ cmd_watch() {
 }
 
 cmd_done() {
-  _id=$(resolve_ref "$1"); _sum="$2"; _auto="${3:-}"
+  _id=$(resolve_ref "$1") || exit $?
+  _sum="$2"; _auto="${3:-}"
   # 완료 = push 완료(결정 C-③) — 현재 브랜치 tip 이 원격에 도달했는지 확인, 미도달이면 보고 거부.
   _branch=$(git branch --show-current 2>/dev/null)
   [ -n "$_branch" ] || die 2 "git 브랜치를 확인할 수 없습니다 — 리포 안에서 실행하세요."
@@ -451,7 +525,7 @@ cmd_done() {
 }
 
 cmd_release() {
-  _id=$(resolve_ref "$1")
+  _id=$(resolve_ref "$1") || exit $?
   # claim·progress·done 과 같은 신원 산출 — release 도 heartbeat_agent 와 귀속을 맞춘다.
   _body=$(TOKEN="$TOK" api_raw POST "/api/v1/agent/work/$_id/release" \
     "$(jq -nc --arg a "$(agent_id_default)" '{agent:$a}')") || exit $?
