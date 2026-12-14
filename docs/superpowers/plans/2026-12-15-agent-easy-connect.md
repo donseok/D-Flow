@@ -540,8 +540,57 @@ it('화면에 번역 키가 그대로 보이지 않는다', async () => { /* 패
 - [ ] **Step 5: `kit/.env.example`** — 프로젝트 ID 설명을 "이 저장소가 맡는 D-Flow 프로젝트(주소 `/p/<UUID>/` 의 UUID). 작업 목록·착수·감시를 이 값으로 거른다"로. 토큰 설명에 화면 이름 「개인 액세스 토큰(PAT)」과 두 칸.
 - [ ] **Step 6: `.claude/skills/dflow-work/README.md`·`references/troubleshooting.md`** — 아래만 고친다(다시 쓰지 않는다): 토큰 화면 이름을 「개인 액세스 토큰(PAT)」으로 통일 · 계약 버전 표기를 `dflow.sh` 의 `CONTRACT_VERSION` 과 서버(2.5)에 맞춤 · 스킬 수 7 · `me`·`list` 출력 예시를 실제 출력으로(직접 돌려 붙인다 — 가짜 curl 로) · `env | grep DFLOW` 를 `sh .claude/skills/dflow-work/scripts/dflow.sh profiles` 로(토큰 값을 내지 않는다) · 예시 명령이 그대로 치면 되도록 경로를 붙임 · 빈 목록 표를 "`doctor` 를 돌린다 → 문제 줄대로" 로 · 착수 뒤 브랜치에 관한 서로 다른 두 문장을 실제(`SKILL.md`)에 맞춤 · 없는 절을 가리키는 참조를 실제 위치로.
 - [ ] **Step 7: `agent-office-four-pc-guide.md`** 머리에 한 줄: "2026-12-15 부터 연결은 에이전트 화면의 「내 PC 연결」 한 줄 명령으로 한다 — 사용자 매뉴얼 「내 PC 의 에이전트 연결하기」. 아래는 그 전의 손 설치 기록이다."
-- [ ] **Step 8: 확인** — `sh scripts/kit-build.sh <임시 폴더>` 가 통과한다(킷 밖 경로 검사). `npx vitest run tests/skills/dflow-team-kit.test.ts` PASS.
+- [ ] **Step 8: 확인** — `sh scripts/kit-build.sh <임시 폴더>` 가 통과한다(킷 밖 경로 검사). `npx vitest run tests/skills/dflow-team-kit.test.ts` PASS. `dflow-work/README.md` 와 `kit/README.md` 에서 `set -a; . ./.env` 를 없앴으면 `tests/skills/dflow-env-cmd.test.ts` 의 `dflow-work/README.md` 예외를 지우고 `kit/README.md`·`kit/install.sh` 를 검사 대상에 더한다 → PASS.
 - [ ] **Step 9: 보고.**
+
+---
+
+### Task 8: 스킬 지시문에서 `.env` 소싱을 없앤다 (스펙 §10.1 — P12 의 남은 길) — Task 2 바로 뒤에 한다(같은 `dflow.sh`). 실행 순서: 1 → 2 → 8 → 3 → 4 → 5 → 6 → 7
+
+Task 1 구현 중 드러났다: 스크립트는 고쳤지만 `/dflow-team`·`/dflow-merge` 의 지시문 19곳이 여전히 `set -a; . ./.env; set +a` 를 앞에 붙이라고 한다. 에이전트가 그 줄을 그대로 실행하므로, 저장소에 앱용 `.env` 가 있으면 그 줄들이 명령으로 실행되는 문제(P12)가 이 길에 남는다.
+
+**Files:**
+- Modify: `.claude/skills/dflow-work/scripts/dflow.sh` — 새 명령 `env`, `usage`
+- Modify: `.claude/skills/dflow-team/SKILL.md`(23·47·183·303·413~415·625·655·800·802·873·914·1236행 근처), `.claude/skills/dflow-merge/SKILL.md`(30·81행), `.claude/skills/dflow-work/SKILL.md`(18행), 그리고 `.claude/skills/dflow-*/references/*.md`·`scripts/*.sh` 에 같은 꼴이 있으면 함께
+- Test: Create `tests/skills/dflow-env-cmd.test.ts`
+
+**Interfaces:**
+- Consumes: Task 1 의 `load_dflow_env`.
+- Produces: `dflow.sh env <KEY>` — `.env` 를 읽은 뒤(환경이 이긴다) KEY 의 값을 한 줄로 찍는다. 값이 없으면 빈 줄이고 종료 코드 0. 허용 KEY 는 `DFLOW_API_BASE`·`DFLOW_PROJECT_ID`·`DFLOW_PROJECT_MAP`·`DFLOW_AS`·`DFLOW_AUTOMERGE` 다섯뿐. 그 밖의 KEY(특히 `DFLOW_PATS`·`DFLOW_PAT`)는 종료 코드 2 와 `env 는 토큰을 내지 않습니다` 가 든 한 줄(표준오류). 토큰·서버 주소가 없어도 동작한다(토큰을 고르기 전에 처리한다). curl 을 부르지 않는다.
+
+지시문을 고치는 규칙(뜻이 달라지면 안 된다 — 서브셸의 종료 코드를 보던 곳은 그대로 전달되게):
+- `dflow.sh` 를 부르려고 붙인 소싱은 지운다: `(set -a; . ./.env; set +a; <호출>)` → `(<호출>)`, `$(set -a; . ./.env; set +a; <호출>)` → `$(<호출>)`. `dflow.sh` 는 `.env` 를 스스로 읽는다.
+- `.env` 의 값을 셸에서 직접 쓰던 곳은 `dflow.sh env` 로 읽는다. 예: `[ "${DFLOW_AUTOMERGE:-}" = 1 ]` → `[ "$(.claude/skills/dflow-work/scripts/dflow.sh env DFLOW_AUTOMERGE)" = 1 ]`, `api=${DFLOW_API_BASE%/}` → `api=$(.claude/skills/dflow-work/scripts/dflow.sh env DFLOW_API_BASE); api=${api%/}`, `${DFLOW_PROJECT_ID:-}`·`${DFLOW_PROJECT_MAP:-}`·`${DFLOW_AS:-없음}` 도 같은 식.
+- `dflow-team/SKILL.md` 23행의 설명("부를 때마다 `set -a; . ./.env; set +a` 를 앞에 붙인다")과 `dflow-work/SKILL.md` 18행을 이렇게 바꾼다: `dflow.sh` 는 `.env` 를 스스로 읽는다(셸로 실행하지 않는다). 앞에 아무것도 붙이지 않는다. `.env` 의 값이 필요하면 `dflow.sh env <KEY>` 로 읽는다.
+
+- [ ] **Step 1: `tests/skills/dflow-env-cmd.test.ts`** (Task 1 의 틀. `.env` 는 다섯 KEY 와 토큰을 모두 담는다)
+
+```ts
+it.each([
+  ['DFLOW_API_BASE', 'https://x.test'], ['DFLOW_PROJECT_ID', P], ['DFLOW_PROJECT_MAP', `docs/a=${P}`], ['DFLOW_AS', 'AAAAAAAAAAAA'], ['DFLOW_AUTOMERGE', '1'],
+])('env %s 는 .env 의 값을 한 줄로 찍는다', (key, value) => {
+  const r = run(['env', key]); expect(r.status).toBe(0); expect(r.stdout).toBe(value + '\n')
+})
+it('없는 값은 빈 줄이다', () => { writeEnv('DFLOW_API_BASE=https://x.test\n'); const r = run(['env', 'DFLOW_AUTOMERGE']); expect(r.status).toBe(0); expect(r.stdout).toBe('\n') })
+it.each(['DFLOW_PATS', 'DFLOW_PAT', 'DFLOW_SECRET', 'HOME', 'PATH', ''])('env %j 는 거부하고 아무 값도 내지 않는다', (key) => {
+  const r = run(['env', key]); expect(r.status).toBe(2); expect(r.stdout).toBe('')
+  expect(r.stderr).toContain('토큰을 내지 않습니다'); expect(r.stdout + r.stderr).not.toContain('x'.repeat(24))
+})
+it('토큰과 서버 주소가 없어도 동작하고 서버를 부르지 않는다', () => {
+  writeEnv(`DFLOW_PROJECT_ID=${P}\n`)
+  const r = run(['env', 'DFLOW_PROJECT_ID']); expect(r.status).toBe(0); expect(r.stdout).toBe(P + '\n'); expect(existsSync(curlLog)).toBe(false)
+})
+it('환경의 값이 .env 를 이긴다', () => { expect(run(['env', 'DFLOW_AS'], { DFLOW_AS: 'BBBBBBBBBBBB' }).stdout).toBe('BBBBBBBBBBBB\n') })
+it('스킬 지시문과 스크립트 어디에도 .env 를 셸로 실행하는 줄이 없다', () => {
+  // .claude/skills/dflow-*/ 아래의 모든 .md·.sh 와 kit/hooks/*.sh. dflow-work/README.md 만 뺀다(Task 6 이 고치고 이 예외를 지운다).
+  for (const f of files) expect(readFileSync(f, 'utf8'), f).not.toMatch(/set -a;\s*\.\s|^\s*\.\s+(\.\/)?\.env\b/m)
+})
+```
+
+- [ ] **Step 2: 실패를 본다** — `npx vitest run tests/skills/dflow-env-cmd.test.ts` → FAIL(`env` 명령 없음, 지시문에 소싱 19곳).
+- [ ] **Step 3: `dflow.sh env` 를 넣고 지시문을 고친다.** 고치기 전에 `tests/skills/dflow-team*.test.ts`·`dflow-merge-remote.test.ts`·`dflow-team-shell-blocks.test.ts` 가 지시문의 셸 블록을 어떻게 뽑아 돌리는지 읽는다 — 테스트가 가짜 `dflow.sh` 를 쓰면 그 가짜도 `env` 를 받게 고친다.
+- [ ] **Step 4: 통과를 본다** — 새 파일과 `npx vitest run tests/skills/` 전체 PASS. `sh scripts/kit-build.sh <임시 폴더>` 통과(킷 밖 경로 검사).
+- [ ] **Step 5: 커밋하고 보고.**
 
 ---
 
