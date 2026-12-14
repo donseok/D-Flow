@@ -83,7 +83,8 @@ STATE_GLOB="$PWD/docs/tasks"   # dflow-dev state.json 위치 — 승인 감지 �
 # 이 블록을 세 곳에 같은 글자로 둔다 — 테스트가 세 블록을 비교한다. 저장소의 .env 에는 앱 설정도 있어서
 # `. 파일` 로 실행하면 그 줄이 명령으로 돌고, 공백이 섞인 토큰 줄은 토큰을 명령 이름 삼아 오류 문구로 찍는다.
 # 그래서 키가 DFLOW_[A-Z0-9_]* 인 `KEY=값`·`export KEY=값` 줄만 받고 나머지 줄은 읽지도 실행하지도 않는다.
-# 값은 맨 앞 BOM·줄 끝 CR·앞뒤 공백을 떼고, 양끝이 같은 따옴표면 한 쌍만 벗긴다. $·백틱·; 는 글자 그대로다.
+# 값은 맨 앞 BOM·줄 끝 CR·앞뒤 공백을 뗀다. 줄 끝 주석은 셸로 읽을 때처럼 버린다 — 따옴표 없는 값은 공백·탭 뒤의
+# # 부터, 따옴표 값은 닫는 따옴표 뒤의 공백·주석을. 따옴표 안과 공백 없이 붙은 # 은 글자다. $·백틱·; 는 글자 그대로다.
 # 환경에 이미 값이 있는 키는 덮지 않는다 — 키마다 판단한다(환경의 토큰이 .env 의 프로젝트 ID 를 막지 않게).
 # 파일 안에서 같은 키가 다시 나오면 셸로 읽을 때처럼 뒤의 것이 이긴다. 읽은 값은 export 한다.
 load_dflow_env() { # $1=파일. 읽을 수 없으면 1
@@ -103,9 +104,31 @@ load_dflow_env() { # $1=파일. 읽을 수 없으면 1
     _le_k=${_le_l%%=*}; _le_v=${_le_l#*=}
     while :; do case "$_le_k" in *' '|*"$_le_tab") _le_k=${_le_k%?} ;; *) break ;; esac; done
     case "$_le_k" in *[!ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_]*) continue ;; esac
-    while :; do case "$_le_v" in ' '*|"$_le_tab"*) _le_v=${_le_v#?} ;; *) break ;; esac; done
-    while :; do case "$_le_v" in *' '|*"$_le_tab") _le_v=${_le_v%?} ;; *) break ;; esac; done
-    case "$_le_v" in \"*\"|\'*\') _le_v=${_le_v#?}; _le_v=${_le_v%?} ;; esac
+    # 따옴표 값: 여는 따옴표 다음의 같은 따옴표까지가 값이다. 닫은 뒤에는 아무것도 없거나 공백(·주석)만 와야 한다.
+    _le_t=$_le_v; _le_q=''; _le_ok=''
+    while :; do case "$_le_t" in ' '*|"$_le_tab"*) _le_t=${_le_t#?} ;; *) break ;; esac; done
+    case "$_le_t" in \"*) _le_q='"' ;; \'*) _le_q="'" ;; esac
+    if [ -n "$_le_q" ]; then
+      _le_t=${_le_t#?}
+      case "$_le_t" in
+        *"$_le_q"*)
+          _le_a=${_le_t#*"$_le_q"}
+          case "$_le_a" in
+            '') _le_ok=1 ;;
+            ' '*|"$_le_tab"*)
+              while :; do case "$_le_a" in ' '*|"$_le_tab"*) _le_a=${_le_a#?} ;; *) break ;; esac; done
+              case "$_le_a" in ''|'#'*) _le_ok=1 ;; esac ;;
+          esac ;;
+      esac
+    fi
+    if [ -n "$_le_ok" ]; then
+      _le_v=${_le_t%%"$_le_q"*}
+    else
+      # 따옴표 없는 값(닫는 따옴표 뒤에 다른 글자가 온 값도): 공백·탭 뒤의 # 부터 줄 끝까지 버린다.
+      _le_v=${_le_v%%" #"*}; _le_v=${_le_v%%"$_le_tab#"*}
+      while :; do case "$_le_v" in ' '*|"$_le_tab"*) _le_v=${_le_v#?} ;; *) break ;; esac; done
+      while :; do case "$_le_v" in *' '|*"$_le_tab") _le_v=${_le_v%?} ;; *) break ;; esac; done
+    fi
     # 키는 위에서 [A-Z0-9_] 로 걸렀고 값은 변수로만 넘긴다 — eval 이 값을 해석하지 않는다.
     case "$_le_own" in
       *" $_le_k "*) ;;
@@ -113,7 +136,7 @@ load_dflow_env() { # $1=파일. 읽을 수 없으면 1
     esac
     eval "$_le_k=\$_le_v"; export "$_le_k"
   done < "$1"
-  unset _le_cr _le_tab _le_bom _le_first _le_own _le_l _le_k _le_v _le_cur
+  unset _le_cr _le_tab _le_bom _le_first _le_own _le_l _le_k _le_v _le_cur _le_t _le_q _le_ok _le_a
   return 0
 }
 # <<< load_dflow_env

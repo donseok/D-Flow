@@ -111,6 +111,53 @@ describe('load_dflow_env — .env 를 실행하지 않고 읽는다', () => {
     expect(r.stdout).toContain("DFLOW_AS='$(touch PWNED3);`id`' 에 맞는 토큰이 없습니다")
   })
 
+  it('문서가 안내하는 줄 끝 주석은 값에 들어가지 않는다(dflow-wbs references/dflow-integration.md)', () => {
+    writeEnv([
+      'DFLOW_API_BASE=https://x.test   # 서버',
+      `DFLOW_PATS=${TOKEN}`,
+      `DFLOW_PROJECT_ID=${P}             # 리포 전체가 한 프로젝트일 때`,
+      `DFLOW_PROJECT_MAP=docs/c10=${Q}  # 모듈 폴더마다 프로젝트가 다를 때`,
+    ].join('\n'))
+    const mine = { claimed: [], assigned: [], available: [
+      { id: 'aaaaaaaa-0000-4000-8000-000000000001', project_id: P, status: 'ready', priority: 1, item: { name: '단일 프로젝트' } },
+      { id: 'bbbbbbbb-0000-4000-8000-000000000002', project_id: Q, status: 'ready', priority: 1, item: { name: '모듈 프로젝트' } }] }
+    const r = run(['list'], { FAKE_MINE: JSON.stringify(mine) })
+    expect(r.status).toBe(0)
+    expect(r.stdout).toContain('단일 프로젝트'); expect(r.stdout).toContain('모듈 프로젝트')
+    expect(logged()).toContain(' https://x.test/api/v1/agent/work/mine?scope=available\n')   // 주소에 공백·# 이 섞이지 않는다
+    expect(logged()).not.toContain('#')
+  })
+
+  describe('값 규칙(블록을 직접 돌려 읽은 값을 본다)', () => {
+    const block = readFileSync(DFLOW, 'utf8').split('# >>> load_dflow_env')[1].split('# <<< load_dflow_env')[0]
+    const shells = ['sh', ...(spawnSync('dash', ['-c', ':']).status === 0 ? ['dash'] : [])]
+    const value = (shell: string, line: string) => {
+      const f = join(tmp, 'unit.env')
+      writeFileSync(f, `${line}\n`)
+      const r = spawnSync(shell, ['-c', `${block}\nload_dflow_env "$1"; printf '[%s]' "\${DFLOW_X-unset}"`, 'unit', f],
+        { encoding: 'utf8', cwd: tmp, env: { PATH: process.env.PATH ?? '' } })
+      expect(r.stderr).toBe('')
+      return r.stdout
+    }
+    it.each([
+      ['DFLOW_X=   # 설명', '[]'],                       // 공백 뒤 # 은 주석 — 값이 빈다
+      ['DFLOW_X=#abc', '[#abc]'],                         // 앞에 공백이 없는 # 은 글자
+      ['DFLOW_X=a=b#c', '[a=b#c]'],
+      ['DFLOW_X=a b\t# 설명', '[a b]'],                    // 탭 뒤 # 도 주석
+      ['DFLOW_X="a # b"', '[a # b]'],                     // 따옴표 안의 # 은 글자
+      ["DFLOW_X='a # b'   # 설명", '[a # b]'],            // 닫는 따옴표 뒤 주석은 버린다
+      ['DFLOW_X="a b"   # 설명', '[a b]'],
+      ['DFLOW_X="v"', '[v]'],
+      ["DFLOW_X='v'", '[v]'],
+      ['DFLOW_X=""', '[]'],
+      ['DFLOW_X="a"b # 설명', '["a"b]'],                  // 닫는 따옴표 뒤에 다른 글자가 오면 따옴표 없는 규칙
+      ['DFLOW_X = "$(touch PWNED4);`id`" # 설명', '[$(touch PWNED4);`id`]'],
+    ])('%s → %s', (line, want) => {
+      for (const sh of shells) expect(value(sh, line), sh).toBe(want)
+      expect(existsSync(join(tmp, 'PWNED4'))).toBe(false)
+    })
+  })
+
   it('세 스크립트의 load_dflow_env 는 글자까지 같고, 셸로 .env 를 실행하는 줄은 없다', () => {
     const block = (f: string) => readFileSync(join(ROOT, f), 'utf8').split('# >>> load_dflow_env')[1]?.split('# <<< load_dflow_env')[0]
     const a = block(SCRIPTS[0])

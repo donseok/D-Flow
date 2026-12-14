@@ -129,6 +129,13 @@ describe('dflow.sh — 오류 뒤 한 줄 처방', () => {
     expect(run(['list'], { FAKE_MINE: empty }).stderr).toBe('')          // 터미널이 아니면 조용하다(다른 스크립트가 읽는다)
   })
 
+  it('list --all 은 프록시가 200 으로 HTML 을 줘도 셸 산술 오류 없이 예전처럼 0 으로 끝난다', () => {
+    // 건수 jq 가 빈 파일에서 아무것도 내지 않으면 $((_cnt + )) 가 되어 셸이 죽었다(4dd0de0c 의 회귀).
+    const r = run(['list', '--all'], { FAKE_CODE: '200', FAKE_BODY: '<html>proxy login</html>' })
+    expect(r.stderr).not.toMatch(/syntax error|arithmetic|operand expected/)
+    expect(r.status).toBe(0)
+  })
+
   it('목록이 차 있으면 안내하지 않는다', () => {
     const mine = JSON.stringify({ claimed: [], assigned: [], available: [
       { id: 'aaaaaaaa-0000-4000-8000-000000000001', project_id: P, status: 'ready', priority: 1, item: { name: '내 것' } }] })

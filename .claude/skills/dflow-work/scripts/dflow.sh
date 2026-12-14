@@ -70,7 +70,8 @@ base() {
 # 이 블록을 세 곳에 같은 글자로 둔다 — 테스트가 세 블록을 비교한다. 저장소의 .env 에는 앱 설정도 있어서
 # `. 파일` 로 실행하면 그 줄이 명령으로 돌고, 공백이 섞인 토큰 줄은 토큰을 명령 이름 삼아 오류 문구로 찍는다.
 # 그래서 키가 DFLOW_[A-Z0-9_]* 인 `KEY=값`·`export KEY=값` 줄만 받고 나머지 줄은 읽지도 실행하지도 않는다.
-# 값은 맨 앞 BOM·줄 끝 CR·앞뒤 공백을 떼고, 양끝이 같은 따옴표면 한 쌍만 벗긴다. $·백틱·; 는 글자 그대로다.
+# 값은 맨 앞 BOM·줄 끝 CR·앞뒤 공백을 뗀다. 줄 끝 주석은 셸로 읽을 때처럼 버린다 — 따옴표 없는 값은 공백·탭 뒤의
+# # 부터, 따옴표 값은 닫는 따옴표 뒤의 공백·주석을. 따옴표 안과 공백 없이 붙은 # 은 글자다. $·백틱·; 는 글자 그대로다.
 # 환경에 이미 값이 있는 키는 덮지 않는다 — 키마다 판단한다(환경의 토큰이 .env 의 프로젝트 ID 를 막지 않게).
 # 파일 안에서 같은 키가 다시 나오면 셸로 읽을 때처럼 뒤의 것이 이긴다. 읽은 값은 export 한다.
 load_dflow_env() { # $1=파일. 읽을 수 없으면 1
@@ -90,9 +91,31 @@ load_dflow_env() { # $1=파일. 읽을 수 없으면 1
     _le_k=${_le_l%%=*}; _le_v=${_le_l#*=}
     while :; do case "$_le_k" in *' '|*"$_le_tab") _le_k=${_le_k%?} ;; *) break ;; esac; done
     case "$_le_k" in *[!ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_]*) continue ;; esac
-    while :; do case "$_le_v" in ' '*|"$_le_tab"*) _le_v=${_le_v#?} ;; *) break ;; esac; done
-    while :; do case "$_le_v" in *' '|*"$_le_tab") _le_v=${_le_v%?} ;; *) break ;; esac; done
-    case "$_le_v" in \"*\"|\'*\') _le_v=${_le_v#?}; _le_v=${_le_v%?} ;; esac
+    # 따옴표 값: 여는 따옴표 다음의 같은 따옴표까지가 값이다. 닫은 뒤에는 아무것도 없거나 공백(·주석)만 와야 한다.
+    _le_t=$_le_v; _le_q=''; _le_ok=''
+    while :; do case "$_le_t" in ' '*|"$_le_tab"*) _le_t=${_le_t#?} ;; *) break ;; esac; done
+    case "$_le_t" in \"*) _le_q='"' ;; \'*) _le_q="'" ;; esac
+    if [ -n "$_le_q" ]; then
+      _le_t=${_le_t#?}
+      case "$_le_t" in
+        *"$_le_q"*)
+          _le_a=${_le_t#*"$_le_q"}
+          case "$_le_a" in
+            '') _le_ok=1 ;;
+            ' '*|"$_le_tab"*)
+              while :; do case "$_le_a" in ' '*|"$_le_tab"*) _le_a=${_le_a#?} ;; *) break ;; esac; done
+              case "$_le_a" in ''|'#'*) _le_ok=1 ;; esac ;;
+          esac ;;
+      esac
+    fi
+    if [ -n "$_le_ok" ]; then
+      _le_v=${_le_t%%"$_le_q"*}
+    else
+      # 따옴표 없는 값(닫는 따옴표 뒤에 다른 글자가 온 값도): 공백·탭 뒤의 # 부터 줄 끝까지 버린다.
+      _le_v=${_le_v%%" #"*}; _le_v=${_le_v%%"$_le_tab#"*}
+      while :; do case "$_le_v" in ' '*|"$_le_tab"*) _le_v=${_le_v#?} ;; *) break ;; esac; done
+      while :; do case "$_le_v" in *' '|*"$_le_tab") _le_v=${_le_v%?} ;; *) break ;; esac; done
+    fi
     # 키는 위에서 [A-Z0-9_] 로 걸렀고 값은 변수로만 넘긴다 — eval 이 값을 해석하지 않는다.
     case "$_le_own" in
       *" $_le_k "*) ;;
@@ -100,7 +123,7 @@ load_dflow_env() { # $1=파일. 읽을 수 없으면 1
     esac
     eval "$_le_k=\$_le_v"; export "$_le_k"
   done < "$1"
-  unset _le_cr _le_tab _le_bom _le_first _le_own _le_l _le_k _le_v _le_cur
+  unset _le_cr _le_tab _le_bom _le_first _le_own _le_l _le_k _le_v _le_cur _le_t _le_q _le_ok _le_a
   return 0
 }
 # <<< load_dflow_env
@@ -265,6 +288,13 @@ filter_projects() {
   jq --arg ps "$ALLOWED_PROJECTS" '($ps | split("\n")) as $ok | [.[] | select(.project_id as $p | $ok | index($p))]'
 }
 
+# 걸러 낸 목록 파일의 건수 — 늘 숫자 하나를 낸다. 응답이 JSON 이 아니면(프록시의 200 HTML 등) 파일이 비어
+# jq 가 아무것도 내지 않고 0 으로 끝나므로, 숫자가 아니면 0 으로 본다. 빈 값이 산술식에 들어가면 셸이 죽는다.
+list_count() {
+  _lc=$(jq 'length' "$1" 2>/dev/null | head -n 1)
+  case "$_lc" in ''|*[!0-9]*) printf 0 ;; *) printf '%s' "$_lc" ;; esac
+}
+
 cmd_list() {
   _scope='available'; _all=''; _anyp=''
   while [ $# -gt 0 ]; do case "$1" in
@@ -284,7 +314,7 @@ cmd_list() {
       printf '== %s ==\n' "$(profile_email "$_t" || printf '?')"
       _body=$(TOKEN="$_t" api_raw GET "/api/v1/agent/work/mine?scope=$_scope") || exit $?
       printf '%s' "$_body" | jq '[.claimed[]?, .assigned[]?, .available[]?]' | filter_projects "$_anyp" | tee "$LIST_CACHE.tmp" | print_list
-      _cnt=$((_cnt + $(jq 'length' "$LIST_CACHE.tmp" 2>/dev/null || printf 0)))
+      _cnt=$((_cnt + $(list_count "$LIST_CACHE.tmp")))
       remember_ids "$LIST_CACHE.tmp"
     done
   else
@@ -292,13 +322,13 @@ cmd_list() {
     printf '%s' "$_body" | jq '[.claimed[]?, .assigned[]?, .available[]?]' | filter_projects "$_anyp" > "$LIST_CACHE.tmp" \
       || die 6 "목록 해석 실패"
     print_list < "$LIST_CACHE.tmp"
-    _cnt=$(jq 'length' "$LIST_CACHE.tmp" 2>/dev/null || printf 0)
+    _cnt=$(list_count "$LIST_CACHE.tmp")
   fi
   mv "$LIST_CACHE.tmp" "$LIST_CACHE" 2>/dev/null || true
   remember_ids "$LIST_CACHE"
   # 빈 목록은 원인이 여럿인데(위임 안 함·담당자·프로젝트 ID 오타·조회 전용·기능 꺼짐) 출력 0줄·종료 0 이라
   # 사람이 무엇을 볼지 모른다. 안내는 표준오류로만 낸다 — 표준출력은 다른 스크립트가 열 위치로 읽는 표다.
-  [ "${_cnt:-0}" -gt 0 ] 2>/dev/null || ! want_guide || cat >&2 <<'EOF'
+  [ "$_cnt" -gt 0 ] || ! want_guide || cat >&2 <<'EOF'
 목록이 비었습니다. 확인할 것:
   - 작업에 「에이전트 위임」이 체크돼 있는가 — 위임한 작업만 주문이 되어 여기 나옵니다
   - 작업의 담당자가 이 연결 키의 주인(본인)인가
