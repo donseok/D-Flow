@@ -52,6 +52,26 @@ export const PORTRAIT_POOL: readonly PortraitProfile[] = [
     work: '/agent-portraits/p06-work.webp',
     relax: '/agent-portraits/p06-relax.webp',
   },
+  {
+    id: 'p07', // 민재 (다운펌 숏컷 · 올리브 그린 하프집)
+    work: '/agent-portraits/p07-work.webp',
+  },
+  {
+    id: 'p08', // 지민 (블랙 칼단발 · 더스티 라벤더 셔츠)
+    work: '/agent-portraits/p08-work.webp',
+  },
+  {
+    id: 'p09', // 태현 (웨이브 리프컷 · 차콜 니트 · 실버 반무테 안경)
+    work: '/agent-portraits/p09-work.webp',
+  },
+  {
+    id: 'p10', // 유진 (로우 번 · 테라코타 니트)
+    work: '/agent-portraits/p10-work.webp',
+  },
+  {
+    id: 'p11', // 시우 (아이비리그 숏컷 · 라이트 그레이 후드 · 블랙 헤드폰)
+    work: '/agent-portraits/p11-work.webp',
+  },
 ]
 
 const LEGACY_INDEX: Record<CharacterName, number> = {
