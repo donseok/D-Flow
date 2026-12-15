@@ -1,6 +1,8 @@
 // tests/components/agents-seat.test.tsx
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Sprite } from '@/components/agents/Sprite'
@@ -96,10 +98,20 @@ describe('Sprite', () => {
     const b = pickPortrait('dog', 'jerry/mbp/w1')
     expect(a.id).toBe(b.id)
     const seen = new Set<string>()
-    for (let i = 1; i <= 40; i++) seen.add(pickPortrait('cat', `team/pc/w${i}`).id)
+    const sampleCount = Math.max(40, PORTRAIT_POOL.length * 10)
+    for (let i = 1; i <= sampleCount; i++) seen.add(pickPortrait('cat', `team/pc/w${i}`).id)
     expect(seen.size).toBe(PORTRAIT_POOL.length)
     act(() => root.render(<Sprite character="cat" anim="typing" seed="jerry/mbp/w1" />))
     expect((host.querySelector('[data-sprite]') as HTMLElement).dataset.portrait).toBe(a.id)
+  })
+  it('PORTRAIT_POOL 의 모든 인물 ID 는 유일하고 등록된 WebP 파일이 public/ 아래에 실제로 존재한다', () => {
+    const ids = new Set(PORTRAIT_POOL.map(p => p.id))
+    expect(ids.size).toBe(PORTRAIT_POOL.length)
+    for (const p of PORTRAIT_POOL) {
+      for (const rel of [p.work, p.relax, p.blocked, p.stale].filter((v): v is string => Boolean(v))) {
+        expect(existsSync(join(process.cwd(), 'public', rel.replace(/^\/+/, '')))).toBe(true)
+      }
+    }
   })
 })
 

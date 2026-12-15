@@ -72,6 +72,98 @@ export const PORTRAIT_POOL: readonly PortraitProfile[] = [
     id: 'p11', // 시우 (아이비리그 숏컷 · 라이트 그레이 후드 · 블랙 헤드폰)
     work: '/agent-portraits/p11-work.webp',
   },
+  {
+    id: 'p12', // 예린 (애쉬 브라운 하이 번 · 버건디 리브드 터틀넥)
+    work: '/agent-portraits/p12-work.webp',
+  },
+  {
+    id: 'p13', // 채원 (허니 브라운 롱 웨이브 · 네이비 스트라이프 니트)
+    work: '/agent-portraits/p13-work.webp',
+  },
+  {
+    id: 'p14', // 소윤 (다크 브라운 숏컷 픽시 · 머스타드 니트 베스트 · 화이트 셔츠)
+    work: '/agent-portraits/p14-work.webp',
+  },
+  {
+    id: 'p15', // 나연 (블랙 반묶음 집게핀 · 클리어 뿔테 안경 · 민트 블루 블라우스)
+    work: '/agent-portraits/p15-work.webp',
+  },
+  {
+    id: 'p16', // 다은 (초코 브라운 사이드 브레이드 · 라이트 데님 재킷)
+    work: '/agent-portraits/p16-work.webp',
+  },
+  {
+    id: 'p17', // 혜진 (블루블랙 허쉬컷 · 차콜 스웨트셔츠 · 베이지 헤드폰)
+    work: '/agent-portraits/p17-work.webp',
+  },
+  {
+    id: 'p18', // 시은 (블랙 롱 스트레이트 · 실버 헤어핀 · 코랄 핑크 가디건)
+    work: '/agent-portraits/p18-work.webp',
+  },
+  {
+    id: 'p19', // 보라 (딥 와인 브라운 레이어드 · 로열 블루 옥스포드 셔츠)
+    work: '/agent-portraits/p19-work.webp',
+  },
+  {
+    id: 'p20', // 지안 (블랙 풀뱅 칼단발 · 크림 케이블 니트)
+    work: '/agent-portraits/p20-work.webp',
+  },
+  {
+    id: 'p21', // 가은 (체스트넛 C컬 중단발 · 포레스트 그린 피케 니트)
+    work: '/agent-portraits/p21-work.webp',
+  },
+  {
+    id: 'p22', // 연서 (밀크티 브라운 웨이브 단발 · 톨토이즈 안경 · 네이비 트위드 재킷)
+    work: '/agent-portraits/p22-work.webp',
+  },
+  {
+    id: 'p23', // 아린 (에스프레소 로우 포니테일 · 오트밀 하프집 스웨트셔츠)
+    work: '/agent-portraits/p23-work.webp',
+  },
+  {
+    id: 'p24', // 세아 (카라멜 브라운 반묶음 리본 · 버터 옐로우 가디건)
+    work: '/agent-portraits/p24-work.webp',
+  },
+  {
+    id: 'p25', // 유나 (애쉬 블랙 롱 레이어드 · 골드 육각 안경 · 블랙 블레이저)
+    work: '/agent-portraits/p25-work.webp',
+  },
+  {
+    id: 'p26', // 수빈 (다크 브라운 히피펌 · 세이지 그린 후드집업 · 이어버드)
+    work: '/agent-portraits/p26-work.webp',
+  },
+  {
+    id: 'p27', // 효진 (다크 브라운 단발 C컬 · 베이지 헤어밴드 · 더스티 블루 니트)
+    work: '/agent-portraits/p27-work.webp',
+  },
+  {
+    id: 'p28', // 민서 (블랙 롱 웨이브 · 네이비 체크 플란넬 오버셔츠)
+    work: '/agent-portraits/p28-work.webp',
+  },
+  {
+    id: 'p29', // 은채 (모카 브라운 중단발 시스루뱅 · 로즈 베이지 블라우스)
+    work: '/agent-portraits/p29-work.webp',
+  },
+  {
+    id: 'p30', // 주희 (다크 브라운 업두 · 블랙 원형 안경 · 네이비 케이블 베스트)
+    work: '/agent-portraits/p30-work.webp',
+  },
+  {
+    id: 'p31', // 소라 (애쉬 브라운 숏단발 · 파우더 블루 맨투맨)
+    work: '/agent-portraits/p31-work.webp',
+  },
+  {
+    id: 'p32', // 하은 (딥 브라운 롱 스트레이트 · 에메랄드 틸 니트 · 실버 헤드폰)
+    work: '/agent-portraits/p32-work.webp',
+  },
+  {
+    id: 'p33', // 서현 (블랙 로우 번 · 사각 반무테 안경 · 올리브 카키 유틸리티 셔츠)
+    work: '/agent-portraits/p33-work.webp',
+  },
+  {
+    id: 'p34', // 미소 (초코 브라운 풀뱅 롱 스트레이트 · 페리윙클 라일락 브이넥 니트)
+    work: '/agent-portraits/p34-work.webp',
+  },
 ]
 
 const LEGACY_INDEX: Record<CharacterName, number> = {
