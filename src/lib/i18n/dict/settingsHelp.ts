@@ -1,6 +1,11 @@
 // 설정 도움말(스펙 2026-12-16-settings-help-design §4) — 설명 글과 그림 설명. 설명은 130자 이하, 만든 사람의 말을 쓰지 않는다(tests/settings/help-topics.test.ts).
 // 글은 실제 동작과 대조한 것만 싣는다 — 뜻을 바꾸려면 그 설정의 코드를 먼저 확인한다.
 export const settingsHelpKo = {
+  // 부품
+  'settings.help.ui.panel': '도움말',
+  'settings.help.ui.button': '{name} 도움말',
+  'settings.help.ui.manual': '매뉴얼에서 자세히 보기',
+  'settings.help.ui.newTab': '(새 탭)',
   // 프로젝트 설정
   'settings.help.project.core-info': '프로젝트의 이름과 기간입니다. 기간 밖으로 나간 작업이 있으면 작업 계획 화면이 알려 줍니다. 저장을 막지는 않습니다.',
   'settings.help.project.milestone': '작업 이름에 이 낱말이 들어 있으면 개요와 간트에 이정표로 표시됩니다. 작업 자체는 바뀌지 않습니다.',

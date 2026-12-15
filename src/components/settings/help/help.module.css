@@ -1,0 +1,23 @@
+/* 설정 도움말의 배치(스펙 2026-12-16-settings-help-design §2) — 넓으면 옆 칸, 좁으면 물음표와 펼침 상자.
+   화면 폭이 아니라 설정 껍데기의 폭으로 정한다(왼쪽 메뉴를 접고 펴는 것이 반영된다). 경계 81rem = 208 + 24 + 본문 800 + 24 + 칸 240.
+   display 는 여기서만 바꾼다 — 같은 요소에 Tailwind 의 반응형·상태 display 를 섞지 않는다(CLAUDE.md CSS 절).
+   이 파일은 @layer 밖이라 Tailwind 유틸을 이긴다. 배치 시험: tests/css/settings-help-layout.test.ts */
+.shell { container: settings / inline-size; }
+.topic { position: relative; }
+.panel, .marker { display: none; }
+.content { display: grid; gap: 0.75rem; }
+.inline { container: help-inline / inline-size; }
+
+@container help-inline (min-width: 34rem) {
+  .inline .content:has([data-help-picture]) { grid-template-columns: minmax(0, 1fr) 15rem; column-gap: 1.5rem; }
+  .inline .content [data-help-picture] { grid-column: 2; grid-row: 1 / span 2; }
+}
+
+@container settings (min-width: 81rem) {
+  .grid { grid-template-columns: 13rem 800px minmax(0, 17rem); }
+  .panel { display: block; position: sticky; top: calc(var(--frame-sticky-top) + 1rem); }
+  .panel:empty { display: none; }
+  .marker { display: block; position: absolute; top: 0; bottom: 0; left: -0.75rem; width: 3px; margin: 0; border-radius: 3px; background: var(--color-action); pointer-events: none; }
+  section > .marker { top: 1.25rem; bottom: 1.25rem; left: -1px; }
+  .button, .inline { display: none; }
+}
