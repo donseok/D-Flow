@@ -105,6 +105,7 @@
 | `USAGE_TRACKING` | 플랫폼 | 운영자 | 배포 환경 | env | 운영자 설정 | 배포 점검 | `src/lib/domain/usageTracking.ts`, `src/app/api/track/route.ts` | restart | — | — | 운영 설정 | SP3a |
 | `CRON_SECRET` | 플랫폼 | 운영자 | 배포 환경 | env | 운영자 설정 | 배포 점검 | `src/lib/jobs/auth.ts` | restart | — | — | 운영 설정 | SP3a |
 | `AGENT_API_ENABLED` | 플랫폼 | 운영자 | 배포 환경 | env | 운영자 설정 | 배포 점검 | `src/lib/modules/flags.ts`, `src/lib/agent/externalApi.ts` | restart | — | — | 운영 설정 | SP3a |
+| `DFLOW_KIT_DIST` | 플랫폼 | 운영자 | 배포 환경 | env | 운영자 설정 | 배포 점검 | `src/app/api/kit/[file]/route.ts` | restart | — | — | 운영 설정 | SP3a |
 | `MINUTES_API_ENABLED` | 플랫폼 | 운영자 | 배포 환경 | env | 운영자 설정 | 배포 점검 | `src/lib/modules/flags.ts`, `src/lib/minutes/externalApi.ts` | restart | — | — | 운영 설정 | SP3a |
 | `MINUTES_FOLDER_PATH_ENABLED` | 플랫폼 | 운영자 | 배포 환경 | env | 운영자 설정 | 배포 점검 | `src/lib/modules/flags.ts`, `src/lib/minutes/externalApi.ts` | restart | — | — | 운영 설정 | SP3a |
 | `WIKI_SERVICE_ENABLED` | 플랫폼 | 운영자 | 배포 환경 | env | 운영자 설정 | 배포 점검 | `src/lib/modules/flags.ts`, `src/lib/wiki/serviceState.ts` | restart | — | — | 운영 설정 | SP3a |

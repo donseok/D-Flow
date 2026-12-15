@@ -31,6 +31,8 @@ export const OPERATIONAL_SETTINGS: readonly OperationalDef[] = [
   ...env(['USAGE_TRACKING'], ['src/lib/domain/usageTracking.ts', 'src/app/api/track/route.ts']),
   ...env(['CRON_SECRET'], ['src/lib/jobs/auth.ts'], { secret: ['CRON_SECRET'] }),
   ...env(['AGENT_API_ENABLED'], ['src/lib/modules/flags.ts', 'src/lib/agent/externalApi.ts']),
+  // 에이전트 연결 킷 묶음 폴더 경로(비밀값 아님). 없으면 <cwd>/kit-dist — scripts/kit-pack.mjs 가 같은 이름으로 쓴다
+  ...env(['DFLOW_KIT_DIST'], ['src/app/api/kit/[file]/route.ts']),
   ...env(['MINUTES_API_ENABLED', 'MINUTES_FOLDER_PATH_ENABLED'], ['src/lib/modules/flags.ts', 'src/lib/minutes/externalApi.ts']),
   ...env(['WIKI_SERVICE_ENABLED', 'WIKI_WORKER_ENABLED'], ['src/lib/modules/flags.ts', 'src/lib/wiki/serviceState.ts']),
   ...env(['CHAT_V2_ENABLED', 'CHAT_V2_PLANNER_ENABLED', 'CHAT_V2_LLM_SYNTHESIS_ENABLED', 'CHAT_V2_INDEX_WORKER_ENABLED'], ['src/lib/modules/flags.ts']),
