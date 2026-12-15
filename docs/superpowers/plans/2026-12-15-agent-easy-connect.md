@@ -21,7 +21,7 @@
 | Task 1 — 스크립트가 `.env` 를 실행하지 않고 읽기, 오류 뒤 처방, 빈 목록 안내 | **끝** (리뷰 통과, 수정 1회) | `4dd0de0c`, `5ba57bf8` |
 | Task 2 — `doctor` 가 원인을 말한다 | **끝** (리뷰 통과, 수정 1회 — 고른 키 판정을 `pick_token` 과 맞춤) | `f78b2ae9`, `ff6c5611` |
 | Task 8 — 스킬 지시문에서 `.env` 소싱을 없앤다 | **끝** (리뷰 통과) | `92d2575f` |
-| Task 3 — 서버가 킷을 내려 준다(`/api/kit/…`), `install.sh` | 안 함 | |
+| Task 3 — 서버가 킷을 내려 준다(`/api/kit/…`), `install.sh` | **끝** (리뷰 통과) | `df2bee8c` |
 | Task 4 — 한 줄 연결 `connect.sh` | 안 함 | |
 | Task 5 — 화면(「내 PC 연결」, 토큰 기본값, 계정 추가 안내) | 안 함 | |
 | Task 6 — 매뉴얼·킷 문서 | 안 함 | |
@@ -335,7 +335,7 @@ it('경고만 있으면 --strict 도 0 이다', () => {
 - Produces: `GET /api/kit/[file]` — 허용 이름과 `Content-Type`: `connect.sh` → `text/x-shellscript; charset=utf-8`, `dflow-kit.tgz` → `application/gzip`, `VERSION` → `text/plain; charset=utf-8`. 모두 `Cache-Control: no-store`. 그 밖의 이름 → 404 `{"error":"Not Found"}`. 허용 이름인데 파일이 없으면 404 `{"error":"이 서버에는 킷이 없습니다.","code":"kit_unavailable"}` + `console.error`. 파일은 `process.env.DFLOW_KIT_DIST ?? path.join(process.cwd(), 'kit-dist')` 에서 읽는다. `export const dynamic = 'force-dynamic'`. 인증·DB 없음.
 - Produces: `kit/install.sh <대상 리포> [--hooks]` — `--hooks` 를 어느 자리에 써도 받는다. 필수 명령은 `git curl jq`, `gh`·`node` 는 없으면 `경고:` 한 줄씩(무엇에 필요한지)만 찍고 계속한다.
 
-- [ ] **Step 1: `tests/skills/kit-pack.test.ts`**
+- [x] **Step 1: `tests/skills/kit-pack.test.ts`**
 
 ```ts
 it('kit-build.sh 는 git 없이도 VERSION 을 쓴다', () => {
@@ -371,7 +371,7 @@ it('package.json 은 빌드 앞에 킷을 묶는다', () => {
 })
 ```
 
-- [ ] **Step 2: `tests/api/kit-route.test.ts`** (`@vitest-environment node`. `DFLOW_KIT_DIST` 를 임시 폴더로 두고 `connect.sh`=`#!/bin/sh\necho hi\n`, `dflow-kit.tgz`=gzip 매직 `1f 8b` 로 시작하는 바이트, `VERSION`=`source: d-flow test\n` 를 둔다)
+- [x] **Step 2: `tests/api/kit-route.test.ts`** (`@vitest-environment node`. `DFLOW_KIT_DIST` 를 임시 폴더로 두고 `connect.sh`=`#!/bin/sh\necho hi\n`, `dflow-kit.tgz`=gzip 매직 `1f 8b` 로 시작하는 바이트, `VERSION`=`source: d-flow test\n` 를 둔다)
 
 ```ts
 const call = (file: string) => GET(new Request(`https://x.test/api/kit/${file}`), { params: Promise.resolve({ file }) })
@@ -394,14 +394,14 @@ it('파일이 없으면 빈 응답이 아니라 404 와 사유를 준다', async
 })
 ```
 
-- [ ] **Step 3: 실패를 본다** — 두 파일 FAIL.
-- [ ] **Step 4: 구현한다.**
+- [x] **Step 3: 실패를 본다** — 두 파일 FAIL.
+- [x] **Step 4: 구현한다.**
   - `tests/gates/manifest.ts`: `[`${R('kit/[file]')}#GET`]: nul('public', '에이전트 킷 내려받기 — 무인증(연결 명령이 로그인 없이 받는다). 허용 이름 셋만, 빌드 때 묶은 정적 파일을 그대로 준다. 표·RPC 를 읽지 않는다')` 와 `CORE_ROUTE_ALLOW` 의 `'/api/kit/[file]': '운영 — 에이전트 킷 내려받기(무인증, 정적 파일)'`.
   - `next.config.ts`: `outputFileTracingIncludes` 에 `"/api/kit/[file]": ["./kit-dist/**"]`.
   - `.gitignore`: `/kit-dist/`.
   - `kit/install.sh` 끝의 "다음 단계" 안내를 이렇게 바꾼다(첫 줄 `설치 완료: … dflow-team …` 은 그대로 — 테스트가 본다): ① D-Flow 웹 → 우상단 계정 → 「개인 액세스 토큰(PAT)」에서 발급(조회·claim 두 칸 모두) ② `<대상>/.env` 에 `DFLOW_API_BASE`·`DFLOW_PATS`·`DFLOW_PROJECT_ID` ③ `cd <대상> && sh .claude/skills/dflow-work/scripts/dflow.sh doctor` ④ Claude Code 를 그 폴더에서 열고 `/dflow-work` ⑤ 한 줄로 하려면: 프로젝트의 에이전트 화면 「내 PC 연결」의 명령.
-- [ ] **Step 5: 통과를 본다** — 두 새 파일, `tests/skills/dflow-team-kit.test.ts`, `tests/gates/`(열거 게이트가 새 라우트를 본다), `tests/skills/api-paths-frozen.test.ts` PASS. `node scripts/kit-pack.mjs && ls kit-dist` 로 실제 저장소에서도 만들어지는지 본 뒤 `kit-dist/` 는 그대로 둔다(gitignore).
-- [ ] **Step 6: 보고.**
+- [x] **Step 5: 통과를 본다** — 두 새 파일, `tests/skills/dflow-team-kit.test.ts`, `tests/gates/`(열거 게이트가 새 라우트를 본다), `tests/skills/api-paths-frozen.test.ts` PASS. `node scripts/kit-pack.mjs && ls kit-dist` 로 실제 저장소에서도 만들어지는지 본 뒤 `kit-dist/` 는 그대로 둔다(gitignore).
+- [x] **Step 6: 보고.**
 
 ---
 
