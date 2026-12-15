@@ -1,11 +1,13 @@
 // 관리·계정·초대·명단·필드·공개 페이지 화면의 화면 문구 — 컴포넌트에 박혀 있던 한국어 리터럴을 옮긴 것이다(ko 글자는 옮기기 전 그대로).
 // 키 접두는 화면 단위다.
 import { settingsUiKo } from './settingsUi'
+import { settingsHelpKo } from './settingsHelp'
 import { shellUiKo } from './shellUi'
 import { libUiKo } from './libUi'
 
 export const adminUiKo = {
   ...settingsUiKo,   // 설정 화면 문구는 settingsUi 모듈 — 모음 파일(ko.ts)에는 이 모듈 한 줄만 등록한다
+  ...settingsHelpKo, // 설정 도움말(설명 글·그림 설명)
   ...shellUiKo,      // 셸(src/components/app)
   ...libUiKo,        // lib 의 라벨·문구와 페이지 탭 제목
   // components/account/AccountView.tsx
