@@ -19,6 +19,9 @@ import { TimezoneSelect } from './TimezoneSelect'
 import { WeekStartEditor } from './WeekStartEditor'
 import { reviewBlocksSave, type WeekStartReviewState } from './WeekStartReview'
 import { WorkingDaysEditor } from './WorkingDaysEditor'
+import { HelpBox, HelpButton, HelpField } from './help/HelpTopic'
+import { TimezonePicture, WeekStartPicture, WorkingDaysPicture } from './help/CalendarPictures'
+import { helpBodyId } from '@/lib/settings/helpTopics'
 import { useLocale } from '@/components/providers/LocaleProvider'
 
 export type CalendarScope = { projectId: string } | { workspaceId: string }
@@ -172,11 +175,18 @@ export function CalendarSettingsPanel(props: {
     ? <ConfigStateNotice kind="invalid" keyName={k} message={s.error} isAdmin={canEdit} settingsHref={href} />
     : null
   const fieldNotice = (k: Key) => fieldErrors[k] ? <ConfigStateNotice kind="field" message={fieldErrors[k]} /> : null
+  // 같은 설정이라도 두 범위에서 바뀌는 것이 달라 도움말 주제가 따로다
+  const topics = isProject
+    ? { week: 'project.week-start', days: 'project.working-days', tz: 'project.timezone' } as const
+    : { week: 'workspace.week-start', days: 'workspace.working-days', tz: 'workspace.timezone' } as const
   const head = (k: Key, s: CalendarFieldState<unknown>, applies: string, labelFor?: string) => (
     <div className="flex flex-wrap items-center justify-between gap-2">
-      {labelFor
-        ? <label htmlFor={labelFor} className="text-sm font-semibold text-fg">{t(LABEL[k])}</label>
-        : <span className="text-sm font-semibold text-fg">{t(LABEL[k])}</span>}
+      <span className="flex items-center gap-2">
+        {labelFor
+          ? <label htmlFor={labelFor} className="text-sm font-semibold text-fg">{t(LABEL[k])}</label>
+          : <span className="text-sm font-semibold text-fg">{t(LABEL[k])}</span>}
+        <HelpButton />
+      </span>
       <span className="text-xs text-fg-muted">{sourceLabel(scope, s, t)} · {applies}</span>
     </div>
   )
@@ -189,29 +199,32 @@ export function CalendarSettingsPanel(props: {
         </p>
       )}
 
-      <section className="space-y-2 border-b border-border pb-4" data-field="calendar.week_start" aria-label={t(LABEL['calendar.week_start'])}>
+      <HelpField as="section" topic={topics.week} className="space-y-2 border-b border-border pb-4" data-field="calendar.week_start" aria-label={t(LABEL['calendar.week_start'])}>
         {head('calendar.week_start', props.weekStart, isProject ? t('settings.calendarPanel.appliesNextWeek') : t('settings.calendarPanel.initialForNew'))}
+        <HelpBox><WeekStartPicture day={draft.weekDay} /></HelpBox>
         {corruptNotice('calendar.week_start', props.weekStart, '#calendar-week-start')}
-        <WeekStartEditor value={draft.weekDay} onChange={day => edit({ weekDay: day }, 'calendar.week_start')} disabled={inputsLocked}
+        <WeekStartEditor describedBy={helpBodyId(topics.week)} value={draft.weekDay} onChange={day => edit({ weekDay: day }, 'calendar.week_start')} disabled={inputsLocked}
           scheduled={isProject ? scheduled : null} currentDay={currentDay ?? undefined} review={isProject && weekChanged ? review : null}
           onClear={baseline.weekDay === '' && draft.weekDay !== '' ? () => edit({ weekDay: '' }, 'calendar.week_start') : undefined} />
         {fieldNotice('calendar.week_start')}
-      </section>
+      </HelpField>
 
-      <section className="space-y-2 border-b border-border pb-4" data-field="calendar.working_days" aria-label={t(LABEL['calendar.working_days'])}>
+      <HelpField as="section" topic={topics.days} className="space-y-2 border-b border-border pb-4" data-field="calendar.working_days" aria-label={t(LABEL['calendar.working_days'])}>
         {head('calendar.working_days', props.workingDays, t('settings.calendarPanel.appliesNowProgress'))}
+        <HelpBox><WorkingDaysPicture days={draft.workingDays} /></HelpBox>
         {corruptNotice('calendar.working_days', props.workingDays, '#calendar-working-days')}
-        <WorkingDaysEditor value={draft.workingDays} onChange={days => edit({ workingDays: days }, 'calendar.working_days')} disabled={inputsLocked} />
+        <WorkingDaysEditor describedBy={helpBodyId(topics.days)} value={draft.workingDays} onChange={days => edit({ workingDays: days }, 'calendar.working_days')} disabled={inputsLocked} />
         {fieldNotice('calendar.working_days')}
-      </section>
+      </HelpField>
 
-      <section className="space-y-2" data-field="calendar.timezone" aria-label={t(LABEL['calendar.timezone'])}>
+      <HelpField as="section" topic={topics.tz} className="space-y-2" data-field="calendar.timezone" aria-label={t(LABEL['calendar.timezone'])}>
         {head('calendar.timezone', props.timezone, t('settings.calendarPanel.appliesNowDates'), 'calendar-timezone')}
+        <HelpBox><TimezonePicture timezone={draft.timezone} /></HelpBox>
         {corruptNotice('calendar.timezone', props.timezone, '#calendar-timezone')}
-        <TimezoneSelect value={draft.timezone} onChange={tz => edit({ timezone: tz }, 'calendar.timezone')} disabled={inputsLocked}
+        <TimezoneSelect describedBy={helpBodyId(topics.tz)} value={draft.timezone} onChange={tz => edit({ timezone: tz }, 'calendar.timezone')} disabled={inputsLocked}
           suggestion={suggestion && suggestion !== draft.timezone.trim() && !inputsLocked ? { label: t('settings.calendarPanel.suggestTz').replace('{suggestion}', String(suggestion)), value: suggestion } : null} />
         {fieldNotice('calendar.timezone')}
-      </section>
+      </HelpField>
 
       {conflict && <ConflictCompare rows={changed.map(k => ({ key: k, label: t(LABEL[k]), mine: String(stored(draft, k)),
         latest: conflict.invalidKeys.includes(k) ? t('settings.notify.policy.corrupted') : JSON.stringify(conflict.values[k] ?? null) }))}

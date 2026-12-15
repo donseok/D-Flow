@@ -20,7 +20,9 @@ const subscribeNever = () => () => {}
 const clientOptions = () => (browserOptions ??= timezoneOptions())
 const serverOptions = () => SERVER_OPTIONS
 
-export function TimezoneSelect({ value, onChange, disabled, suggestion = null }: {
+export function TimezoneSelect({ value, onChange, disabled, suggestion = null, describedBy }: {
+  /** 도움말 설명의 id */
+  describedBy?: string
   value: string
   onChange: (tz: string) => void
   disabled: boolean
@@ -34,7 +36,7 @@ export function TimezoneSelect({ value, onChange, disabled, suggestion = null }:
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         <input id="calendar-timezone" className="app-input w-full max-w-sm text-sm" value={value} disabled={disabled}
-          placeholder={t('settings.tz.placeholder')} list="calendar-timezone-names" autoComplete="off"
+          placeholder={t('settings.tz.placeholder')} list="calendar-timezone-names" autoComplete="off" aria-describedby={describedBy}
           onChange={e => onChange(e.target.value)} />
         {suggestion && (
           <button type="button" className="btn btn-ghost h-9 px-3 text-[13px]" disabled={disabled} onClick={() => onChange(suggestion.value)}>

@@ -19,5 +19,9 @@ describe('설정 도움말의 배치', () => {
     expect(wide).toMatch(/\.panel \{[^}]*display: block/)
     expect(wide).toMatch(/\.marker \{[^}]*display: block/)
   })
+  it('카드용 표시줄 위치는 카드에만 — 태그(section)로 고르면 카드 안의 설정 묶음에도 먹는다', () => {
+    expect(wide).toContain('.cardTopic > .marker {')
+    expect(css).not.toMatch(/(^|[\s,}])section\b/)
+  })
   it('칸 안에 스크롤을 두지 않는다', () => { expect(css).not.toMatch(/overflow(-y)?: (auto|scroll)/) })
 })

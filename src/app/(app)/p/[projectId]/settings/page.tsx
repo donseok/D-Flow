@@ -56,6 +56,8 @@ import type { ExportLayout } from '@/components/settings/exportLayout'
 import { latestKeyChange } from '@/lib/settings/history'
 import { todayIn, ymdIn } from '@/lib/domain/calendar'
 import { CalendarSettingsPanel } from '@/components/settings/CalendarSettingsPanel'
+import { HelpBox } from '@/components/settings/help/HelpTopic'
+import { TeamPicture } from '@/components/settings/help/TeamPicture'
 import { calendarFieldOf } from '@/lib/settings/calendarField'
 import { createServerClient } from '@/lib/supabase/server'
 import { ClearExcelProfileButton } from '@/components/settings/ClearExcelProfileButton'
@@ -559,12 +561,16 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
         {isAdmin && (
           <SectionCard
             searchText="팀 업무영역 담당"
+            help="project.teams"
             title={t('pages.projSettings.teamsTitle')}
             icon={Users}
           >
             <p className="-mt-2 mb-4 text-xs leading-5 text-fg-secondary">
               {t('pages.projSettings.teamsDesc')}
             </p>
+            <HelpBox>
+              {teams.ok && <TeamPicture teams={(teams.own.length > 0 ? teams.own : teams.common).filter(t => t.active).map(t => ({ name: t.name, color: t.color }))} />}
+            </HelpBox>
             {teams.ok ? (
               <ProjectTeamsManager
                 projectId={projectId}

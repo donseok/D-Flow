@@ -9,7 +9,9 @@ import { useLocale } from '@/components/providers/LocaleProvider'
 const ISO_ORDER: readonly IsoDow[] = [1, 2, 3, 4, 5, 6, 7]
 const ISO_LABEL: Readonly<Record<IsoDow, DictKey>> = { 1: 'att.weekday.mon', 2: 'att.weekday.tue', 3: 'att.weekday.wed', 4: 'att.weekday.thu', 5: 'att.weekday.fri', 6: 'att.weekday.sat', 7: 'att.weekday.sun' }
 
-export function WorkingDaysEditor({ value, onChange, disabled }: {
+export function WorkingDaysEditor({ value, onChange, disabled, describedBy }: {
+  /** 도움말 설명의 id */
+  describedBy?: string
   value: readonly IsoDow[]
   onChange: (days: IsoDow[]) => void
   disabled: boolean
@@ -22,7 +24,7 @@ export function WorkingDaysEditor({ value, onChange, disabled }: {
   }
   return (
     <div className="space-y-2">
-      <div id="calendar-working-days" role="group" aria-label={t('settings.calendar.working_days.label')} className="flex flex-wrap gap-3">
+      <div id="calendar-working-days" role="group" aria-label={t('settings.calendar.working_days.label')} aria-describedby={describedBy} className="flex flex-wrap gap-3">
         {ISO_ORDER.map(iso => (
           <label key={iso} className="flex items-center gap-1 text-sm text-fg">
             <input type="checkbox" name="calendar-working-day" value={iso} checked={value.includes(iso)} disabled={disabled}

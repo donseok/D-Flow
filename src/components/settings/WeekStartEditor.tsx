@@ -5,7 +5,9 @@ import { WEEK_START_DAYS, type WeekStartDay, type WeekStartRule } from '@/lib/do
 import { WEEK_DAY_LABEL, WeekStartReview, type WeekStartReviewState } from './WeekStartReview'
 import { useLocale } from '@/components/providers/LocaleProvider'
 
-export function WeekStartEditor({ value, onChange, disabled, scheduled = null, currentDay, review = null, onClear }: {
+export function WeekStartEditor({ value, onChange, disabled, scheduled = null, currentDay, review = null, onClear, describedBy }: {
+  /** 도움말 설명의 id */
+  describedBy?: string
   /** '' = 저장값 손상으로 고른 요일 없음 */
   value: WeekStartDay | ''
   onChange: (day: WeekStartDay) => void
@@ -22,7 +24,7 @@ export function WeekStartEditor({ value, onChange, disabled, scheduled = null, c
   const { t } = useLocale()
   return (
     <div className="space-y-2">
-      <div id="calendar-week-start" role="radiogroup" aria-label={t('settings.weekStart.label')} className="flex flex-wrap gap-4">
+      <div id="calendar-week-start" role="radiogroup" aria-label={t('settings.weekStart.label')} aria-describedby={describedBy} className="flex flex-wrap gap-4">
         {WEEK_START_DAYS.map(day => (
           <label key={day} className="flex items-center gap-1.5 text-sm text-fg">
             <input type="radio" name="calendar-week-start" value={day} checked={value === day} disabled={disabled}

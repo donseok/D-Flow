@@ -19,9 +19,9 @@ export function HelpScope({ topic, children }: { topic: HelpTopicId; children: R
   return <ScopeContext.Provider value={{ topic, open, toggle: () => setOpen((v) => !v) }}><HelpMarker />{children}</ScopeContext.Provider>
 }
 
-/** 카드 안의 설정 하나가 주제일 때 그 설정의 묶음 */
-export function HelpField({ topic, className = '', children, ...rest }: { topic: HelpTopicId } & ComponentPropsWithoutRef<'div'>) {
-  return <div {...rest} data-help-topic={topic} className={`${styles.topic} ${className}`}><HelpScope topic={topic}>{children}</HelpScope></div>
+/** 카드 안의 설정 하나가 주제일 때 그 설정의 묶음 — 이미 있는 묶음 요소를 대신한다(as) */
+export function HelpField({ topic, as: Tag = 'div', className = '', children, ...rest }: { topic: HelpTopicId; as?: 'div' | 'section' | 'fieldset' } & ComponentPropsWithoutRef<'div'>) {
+  return <Tag {...rest as object} data-help-topic={topic} className={`${styles.topic} ${className}`}><HelpScope topic={topic}>{children}</HelpScope></Tag>
 }
 
 function HelpMarker() {

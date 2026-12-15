@@ -40,7 +40,7 @@ export function SectionCard({
     </>
   )
   return (
-    <section id={id} data-settings-search={searchText} data-help-topic={help} className={`card scroll-mt-24 p-5 sm:p-6 ${help ? `${helpStyles.topic} ` : ''}${className}`}>
+    <section id={id} data-settings-search={searchText} data-help-topic={help} className={`card scroll-mt-24 p-5 sm:p-6 ${help ? `${helpStyles.cardTopic} ` : ''}${className}`}>
       {help ? <HelpScope topic={help}>{inner}</HelpScope> : inner}
     </section>
   )
