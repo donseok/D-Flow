@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>설정 도움말 시안 — 노트북에서는 어떻게 할까요?</title>
+<!-- 설정 도움말 브레인스토밍의 시안. 기록은 같은 폴더의 2026-12-16-settings-help-brainstorm.md.
+     제품 코드가 아니다 — 브라우저로 이 파일을 열면 그대로 보인다(글꼴만 CDN 에서 받는다). -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+  :root { color-scheme: light; --bg-primary: #f5f5f7; --bg-secondary: #ffffff; --border: #d1d1d6; --text-primary: #1d1d1f; --text-secondary: #6e6e73; --accent: #0071e3; --selected-bg: #e8f4fd; --selected-border: #0071e3; }
+  body { margin: 0; background: var(--bg-primary); color: var(--text-primary); font-family: "Pretendard Variable", Pretendard, system-ui, -apple-system, "Noto Sans KR", sans-serif; line-height: 1.5; }
+  main { padding: 2rem; }
+  main > h2 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  main h3 { font-size: 1.1rem; margin: 0 0 .5rem; }
+  .subtitle { color: var(--text-secondary); margin: 0 0 1rem; }
+  .section { margin-bottom: 2rem; }
+  .options { display: flex; flex-direction: column; gap: .75rem; }
+  .option { display: flex; align-items: flex-start; gap: 1rem; padding: 1rem 1.25rem; background: var(--bg-secondary); border: 2px solid var(--border); border-radius: 12px; cursor: pointer; }
+  .option.selected { border-color: var(--selected-border); background: var(--selected-bg); }
+  .option .letter { flex: none; display: flex; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem; border-radius: 6px; background: #e5e5e7; color: var(--text-secondary); font-weight: 600; }
+  .option .content h3 { margin: 0 0 .25rem; font-size: 1rem; }
+  .option .content p { margin: 0; color: var(--text-secondary); font-size: .9rem; }
+</style>
+<script>
+  // 브라우저 도우미로 띄우면 그쪽의 toggleSelect 가 쓰인다(고른 것을 기록한다). 파일로 열면 표시만 바꾼다.
+  window.toggleSelect = window.toggleSelect || function (el) {
+    Array.prototype.forEach.call(el.parentElement.querySelectorAll('.option'), function (o) { o.classList.toggle('selected', o === el); });
+  };
+</script>
+</head>
+<body>
+<main>
+<style>
+  .hx-how { font-size: .9rem; color: var(--text-secondary); margin: .25rem 0 .9rem; max-width: 64rem; }
+  .hx-cap { font-size: .88rem; margin: .7rem 0 0; max-width: 64rem; }
+  .hx-cap b { font-weight: 600; }
+  .hx-gap { margin-bottom: 2.75rem; }
+  .hx-pick { display: inline-block; font-size: .72rem; font-weight: 700; letter-spacing: .02em; padding: .1rem .5rem; border-radius: 999px; background: var(--accent); color: #fff; margin-right: .4rem; vertical-align: middle; }
+  .hx-sub { font-size: 1rem; font-weight: 600; margin: 1.4rem 0 .5rem; }
+  .hx-warn { color: #B45309; font-weight: 600; }
+  .hx-tbl { border-collapse: collapse; font-size: .88rem; margin: .5rem 0 0; width: 100%; max-width: 64rem; }
+  .hx-tbl th, .hx-tbl td { text-align: left; padding: .5rem .75rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+  .hx-tbl th { font-size: .8rem; font-weight: 600; color: var(--text-secondary); }
+  .hx-tbl td small { color: var(--text-secondary); }
+  .vp { position: relative; width: 100%; overflow: hidden; }
+  .vp > .win { transform-origin: 0 0; }
+
+  /* ── D-Flow 화면(항상 밝게) ── */
+  .df { color-scheme: light; font-family: "Pretendard Variable", Pretendard, system-ui, -apple-system, "Noto Sans KR", sans-serif; color: #101828; font-size: 14px; line-height: 20px; }
+  .df [hidden] { display: none !important; }
+  .df.win { background: #F4F6FA; border: 1px solid #C9D1DC; border-radius: 10px; overflow: hidden; }
+  .df .gb { height: 48px; background: #fff; border-bottom: 1px solid #E1E6EE; display: flex; align-items: center; gap: 12px; padding: 0 12px; }
+  .df .gb-logo { width: 26px; height: 26px; border-radius: 8px; background: #2456E6; }
+  .df .gb-name { font-weight: 700; }
+  .df .gb-crumb { color: #5D6B82; font-size: 13px; }
+  .df .gb-sp { flex: 1; }
+  .df .gb-dot { width: 30px; height: 30px; border-radius: 50%; border: 1px solid #E1E6EE; background: #fff; }
+  .df .row { display: flex; align-items: stretch; }
+  .df .sb { flex: none; background: #fff; border-right: 1px solid #E1E6EE; padding: 12px 10px; display: flex; flex-direction: column; gap: 2px; }
+  .df .nv { height: 36px; border-radius: 8px; display: flex; align-items: center; gap: 10px; padding: 0 10px; color: #475467; white-space: nowrap; overflow: hidden; }
+  .df .nv i { flex: none; width: 16px; height: 16px; border-radius: 4px; background: #C9D1DC; }
+  .df .nv.on { background: #EAF0FF; color: #1C47C9; font-weight: 600; }
+  .df .nv.on i { background: #2456E6; }
+  .df .mn { flex: 1; min-width: 0; padding: 16px 24px 24px; }
+  .df .ph { font-size: 22px; line-height: 30px; font-weight: 700; margin-bottom: 16px; }
+  .df .shell { display: grid; gap: 24px; align-items: start; }
+  .df .toc { background: #fff; border: 1px solid #E1E6EE; border-radius: 12px; box-shadow: 0 1px 2px rgb(16 24 40 / .05); padding: 16px; display: flex; flex-direction: column; gap: 2px; }
+  .df .toc-l { font-size: 12px; line-height: 18px; font-weight: 600; margin-bottom: 4px; }
+  .df .toc-s { height: 36px; border: 1px solid #7F8CA0; border-radius: 8px; margin-bottom: 10px; display: flex; align-items: center; padding: 0 12px; color: #5D6B82; font-size: 13px; }
+  .df .toc-i { padding: 8px 12px; border-radius: 8px; color: #475467; }
+  .df .toc-i.on { background: #EAF0FF; color: #1C47C9; font-weight: 600; }
+  .df .toc.chips { flex-direction: row; flex-wrap: wrap; gap: 4px; }
+  .df .toc.chips .toc-l, .df .toc.chips .toc-s { flex: 1 0 100%; }
+  .df .ct { min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+  .df .card { background: #fff; border: 1px solid #E1E6EE; border-radius: 12px; box-shadow: 0 1px 2px rgb(16 24 40 / .05); padding: 24px; min-width: 0; }
+  .df .card.tight { padding: 20px; }
+  .df .card-h { display: flex; align-items: center; gap: 12px; }
+  .df .ico { display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex: none; border-radius: 12px; border: 1px solid rgb(36 86 230 / .2); background: #EAF0FF; color: #2456E6; }
+  .df .card-t { font-size: 16px; line-height: 24px; font-weight: 600; }
+  .df .card-b { margin-top: 20px; }
+  .df .sk-b { margin-top: 18px; display: flex; flex-direction: column; gap: 10px; }
+  .df .sk-b span { display: block; height: 12px; border-radius: 6px; background: #EDF0F4; }
+  .df .skip { text-align: center; font-size: 12px; line-height: 18px; color: #788394; }
+  .df .fld { position: relative; padding: 0 0 16px; margin: 0 0 16px; border-bottom: 1px solid #E1E6EE; }
+  .df .fld:last-of-type { border-bottom: 0; margin-bottom: 4px; }
+  .df .fld.is-active::before { content: ''; position: absolute; left: -12px; top: 0; bottom: 16px; width: 3px; border-radius: 2px; background: #2456E6; }
+  .df .fld.whole { padding: 0; margin: 0; border-bottom: 0; }
+  .df .fld.whole.is-active::before { bottom: 0; }
+  .df .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; margin-bottom: 8px; }
+  .df .lblwrap { display: inline-flex; align-items: center; gap: 6px; }
+  .df .lbl { font-weight: 600; }
+  .df .meta { font-size: 12px; line-height: 16px; color: #5D6B82; }
+  .df .ctl { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+  .df .ctl label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+  .df .ctl input { accent-color: #2456E6; width: 15px; height: 15px; margin: 0; }
+  .df .inp { height: 36px; width: 100%; max-width: 24rem; border: 1px solid #7F8CA0; border-radius: 8px; background: #fff; padding: 0 12px; font: inherit; color: #101828; }
+  .df .save { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 8px; }
+  .df .btn { height: 36px; padding: 0 16px; border: 0; border-radius: 8px; background: #2456E6; color: #fff; font: inherit; font-weight: 600; }
+  .df .btn[disabled] { opacity: .5; }
+  .df .q { width: 18px; height: 18px; padding: 0; border-radius: 50%; border: 1px solid #7F8CA0; background: #fff; color: #475467; font: 700 11px/1 inherit; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+  .df .q:hover, .df .q[aria-expanded="true"] { border-color: #2456E6; background: #EAF0FF; color: #2456E6; }
+  .df .inl { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 16px; margin-top: 12px; padding: 12px; border: 1px solid #E1E6EE; border-radius: 8px; background: #FAFBFD; }
+  .df .fld.whole .inl { margin: 0 0 14px; }
+  .df .inl-t { flex: 1 1 200px; min-width: 0; }
+  .df .help { background: #fff; border: 1px solid #E1E6EE; border-radius: 12px; box-shadow: 0 1px 2px rgb(16 24 40 / .05); padding: 14px; }
+  .df .help-k { font-size: 12px; line-height: 18px; font-weight: 600; color: #5D6B82; margin-bottom: 6px; }
+  .df .help-t { font-weight: 600; margin: 0 0 4px; }
+  .df .help-p { margin: 0 0 10px; font-size: 13px; line-height: 20px; color: #475467; }
+  .df .help-f { margin-top: 10px; font-size: 12px; }
+  .df .help-f a { color: #2456E6; text-decoration: underline; text-underline-offset: 2px; }
+  .df .pic { background: #F4F6FA; border-radius: 8px; padding: 10px; width: max-content; max-width: 100%; }
+  .df .pc-row { display: flex; gap: 4px; }
+  .df .pc { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 6px; font-size: 12px; font-weight: 600; background: #fff; border: 1px solid #E1E6EE; color: #475467; }
+  .df .pc-on { background: #2456E6; border-color: #2456E6; color: #fff; }
+  .df .pc-work { background: #EAF0FF; border-color: rgb(36 86 230 / .25); color: #1C47C9; }
+  .df .pc-off { background: repeating-linear-gradient(135deg, #EEF2F7 0 4px, #E1E6EE 4px 5px); color: #788394; }
+  .df .pc-brace { height: 6px; width: 220px; margin-top: 4px; border: 1px solid #7F8CA0; border-top: 0; border-radius: 0 0 4px 4px; }
+  .df .pc-cap { margin: 8px 0 0; font-size: 12px; line-height: 18px; color: #475467; max-width: 220px; }
+  .df .pc-cap b { color: #101828; font-weight: 600; }
+  .df .tz-bar { display: flex; width: 220px; height: 24px; border-radius: 6px; overflow: hidden; border: 1px solid #E1E6EE; }
+  .df .tz-seg { display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; white-space: nowrap; }
+  .df .tz-old { background: repeating-linear-gradient(135deg, #EEF2F7 0 4px, #E1E6EE 4px 5px); color: #5D6B82; }
+  .df .tz-new { background: #EAF0FF; color: #1C47C9; }
+  .df .tz-ticks { position: relative; display: flex; justify-content: space-between; width: 220px; margin-top: 3px; font-size: 10px; line-height: 12px; color: #5D6B82; }
+  .df .tz-mid { position: absolute; left: 37.5%; transform: translateX(-50%); color: #101828; font-weight: 600; }
+  .df .tm-row { display: flex; align-items: center; gap: 8px; width: 220px; height: 28px; padding: 0 8px; border-radius: 6px; background: #fff; border: 1px solid #E1E6EE; }
+  .df .tm-row + .tm-row { margin-top: 4px; }
+  .df .tm-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: #101828; }
+  .df .tm-chip i { width: 9px; height: 9px; border-radius: 50%; }
+  .df .tm-bar { height: 8px; border-radius: 4px; background: #E1E6EE; }
+
+  /* 넓은 표 — 실제 팀 표와 같이 최소 폭 760 */
+  .df .tblbox { position: relative; }
+  .df .tblwrap { overflow-x: auto; }
+  .df table.dt { width: 100%; min-width: 760px; border-collapse: collapse; white-space: nowrap; }
+  .df table.dt th { text-align: left; font-size: 12px; line-height: 18px; font-weight: 600; color: #5D6B82; padding: 8px 12px 8px 0; border-bottom: 1px solid #E1E6EE; }
+  .df table.dt td { padding: 9px 12px 9px 0; border-bottom: 1px solid rgb(225 230 238 / .6); vertical-align: middle; }
+  .df table.dt th:last-child, .df table.dt td:last-child { text-align: right; }   /* 실제 표처럼 마지막 칸에도 오른쪽 여백 12 를 둔다 */
+  .df .mv { display: inline-flex; gap: 4px; }
+  .df .gbtn { display: inline-flex; align-items: center; justify-content: center; height: 28px; min-width: 28px; padding: 0 8px; border-radius: 8px; color: #475467; font-size: 13px; }
+  .df .sw { display: inline-block; width: 20px; height: 20px; border-radius: 50%; vertical-align: middle; }
+  .df .tn { font-weight: 500; }
+  .df .tc { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: #475467; }
+  .df .pen { margin-left: 6px; font-size: 12px; color: #7F8CA0; }
+  .df .chip { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .df .chip-ok { background: #E7F6EC; color: #137A3D; }
+  .df .chip-act { background: #EAF0FF; color: #1C47C9; }
+  .df .tblbox.is-cut::after { content: ''; position: absolute; top: 0; right: 0; bottom: 0; width: 40px; background: linear-gradient(to right, rgb(255 255 255 / 0), #fff); pointer-events: none; }
+  /* 설명용 꼬리표 — 실제 화면에는 없다 */
+  .df .note { position: absolute; right: 4px; top: 4px; z-index: 1; padding: 2px 10px; border-radius: 999px; border: 1px dashed #D97706; background: #FFF7E8; color: #92400E; font-size: 12px; line-height: 18px; font-weight: 600; white-space: nowrap; }
+</style>
+
+<h2>노트북에서는 어떻게 할까요?</h2>
+<p class="subtitle">2026-12-16에 멈춘 곳입니다. 고르신 시안 B(옆 도움말 칸)를 실제 설정 화면에 넣은 모습입니다.</p>
+<p class="hx-how">왼쪽 메뉴·목차·카드의 폭은 실제 화면의 값입니다. 넓은 표가 든 「팀」 카드를 함께 그렸습니다 — 본문이 좁아지면 표가 어떻게 되는지 보시라는 뜻입니다. 설정 위에 마우스를 올리거나 값을 바꿔 볼 수 있습니다. 주황색 꼬리표는 설명용이고 실제 화면에는 없습니다.</p>
+
+<div class="section hx-gap">
+  <h3>1. 큰 모니터 (가로 1920) — 고르실 것 없습니다</h3>
+  <div class="vp" data-w="1920" data-sidebar="232" data-help="column"></div>
+  <p class="hx-cap">비어 있던 오른쪽 자리에 그대로 들어갑니다. 본문 카드는 지금과 같은 폭(<b data-cw="1920,232,column"></b>)이고, 달라지는 것은 도움말 칸 하나뿐입니다. 스크롤해도 도움말 칸은 같은 자리에 있고 내용만 바뀝니다. ①·② 어느 쪽을 골라도 큰 모니터는 이 모습입니다.</p>
+</div>
+
+<div class="section hx-gap">
+  <h3>2. 노트북 (가로 1440) — 여기서 하나를 골라 주세요</h3>
+  <p class="hx-how">노트북에서는 목차·본문·도움말 칸 셋이 다 들어갈 자리가 모자랍니다. 무엇을 지킬지 정해야 합니다.</p>
+
+  <p class="hx-sub"><span class="hx-pick">①</span>도움말 칸을 지킨다</p>
+  <div class="vp" data-w="1440" data-sidebar="232" data-help="column"></div>
+  <p class="hx-cap">도움말이 항상 보입니다. 대신 본문 카드가 지금의 800에서 <b data-cw="1440,232,column"></b>로 좁아집니다. 달력처럼 칸 몇 개짜리 카드는 괜찮습니다. 하지만 <span class="hx-warn">팀 표는 오른쪽 <span data-cut="1440,232,column"></span>가 잘려서</span>, ‘관리’ 단추들은 표를 옆으로 밀어야 보입니다. 「승인 단계」 카드는 배치를 고쳐야 합니다.</p>
+
+  <p class="hx-sub"><span class="hx-pick">②</span>본문 폭을 지킨다</p>
+  <div class="vp" data-w="1440" data-sidebar="232" data-help="inline"></div>
+  <p class="hx-cap">본문 카드와 표가 지금 화면과 똑같습니다(<b data-cw="1440,232,inline"></b>). 도움말 칸은 없고, 이름 옆 물음표를 누르면 그 설정 아래에 펼쳐집니다. 도움말 칸은 큰 모니터에서 나오고, 가로 1440 이상인 노트북에서는 왼쪽 메뉴를 접었을 때 나옵니다.</p>
+</div>
+
+<div class="section hx-gap">
+  <h3>3. 더 좁은 화면 (작은 노트북 · 태블릿 · 휴대폰)</h3>
+  <p class="hx-how">칸이 들어갈 자리가 아예 없습니다. 고르실 것 없이 자동으로 ②와 같은 방식이 됩니다 — 물음표를 누르면 그 설정 아래에 같은 설명과 그림이 펼쳐집니다.</p>
+  <div class="vp" data-w="390" data-sidebar="0" data-help="inline" style="max-width: 390px;"></div>
+</div>
+
+<div class="section hx-gap">
+  <h3>화면별로 정리하면</h3>
+  <p class="hx-how">왼쪽 메뉴를 펼쳐 둔 상태가 기준입니다. 마지막 줄만 메뉴를 접었을 때입니다.</p>
+  <table class="hx-tbl" data-summary>
+    <thead><tr><th>화면</th><th>① 도움말 칸을 지킨다</th><th>② 본문 폭을 지킨다</th></tr></thead>
+    <tbody></tbody>
+  </table>
+</div>
+
+<h3>노트북에서는 어느 쪽으로 할까요?</h3>
+<div class="options" style="max-width: 46rem;">
+  <div class="option" data-choice="keep-column" onclick="toggleSelect(this)">
+    <div class="letter">①</div>
+    <div class="content"><h3>도움말 칸을 지킨다</h3><p>노트북에서도 도움말이 항상 보인다. 본문이 좁아져 팀 표는 옆으로 밀어야 한다.</p></div>
+  </div>
+  <div class="option" data-choice="keep-width" onclick="toggleSelect(this)">
+    <div class="letter">②</div>
+    <div class="content"><h3>본문 폭을 지킨다</h3><p>노트북 화면은 지금과 똑같다. 도움말은 물음표를 눌러 펼치고, 도움말 칸은 큰 모니터에서만.</p></div>
+  </div>
+</div>
+
+<p class="hx-how" style="margin-top: 1rem;">이 파일은 보기용입니다. 눌러서 고른 것은 저장되지 않으니, 고른 쪽은 Claude에게 말로 알려 주세요.</p>
+
+<script>
+(function () {
+  var DAY = { 1: '월', 2: '화', 3: '수', 4: '목', 5: '금', 6: '토', 7: '일' };
+  var ICON_CAL = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/></svg>';
+  var ICON_TEAM = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>';
+  var NAV = ['개요', '작업 계획', '주간보고', '이슈', '회의록', '팀 구성', '에이전트', '설정'];
+  var TOC = ['일반', '모듈·메뉴', '팀·업무영역', '이슈', '회의록', '용어·분류', '양식', '추가 필드', '상태·승인', '달력', '기록', '위험 구역'];
+  var TEAMS = [
+    { name: '기획팀', code: 'PLN', color: '#2456E6' },
+    { name: '개발1팀', code: 'DEV1', color: '#12A150' },
+    { name: '품질팀', code: 'QA', color: '#D97706' }
+  ];
+  var FIELDS = [
+    { id: 'teams', label: '팀', meta: '',
+      one: '작업을 맡는 팀을 정하는 곳입니다.', more: '여기서 정한 이름과 색으로 다른 화면에 표시됩니다.' },
+    { id: 'week', label: '주 시작 요일', meta: '프로젝트 설정 · 다음 주부터 적용',
+      one: '주간보고에서 한 주가 시작하는 요일입니다.', more: '바꾸면 다음 주부터 적용되고, 지난 주간보고는 그대로 남습니다.' },
+    { id: 'work', label: '근무 요일', meta: '프로젝트 설정 · 즉시 적용',
+      one: '일정을 계산할 때 일하는 날로 세는 요일입니다.', more: '체크하지 않은 요일은 쉬는 날로 보고 건너뜁니다.' },
+    { id: 'tz', label: '시간대', meta: '프로젝트 설정 · 즉시 적용',
+      one: "'오늘'이 언제 바뀌는지 정하는 기준입니다.", more: '한국에서 쓰는 프로젝트는 Asia/Seoul 로 둡니다.' }
+  ];
+  var CAL = ['week', 'work', 'tz'];
+  function byId(id) { for (var i = 0; i < FIELDS.length; i++) if (FIELDS[i].id === id) return FIELDS[i]; return FIELDS[0]; }
+
+  /* 실제 화면의 치수 */
+  var TOCW = 208, GAP = 24, HELPW = 272, MAXC = 800, TABLE_MIN = 760, CARD_EDGE = 50;   // 카드 여백 24×2 + 테두리 2
+  function room(w, sb) { return w - sb - 48 - TOCW - GAP; }                              // 목차를 뺀 자리
+  /** 본문 카드의 실제 폭 — 화면 폭에서 왼쪽 메뉴·여백·목차·도움말 칸을 뺀 값(최대 800) */
+  function contentWidth(w, sb, help) { return Math.min(MAXC, room(w, sb) - (help === 'column' ? GAP + HELPW : 0)); }
+  /** 표가 카드 밖으로 넘치는 폭 */
+  function tableCut(cw) { return Math.max(0, TABLE_MIN - (cw - CARD_EDGE)); }
+  /** 규칙: 도움말 칸을 넣고도 본문이 keep 이상 남을 때만 칸을 보인다 — ①은 632, ②는 800 */
+  function modeFor(w, sb, keep) {
+    var withCol = room(w, sb) - GAP - HELPW;
+    return withCol >= keep ? { mode: 'column', content: Math.min(MAXC, withCol) } : { mode: 'inline', content: Math.min(MAXC, room(w, sb)) };
+  }
+
+  var PIC = {
+    teams: function () {
+      return '<div class="pic">' + TEAMS.slice(0, 2).map(function (t, i) {
+        return '<div class="tm-row"><span class="tm-chip"><i style="background:' + t.color + '"></i>' + t.name + '</span><span class="tm-bar" style="width:' + (i ? 64 : 96) + 'px"></span></div>';
+      }).join('') + '<p class="pc-cap">작업 목록에서 팀이 <b>이 이름과 색</b>으로 보입니다.</p></div>';
+    },
+    week: function (st) {
+      var order = st.week === 'monday' ? [1, 2, 3, 4, 5, 6, 7] : [7, 1, 2, 3, 4, 5, 6];
+      var cells = order.map(function (d, i) { return '<span class="pc' + (i === 0 ? ' pc-on' : '') + '">' + DAY[d] + '</span>'; }).join('');
+      return '<div class="pic"><div class="pc-row">' + cells + '</div><div class="pc-brace"></div>' +
+        '<p class="pc-cap">한 주는 <b>' + DAY[order[0]] + '요일</b>에 시작해 ' + DAY[order[6]] + '요일에 끝납니다.</p></div>';
+    },
+    work: function (st) {
+      var left = 3, end = null;
+      var cells = [5, 6, 7, 1, 2, 3, 4].map(function (d) {
+        var on = st.work.indexOf(d) >= 0, task = on && left > 0;
+        if (task) { left -= 1; if (left === 0) end = d; }
+        return '<span class="pc ' + (task ? 'pc-on' : on ? 'pc-work' : 'pc-off') + '">' + DAY[d] + '</span>';
+      }).join('');
+      var cap = !st.work.length ? '근무 요일을 하나 이상 골라야 합니다.'
+        : end ? '3일짜리 작업을 금요일에 시작하면 <b>' + DAY[end] + '요일</b>에 끝납니다. 빗금 친 날은 건너뜁니다.'
+        : '3일짜리 작업이 일주일 안에 끝나지 않습니다.';
+      return '<div class="pic"><div class="pc-row">' + cells + '</div><p class="pc-cap">' + cap + '</p></div>';
+    },
+    tz: function (st) {
+      if (st.tz === 'Asia/Seoul') {
+        return '<div class="pic"><div class="tz-bar"><span class="tz-seg tz-new" style="width:100%">12월 16일</span></div>' +
+          '<div class="tz-ticks"><span>0시</span><span>12시</span><span>24시</span></div>' +
+          '<p class="pc-cap">한국 시각 <b>자정</b>에 날짜가 바뀝니다.</p></div>';
+      }
+      return '<div class="pic"><div class="tz-bar"><span class="tz-seg tz-old" style="width:37.5%">아직 15일</span><span class="tz-seg tz-new" style="width:62.5%">12월 16일</span></div>' +
+        '<div class="tz-ticks"><span>0시</span><span class="tz-mid">9시</span><span>24시</span></div>' +
+        '<p class="pc-cap">한국에서는 <b>오전 9시</b>가 돼야 날짜가 바뀝니다. 그 전까지는 하루 늦게 계산됩니다.</p></div>';
+    }
+  };
+  function helpText(f) { return '<p class="help-p">' + f.one + ' ' + f.more + '</p>'; }
+  var MANUAL = '<div class="help-f"><a href="#" data-noop>매뉴얼에서 자세히 보기</a></div>';
+  function skel(title, widths) {
+    return '<div class="card sk"><div class="card-h"><span class="ico"></span><div class="card-t">' + title + '</div></div><div class="sk-b">' +
+      widths.map(function (w) { return '<span style="width:' + w + '%"></span>'; }).join('') + '</div></div>';
+  }
+
+  function build(host, n) {
+    var W = Number(host.getAttribute('data-w')), sb = Number(host.getAttribute('data-sidebar')), mode = host.getAttribute('data-help');
+    var phone = W < 600;
+    var CW = phone ? W - 48 : contentWidth(W, sb, mode);
+    var st = { week: 'monday', work: [1, 2, 3, 4, 5], tz: 'UTC' };
+    var ui = { active: null };
+
+    function qBtn(f) { return mode === 'inline' ? '<button type="button" class="q" data-q="' + f.id + '" aria-expanded="false" aria-label="' + f.label + ' 도움말">?</button>' : ''; }
+    function inlBox(f) { return mode === 'inline' ? '<div class="inl" data-inl="' + f.id + '" hidden><div data-pic="' + f.id + '"></div><div class="inl-t">' + helpText(f) + MANUAL + '</div></div>' : ''; }
+    function control(f) {
+      if (f.id === 'week') return '<div class="ctl">' + [['sunday', '일요일'], ['monday', '월요일']].map(function (o) {
+        return '<label><input type="radio" name="w' + n + '-week" value="' + o[0] + '"' + (st.week === o[0] ? ' checked' : '') + '>' + o[1] + '</label>';
+      }).join('') + '</div>';
+      if (f.id === 'work') return '<div class="ctl">' + [1, 2, 3, 4, 5, 6, 7].map(function (d) {
+        return '<label><input type="checkbox" data-day="' + d + '"' + (st.work.indexOf(d) >= 0 ? ' checked' : '') + '>' + DAY[d] + '</label>';
+      }).join('') + '</div>';
+      return '<select class="inp" data-tz aria-label="시간대">' + ['UTC', 'Asia/Seoul'].map(function (z) {
+        return '<option' + (st.tz === z ? ' selected' : '') + '>' + z + '</option>';
+      }).join('') + '</select>';
+    }
+    function field(id) {
+      var f = byId(id);
+      return '<div class="fld" data-fld="' + f.id + '"><div class="head"><span class="lblwrap"><span class="lbl">' + f.label + '</span>' + qBtn(f) + '</span>' +
+        '<span class="meta">' + f.meta + '</span></div>' + control(f) + inlBox(f) + '</div>';
+    }
+    function teamsCard() {
+      var f = byId('teams'), cut = tableCut(CW), isCut = cut > 24;
+      var rows = TEAMS.map(function (t) {
+        return '<tr><td><span class="mv"><span class="gbtn">↑</span><span class="gbtn">↓</span></span></td>' +
+          '<td><span class="sw" style="background:' + t.color + '"></span></td>' +
+          '<td><span class="tn">' + t.name + '</span><span class="pen">✎</span></td>' +
+          '<td><span class="tc">' + t.code + '</span><span class="pen">✎</span></td>' +
+          '<td><span class="chip chip-ok">사용 중</span></td><td><span class="chip chip-act">표시</span></td>' +
+          '<td><span class="gbtn">진척 숨기기</span><span class="gbtn">병합</span><span class="gbtn">끄기</span></td></tr>';
+      }).join('');
+      return '<div class="card" data-card="teams"><div class="card-h"><span class="ico">' + ICON_TEAM + '</span><div class="card-t">' + f.label + '</div>' + qBtn(f) + '</div>' +
+        '<div class="card-b"><div class="fld whole" data-fld="teams">' + inlBox(f) +
+        '<div class="tblbox' + (isCut ? ' is-cut' : '') + '" data-over="' + cut + '"><div class="tblwrap"><table class="dt"><thead><tr>' +
+        '<th>순서</th><th>색</th><th>팀 이름</th><th>코드</th><th>상태</th><th>진척 표시</th><th>관리</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+        (isCut ? '<span class="note" data-note>여기서 잘림 — 옆으로 밀어야 보입니다</span>' : '') + '</div></div></div></div>';
+    }
+    var calendar = '<div class="card' + (phone ? ' tight' : '') + '" data-card="calendar"><div class="card-h"><span class="ico">' + ICON_CAL + '</span><div class="card-t">달력 — 기준일·주 시작·근무 요일·날짜 예외</div></div>' +
+      '<div class="card-b">' + CAL.map(field).join('') + '<div class="save"><span class="meta">변경 0개</span><button type="button" class="btn" disabled>저장</button></div></div></div>';
+    var body = phone ? skel('상태·승인', [92, 78, 60]) + calendar + skel('설정 변경 기록', [88, 70])
+      : teamsCard() + '<div class="skip">⋮ 사이의 다른 설정은 생략했습니다</div>' + calendar;
+    var toc = '<div class="toc' + (phone ? ' chips' : '') + '"><div class="toc-l">설정 검색</div><div class="toc-s">검색</div>' +
+      TOC.map(function (t) { return '<span class="toc-i' + (t === (phone ? '달력' : '팀·업무영역') ? ' on' : '') + '">' + t + '</span>'; }).join('') + '</div>';
+    var side = sb ? '<div class="sb" style="width:' + sb + 'px">' + NAV.map(function (t) {
+      return '<div class="nv' + (t === '설정' ? ' on' : '') + '"><i></i>' + (sb > 100 ? t : '') + '</div>'; }).join('') + '</div>' : '';
+    var cols = phone ? 'minmax(0, 1fr)' : TOCW + 'px minmax(0, ' + MAXC + 'px)' + (mode === 'column' ? ' ' + HELPW + 'px' : '');
+    host.innerHTML = '<div class="df win" style="width:' + W + 'px"><div class="gb"><span class="gb-logo"></span><span class="gb-name">D-Flow</span>' +
+      (phone ? '' : '<span class="gb-crumb">MES 재구축 · 설정</span>') + '<span class="gb-sp"></span><span class="gb-dot"></span><span class="gb-dot"></span></div>' +
+      '<div class="row">' + side + '<div class="mn"><div class="ph">프로젝트 설정</div><div class="shell" style="grid-template-columns:' + cols + '">' + toc +
+      '<div class="ct">' + body + '</div>' +
+      (mode === 'column' ? '<aside class="help" aria-live="polite"></aside>' : '') + '</div></div></div></div>';
+    var win = host.firstElementChild;
+
+    function refreshPics() {
+      Array.prototype.forEach.call(win.querySelectorAll('[data-pic]'), function (el) { el.innerHTML = PIC[el.getAttribute('data-pic')](st); });
+    }
+    function setActive(id) {                                  // 도움말 칸 — 내용만 바뀌고 자리는 그대로
+      if (ui.active === id) return;
+      ui.active = id;
+      Array.prototype.forEach.call(win.querySelectorAll('[data-fld]'), function (el) { el.classList.toggle('is-active', el.getAttribute('data-fld') === id); });
+      var f = byId(id);
+      win.querySelector('.help').innerHTML = '<div class="help-k">도움말</div><div class="help-t">' + f.label + '</div>' + helpText(f) + '<div data-pic="' + f.id + '"></div>' + MANUAL;
+      refreshPics();
+    }
+    function toggleInline(id, force) {                        // 물음표 → 그 설정 아래에 펼침
+      var box = win.querySelector('[data-inl="' + id + '"]'), btn = win.querySelector('[data-q="' + id + '"]');
+      var show = force === undefined ? box.hidden : force;
+      box.hidden = !show; btn.setAttribute('aria-expanded', String(show));
+      refreshPics(); fit();
+    }
+    function fit() {
+      var s = Math.min(1, (host.clientWidth || W) / W);
+      win.style.transform = 'scale(' + s + ')';
+      host.style.height = Math.ceil((win.offsetHeight || 0) * s) + 'px';
+    }
+
+    win.addEventListener('change', function (e) {
+      var t = e.target;
+      if (t.type === 'radio') st.week = t.value;
+      else if (t.hasAttribute('data-day')) st.work = Array.prototype.map.call(win.querySelectorAll('[data-day]:checked'), function (c) { return Number(c.getAttribute('data-day')); });
+      else if (t.hasAttribute('data-tz')) st.tz = t.value;
+      refreshPics();
+    });
+    win.addEventListener('click', function (e) {
+      if (e.target.closest('[data-noop]')) { e.preventDefault(); return; }
+      var q = e.target.closest('[data-q]');
+      if (q) toggleInline(q.getAttribute('data-q'));
+    });
+    if (mode === 'column') {
+      var follow = function (e) {
+        var fl = e.target.closest('[data-fld]') || (e.target.closest('[data-card="teams"]') ? win.querySelector('[data-fld="teams"]') : null);
+        if (fl) setActive(fl.getAttribute('data-fld'));
+      };
+      win.addEventListener('mouseover', follow);
+      win.addEventListener('focusin', follow);
+      setActive(phone ? 'week' : 'teams');
+    } else {
+      toggleInline(phone ? 'week' : 'teams', true);
+    }
+    refreshPics(); fit();
+    window.addEventListener('resize', fit);
+    window.addEventListener('load', fit);
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('.vp[data-w]'), build);
+  Array.prototype.forEach.call(document.querySelectorAll('[data-cw]'), function (el) {
+    var p = el.getAttribute('data-cw').split(',');
+    el.textContent = contentWidth(Number(p[0]), Number(p[1]), p[2]) + 'px';
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('span[data-cut]'), function (el) {
+    var p = el.getAttribute('data-cut').split(',');
+    el.textContent = tableCut(contentWidth(Number(p[0]), Number(p[1]), p[2])) + 'px';
+  });
+
+  /* 화면별 정리 — 위 규칙으로 계산한다(손으로 적지 않는다) */
+  var SCREENS = [
+    { name: '큰 모니터', sub: '가로 1920', w: 1920, sb: 232 },
+    { name: '노트북', sub: '가로 1536 — 윈도우 노트북에 흔한 폭', w: 1536, sb: 232 },
+    { name: '노트북', sub: '가로 1440 — 맥북에 흔한 폭', w: 1440, sb: 232 },
+    { name: '작은 노트북', sub: '가로 1366', w: 1366, sb: 232 },
+    { name: '노트북, 왼쪽 메뉴를 접었을 때', sub: '가로 1440', w: 1440, sb: 64 }
+  ];
+  function cell(r) {
+    var cut = tableCut(r.content);
+    return (r.mode === 'column' ? '도움말 칸이 보인다' : '물음표로 펼친다') + ' · 본문 ' + r.content + 'px' +
+      (cut > 24 ? '<br><span class="hx-warn">팀 표 ' + cut + 'px 잘림</span>' : '');
+  }
+  var tbody = document.querySelector('[data-summary] tbody');
+  if (tbody) tbody.innerHTML = SCREENS.map(function (s) {
+    return '<tr data-screen="' + s.w + '-' + s.sb + '"><td>' + s.name + '<br><small>' + s.sub + '</small></td><td>' + cell(modeFor(s.w, s.sb, 632)) + '</td><td>' + cell(modeFor(s.w, s.sb, 800)) + '</td></tr>';
+  }).join('');
+})();
+</script>
+</main>
+</body>
+</html>
