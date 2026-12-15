@@ -23,7 +23,7 @@
 | Task 8 — 스킬 지시문에서 `.env` 소싱을 없앤다 | **끝** (리뷰 통과) | `92d2575f` |
 | Task 3 — 서버가 킷을 내려 준다(`/api/kit/…`), `install.sh` | **끝** (리뷰 통과) | `df2bee8c` |
 | Task 4 — 한 줄 연결 `connect.sh` | 안 함 | |
-| Task 5 — 화면(「내 PC 연결」, 토큰 기본값, 계정 추가 안내) | 안 함 | |
+| Task 5 — 화면(「내 PC 연결」, 토큰 기본값, 계정 추가 안내) | **끝** (리뷰 통과) | `1401de02` |
 | Task 6 — 매뉴얼·킷 문서 | 안 함 | |
 | Task 7 — 전체 확인 | 안 함 | |
 
@@ -527,7 +527,7 @@ it('토큰이 바뀌면 옛 DFLOW_AS 를 비운다', () => { /* .env 에 DFLOW_A
 4. **[연결 확인]** → `listMyAgentTokens()` 를 다시 읽어, 이 프로젝트에 쓸 수 있고(`project_ids` 가 null 이거나 이 프로젝트 포함) 폐기되지 않은 내 키 가운데 `last_seen_at` 이 가장 최근인 것을 본다. 있으면 `✓ 「{name}」 키로 접속했습니다 · {시각}`, 없으면 `아직 접속 기록이 없습니다. 명령이 「연결 준비 완료」로 끝났는지 확인하세요`.
 5. 접이식 「직접 설정하기」: 서버 주소·프로젝트 ID(각각 복사 단추)와 `envExample`.
 
-- [ ] **Step 1: `tests/domain/agent-connect.test.ts`**
+- [x] **Step 1: `tests/domain/agent-connect.test.ts`**
 
 ```ts
 it('연결 명령은 서버가 킷을 주는 주소와 프로젝트를 싣는다', () => {
@@ -541,7 +541,7 @@ it('.env 예시에는 키 자리표시만 있다', () => {
 })
 ```
 
-- [ ] **Step 2: `tests/components/agent-hub-connect.test.tsx`** (jsdom, **진짜 `LocaleProvider`**, 액션 둘만 mock — 틀은 `tests/components/agent-hub-view.test.tsx`)
+- [x] **Step 2: `tests/components/agent-hub-connect.test.tsx`** (jsdom, **진짜 `LocaleProvider`**, 액션 둘만 mock — 틀은 `tests/components/agent-hub-view.test.tsx`)
 
 ```tsx
 it('키를 이 프로젝트에 한정해 두 권한으로 만들고 한 번 보여 준다', async () => {
@@ -572,19 +572,19 @@ it('만들기 실패 사유를 그대로 보이고 키는 없다', async () => {
 it('화면에 번역 키가 그대로 보이지 않는다', async () => { /* 패널을 연 뒤 본문에 /\b(agentHub|account|agents)\.[a-zA-Z]+\.[a-zA-Z]/ 가 없다 */ })
 ```
 
-- [ ] **Step 3: 나머지 세 화면의 테스트**
+- [x] **Step 3: 나머지 세 화면의 테스트**
   - `MyTokensSection`: 처음 그리면 두 스코프 칸이 모두 체크돼 있다 / 한 칸을 끄면 `에이전트를 연결하려면 두 칸이 모두 필요합니다` 가 보이고 다시 켜면 사라진다 / 발급 뒤 `내 PC 연결` 이 든 안내 한 줄이 보인다 / 발급 뒤 다시 두 칸 체크로 돌아간다 / 화면 어디에도 `조회 포함` 이 없다.
   - `AccountsManager`: 프로젝트 권한 고르는 칸 옆에 `멤버 이상` 이 든 안내가 보인다. 기본값은 여전히 「조회」다(기존 단언 유지).
   - `createAgentToken`: insert 가 `{ code: '23505' }` 로 실패하면 `error` 가 `같은 이름의 키가 이미 있습니다(폐기된 키 포함). 다른 이름을 쓰세요.` 이고 DB 원문(`duplicate key`)이 없다. 다른 오류는 지금 문구 그대로.
-- [ ] **Step 4: 실패를 본다** — 새 테스트 FAIL.
-- [ ] **Step 5: 구현한다.** 사전 문구(낱말은 고쳐도 되지만 테스트가 보는 낱말은 지킨다):
+- [x] **Step 4: 실패를 본다** — 새 테스트 FAIL.
+- [x] **Step 5: 구현한다.** 사전 문구(낱말은 고쳐도 되지만 테스트가 보는 낱말은 지킨다):
   - `agentsUi.ts`: `agentHub.connect.open`='내 PC 연결' · `.title`='내 PC 연결' · `.lede`='내 컴퓨터의 Claude Code 가 이 프로젝트의 내 작업을 가져가게 연결합니다. 세 단계입니다.' · `.step1`='① 연결 키 만들기' · `.nameLabel`='이 PC 이름' · `.defaultName`='내 PC' · `.create`='연결 키 만들기' · `.creating`='만드는 중…' · `.keyOnce`='이 창을 닫으면 다시 볼 수 없습니다. 지금 복사하세요.' · `.copyKey`='키 복사' · `.haveKey`='이미 키가 있으면 이 단계는 건너뜁니다.' · `.step2`='② 프로젝트 저장소 폴더에서 이 명령을 실행' · `.copyCommand`='명령 복사' · `.windows`='Windows 는 Git Bash 또는 WSL 에서 실행합니다.' · `.step3`='③ 키를 물으면 붙여 넣으세요. 「연결 준비 완료」가 나오면 끝입니다.' · `.check`='연결 확인' · `.seen`='✓ 「{name}」 키로 접속했습니다 · {time}' · `.notSeen`='아직 접속 기록이 없습니다. 명령이 「연결 준비 완료」로 끝났는지 확인하세요.' · `.manual`='직접 설정하기' · `.server`='서버 주소' · `.project`='프로젝트 ID' · `.loadFailed`='내 키 목록을 불러오지 못했습니다: '
   - `account.ts`: `account.scope.workClaim.desc`='작업 착수(claim)·반납(release)·진행·완료 보고·WBS import. 목록·상세 조회는 「조회」 칸이 따로 필요합니다' · `account.pat.bothNeeded`='에이전트를 연결하려면 두 칸이 모두 필요합니다.' · `account.pat.nextStep`='이 키는 프로젝트의 에이전트 화면 「내 PC 연결」 안내에서 씁니다.'
   - `adminUi.ts`: `wsAccounts.projectRoleHint`='조회는 읽기만 합니다. 실적 입력·이슈 등록·에이전트 연결을 할 사람은 멤버 이상으로 주세요.'
   - `serverUi.ts`: `srv.agentTokens.nameTaken`='같은 이름의 키가 이미 있습니다(폐기된 키 포함). 다른 이름을 쓰세요.'
   - `HubStatusBar` 는 `workspaceId: string | null` prop 을 받고 「내 토큰」 링크 앞에 단추를 둔다. `AgentHubView` 는 `wbs.actorView?.workspaceId ?? null` 을 넘긴다. 시각은 `formatStampIn`(`src/lib/i18n/format.ts`)에 화면의 `timeZone` 을 쓴다 — `HubStatusBar` 가 `timeZone` 을 받지 않으면 `AgentHubView` 에서 함께 넘긴다.
-- [ ] **Step 6: 통과를 본다** — 새·고친 테스트와 `tests/components/agent-hub-*.test.tsx`, `tests/gates/`, `tests/i18n/`(사전 검사가 있으면) PASS. `NODE_OPTIONS=--max-old-space-size=4096 npx tsc --noEmit -p tsconfig.json` 통과.
-- [ ] **Step 7: 보고.**
+- [x] **Step 6: 통과를 본다** — 새·고친 테스트와 `tests/components/agent-hub-*.test.tsx`, `tests/gates/`, `tests/i18n/`(사전 검사가 있으면) PASS. `NODE_OPTIONS=--max-old-space-size=4096 npx tsc --noEmit -p tsconfig.json` 통과.
+- [x] **Step 7: 보고.**
 
 ---
 
