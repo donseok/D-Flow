@@ -19,7 +19,7 @@ D-Flow(작업 관리) 와 Claude Code 를 잇는 스킬 묶음. **D-Flow 리포 
    curl -fsSL <서버>/api/kit/connect.sh | sh -s -- --server <서버> --project <프로젝트 ID> [--no-hooks] [--update-skills]
    ```
 
-4. **③** 터미널이 키를 물으면(화면에 보이지 않는다) 붙여 넣고 Enter. 끝 줄이 `연결 준비 완료` 면 된다. 창의 **연결 확인** 으로 서버가 이 키의 접속을 봤는지 확인할 수 있다.
+4. **③** 터미널이 키를 물으면(화면에 보이지 않는다) 붙여 넣고 Enter. 끝 부분에 `연결 준비 완료` 가 나오면 된다(맨 끝 줄은 `다음: …` 안내다). 경고(⚠)만 있으면 점검 끝 줄이 `문제 0건 · 경고 M건` 이고 그 아래에 `연결 준비 완료 — 경고(⚠)는 지금 연결을 막지 않습니다. 위의 할 일을 확인하세요.` 가 따로 나온다 — 이때도 연결은 된 것이다. 창의 **연결 확인** 으로 서버가 이 키의 접속을 봤는지 확인할 수 있다.
 5. Claude Code 를 **리포 루트에서** 열고 `/dflow-work` 를 입력한다 — 스킬은 프로젝트 스코프(`.claude/skills/`)라 cwd 가 리포 루트여야 한다.
 
 연결 명령이 하는 일(이 순서): 인자·저장소·도구(git curl jq tar) 검사 → 서버에서 킷 받기(임시 폴더에만) → 연결 키 받기 →
@@ -31,9 +31,11 @@ D-Flow(작업 관리) 와 Claude Code 를 잇는 스킬 묶음. **D-Flow 리포 
 |---|---|
 | `--no-hooks` | `~/.claude`·`~/.dflow` 의 실시간 신호 훅을 등록하지 않는다(오피스에 실시간 상태가 보이지 않는다) |
 | `--update-skills` | 저장소에 커밋된 스킬도 서버의 킷으로 다시 설치한다 — 팀에서 한 사람이 하고 커밋한다 |
-| `DFLOW_TOKEN` | 키를 물을 터미널이 없을 때(`stty` 없음 등) 키를 환경변수로 준다. 명령줄에는 쓰지 않는다: `read -rs DFLOW_TOKEN && export DFLOW_TOKEN` |
+| `DFLOW_TOKEN` | 키를 물을 터미널이 없을 때(`stty` 없음 등) 키를 환경변수로 준다. 명령줄에는 쓰지 않는다: `read -rs DFLOW_TOKEN && export DFLOW_TOKEN`. 연결이 끝나면 같은 창에서 `unset DFLOW_TOKEN` — 키가 그 창에서 여는 Claude Code 에 넘어가지 않게(연결 명령도 끝에 `이 터미널에서 unset DFLOW_TOKEN 을 실행하세요` 로 알린다) |
 
-종료 코드: 0 연결 준비 완료 · 1 설치는 됐지만 점검에 문제(✗) · 2 사용법·환경(인자, 저장소 밖, 도구 없음, 키 형식, `.env` 가 git 추적 중 …) · 6 킷을 받거나 설치하지 못함.
+종료 코드: 0 연결 준비 완료 · 1 설치는 됐지만 점검에 문제(✗) · 2 사용법·환경(인자, 저장소 밖, 도구 없음, 키 형식, `.env` 가 git 추적 중, 키가 여럿인 `.env` 에 없는 키 …) · 6 킷을 받거나 설치하지 못함(로컬 파일 쓰기 실패 포함).
+
+`.env` 의 `DFLOW_PATS` 에 키가 둘 이상이면(`/dflow-team` 구성) 그 가운데 하나를 받았을 때는 토큰 줄과 `DFLOW_AS` 를 그대로 두고(`키가 여럿인 .env — 토큰 줄은 그대로 둡니다`), 어느 것과도 다른 키를 받으면 `.env 의 DFLOW_PATS 에 연결 키가 N개 있는데 받은 키는 그 어느 것과도 다릅니다` 로 아무것도 쓰지 않고 멈춘다(2) — 바꿀 키를 `.env` 의 `DFLOW_PATS` 에서 손으로 바꾸고 다시 실행하거나, 키를 그대로 두려면 키를 물을 때 입력을 비우고 Enter.
 점검 줄마다의 뜻과 할 일은 D-Flow 사용자 매뉴얼의 「내 PC 의 에이전트 연결하기」 「막혔을 때」 표에 있다.
 
 저장소에 스킬을 처음 설치한 사람만 `다음: ① 바뀐 파일(.claude/skills · .claude/settings.json · .gitignore · .gitattributes)을 커밋해 팀과 공유합니다` 를 본다.
@@ -56,7 +58,7 @@ install.sh 가 하는 일: 의존 명령 점검(필수 git curl jq · 일부 기
 
 1. D-Flow 웹 → 우상단 계정 → **「개인 액세스 토큰(PAT)」** 에서 키를 발급한다. 권한 칸은 **조회(work:read)** 와 **claim/release/완료보고(work:claim)** 두 칸 모두 켠다 — 한 칸이라도 빠지면 목록을 못 보거나 착수하지 못한다(`doctor` 가 알려 준다).
 2. `<리포>/.env` 에 `DFLOW_API_BASE`(서버 주소) · `DFLOW_PATS`(위 키) · `DFLOW_PROJECT_ID`(프로젝트 주소 `/p/<UUID>/` 의 UUID) 기입. 키가 둘 이상이면 `DFLOW_AS=<prefix>` 로 이 리포의 키를 고정한다(prefix 는 `dflow.sh profiles` 로 확인. `/dflow-team` 은 비어 있으면 시작할 때 묻고 적는다)
-3. 확인: `cd <리포> && sh .claude/skills/dflow-work/scripts/dflow.sh doctor` — `.env` 는 `dflow.sh` 가 직접 읽는다(셸로 실행하지 않는다). 끝 줄이 `연결 준비 완료` 면 된다.
+3. 확인: `cd <리포> && sh .claude/skills/dflow-work/scripts/dflow.sh doctor` — `.env` 는 `dflow.sh` 가 직접 읽는다(셸로 실행하지 않는다). 끝 줄이 `연결 준비 완료` 면 된다(경고만 있으면 `문제 0건 · 경고 M건` — 연결은 되며 ⚠ 줄의 할 일만 확인한다).
 4. Claude Code 를 **리포 루트에서** 연다 — 스킬은 프로젝트 스코프(`.claude/skills/`)라 cwd 가 리포 루트여야 한다
 
 ## 들어 있는 것
