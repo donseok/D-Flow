@@ -23,6 +23,7 @@ import { AuthzEventsList } from '@/components/settings/AuthzEventsList'
 import { SettingsShell } from '@/components/settings/SettingsShell'
 import { WorkspaceFieldsEditor, type WorkspaceField, type SimpleWorkspaceKey } from '@/components/settings/WorkspaceFieldsEditor'
 import { WorkspaceNameEditor } from '@/components/settings/WorkspaceNameEditor'
+import { HelpBox, HelpButton, HelpField } from '@/components/settings/help/HelpTopic'
 import { SectionCard } from '@/components/ui/SectionCard'
 import { PageFrame } from '@/components/app/PageFrame'
 import { PageHeader } from '@/components/app/PageHeader'
@@ -102,15 +103,15 @@ export default async function WorkspaceSettingsPage({ params }: { params: Promis
       <SectionCard id="workspace-general" searchText="workspace name branding.product_name branding.mail_from_name branding.logo branding.accent" eyebrow={t('pages.settingsNav.general')} title={t('pages.wsSettings.generalTitle')} icon={Palette}>
         <div className="space-y-6">
           {/* 워크스페이스 이름 — 설정 키가 아니라 워크스페이스 행의 이름이다(0055 rename_workspace). 주소(slug)는 바뀌지 않는다 */}
-          <WorkspaceNameEditor key={access.name} workspaceId={access.id} slug={access.slug} initialName={access.name} />
+          <HelpField topic="workspace.name"><WorkspaceNameEditor key={access.name} workspaceId={access.id} slug={access.slug} initialName={access.name} /></HelpField>
           <WorkspaceFieldsEditor workspaceId={access.id} revision={config.revision}
             fields={[field(config, 'branding.product_name'), field(config, 'branding.mail_from_name')]} />
-          <LogoEditor workspaceId={access.id} revision={config.revision}
+          <HelpField topic="workspace.logo"><LogoEditor workspaceId={access.id} revision={config.revision}
             initialLogo={config.keys['branding.logo'].status === 'set' || config.keys['branding.logo'].status === 'default' ? config.keys['branding.logo'].value : null}
-            invalidReason={config.keys['branding.logo'].status === 'invalid' ? config.keys['branding.logo'].error : undefined} />
-          <AccentEditor workspaceId={access.id} revision={config.revision}
+            invalidReason={config.keys['branding.logo'].status === 'invalid' ? config.keys['branding.logo'].error : undefined} /></HelpField>
+          <HelpField topic="workspace.accent"><AccentEditor workspaceId={access.id} revision={config.revision}
             initialAccent={config.keys['branding.accent'].status === 'set' || config.keys['branding.accent'].status === 'default' ? config.keys['branding.accent'].value : null}
-            invalidReason={config.keys['branding.accent'].status === 'invalid' ? config.keys['branding.accent'].error : undefined} />
+            invalidReason={config.keys['branding.accent'].status === 'invalid' ? config.keys['branding.accent'].error : undefined} /></HelpField>
         </div>
       </SectionCard>
       <SectionCard id="workspace-modules" searchText={access.isSuperuser ? 'modules.allowed ai.enabled integrations api 연동 자격증명' : 'ai.enabled integrations api 연동 자격증명'}
@@ -118,10 +119,14 @@ export default async function WorkspaceSettingsPage({ params }: { params: Promis
         <div className="space-y-5">
           <WorkspaceFieldsEditor workspaceId={access.id} revision={config.revision} fields={[field(config, 'ai.enabled')]} />
           {access.isSuperuser ? (
-            <ModuleAllowEditor workspaceId={access.id} revision={config.revision}
-              initialAllowed={allowed.status === 'set' || allowed.status === 'default' ? allowed.value : null}
-              invalidReason={allowed.status === 'invalid' ? allowed.error : undefined}
-              requiredMissing={allowed.status === 'required_missing'} />
+            <HelpField topic="workspace.modules-allowed" className="border-t border-border pt-4">
+              <div className="mb-2 flex items-center gap-2"><h4 className="text-sm font-semibold text-fg">{t('settings.modules.allowed.label')}</h4><HelpButton /></div>
+              <HelpBox />
+              <ModuleAllowEditor workspaceId={access.id} revision={config.revision}
+                initialAllowed={allowed.status === 'set' || allowed.status === 'default' ? allowed.value : null}
+                invalidReason={allowed.status === 'invalid' ? allowed.error : undefined}
+                requiredMissing={allowed.status === 'required_missing'} />
+            </HelpField>
           ) : null}
           <div className="border-t border-border pt-4">
             <h4 className="text-sm font-semibold text-fg">{t('pages.wsSettings.integrationsTitle')}</h4>
@@ -142,7 +147,8 @@ export default async function WorkspaceSettingsPage({ params }: { params: Promis
       </SectionCard>
       {/* 메일 발송(설계 2026-10-15 §4) — 회의 안내·초대 메일의 발신 계정. searchText 는 영어 낱말만(이 파일의 한국어 리터럴 상한 9 — SettingsShell 이 화면 글자도 검색한다).
           조회 실패는 이 섹션만 ConfigLoadError — 다른 섹션은 그대로 그린다 */}
-      <SectionCard id="workspace-mail" searchText="mail smtp gmail email app-password" eyebrow={t('pages.wsSettings.nav.mail')} title={t('pages.wsSettings.mailTitle')} icon={Send}>
+      <SectionCard id="workspace-mail" searchText="mail smtp gmail email app-password" eyebrow={t('pages.wsSettings.nav.mail')} title={t('pages.wsSettings.mailTitle')} icon={Send} help="workspace.mail">
+        <HelpBox />
         {mail.ok
           ? <MailSettingsEditor workspaceId={access.id} initial={mail} timeZone={historyCal.ok ? historyCal.calendar.timezone : null} />
           : <ConfigLoadError error={mail.error} />}
@@ -163,39 +169,43 @@ export default async function WorkspaceSettingsPage({ params }: { params: Promis
             canEdit suggestBrowserTimezone {...calendarFields} />
         </div>
       </SectionCard>
-      <SectionCard id="workspace-minutes" searchText="minutes.attachments 회의록 첨부 정책 용량 개수 형식 미리보기" eyebrow={t('pages.settingsNav.minutes')} title={t('settings.minutes.attachments.label')} icon={Paperclip}>
+      <SectionCard id="workspace-minutes" searchText="minutes.attachments 회의록 첨부 정책 용량 개수 형식 미리보기" eyebrow={t('pages.settingsNav.minutes')} title={t('settings.minutes.attachments.label')} icon={Paperclip} help="workspace.attachments">
         <p className="-mt-2 mb-4 text-xs leading-5 text-fg-secondary">{t('settings.minutes.attachments.desc')}</p>
+        <HelpBox />
         {/* 이 페이지는 워크스페이스 관리자만 들인다 — 키 정의의 editor 도 workspace_admin 이라 액션이 다시 판정한다 */}
         <AttachmentPolicyEditor key={`${access.id}-${config.revision}`} scope={{ workspaceId: access.id }} revision={config.revision} canEdit
           policy={attPolicy} invalid={attPolicy === null} />
       </SectionCard>
-      <SectionCard id="workspace-minute-roots" searchText="minutes.root_folders 회의록 최상위 폴더 팀 폴더" eyebrow={t('pages.wsSettings.nav.minuteRoots')} title={t('settings.minutes.root_folders.label')} icon={FolderTree}>
+      <SectionCard id="workspace-minute-roots" searchText="minutes.root_folders 회의록 최상위 폴더 팀 폴더" eyebrow={t('pages.wsSettings.nav.minuteRoots')} title={t('settings.minutes.root_folders.label')} icon={FolderTree} help="workspace.root-folders">
         <p className="-mt-2 mb-4 text-xs leading-5 text-fg-secondary">{t('settings.minutes.root_folders.desc')}</p>
+        <HelpBox />
         <RootFoldersEditor key={`${access.id}-${config.revision}`} workspaceId={access.id} revision={config.revision} canEdit={access.isSuperuser}
           value={rootFolders} invalid={rootFolders === null} />
       </SectionCard>
-      <SectionCard id="workspace-menu" searchText="navigation.menu portal.widgets 홈 위젯" eyebrow={t('pages.wsSettings.nav.menu')} title={t('pages.wsSettings.menuTitle')} icon={Menu}>
+      <SectionCard id="workspace-menu" searchText="navigation.menu portal.widgets 홈 위젯" eyebrow={t('pages.wsSettings.nav.menu')} title={t('pages.wsSettings.menuTitle')} icon={Menu} help="workspace.menu">
         <MenuOrderEditor workspaceId={access.id} revision={config.revision}
           initialMenu={config.keys['navigation.menu'].status === 'set' || config.keys['navigation.menu'].status === 'default' ? config.keys['navigation.menu'].value : null}
           invalidReason={config.keys['navigation.menu'].status === 'invalid' ? config.keys['navigation.menu'].error : undefined} />
         {/* 홈 위젯(portal.widgets — SP3b UI-3 W20) — 같은 '메뉴' 범주 안 구역(목차 항목을 늘리지 않는다) */}
-        <section aria-labelledby="workspace-portal-widgets" data-settings-search="portal.widgets 홈 위젯" className="mt-8 border-t border-border pt-6">
-          <h4 id="workspace-portal-widgets" className="mb-3 text-sm font-semibold text-fg">{t('settings.portal.widgets.label')}</h4>
+        <HelpField as="section" topic="workspace.portal-widgets" aria-labelledby="workspace-portal-widgets" data-settings-search="portal.widgets 홈 위젯" className="mt-8 border-t border-border pt-6">
+          <div className="mb-3 flex items-center gap-2"><h4 id="workspace-portal-widgets" className="text-sm font-semibold text-fg">{t('settings.portal.widgets.label')}</h4><HelpButton /></div>
           <PortalWidgetsEditor workspaceId={access.id} revision={config.revision}
             initial={config.keys['portal.widgets'].status === 'set' || config.keys['portal.widgets'].status === 'default' ? config.keys['portal.widgets'].value : null}
             invalidReason={config.keys['portal.widgets'].status === 'invalid' ? config.keys['portal.widgets'].error : undefined} />
-        </section>
+        </HelpField>
       </SectionCard>
       {/* 관리자 알림 정책(notify.policy — 개정 §4.10). 끈 유형은 이 워크스페이스에서 발행되지 않는다. 개인 토글(/account)은 그 뒤 조회 시점 필터 */}
-      <SectionCard id="workspace-notify" searchText="notify.policy 알림 정책 알림 유형 발행" eyebrow={t('pages.wsSettings.nav.notify')} title={t('settings.notify.policy.label')} icon={Bell}>
+      <SectionCard id="workspace-notify" searchText="notify.policy 알림 정책 알림 유형 발행" eyebrow={t('pages.wsSettings.nav.notify')} title={t('settings.notify.policy.label')} icon={Bell} help="workspace.notify">
         <p className="-mt-2 mb-4 text-xs leading-5 text-fg-secondary">{t('settings.notify.policy.desc')}</p>
+        <HelpBox />
         <NotifyPolicyEditor workspaceId={access.id} revision={config.revision}
           initial={config.keys['notify.policy'].status === 'set' || config.keys['notify.policy'].status === 'default' ? config.keys['notify.policy'].value : null}
           invalidReason={config.keys['notify.policy'].status === 'invalid' ? config.keys['notify.policy'].error : undefined} />
       </SectionCard>
       {/* 보안 제한(개정 §2.9 워크스페이스 전역 키) — 로컬 초안 정책(security.local_drafts, §5.8.5). 모든 편집 화면이 이 값을 따른다 */}
-      <SectionCard id="workspace-security" searchText="security.local_drafts 로컬 초안 보존 기간 보안" eyebrow={t('pages.wsSettings.nav.security')} title={t('settings.security.local_drafts.label')} icon={ShieldCheck}>
+      <SectionCard id="workspace-security" searchText="security.local_drafts 로컬 초안 보존 기간 보안" eyebrow={t('pages.wsSettings.nav.security')} title={t('settings.security.local_drafts.label')} icon={ShieldCheck} help="workspace.local-drafts">
         <p className="-mt-2 mb-4 text-xs leading-5 text-fg-secondary">{t('settings.security.local_drafts.desc')}</p>
+        <HelpBox />
         <LocalDraftsEditor workspaceId={access.id} revision={config.revision}
           initial={config.keys['security.local_drafts'].status === 'set' || config.keys['security.local_drafts'].status === 'default' ? config.keys['security.local_drafts'].value : null}
           invalidReason={config.keys['security.local_drafts'].status === 'invalid' ? config.keys['security.local_drafts'].error : undefined} />

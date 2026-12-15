@@ -4,6 +4,7 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { renameWorkspace } from '@/app/actions/platformWorkspaces'
+import { HelpBox, HelpButton, useHelpDescription } from './help/HelpTopic'
 import { useLocale } from '@/components/providers/LocaleProvider'
 import { Field } from '@/components/ui/Field'
 import { checkWorkspaceName, WORKSPACE_NAME_MAX } from '@/lib/workspace/createInput'
@@ -11,6 +12,7 @@ import { renameErrorKey } from '@/lib/workspace/renameErrorKey'
 
 export function WorkspaceNameEditor({ workspaceId, slug, initialName }: { workspaceId: string; slug: string; initialName: string }) {
   const { t } = useLocale()
+  const helpId = useHelpDescription()
   const router = useRouter()
   const [saved, setSaved] = useState(initialName)
   const [name, setName] = useState(initialName)
@@ -44,9 +46,10 @@ export function WorkspaceNameEditor({ workspaceId, slug, initialName }: { worksp
   return (
     <form onSubmit={submit} className="space-y-3" data-workspace-name-editor noValidate>
       {/* 다시 입력하면 그 칸의 오류를 지운다 — 고친 뒤에도 옛 오류가 남지 않게(BUG-32). 저장할 때 다시 검증한다 */}
-      <Field label={t('platform.ws.nameField.label')} description={t('platform.ws.nameField.desc').replace('{slug}', slug)} error={error}>
+      <Field label={t('platform.ws.nameField.label')} labelAction={helpId && <HelpButton />} describedBy={helpId} description={t('platform.ws.nameField.desc').replace('{slug}', slug)} error={error}>
         {(c) => <input {...c} value={name} onChange={(e) => { setName(e.target.value); setDone(false); setError(null) }} maxLength={WORKSPACE_NAME_MAX} autoComplete="off" />}
       </Field>
+      <HelpBox />
       <div className="flex items-center gap-3">
         <button type="submit" className="btn btn-primary btn-sm" disabled={pending || !dirty}>
           {pending ? t('platform.ws.renameSaving') : t('common.save')}

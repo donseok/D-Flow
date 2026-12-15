@@ -8,6 +8,9 @@ import type { DictKey} from '@/lib/i18n/dict'
 import { ConflictCompare } from './ConflictCompare'
 import { SettingsSaveBar } from './SettingsSaveBar'
 import { ConfigStateNotice } from './ConfigStateNotice'
+import { HelpBox, HelpButton, HelpField } from './help/HelpTopic'
+import { InviteDomainsPicture, MailFromPicture } from './help/WorkspacePictures'
+import { helpBodyId, type HelpTopicId } from '@/lib/settings/helpTopics'
 import { useLocale } from '@/components/providers/LocaleProvider'
 
 export type SimpleWorkspaceKey = 'ai.enabled' | 'invites.allowed_domains' | 'branding.product_name' | 'branding.mail_from_name'
@@ -25,6 +28,10 @@ type Draft = Record<string, string | boolean>
 const SOURCE_KEY: Readonly<Record<WorkspaceField['source'], DictKey>> = {
   'workspace': 'settings.wsFields.source.workspace', 'deploy': 'settings.wsFields.source.deploy',
   'product': 'settings.wsFields.source.product', 'corrupted': 'settings.notify.policy.corrupted',
+}
+const HELP: Readonly<Record<SimpleWorkspaceKey, HelpTopicId>> = {
+  'branding.product_name': 'workspace.product-name', 'branding.mail_from_name': 'workspace.mail-from-name',
+  'ai.enabled': 'workspace.ai-enabled', 'invites.allowed_domains': 'workspace.invite-domains',
 }
 type Conflict = { revision: number; values: Partial<Record<SimpleWorkspaceKey, unknown>>; invalidKeys: string[] }
 
@@ -132,24 +139,28 @@ export function WorkspaceFieldsEditor({ workspaceId, revision, fields }: {
   }
 
   return <div className="space-y-4">
-    {fields.map(field => <div key={field.key} className="space-y-1.5 border-b border-border pb-4 last:border-0 last:pb-0">
+    {fields.map(field => <HelpField key={field.key} topic={HELP[field.key]} className="space-y-1.5 border-b border-border pb-4 last:border-0 last:pb-0">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <label htmlFor={`workspace-${field.key}`} className="text-sm font-semibold text-fg">{field.label}</label>
+        <span className="flex items-center gap-2"><label htmlFor={`workspace-${field.key}`} className="text-sm font-semibold text-fg">{field.label}</label><HelpButton /></span>
         <span className="text-xs text-fg-muted">{t('settings.wsFields.sourceImmediate').replace('{source}', t(SOURCE_KEY[field.source]))}</span>
       </div>
       <p className="text-xs text-fg-secondary">{field.description}</p>
+      <HelpBox>
+        {field.key === 'branding.mail_from_name' && <MailFromPicture fromName={String(draft[field.key])} productName={String(draft['branding.product_name'] ?? '')} />}
+        {field.kind === 'domains' && <InviteDomainsPicture domains={stored(field, draft[field.key]) as string[]} />}
+      </HelpBox>
       {field.error && !repaired.includes(field.key) && <ConfigStateNotice kind="invalid" keyName={field.key}
         message={field.error} isAdmin settingsHref={`#workspace-${field.key}`} />}
       {field.kind === 'boolean' ?
-        <input id={`workspace-${field.key}`} type="checkbox" checked={draft[field.key] === true}
+        <input id={`workspace-${field.key}`} type="checkbox" aria-describedby={helpBodyId(HELP[field.key])} checked={draft[field.key] === true}
           disabled={pending || !!uncertainPatch} onChange={e => edit(field.key, e.target.checked)} /> :
         field.kind === 'domains' ?
-          <textarea id={`workspace-${field.key}`} className="app-textarea min-h-24 w-full text-sm" value={String(draft[field.key])}
+          <textarea id={`workspace-${field.key}`} aria-describedby={helpBodyId(HELP[field.key])} className="app-textarea min-h-24 w-full text-sm" value={String(draft[field.key])}
             disabled={pending || !!uncertainPatch} onChange={e => edit(field.key, e.target.value)} placeholder={t('settings.wsFields.domainsPh')} /> :
-          <input id={`workspace-${field.key}`} className="app-input w-full text-sm" value={String(draft[field.key])}
+          <input id={`workspace-${field.key}`} aria-describedby={helpBodyId(HELP[field.key])} className="app-input w-full text-sm" value={String(draft[field.key])}
             disabled={pending || !!uncertainPatch} onChange={e => edit(field.key, e.target.value)} />}
       {fieldErrors[field.key] && <ConfigStateNotice kind="field" message={fieldErrors[field.key]} />}
-    </div>)}
+    </HelpField>)}
     {conflict && <ConflictCompare rows={changed.map(f => ({ key: f.key, label: f.label,
       mine: String(draft[f.key]), latest: conflict.invalidKeys.includes(f.key) ? t('settings.notify.policy.corrupted') : String(inputValue(f, conflict.values[f.key])),
     }))} onMine={chooseMine} onLatest={chooseLatest} latestAvailable={changed.every(f => !conflict.invalidKeys.includes(f.key))} />}

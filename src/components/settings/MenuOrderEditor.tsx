@@ -10,6 +10,7 @@ import { newUuid } from '@/lib/domain/uuid'
 import { SettingsSaveBar } from './SettingsSaveBar'
 import { ConfigStateNotice } from './ConfigStateNotice'
 import type { DictKey } from '@/lib/i18n/dict'
+import { HelpBox } from './help/HelpTopic'
 import { useLocale } from '@/components/providers/LocaleProvider'
 
 const GROUPS: readonly { id: NavGroupId; label: DictKey }[] = [
@@ -108,6 +109,7 @@ export function MenuOrderEditor({ workspaceId, revision, initialMenu, invalidRea
 
   return <div className="space-y-5">
     <p className="text-xs leading-5 text-fg-secondary">{t('settings.menu.desc')}</p>
+    <HelpBox />
     {invalidReason && needsRepair && <ConfigStateNotice kind="invalid" keyName="navigation.menu" message={invalidReason} isAdmin settingsHref="#workspace-menu" />}
     {GROUPS.map(group => <section key={group.id} className="rounded-xl border border-border p-3">
       <h3 className="mb-3 text-sm font-semibold text-fg">{t(group.label)}</h3>

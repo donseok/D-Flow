@@ -9,6 +9,7 @@ import type { BrandingLogo } from '@/lib/settings/defs/workspace'
 import { newUuid } from '@/lib/domain/uuid'
 import { SettingsSaveBar } from './SettingsSaveBar'
 import { ConfigStateNotice } from './ConfigStateNotice'
+import { HelpBox, HelpButton, useHelpDescription } from './help/HelpTopic'
 import { useLocale } from '@/components/providers/LocaleProvider'
 import type { DictKey } from '@/lib/i18n/dict'
 
@@ -29,6 +30,7 @@ export function LogoEditor({ workspaceId, revision, initialLogo, invalidReason }
   workspaceId: string; revision: number; initialLogo: BrandingLogo | null; invalidReason?: string
 }) {
   const { t } = useLocale()
+  const helpId = useHelpDescription()
   const router = useRouter()
   const [baseline, setBaseline] = useState<BrandingLogo>(initialLogo ?? EMPTY)
   const [draft, setDraft] = useState<BrandingLogo>(initialLogo ?? EMPTY)
@@ -102,7 +104,11 @@ export function LogoEditor({ workspaceId, revision, initialLogo, invalidReason }
   }
 
   return <div className="space-y-4">
-    <p className="text-xs leading-5 text-fg-secondary">{t('settings.logo.desc')}</p>
+    <div>
+      <div className="flex items-center gap-2"><h4 className="text-sm font-semibold text-fg" aria-describedby={helpId}>{t('settings.branding.logo.label')}</h4><HelpButton /></div>
+      <p className="mt-1 text-xs leading-5 text-fg-secondary">{t('settings.logo.desc')}</p>
+    </div>
+    <HelpBox />
     {invalidReason && needsRepair && <ConfigStateNotice kind="invalid" keyName="branding.logo" message={invalidReason} isAdmin settingsHref="#workspace-general" />}
     <div className="grid gap-3 sm:grid-cols-2">
       {SHOWN_SLOTS.map(slot => <div key={slot} className="space-y-2 rounded-xl border border-border p-3">

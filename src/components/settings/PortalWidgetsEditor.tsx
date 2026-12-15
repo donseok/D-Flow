@@ -3,6 +3,7 @@ import { ConflictCompare } from './ConflictCompare'
 import { ConfigStateNotice } from './ConfigStateNotice'
 import { SettingsSaveBar } from './SettingsSaveBar'
 import { useSettingItemCommand } from './useSettingItemCommand'
+import { HelpBox } from './help/HelpTopic'
 import { useLocale } from '@/components/providers/LocaleProvider'
 import { MODULE_LABEL_KEY } from '@/lib/modules/labels'
 import {
@@ -35,6 +36,7 @@ export function PortalWidgetsEditor({ workspaceId, revision, initial, invalidRea
   return <div className="space-y-4">
     <p className="text-meta text-fg-secondary">{t('settings.portalWidgets.desc')}</p>
     <p className="text-meta text-fg-secondary">{t('settings.portalWidgets.defaultNote')}</p>
+    <HelpBox />
     {invalidReason && c.needsRepair && <ConfigStateNotice kind="invalid" keyName="portal.widgets" message={invalidReason} isAdmin settingsHref="#workspace-menu" />}
     <ul aria-label={t('settings.portalWidgets.listAria')} className="space-y-2">
       {rows.map((w, i) => {

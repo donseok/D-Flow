@@ -16,8 +16,12 @@ export type FieldControlProps = {
   className: string
 }
 
-export function Field({ label, description, error, readOnly = false, disabled = false, children }: {
+export function Field({ label, labelAction, describedBy: extraDescribedBy, description, error, readOnly = false, disabled = false, children }: {
   label: ReactNode
+  /** 이름 옆의 단추(설정 도움말의 물음표) — label 밖에 두어 입력의 이름에 섞이지 않는다 */
+  labelAction?: ReactNode
+  /** 필드 밖에 있는 설명의 id — 설명·오류 뒤에 이어 붙인다 */
+  describedBy?: string
   description?: ReactNode
   error?: string | null
   readOnly?: boolean
@@ -27,7 +31,7 @@ export function Field({ label, description, error, readOnly = false, disabled = 
   const id = useId()
   const descId = `${id}-desc`
   const errId = `${id}-err`
-  const describedBy = [description ? descId : null, error ? errId : null].filter(Boolean).join(' ') || undefined
+  const describedBy = [description ? descId : null, error ? errId : null, extraDescribedBy].filter(Boolean).join(' ') || undefined
   const className =
     `h-(--control-h) w-full rounded-(--radius-control) border bg-surface px-3 text-control text-fg outline-none ` +
     `transition-[border-color,box-shadow,background-color] duration-(--motion-fast) placeholder:text-fg-muted ` +
@@ -37,7 +41,9 @@ export function Field({ label, description, error, readOnly = false, disabled = 
     `disabled:cursor-not-allowed disabled:bg-surface-disabled disabled:text-fg-disabled read-only:bg-surface-subtle`
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="block text-control font-semibold text-fg-secondary">{label}</label>
+      {labelAction
+        ? <div className="flex items-center gap-2"><label htmlFor={id} className="text-control font-semibold text-fg-secondary">{label}</label>{labelAction}</div>
+        : <label htmlFor={id} className="block text-control font-semibold text-fg-secondary">{label}</label>}
       {children({ id, 'aria-invalid': error ? true : undefined, 'aria-describedby': describedBy, readOnly: readOnly || undefined, disabled: disabled || undefined, className })}
       {description && <p id={descId} className="text-meta text-fg-secondary">{description}</p>}
       {error && <p id={errId} className="text-meta font-medium text-danger">{error}</p>}

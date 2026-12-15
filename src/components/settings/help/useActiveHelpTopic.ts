@@ -34,7 +34,9 @@ export function useActiveHelpTopic(content: RefObject<HTMLElement | null>, panel
     const inView = (el: HTMLElement) => { const r = el.getBoundingClientRect(); return r.bottom > top && r.top < window.innerHeight }
     const mine = shown.find((el) => el.dataset.helpTopic === current.current)
     if (mine && (!checkViewport || inView(mine))) return
-    const next = shown.find(inView) ?? (mine ? undefined : shown[0])
+    // 꼬리만 남은 설정보다 이름이 위쪽 절반에 보이는 설정이 먼저다 — 목차가 가리키는 범주와 어긋나지 않게
+    const named = (el: HTMLElement) => { const r = el.getBoundingClientRect(); return r.top >= top && r.top < window.innerHeight / 2 }
+    const next = shown.find(named) ?? shown.find(inView) ?? (mine ? undefined : shown[0])
     if (next) show(next.dataset.helpTopic!)
   }, [content, panel, show])
 

@@ -9,6 +9,7 @@ import { newUuid } from '@/lib/domain/uuid'
 import { ACCENT_TOKENS } from '@/lib/settings/accentTokens'
 import { SettingsSaveBar } from './SettingsSaveBar'
 import { ConfigStateNotice } from './ConfigStateNotice'
+import { HelpBox, HelpButton, useHelpDescription } from './help/HelpTopic'
 import { useLocale } from '@/components/providers/LocaleProvider'
 
 function baseOf(value: unknown): string | null {
@@ -24,6 +25,7 @@ export function AccentEditor({ workspaceId, revision, initialAccent, invalidReas
   workspaceId: string; revision: number; initialAccent: AccentValue | null; invalidReason?: string
 }) {
   const { t } = useLocale()
+  const helpId = useHelpDescription()
   const router = useRouter()
   const [baseline, setBaseline] = useState<string | null>(initialAccent?.base ?? null)
   const [draft, setDraft] = useState<string | null>(initialAccent?.base ?? null)
@@ -77,13 +79,14 @@ export function AccentEditor({ workspaceId, revision, initialAccent, invalidReas
 
   return <div className="space-y-4 border-t border-border pt-5">
     <div>
-      <h3 className="text-sm font-semibold text-fg">{t('settings.branding.accent.label')}</h3>
+      <div className="flex items-center gap-2"><h3 className="text-sm font-semibold text-fg">{t('settings.branding.accent.label')}</h3><HelpButton /></div>
       <p className="mt-1 text-xs text-fg-secondary">{t('settings.accent.desc')}</p>
     </div>
+    <HelpBox />
     {invalidReason && needsRepair && <ConfigStateNotice kind="invalid" keyName="branding.accent" message={invalidReason} isAdmin settingsHref="#workspace-accent" />}
     <div className="flex flex-wrap items-center gap-3">
       <label htmlFor="workspace-accent" className="text-sm text-fg">{t('settings.accent.base')}</label>
-      <input id="workspace-accent" className="app-input w-32 font-mono text-sm" value={draft ?? ''} placeholder={ACCENT_TOKENS.light.action} maxLength={7}
+      <input id="workspace-accent" aria-describedby={helpId} className="app-input w-32 font-mono text-sm" value={draft ?? ''} placeholder={ACCENT_TOKENS.light.action} maxLength={7}
         disabled={pending || !!uncertainPatch} onChange={event => setDraft(event.target.value || null)} />
       <input type="color" className="h-9 w-10 shrink-0 cursor-pointer rounded-lg border border-border bg-surface p-1 disabled:cursor-not-allowed disabled:opacity-60" aria-label={t('settings.accent.pick')} value={/^#[0-9a-fA-F]{6}$/.test(draft ?? '') ? draft! : ACCENT_TOKENS.light.action}
         disabled={pending || !!uncertainPatch} onChange={event => setDraft(event.target.value)} />

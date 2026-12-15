@@ -12,6 +12,7 @@ import {
   WeeklyAreasPicture, WeeklyColumnsPicture,
 } from '@/components/settings/help/ProjectPictures'
 import { codeExample, DEFAULT_ID_POLICY, type IdPolicy } from '@/lib/issues/idPolicy'
+import { InviteDomainsPicture, MailFromPicture } from '@/components/settings/help/WorkspacePictures'
 import { TeamPicture } from '@/components/settings/help/TeamPicture'
 import type { IsoDow } from '@/lib/domain/calendar'
 
@@ -151,7 +152,7 @@ describe('프로젝트 그림', () => {
   })
   it('대시보드 판정 — 두 숫자를 따라간다', () => {
     const r = draw(<ThresholdsPicture days={7} red={4} />)
-    expect(r.caption).toBe('마감이 7일 안으로 남으면 「임박」, 늦은 작업이 4건부터 「위험」입니다. 비중이 가장 큰 단계가 늦으면 한 칸 더 올라갑니다.')
+    expect(r.caption).toBe('마감 7일 전부터 「임박」, 지연 4건부터 「위험」입니다. 가장 큰 단계가 늦으면 한 칸 올라갑니다.')
     expect(r.text).toContain('1~3건'); expect(r.text).toContain('4건~')
     // 1건부터 위험이면 '주의' 구간이 없다
     expect(draw(<ThresholdsPicture days={7} red={1} />).text).not.toContain('주의')
@@ -183,7 +184,7 @@ describe('프로젝트 그림', () => {
     const col = (label: string, carryOver: boolean) => ({ id: label || 'x', label, carryOver })
     const some = draw(<WeeklyColumnsPicture columns={[col('내용', true), col('이슈', false)]} />)
     expect(some.cells).toEqual(['내용:work', '내용:on', '이슈:work', '이슈:off'])
-    expect(some.caption).toBe('이월을 켠 항목만 지난주의 차주 계획이 이번 주 금주 실적으로 넘어옵니다.')
+    expect(some.caption).toBe('이월을 켠 항목만 이번 주 실적으로 넘어옵니다.')
     expect(draw(<WeeklyColumnsPicture columns={[col('내용', false)]} />).caption).toBe('이월을 켠 항목이 없어 이번 주 금주 실적은 빈 칸으로 시작합니다.')
     expect(draw(<WeeklyColumnsPicture columns={[col('', true)]} />).cells[0]).toBe('…:work')
   })
@@ -205,5 +206,26 @@ describe('프로젝트 그림', () => {
   it('선행 작업 — 에이전트가 뒤 작업을 맡는 지점', () => {
     expect(draw(<PredecessorPicture gate="reached" />)).toMatchObject({ caption: '앞 작업이 「검수 대기」에 오면 에이전트가 뒤 작업을 맡을 수 있습니다.', cells: ['작업 중:off', '검수 대기:on', '완료:on'] })
     expect(draw(<PredecessorPicture gate="final" />)).toMatchObject({ caption: '앞 작업이 「완료」돼야 에이전트가 뒤 작업을 맡을 수 있습니다.', cells: ['작업 중:off', '검수 대기:off', '완료:on'] })
+  })
+})
+
+describe('워크스페이스 그림', () => {
+  it('메일 발신 이름 — 비우면 제품 이름을 쓴다', () => {
+    const named = draw(<MailFromPicture fromName=" 현장 알림 " productName="업무판" />)
+    expect(named.text).toContain('현장 알림'); expect(named.caption).toBe('받는 사람의 메일함에 「현장 알림」에서 온 메일로 보입니다.')
+    expect(draw(<MailFromPicture fromName="  " productName="업무판" />).caption).toBe('비워 두어서 제품 이름 「업무판」에서 온 메일로 보입니다.')
+    expect(draw(<MailFromPicture fromName="" productName=" " />).caption).toBe('제품 이름이나 발신 이름을 적으면 메일함에 보일 이름이 나옵니다.')
+  })
+  it('초대 도메인 — 적은 도메인만 가능, 비우면 모두 불가, * 이면 모두 가능', () => {
+    const own = draw(<InviteDomainsPicture domains={['Example.COM']} />)
+    expect(own.cells).toEqual(['가능:on', '불가:off']); expect(own.text).toContain('kim@example.com')
+    expect(own.caption).toBe('적은 주소를 쓰는 사람만 초대할 수 있습니다.')
+    const none = draw(<InviteDomainsPicture domains={[]} />)
+    expect(none.cells).toEqual(['불가:off', '불가:off']); expect(none.caption).toBe('비어 있어서 아무도 초대할 수 없습니다.')
+    const any = draw(<InviteDomainsPicture domains={['*']} />)
+    expect(any.cells).toEqual(['가능:on', '가능:on']); expect(any.caption).toBe('어떤 주소를 쓰는 사람이든 초대할 수 있습니다.')
+    // 보기로 쓰는 다른 주소와 같은 도메인을 적어도 '불가' 줄이 남는다
+    expect(draw(<InviteDomainsPicture domains={['example.net', 'example.org']} />).cells).toEqual(['가능:on', '불가:off'])
+    for (const bad of [['회사 메일'], ['*', 'example.com']]) expect(draw(<InviteDomainsPicture domains={bad} />).caption).toBe('저장할 수 없는 줄이 있습니다. 한 줄에 도메인 하나씩만 적어 주세요.')
   })
 })

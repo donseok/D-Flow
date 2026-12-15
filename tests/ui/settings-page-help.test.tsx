@@ -25,6 +25,10 @@ vi.mock('@/app/actions/forms', () => ({}))
 vi.mock('@/app/actions/assistant', () => ({}))
 vi.mock('@/lib/settings/projectConfig', () => ({ getProjectConfig: vi.fn(async () => makeProjectConfig({ 'core.level_labels': ['P'] }, { projectId: 'p1', workspaceId: 'ws-1' })) }))
 vi.mock('@/lib/settings/workspaceConfig', () => ({ getWorkspaceConfig: vi.fn(async () => ({ keys: { 'modules.allowed': { status: 'set', value: ['agents'] } } })) }))
+vi.mock('@/lib/settings/workspacePageAccess', () => ({ workspacePageAccess: vi.fn() }))
+vi.mock('@/app/actions/authzEvents', () => ({ listAuthzEvents: vi.fn(async () => ({ ok: true, rows: [], nextBefore: null })) }))
+vi.mock('@/app/actions/mailSettings', () => ({ getWorkspaceMailSettings: vi.fn(async () => ({ ok: true, settings: null, status: { source: 'none' }, passwordSetBy: null, passwordSetAt: null, passwordSetterIsAdmin: null })) }))
+vi.mock('@/app/actions/platformWorkspaces', () => ({}))
 vi.mock('@/lib/settings/workspaceLinks', () => ({ manageableWorkspaceLinks: vi.fn(async () => []) }))
 vi.mock('@/lib/ai/health', () => ({ assistantIndexStatus: vi.fn(async () => ({ freshness: 'disabled', indexed: 0 })) }))
 vi.mock('@/lib/supabase/server', () => {
@@ -39,6 +43,13 @@ vi.mock('@/components/app/ProjectPageShell', () => ({ ProjectPageShell: ({ child
 
 import { getProjectConfig } from '@/lib/settings/projectConfig'
 import { ToastProvider } from '@/components/ui/Toast'
+import { workspacePageAccess } from '@/lib/settings/workspacePageAccess'
+import { getWorkspaceConfig } from '@/lib/settings/workspaceConfig'
+import { getWorkspaceMailSettings } from '@/app/actions/mailSettings'
+import { WORKSPACE_SETTINGS } from '@/lib/settings/registry'
+import { resolveKeys } from '@/lib/settings/resolve'
+import { CAL_FIELDS_UTC_SUN } from '../helpers/calendarFixture'
+import WorkspaceSettingsPage from '@/app/(app)/w/[slug]/settings/page'
 import ProjectSettingsPage from '@/app/(app)/p/[projectId]/settings/page'
 
 const dom = (ui: ReactElement) => { const d = document.createElement('div'); d.innerHTML = renderToStaticMarkup(<ToastProvider>{ui}</ToastProvider>); return d }
@@ -73,5 +84,28 @@ describe('프로젝트 설정', () => {
     const root = dom(await ProjectSettingsPage({ params: Promise.resolve({ projectId: 'p1' }) }) as ReactElement)
     expect(root.querySelector('[data-level-label]')).toBeNull()
     expect(wired(root)).toEqual(idsOf('project'))
+  })
+})
+
+describe('워크스페이스 설정', () => {
+  const draw = async (isSuperuser: boolean, values: Record<string, unknown> = {}) => {
+    vi.mocked(workspacePageAccess).mockResolvedValueOnce({ id: 'ws-1', slug: 'alpha', name: 'Alpha', isSuperuser, isAdmin: true } as never)
+    vi.mocked(getWorkspaceConfig).mockResolvedValueOnce({
+      workspaceId: 'ws-1', revision: 1, schemaVersion: 1, schemaAhead: false, unknownKeys: [], ...CAL_FIELDS_UTC_SUN,
+      keys: resolveKeys({ scope: 'workspace', id: 'ws-1', values, defs: WORKSPACE_SETTINGS, env: { NODE_ENV: 'test' } }).keys,
+    } as never)
+    return dom(await WorkspaceSettingsPage({ params: Promise.resolve({ slug: 'alpha' }) }) as ReactElement)
+  }
+  it('플랫폼 관리자 화면에 워크스페이스 주제가 빠짐없이 한 번씩 있다', async () => {
+    const root = await draw(true, { 'modules.allowed': ['agents'] })
+    expect(wired(root)).toEqual(idsOf('workspace')); describedByResolves(root)
+  })
+  it('쓸 수 있는 기능의 범위는 플랫폼 관리자에게만 있다', async () => {
+    expect(wired(await draw(false))).toEqual(idsOf('workspace').filter((id) => id !== 'workspace.modules-allowed'))
+  })
+  it('값이 손상되거나 메일 설정을 못 읽어도 설명 자리는 있다', async () => {
+    vi.mocked(getWorkspaceMailSettings).mockResolvedValueOnce({ ok: false, error: 'x' } as never)
+    const bad = Object.fromEntries(Object.keys(WORKSPACE_SETTINGS).map((k) => [k, 12345]))
+    expect(wired(await draw(true, bad))).toEqual(idsOf('workspace'))
   })
 })

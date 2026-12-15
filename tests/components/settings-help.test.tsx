@@ -139,6 +139,21 @@ describe('옆 도움말 칸 — 지금 보는 설정을 따라간다', () => {
     act(() => { document.dispatchEvent(new Event('scroll')); vi.advanceTimersByTime(300) })
     expect(panel().textContent).toContain(t('settings.help.project.timezone'))
   })
+  it('꼬리만 남은 설정보다 이름이 위쪽에 보이는 설정을 고른다 — 화면 아래에서 막 올라오는 설정은 아직 고르지 않는다', () => {
+    render(<SettingsShell items={items}>{body()}</SettingsShell>)
+    const rect = (top: number, height: number) => () => ({ top, bottom: top + height, height, width: 100, left: 0, right: 100, x: 0, y: top, toJSON: () => ({}) })
+    const place = (teams: number, week: number, tz: number) => {
+      el('[data-help-topic="project.teams"]').getBoundingClientRect = rect(teams, 100)
+      el('[data-help-topic="project.week-start"]').getBoundingClientRect = rect(week, 600)
+      el('[data-help-topic="project.timezone"]').getBoundingClientRect = rect(tz, 100)
+      act(() => { document.dispatchEvent(new Event('scroll')); vi.advanceTimersByTime(300) })
+    }
+    place(-700, -560, window.innerHeight - 50)
+    expect(panel().textContent).toContain(t('settings.help.project.week-start'))
+    fireEvent.focus(el('#team button') ?? el('[data-help-topic="project.teams"] [data-help-button]'))
+    place(-700, -560, 150)
+    expect(panel().textContent).toContain(t('settings.help.project.timezone'))
+  })
   it('저장 뒤 편집기가 다시 붙어도 칸이 비지 않는다', () => {
     const r = render(<SettingsShell items={items}>{body('a')}</SettingsShell>)
     fireEvent.focus(el('#week'))
