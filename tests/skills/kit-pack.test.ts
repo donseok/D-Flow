@@ -2,7 +2,7 @@
 // 킷 묶기(scripts/kit-pack.mjs)·킷 조립(scripts/kit-build.sh)·설치(kit/install.sh)의 실제 동작을 임시 폴더에서 돌려 본다.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -51,7 +51,7 @@ describe('kit-pack.mjs', () => {
     const r = spawnSync(NODE, [PACK], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, DFLOW_KIT_DIST: dist, VERCEL_GIT_COMMIT_SHA: 'deadbeefcafe0000', DFLOW_KIT_SOURCE: '' } })
     expect(r.status, r.stderr).toBe(0)
     const names = spawnSync('tar', ['tzf', join(dist, 'dflow-kit.tgz')], { encoding: 'utf8' }).stdout.split('\n').map((s) => s.replace(/^\.\//, ''))
-    for (const f of ['install.sh', 'VERSION', 'hooks/heartbeat.sh', 'skills/dflow-work/scripts/dflow.sh', 'worker-allow.json', '.env.example']) expect(names).toContain(f)
+    for (const f of ['install.sh', 'connect.sh', 'VERSION', 'hooks/heartbeat.sh', 'skills/dflow-work/scripts/dflow.sh', 'worker-allow.json', '.env.example']) expect(names).toContain(f)
     expect(readFileSync(join(dist, 'VERSION'), 'utf8')).toContain('d-flow deadbeef')
     expect(readFileSync(join(dist, 'VERSION'), 'utf8')).not.toContain('deadbeefc')
     // 풀어서 install.sh 를 쓸 수 있는 꼴이어야 한다(감싸는 폴더 없음)
@@ -61,12 +61,42 @@ describe('kit-pack.mjs', () => {
     expect(existsSync(join(ex, 'install.sh'))).toBe(true)
   })
 
-  it('connect.sh 가 있으면 함께 싣고 없으면 건너뛴다', () => {
+  it('connect.sh 를 kit-dist 에 늘 싣는다(서버가 /api/kit/connect.sh 로 내려 준다)', () => {
     const dist = join(tmp, 'dist-connect')
-    const has = existsSync(join(ROOT, 'kit/connect.sh'))
     const r = spawnSync(NODE, [PACK], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, DFLOW_KIT_DIST: dist } })
     expect(r.status, r.stderr).toBe(0)
-    expect(existsSync(join(dist, 'connect.sh'))).toBe(has)
+    expect(readFileSync(join(dist, 'connect.sh'), 'utf8')).toBe(readFileSync(join(ROOT, 'kit/connect.sh'), 'utf8'))
+    expect(readdirSync(dist).sort()).toEqual(['VERSION', 'connect.sh', 'dflow-kit.tgz'])
+  })
+
+  it('connect.sh 가 빠진 킷은 조립·묶기 모두 실패한다(연결 명령이 404 인 서버를 내보내지 않는다)', () => {
+    // 저장소를 임시 폴더에 옮겨 kit/connect.sh 만 뺀다 — kit-build.sh·kit-pack.mjs 는 자기 위치로 저장소 뿌리를 찾는다.
+    const fake = join(tmp, 'root-noconnect')
+    mkdirSync(join(fake, 'scripts'), { recursive: true })
+    cpSync(join(ROOT, '.claude/skills'), join(fake, '.claude/skills'), { recursive: true })
+    cpSync(join(ROOT, 'kit'), join(fake, 'kit'), { recursive: true })
+    rmSync(join(fake, 'kit/connect.sh'))
+    copyFileSync(join(ROOT, 'scripts/kit-build.sh'), join(fake, 'scripts/kit-build.sh'))
+    copyFileSync(PACK, join(fake, 'scripts/kit-pack.mjs'))
+    const env = { ...process.env, DFLOW_KIT_SOURCE: 'abc12345' }
+    const build = spawnSync('sh', [join(fake, 'scripts/kit-build.sh'), join(tmp, 'out-noconnect')], { encoding: 'utf8', env })
+    expect(build.status).not.toBe(0)
+    expect(build.stderr).toContain('connect.sh')
+    const dist = join(tmp, 'dist-noconnect')
+    const pack = spawnSync(NODE, [join(fake, 'scripts/kit-pack.mjs')], { encoding: 'utf8', env: { ...env, DFLOW_KIT_DIST: dist } })
+    expect(pack.status).toBe(1)
+    expect(pack.stderr).toContain('connect.sh')
+    expect(existsSync(join(dist, 'dflow-kit.tgz'))).toBe(false)
+    // 조립 스크립트가 connect.sh 를 빠뜨려도(옛 판) 묶기가 스스로 막는다
+    writeFileSync(join(fake, 'scripts/kit-build.sh'), '#!/bin/sh\nset -eu\nmkdir -p "$1"\necho "source: d-flow stub" > "$1/VERSION"\n')
+    const pack2 = spawnSync(NODE, [join(fake, 'scripts/kit-pack.mjs')], { encoding: 'utf8', env: { ...env, DFLOW_KIT_DIST: dist } })
+    expect(pack2.status).toBe(1)
+    expect(pack2.stderr).toContain('connect.sh')
+    expect(existsSync(join(dist, 'VERSION'))).toBe(false)
+    // --soft 는 지금처럼 경고만 하고 넘어간다
+    const soft = spawnSync(NODE, [join(fake, 'scripts/kit-pack.mjs'), '--soft'], { encoding: 'utf8', env: { ...env, DFLOW_KIT_DIST: dist } })
+    expect(soft.status).toBe(0)
+    expect(soft.stderr).toContain('connect.sh')
   })
 
   it('묶기에 실패하면 빌드를 실패시키고, --soft 와 DFLOW_KIT_SKIP 만 넘어간다', () => {

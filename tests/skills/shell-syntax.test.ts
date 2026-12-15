@@ -7,9 +7,10 @@ const root = process.cwd()
 const DFLOW = join(root, '.claude/skills/dflow-work/scripts/dflow.sh')
 const POLL = join(root, '.claude/skills/dflow-poll/scripts/poll.sh')
 const HOOK = join(root, 'kit/hooks/heartbeat.sh')
+const CONNECT = join(root, 'kit/connect.sh')
 
 describe('셸 스크립트 문법(sh -n) — 자동 회귀 가드가 없던 파일들', () => {
-  for (const f of [DFLOW, POLL, HOOK]) {
+  for (const f of [DFLOW, POLL, HOOK, CONNECT]) {
     it(`${f.replace(root, '')} 는 POSIX sh 로 파싱된다`, () => {
       expect(() => execFileSync('sh', ['-n', f])).not.toThrow()
     })

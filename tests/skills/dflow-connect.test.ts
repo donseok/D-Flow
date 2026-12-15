@@ -1,0 +1,473 @@
+// tests/skills/dflow-connect.test.ts
+// 한 줄 연결 스크립트 kit/connect.sh(스펙 §6.2)를 실제로 돌려 본다 — `cat kit/connect.sh | sh -s -- …` 꼴(표준입력이 스크립트다).
+// 격리: 임시 HOME·원격 없는 임시 git 저장소·가짜 curl(킷 묶음과 /api/v1/agent/me 를 흉내 낸다). 실제 홈과 서버는 건드리지 않는다.
+// 킷 묶음은 beforeAll 에서 scripts/kit-pack.mjs 로 한 번 만든다 — 연결 스크립트는 그 묶음을 받아 풀고 그 안의 dflow.sh 로 점검한다.
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { spawnSync, type SpawnSyncReturns } from 'node:child_process'
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const ROOT = process.cwd()
+const CONNECT = join(ROOT, 'kit/connect.sh')
+// 가짜 연결 키. 형식만 서버 PAT_RE 를 따른다. 실제 키가 아니다. 비밀 부분이 어디에도 새지 않는지 본다.
+const SECRET = 'x'.repeat(24)
+const TOKEN = `dflow_pat_AAAAAAAAAAAA_${SECRET}`
+const SECRET2 = 'q'.repeat(24)
+const TOKEN2 = `dflow_pat_BBBBBBBBBBBB_${SECRET2}`
+const P = '11111111-1111-4111-8111-111111111111'
+const ARGS = ['--server', 'https://x.test', '--project', P]
+const DFLOW_REL = '.claude/skills/dflow-work/scripts/dflow.sh'
+
+const iso = (days: number) => new Date(Date.now() + days * 864e5).toISOString()
+const ME = (over: Record<string, unknown> = {}) => JSON.stringify({ ok: true, contract_version: '2.5', user_email: 'me@x.test', token_name: '맥북',
+  scopes: ['work:read', 'work:claim'], token_expires_at: iso(+60), projects: [{ id: P, name: 'MES 재구축', role: 'member' }], ...over })
+
+let dist: string // kit-pack 산출물(dflow-kit.tgz)
+let tmp: string, repo: string, home: string, bin: string, curlLog: string, outside: string
+
+/** 부모 환경을 그대로 펼친 뒤(NODE_ENV 등 유지) DFLOW_*·GIT_* 만 걷어 낸다 — 개발자 셸의 값이 시험에 섞이지 않게 */
+function baseEnv(): NodeJS.ProcessEnv {
+  const e: NodeJS.ProcessEnv = { ...process.env }
+  for (const k of Object.keys(e)) if (k.startsWith('DFLOW_') || k.startsWith('GIT_')) delete e[k]
+  return e
+}
+
+function git(...args: string[]): string {
+  const r = spawnSync('git', ['-C', repo, ...args], { encoding: 'utf8', env: { ...baseEnv(), HOME: home } })
+  expect(r.status, r.stderr).toBe(0)
+  return r.stdout
+}
+
+type RunOpts = { args?: string[]; env?: Record<string, string | undefined>; cwd?: string; path?: string }
+function run(opts: RunOpts = {}): SpawnSyncReturns<string> {
+  const env: NodeJS.ProcessEnv = {
+    ...baseEnv(),
+    PATH: opts.path ?? `${bin}:${process.env.PATH ?? ''}`,
+    HOME: home,
+    XDG_CACHE_HOME: join(tmp, 'cache'),
+    DFLOW_TOKEN: TOKEN,
+    FAKE_BODY: ME(),
+    // spawnSync 의 자식은 개발자 터미널을 물려받을 수 있다 — 프롬프트가 진짜 터미널에서 기다리지 않게 늘 막아 둔다.
+    DFLOW_CONNECT_TTY: join(tmp, 'no-such-dir', 'tty'),
+  }
+  for (const [k, v] of Object.entries(opts.env ?? {})) {
+    if (v === undefined) delete env[k]
+    else env[k] = v
+  }
+  return spawnSync('sh', ['-s', '--', ...(opts.args ?? ARGS)], {
+    cwd: opts.cwd ?? repo, input: readFileSync(CONNECT), encoding: 'utf8', env, timeout: 60_000,
+  })
+}
+
+/** 폴더 아래 모든 파일·폴더 이름 */
+function namesUnder(dir: string): string[] {
+  const out: string[] = []
+  const walk = (d: string) => {
+    for (const ent of readdirSync(d, { withFileTypes: true })) {
+      out.push(ent.name)
+      if (ent.isDirectory() && !ent.isSymbolicLink()) walk(join(d, ent.name))
+    }
+  }
+  if (existsSync(dir)) walk(dir)
+  return out
+}
+
+/** 연결 키의 비밀 부분이 출력·킷 내려받기 로그·파일 이름 어디에도 없다 */
+function expectNoLeak(r: SpawnSyncReturns<string>, secret = SECRET) {
+  expect(r.stdout + r.stderr).not.toContain(secret)
+  const log = existsSync(curlLog) ? readFileSync(curlLog, 'utf8') : ''
+  const kitCalls = log.split('\n').filter((l) => l.includes('/api/kit/'))
+  expect(kitCalls.length).toBeGreaterThan(0)
+  for (const l of kitCalls) expect(l).not.toContain(secret)
+  for (const n of namesUnder(tmp)) expect(n).not.toContain(secret)
+}
+
+const readEnv = (dir = repo) => readFileSync(join(dir, '.env'), 'utf8')
+const settingsPath = () => join(home, '.claude/settings.json')
+const readSettings = () => JSON.parse(readFileSync(settingsPath(), 'utf8'))
+
+function makeRepo(dir: string) {
+  mkdirSync(dir, { recursive: true })
+  const env = { ...baseEnv(), HOME: home }
+  expect(spawnSync('git', ['init', '-q', dir], { env }).status).toBe(0)
+  expect(spawnSync('git', ['-C', dir, 'config', 'user.name', 'tester'], { env }).status).toBe(0)
+  expect(spawnSync('git', ['-C', dir, 'config', 'user.email', 'tester@example.invalid'], { env }).status).toBe(0)
+  expect(spawnSync('git', ['-C', dir, 'config', 'commit.gpgsign', 'false'], { env }).status).toBe(0)
+}
+
+/** 첫 테스트의 단언 — 빈 저장소에서 한 번에 연결까지 갔다 */
+function expectConnected(r: SpawnSyncReturns<string>, dir: string) {
+  expect(r.status, r.stdout + r.stderr).toBe(0)
+  expect(r.stdout.trim().split('\n').some((l) => l.startsWith('연결 준비 완료'))).toBe(true)
+  expect(r.stdout).toMatch(/^ {2}✓ /m)
+  expectNoLeak(r)
+  const env = readEnv(dir)
+  expect(env).toContain('APP_NAME=My Portal App')
+  expect(env).toMatch(/^DFLOW_API_BASE=https:\/\/x\.test$/m)
+  expect(env).toMatch(new RegExp(`^DFLOW_PROJECT_ID=${P}$`, 'm'))
+  expect(env).toMatch(new RegExp(`^DFLOW_PATS=${TOKEN}$`, 'm'))
+  expect(statSync(join(dir, '.env')).mode & 0o777).toBe(0o600)
+  expect(readFileSync(join(dir, '.gitignore'), 'utf8')).toMatch(/^\.env$/m)
+  expect(existsSync(join(dir, DFLOW_REL))).toBe(true)
+  const s = readSettings()
+  expect(s.theme).toBe('x')
+  expect(s.hooks.PostToolUse).toHaveLength(2)
+  expect(s.hooks.PostToolUse[0].hooks[0].command).toBe('echo other')
+  expect(s.hooks.PostToolUse[1]).toEqual({ matcher: '*', hooks: [{ type: 'command', timeout: 5,
+    command: 'if [ -x "${HOME-}/.dflow/hooks/heartbeat.sh" ]; then /bin/sh "${HOME-}/.dflow/hooks/heartbeat.sh"; else cat >/dev/null 2>&1 || :; fi' }] })
+  expect(existsSync(join(home, '.claude/settings.json.dflow-bak'))).toBe(true)
+  expect(JSON.parse(readFileSync(join(home, '.claude/settings.json.dflow-bak'), 'utf8')).hooks.PostToolUse).toHaveLength(1)
+  expect(existsSync(join(home, '.dflow/hooks/heartbeat.sh'))).toBe(true)
+  expect(statSync(join(home, '.dflow/hooks/heartbeat.sh')).mode & 0o111).not.toBe(0)
+}
+
+const seedFirstRun = (dir: string) => {
+  writeFileSync(join(dir, '.env'), 'APP_NAME=My Portal App\n')
+  writeFileSync(settingsPath(), JSON.stringify({ theme: 'x', hooks: { PostToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'echo other' }] }] } }))
+}
+
+/** which 로 찾은 명령을 심링크한 PATH 폴더 — stty 처럼 일부러 뺀 명령은 "없는 PC" 를 흉내 낸다 */
+function binWith(dir: string, names: string[]): string {
+  mkdirSync(dir, { recursive: true })
+  for (const n of names) {
+    const r = spawnSync('sh', ['-c', `command -v ${n}`], { encoding: 'utf8' })
+    const p = r.stdout.trim()
+    if (r.status === 0 && p.startsWith('/')) symlinkSync(p, join(dir, n))
+  }
+  return dir
+}
+const TOOLS = ['sh', 'git', 'jq', 'tar', 'gzip', 'mktemp', 'cp', 'rm', 'mv', 'mkdir', 'cat', 'chmod', 'grep', 'find', 'dirname', 'basename',
+  'date', 'tr', 'sed', 'head', 'tail', 'cut', 'sort', 'uname', 'cmp', 'touch', 'ls', 'wc', 'env', 'hostname', 'cksum', 'od', 'awk', 'pwd', 'id', 'xargs', 'uniq']
+
+/** 가짜 stty — 호출을 적고, -g 에는 저장 상태 문자열을 낸다. FAKE_STTY_FAIL 이면 실패한다 */
+function fakeStty(): { dir: string; log: string } {
+  const dir = join(tmp, 'sttybin')
+  const log = join(tmp, 'stty.log')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'stty'), `#!/bin/sh
+printf '%s\\n' "$*" >> "${log}"
+[ -z "\${FAKE_STTY_FAIL:-}" ] || exit 1
+case "\${1:-}" in -g) printf 'saved:state\\n' ;; esac
+exit 0
+`)
+  chmodSync(join(dir, 'stty'), 0o755)
+  return { dir, log }
+}
+
+beforeAll(() => {
+  dist = mkdtempSync(join(tmpdir(), 'dflow-connect-dist-'))
+  const r = spawnSync(process.execPath, [join(ROOT, 'scripts/kit-pack.mjs')], { cwd: ROOT, encoding: 'utf8', env: { ...baseEnv(), DFLOW_KIT_DIST: dist, DFLOW_KIT_SOURCE: 'test1234' } })
+  expect(r.status, r.stderr).toBe(0)
+  expect(existsSync(join(dist, 'dflow-kit.tgz'))).toBe(true)
+}, 60_000)
+afterAll(() => rmSync(dist, { recursive: true, force: true }))
+
+beforeEach(() => {
+  tmp = mkdtempSync(join(tmpdir(), 'dflow-connect-'))
+  repo = join(tmp, 'repo'); home = join(tmp, 'home'); bin = join(tmp, 'bin'); curlLog = join(tmp, 'curl.log'); outside = join(tmp, 'outside')
+  for (const d of [home, bin, outside, join(tmp, 'cache'), join(home, '.claude')]) mkdirSync(d, { recursive: true })
+  makeRepo(repo)
+  // 가짜 curl — 인자를 적고(-o 파일·-w 형식·-H·-X·--data 를 받는다), 주소로 답을 고른다.
+  //   …/api/kit/dflow-kit.tgz → 묶음(FAKE_KIT_HTML 이면 로그인 화면 HTML, FAKE_KIT_FAIL 이면 실패)
+  //   …/api/v1/agent/me      → FAKE_BODY(200)
+  writeFileSync(join(bin, 'curl'), `#!/bin/sh
+printf '%s\\n' "$*" >> "${curlLog}"
+out=''; wfmt=''; url=''
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o) out="$2"; shift 2 ;;
+    -w) wfmt="$2"; shift 2 ;;
+    -H|-X|--data) shift 2 ;;
+    -*) shift ;;
+    *) url="$1"; shift ;;
+  esac
+done
+emit() { if [ -n "$out" ]; then cat > "$out"; else cat; fi; }
+case "$url" in
+  */api/kit/dflow-kit.tgz)
+    [ -z "\${FAKE_KIT_FAIL:-}" ] || { echo "curl: (22) The requested URL returned error: 404" >&2; exit 22; }
+    if [ -n "\${FAKE_KIT_HTML:-}" ]; then printf '<!doctype html><html><title>로그인</title></html>' | emit
+    else emit < "${join(dist, 'dflow-kit.tgz')}"; fi ;;
+  */api/v1/agent/me)
+    body=\${FAKE_BODY:-}; [ -n "$body" ] || body='{}'
+    printf '%s' "$body" | emit ;;
+  *) echo "curl: (6) Could not resolve host" >&2; exit 6 ;;
+esac
+[ -z "$wfmt" ] || printf '200'
+exit 0
+`)
+  chmodSync(join(bin, 'curl'), 0o755)
+})
+afterEach(() => rmSync(tmp, { recursive: true, force: true }))
+
+describe('connect.sh — 한 줄 연결', () => {
+  it('빈 저장소에서 한 번에 연결까지 간다', () => {
+    seedFirstRun(repo)
+    const r = run()
+    expectConnected(r, repo)
+    // 점검은 서버 키로 했다(가짜 /me 를 불렀다)
+    expect(readFileSync(curlLog, 'utf8')).toContain('https://x.test/api/v1/agent/me')
+    expect(r.stdout).toContain('다음:')
+  }, 60_000)
+
+  it('다시 실행해도 훅이 늘지 않고 .env 가 같다', () => {
+    // settings.json 이 없으면 새로 만든다(백업할 것이 없다)
+    rmSync(settingsPath(), { force: true })
+    const a = run()
+    expect(a.status, a.stdout + a.stderr).toBe(0)
+    const env1 = readFileSync(join(repo, '.env'))
+    expect(readSettings().hooks.PostToolUse).toHaveLength(1)
+    const b = run()
+    expect(b.status, b.stdout + b.stderr).toBe(0)
+    expect(readFileSync(join(repo, '.env')).equals(env1)).toBe(true)
+    expect(readSettings().hooks.PostToolUse).toHaveLength(1)
+    expect(existsSync(join(home, '.claude/settings.json.dflow-bak'))).toBe(false)
+    expect(b.stdout).toContain('이미 등록')
+  }, 60_000)
+
+  it('스킬이 이미 커밋된 저장소에서는 공유 파일을 건드리지 않는다', () => {
+    expect(run().status).toBe(0)
+    git('add', '-A', '.claude', '.gitattributes', '.gitignore'); git('commit', '-qm', 'kit')
+    rmSync(join(repo, '.env'))
+    rmSync(join(home, '.dflow'), { recursive: true, force: true })
+    const r = run()
+    expect(r.status, r.stdout + r.stderr).toBe(0)
+    expect(git('status', '--porcelain').trim()).toBe('') // .env 는 ignore, 추적 파일 변경 0
+    expect(r.stdout).toContain('스킬은 저장소에 있는 것을 씁니다')
+    expect(r.stderr).not.toContain('--update-skills') // 같은 판이면 판 차이 경고가 없다
+    expect(readEnv()).toMatch(new RegExp(`^DFLOW_PATS=${TOKEN}$`, 'm'))
+    // 훅 파일은 사용자 PC 의 것이라 스킬을 건너뛰어도 킷의 것으로 둔다
+    expect(existsSync(join(home, '.dflow/hooks/heartbeat.sh'))).toBe(true)
+  }, 60_000)
+
+  it('--update-skills 는 커밋된 스킬도 다시 설치한다', () => {
+    expect(run().status).toBe(0)
+    git('add', '-A', '.claude', '.gitattributes', '.gitignore'); git('commit', '-qm', 'kit')
+    appendFileSync(join(repo, DFLOW_REL), '# 저장소에서 고친 줄\n')
+    git('commit', '-qam', 'local edit')
+    const r = run({ args: [...ARGS, '--update-skills'] })
+    expect(r.status, r.stdout + r.stderr).toBe(0)
+    expect(readFileSync(join(repo, DFLOW_REL), 'utf8')).not.toContain('# 저장소에서 고친 줄')
+    expect(git('status', '--porcelain')).toContain(DFLOW_REL)
+    expect(r.stdout).not.toContain('스킬은 저장소에 있는 것을 씁니다')
+  }, 60_000)
+
+  it('저장소의 스킬이 서버 킷과 다른 판이면 점검은 킷의 dflow.sh 로 하고 갱신을 권한다', () => {
+    expect(run().status).toBe(0)
+    git('add', '-A', '.claude', '.gitattributes', '.gitignore'); git('commit', '-qm', 'kit')
+    // --strict 를 모르는 옛 판처럼 늘 「연결 준비 완료」를 찍고 0 으로 끝나는 dflow.sh 를 커밋해 둔다
+    writeFileSync(join(repo, DFLOW_REL), '#!/bin/sh\necho STUB-DOCTOR\necho 연결 준비 완료\nexit 0\n')
+    git('commit', '-qam', 'old skills')
+    const r = run({ env: { FAKE_BODY: ME({ scopes: ['work:read'] }) } })
+    expect(r.status, r.stdout + r.stderr).toBe(1) // 저장소 판이었다면 0 으로 거짓 통과했다
+    expect(r.stdout).not.toContain('STUB-DOCTOR')
+    expect(r.stdout).toMatch(/착수/)
+    expect(r.stderr).toMatch(/다른 판/)
+    expect(r.stderr).toContain('--update-skills')
+    expect(readFileSync(join(repo, DFLOW_REL), 'utf8')).toContain('STUB-DOCTOR') // 공유 파일은 그대로
+  }, 60_000)
+
+  it('.env 가 git 에 올라가 있으면 토큰을 쓰지 않고 멈춘다', () => {
+    writeFileSync(join(repo, '.env'), 'A=1\n'); git('add', '-f', '.env'); git('commit', '-qm', 'env')
+    const r = run()
+    expect(r.status).toBe(2)
+    expect(r.stderr).toContain('git rm --cached .env')
+    expect(readFileSync(join(repo, '.env'), 'utf8')).toBe('A=1\n')
+    expect(existsSync(join(repo, '.claude'))).toBe(false) // 킷도 설치하지 않았다
+    expect(existsSync(join(home, '.dflow'))).toBe(false)
+    expect(r.stdout + r.stderr).not.toContain(SECRET)
+  }, 60_000)
+
+  it('받은 것이 킷이 아니면(로그인 화면) 아무것도 설치하지 않는다', () => {
+    writeFileSync(settingsPath(), '{"theme":"x"}')
+    const r = run({ env: { FAKE_KIT_HTML: '1' } })
+    expect(r.status).toBe(6)
+    expect(r.stderr).toMatch(/서버 주소/)
+    expect(existsSync(join(repo, '.claude'))).toBe(false)
+    expect(existsSync(join(repo, '.env'))).toBe(false)
+    expect(existsSync(join(repo, '.gitignore'))).toBe(false)
+    expect(existsSync(join(home, '.dflow'))).toBe(false)
+    expect(readFileSync(settingsPath(), 'utf8')).toBe('{"theme":"x"}')
+    expect(readdirSync(join(home, '.claude'))).toEqual(['settings.json'])
+  }, 60_000)
+
+  it('킷을 받지 못하면(404) 6 으로 끝나고 서버 주소를 보라고 한다', () => {
+    const r = run({ env: { FAKE_KIT_FAIL: '1' } })
+    expect(r.status).toBe(6)
+    expect(r.stderr).toMatch(/서버 주소/)
+    expect(existsSync(join(repo, '.claude'))).toBe(false)
+  }, 60_000)
+
+  it.each([
+    ['저장소 밖', () => ({ cwd: outside }), /프로젝트 저장소 폴더/],
+    ['--project 없음', () => ({ args: ['--server', 'https://x.test'] }), /내 PC 연결/],
+    ['UUID 가 아닌 --project', () => ({ args: ['--server', 'https://x.test', '--project', 'abc'] }), /내 PC 연결/],
+    ['http 가 아닌 --server', () => ({ args: ['--server', 'x.test', '--project', P] }), /내 PC 연결/],
+    ['알 수 없는 인자', () => ({ args: [...ARGS, '--hooks'] }), /내 PC 연결/],
+    ['형식이 틀린 토큰', () => ({ env: { DFLOW_TOKEN: 'Bearer abc' } }), /dflow_pat_/],
+    ['토큰을 받을 길이 없음', () => ({ env: { DFLOW_TOKEN: '' } }), /DFLOW_TOKEN/], // 터미널을 막아 두었다
+  ] as [string, () => RunOpts, RegExp][])('%s → 2 로 끝나고 할 일을 말한다', (_n, over, hint) => {
+    const r = run(over())
+    expect(r.status, r.stdout + r.stderr).toBe(2)
+    expect(r.stderr).toMatch(hint)
+    expect(existsSync(join(repo, '.env')) ? readEnv() : '').not.toContain('DFLOW_PATS')
+    // 사용법·환경 검사는 어떤 파일보다 먼저다 — 저장소·홈에 아무것도 생기지 않는다
+    expect(existsSync(join(repo, '.claude'))).toBe(false)
+    expect(existsSync(join(home, '.dflow'))).toBe(false)
+    expect(r.stdout + r.stderr).not.toContain('Bearer abc')
+    expect(r.stdout + r.stderr).not.toContain(SECRET)
+  }, 60_000)
+
+  it('점검에 문제가 있으면 1 로 끝나고 doctor 의 말을 그대로 보여 준다', () => {
+    const r = run({ env: { FAKE_BODY: ME({ scopes: ['work:read'] }) } })
+    expect(r.status).toBe(1)
+    expect(r.stdout).toMatch(/착수/)
+    expect(r.stdout).toMatch(/^ {2}✗ /m)
+    expect(r.stdout).not.toContain('연결 준비 완료')
+    // 설치·.env 는 이미 마쳤다
+    expect(readEnv()).toMatch(new RegExp(`^DFLOW_PATS=${TOKEN}$`, 'm'))
+  }, 60_000)
+
+  it('--no-hooks 는 홈의 설정을 건드리지 않는다', () => {
+    rmSync(settingsPath(), { force: true })
+    const r = run({ args: [...ARGS, '--no-hooks'] })
+    expect(r.status, r.stdout + r.stderr).toBe(0)
+    expect(existsSync(settingsPath())).toBe(false)
+    expect(existsSync(join(home, '.dflow/hooks'))).toBe(false)
+    expect(r.stdout).toMatch(/^ {2}⚠ .*실시간 상태/m) // doctor 의 훅 경고(문제가 아니라 0)
+    expect(readEnv()).toMatch(new RegExp(`^DFLOW_PATS=${TOKEN}$`, 'm'))
+  }, 60_000)
+
+  it('읽을 수 없는 settings.json 은 손대지 않고 경고만 한다', () => {
+    writeFileSync(settingsPath(), '{ not json')
+    const r = run()
+    expect(r.status, r.stdout + r.stderr).not.toBe(2)
+    expect(readFileSync(settingsPath(), 'utf8')).toBe('{ not json')
+    expect(existsSync(join(home, '.claude/settings.json.dflow-bak'))).toBe(false)
+    expect(r.stderr).toMatch(/손으로 등록/)
+    expect(r.stderr).toContain('.dflow/hooks/heartbeat.sh')
+    expect(readEnv()).toMatch(new RegExp(`^DFLOW_PATS=${TOKEN}$`, 'm')) // 나머지는 계속했다
+    expect(r.status).toBe(0) // doctor 는 settings.json 에서 heartbeat.sh 를 찾지 못해 경고만 한다
+  }, 60_000)
+
+  it('.env 의 다른 줄은 그대로 두고 DFLOW_ 세 키만 한 줄씩 둔다', () => {
+    writeFileSync(join(repo, '.env'),
+      '# 앱 설정\nAPP=1\n\nexport DFLOW_API_BASE=https://old.test\nDFLOW_PATS=dflow_pat_OOOOOOOOOOOO_oldoldoldoldoldoldoldold\nDFLOW_AS=OOOOOOOOOOOO\nDFLOW_API_BASE=https://dup.test\nSPACED = keep  me \nLAST=z')
+    const r = run()
+    expect(r.status, r.stdout + r.stderr).toBe(0)
+    expect(readEnv()).toBe(
+      `# 앱 설정\nAPP=1\n\nexport DFLOW_API_BASE=https://x.test\nDFLOW_PATS=${TOKEN}\nDFLOW_AS=\nSPACED = keep  me \nLAST=z\n` +
+      `# D-Flow 에이전트 연결(connect.sh) — 이 파일은 git 에 올리지 않는다\nDFLOW_PROJECT_ID=${P}\n`)
+    expect(statSync(join(repo, '.env')).mode & 0o777).toBe(0o600)
+  }, 60_000)
+
+  it('CRLF·BOM 으로 저장된 .env 도 줄 모양을 지킨다', () => {
+    writeFileSync(join(repo, '.env'), `﻿DFLOW_API_BASE=https://old.test\r\nAPP=1\r\n`)
+    const r = run()
+    expect(r.status, r.stdout + r.stderr).toBe(0)
+    const env = readEnv()
+    expect(env.startsWith('﻿DFLOW_API_BASE=https://x.test\r\nAPP=1\r\n')).toBe(true)
+    expect(env).toMatch(new RegExp(`^DFLOW_PATS=${TOKEN}$`, 'm'))
+  }, 60_000)
+
+  it('같은 키면 DFLOW_AS 를 그대로 둔다(따옴표·끝 주석이 붙은 기존 값도 같은 키로 읽는다)', () => {
+    writeFileSync(join(repo, '.env'), `DFLOW_PATS="${TOKEN}"   # 맥북\nDFLOW_AS=AAAAAAAAAAAA\n`)
+    const r = run()
+    expect(r.status, r.stdout + r.stderr).toBe(0)
+    expect(readEnv()).toMatch(/^DFLOW_AS=AAAAAAAAAAAA$/m)
+    expect(readEnv()).toMatch(new RegExp(`^DFLOW_PATS=${TOKEN}$`, 'm'))
+  }, 60_000)
+})
+
+describe('connect.sh — 키 받기', () => {
+  it('터미널에서 빈 입력이면 .env 의 기존 키를 그대로 쓰고, 숨김 입력을 켰다가 되돌린다', () => {
+    const stty = fakeStty()
+    writeFileSync(join(repo, '.env'), `DFLOW_PATS=${TOKEN}\nDFLOW_AS=AAAAAAAAAAAA\n`)
+    const r = run({ env: { DFLOW_TOKEN: undefined, DFLOW_CONNECT_TTY: '/dev/null' }, path: `${stty.dir}:${bin}:${process.env.PATH ?? ''}` })
+    expect(r.status, r.stdout + r.stderr).toBe(0)
+    expect(readEnv()).toMatch(new RegExp(`^DFLOW_PATS=${TOKEN}$`, 'm'))
+    expect(readEnv()).toMatch(/^DFLOW_AS=AAAAAAAAAAAA$/m) // 키가 바뀌지 않았다
+    const calls = readFileSync(stty.log, 'utf8').trim().split('\n')
+    expect(calls).toContain('-g')
+    expect(calls).toContain('-echo')
+    expect(calls.at(-1)).toBe('saved:state') // 마지막에 저장한 상태로 되돌렸다
+    expectNoLeak(r)
+  }, 60_000)
+
+  it('터미널에서 형식이 맞는 키를 세 번 못 받으면 2 로 끝나고 아무것도 설치하지 않는다', () => {
+    const stty = fakeStty()
+    const r = run({ env: { DFLOW_TOKEN: undefined, DFLOW_CONNECT_TTY: '/dev/null' }, path: `${stty.dir}:${bin}:${process.env.PATH ?? ''}` })
+    expect(r.status, r.stdout + r.stderr).toBe(2)
+    expect(r.stderr).toMatch(/dflow_pat_/)
+    expect(existsSync(join(repo, '.claude'))).toBe(false)
+    expect(readFileSync(stty.log, 'utf8').trim().split('\n').at(-1)).toBe('saved:state')
+  }, 60_000)
+
+  it.each([
+    ['stty 가 실패', { FAKE_STTY_FAIL: '1' }],
+  ])('숨김 입력을 할 수 없으면(%s) 보이게 받지 않고 DFLOW_TOKEN 을 안내한다', (_n, extra) => {
+    const stty = fakeStty()
+    const r = run({ env: { DFLOW_TOKEN: undefined, DFLOW_CONNECT_TTY: '/dev/null', ...extra }, path: `${stty.dir}:${bin}:${process.env.PATH ?? ''}` })
+    expect(r.status).toBe(2)
+    expect(r.stderr).toContain('DFLOW_TOKEN')
+    expect(existsSync(join(repo, '.claude'))).toBe(false)
+  }, 60_000)
+
+  it('stty 가 없는 PC 에서 DFLOW_TOKEN 이 없으면 보이게 받지 않고 DFLOW_TOKEN 을 안내한다', () => {
+    const min = binWith(join(tmp, 'minbin'), TOOLS)
+    const path = `${bin}:${min}`
+    expect(spawnSync('sh', ['-c', 'command -v stty'], { env: { ...baseEnv(), PATH: path } }).status).not.toBe(0)
+    const r = run({ env: { DFLOW_TOKEN: undefined, DFLOW_CONNECT_TTY: '/dev/null' }, path })
+    expect(r.status, r.stdout + r.stderr).toBe(2)
+    expect(r.stderr).toContain('DFLOW_TOKEN')
+    expect(r.stderr).toContain('stty')
+  }, 60_000)
+})
+
+// Review Focus — 실제 사용자 PC 에서 가장 먼저 깨질 것
+describe('connect.sh — Review Focus', () => {
+  it('경로에 공백·한글이 있어도 된다', () => {
+    const spaced = join(tmp, '내 작업', 'mes repo')
+    makeRepo(spaced)
+    seedFirstRun(spaced)
+    const r = run({ cwd: spaced })
+    expectConnected(r, spaced)
+    expect(r.stdout).toContain('mes repo')
+  }, 60_000)
+
+  it('키 앞뒤의 공백·줄바꿈·따옴표를 다듬는다', () => {
+    const r = run({ env: { DFLOW_TOKEN: `  "${TOKEN}"\n` } })
+    expect(r.status, r.stdout + r.stderr).toBe(0)
+    expect(readEnv()).toMatch(new RegExp(`^DFLOW_PATS=${TOKEN}$`, 'm'))
+    expectNoLeak(r)
+  }, 60_000)
+
+  it('서버 주소 끝의 / 를 뗀다', () => {
+    const r = run({ args: ['--server', 'https://x.test//', '--project', P] })
+    expect(r.status, r.stdout + r.stderr).toBe(0)
+    expect(readEnv()).toMatch(/^DFLOW_API_BASE=https:\/\/x\.test$/m)
+    const log = readFileSync(curlLog, 'utf8')
+    expect(log).toContain('https://x.test/api/kit/dflow-kit.tgz')
+    expect(log).not.toContain('x.test//api')
+  }, 60_000)
+
+  it('stty 가 없어도 DFLOW_TOKEN 으로 된다', () => {
+    const min = binWith(join(tmp, 'minbin'), TOOLS)
+    const path = `${bin}:${min}`
+    expect(spawnSync('sh', ['-c', 'command -v stty'], { env: { ...baseEnv(), PATH: path } }).status).not.toBe(0)
+    const r = run({ path })
+    expect(r.status, r.stdout + r.stderr).toBe(0)
+    expect(readEnv()).toMatch(new RegExp(`^DFLOW_PATS=${TOKEN}$`, 'm'))
+  }, 60_000)
+
+  it('토큰이 바뀌면 옛 DFLOW_AS 를 비운다', () => {
+    writeFileSync(join(repo, '.env'), `DFLOW_PATS=${TOKEN2}\nDFLOW_AS=ZZZZZZZZZZZZ\n`)
+    const r = run()
+    expect(r.status, r.stdout + r.stderr).toBe(0)
+    expect(readEnv()).toMatch(/^DFLOW_AS=$/m)
+    expect(readEnv()).not.toContain('ZZZZZZZZZZZZ')
+    expect(readEnv()).not.toContain(SECRET2)
+    expectNoLeak(r)
+  }, 60_000)
+})
