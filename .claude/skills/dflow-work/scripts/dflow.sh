@@ -684,10 +684,17 @@ doc_profile() { # $1=키 한 칸
   while :; do case "$_t" in *' '|*"$_tab") _t=${_t%?} ;; *) break ;; esac; done
   [ -n "$_t" ] || return 0
   _n=$((_n + 1))
-  # 고른 키: --as·DFLOW_AS 가 없으면 첫 키(형식이 틀려도 명령은 그 칸으로 돈다), 있으면 pick_token 이 고른 키.
+  # 고른 키: 명령이 실제로 쓰는 값(pick_token 의 결과 _sel)이 든 칸. pick_token 은 칸이 아니라 모든 공백에서
+  # 나눈 낱말로 고르므로(`Bearer <키>` 칸에서 DFLOW_AS 가 <키> 낱말을 고를 수 있다) 칸을 같은 방식으로 나눠 찾는다.
+  # 그 칸의 형식이 틀렸으면 아래에서 문제로 센다 — 명령이 쓰는 칸을 경고로 넘기면 --strict 가 거짓으로 통과한다.
   _dsel=''
-  if [ -z "$AS" ]; then [ "$_n" -ne 1 ] || _dsel=1
-  elif [ -n "$_sel" ] && [ "$_t" = "$_sel" ]; then _dsel=1; fi
+  if [ -n "$_sel" ] && [ -z "$_dsel_seen" ]; then
+    set -f
+    for _dword in $_t; do
+      [ "$_dword" = "$_sel" ] && { _dsel=1; _dsel_seen=1; break; }
+    done
+    set +f
+  fi
   _mark=''; [ -z "$_dsel" ] || _mark=' [선택됨]'
   if ! token_well_formed "$_t"; then
     printf '프로필 %d: (형식이 틀린 키)%s\n' "$_n" "$_mark"
@@ -749,7 +756,7 @@ cmd_doctor() {
   printf 'base: %s\n' "$_base"
   _toks=$(tokens) || exit $?
   _sel=$(pick_token "$AS" "$AS_EXACT" 2>/dev/null) || _sel=''
-  _dp=0; _dw=0; _n=0; _tab=$(printf '\t')
+  _dp=0; _dw=0; _n=0; _dsel_seen=''; _tab=$(printf '\t')
   # 키 한 칸이 한 줄이다. 파이프(| while read)로 돌면 서브셸이 셈을 잃으므로 IFS 를 줄바꿈으로 둔 for 로 돈다 —
   # 목록은 for 가 시작할 때 한 번 펼쳐지므로 본문 첫머리에서 IFS·글로브를 되돌린다.
   _oifs=$IFS
@@ -772,6 +779,10 @@ cmd_doctor() {
   elif [ "$_cnt" -ge 2 ]; then
     printf '⚠ 토큰이 %d개인데 DFLOW_AS 가 없습니다 — 첫 토큰을 씁니다(.env 에 DFLOW_AS=<prefix>).\n' "$_cnt"
     _dw=$((_dw + 1))
+  fi
+  # --as 로 고른 값이 어느 키와도 맞지 않으면 그 옵션을 붙인 명령은 모두 exit 2 로 멈춘다(AS_EXACT 가 비면 --as 다).
+  if [ -z "$AS_EXACT" ] && [ -z "$_sel" ]; then
+    doc_bad "--as $AS 에 맞는 키가 없어 이 옵션을 붙인 명령은 모두 멈춥니다 — dflow.sh profiles 의 prefix 나 이메일을 적으세요."
   fi
   doc_local
   # 끝 줄은 연결 스크립트가 읽는다 — 글자를 바꾸지 않는다.

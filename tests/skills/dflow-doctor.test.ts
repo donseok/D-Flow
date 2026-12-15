@@ -299,6 +299,31 @@ describe('dflow.sh doctor — 원인을 말한다', () => {
     expect(last(r)).toBe('문제 0건 · 경고 1건')
   })
 
+  it('DFLOW_AS 가 형식이 틀린 칸 안의 키를 고르면 그 칸이 고른 키이고 문제로 센다(--strict 가 거짓으로 통과하지 않는다)', () => {
+    // 명령(pick_token)은 공백에서 나눈 낱말로 고르므로 `Bearer <키>` 칸에서 <키> 를 골라 그 키로 돈다 — 착수 권한이 없는 키다.
+    writeEnv(`DFLOW_API_BASE=https://x.test\nDFLOW_PATS=Bearer ${TOKEN}\nDFLOW_PROJECT_ID=${P}\nDFLOW_AS=AAAAAAAAAAAA\n`)
+    const r = run(['doctor', '--strict'], { FAKE_BODY: ME({ scopes: ['work:read'] }) })
+    expect(r.status).toBe(1)
+    expect(r.stdout).toContain('프로필 1: (형식이 틀린 키) [선택됨]\n  ✗ ')
+    expect(r.stdout + r.stderr).not.toContain(SECRET)
+    expect(existsSync(curlLog)).toBe(false) // 형식이 틀린 칸은 서버에 보내지 않는다
+    expect(last(r)).toBe('문제 1건 · 경고 0건')
+  })
+
+  it('--as 가 어느 키와도 맞지 않으면 문제다', () => {
+    const r = run(['--as', 'ZZZZZZZZZZZZ', 'doctor', '--strict'], { FAKE_BODY: ME() })
+    expect(r.status).toBe(1)
+    expect(r.stdout).toMatch(/^ {2}✗ --as ZZZZZZZZZZZZ 에 맞는 키가 없어/m)
+    expect(r.stdout).not.toContain('[선택됨]')
+    expect(last(r)).toBe('문제 1건 · 경고 0건')
+    expect(r.stdout + r.stderr).not.toContain(SECRET)
+    // 이메일로 맞으면(기존 --as 동작) 그 키가 고른 키다
+    const ok = run(['--as', 'me@x', 'doctor', '--strict'], { FAKE_BODY: ME() })
+    expect(ok.status).toBe(0)
+    expect(ok.stdout).toMatch(/^프로필 1: AAAAAAAAAAAA .*\[선택됨\]$/m)
+    expect(last(ok)).toBe('연결 준비 완료')
+  })
+
   it('DFLOW_AS 가 어느 키와도 맞지 않으면 기존 경고 줄 아래에 문제 한 줄을 낸다', () => {
     const r = run(['doctor', '--strict'], { DFLOW_AS: 'ZZZZZZZZZZZZ', FAKE_BODY: ME() })
     expect(r.status).toBe(1)
