@@ -209,6 +209,13 @@ export function resolveHomeLayout({ setting, layout, legacyHidden, moduleUnion, 
   }
 }
 
+/** 기본 홈만 업무·일정 중심으로 묶는다. 직접 배치하거나 관리자가 바꾼 순서·크기는 그대로 둔다. */
+export function isDefaultOverview(home: HomeLayout): boolean {
+  if (home.personal || home.slots[0]?.id !== 'my_work') return false
+  const present = new Set(home.slots.map((slot) => slot.id))
+  return sameLayout(home.slots, PORTAL_WIDGETS.filter((w) => w.defaultOn && present.has(w.id)))
+}
+
 // ── 격자·편집(순수 — 편집 모드와 테스트가 함께 쓴다) ──────────────────────────────────────────────────────────────
 
 export const GRID_COLUMNS = 2

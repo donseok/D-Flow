@@ -251,17 +251,23 @@ export const loadMyWorkSources = cache(async (workspaceId: string, actor: Actor,
 })
 
 /** 내 업무 — dueToday 면 작업·이슈 가운데 기한이 그 프로젝트의 오늘인 행만(합치기 전에 거른다 — W7·R1) */
-export async function getMyWork(workspaceId: string, actor: Actor, opts: { kinds?: MyWorkKind[]; cursor?: string | null; limit?: number; dueToday?: boolean } & Opts = {}):
+export async function getMyWork(workspaceId: string, actor: Actor, opts: { kinds?: MyWorkKind[]; cursor?: string | null; limit?: number; dueToday?: boolean; overdueOnly?: boolean } & Opts = {}):
   Promise<{ ok: true; rows: MyWorkRow[]; nextCursor: string | null; failedKinds: MyWorkKind[] } | { ok: false; error: string }> {
   const kinds = (opts.kinds?.length ? opts.kinds : MY_WORK_KINDS).filter((k) => MY_WORK_KINDS.includes(k))
   const limit = Math.min(Math.max(1, opts.limit ?? 20), LIMIT_MAX)
   const s = await loadMyWorkSources(workspaceId, actor, opts.client, opts.now)
   if (s.fatal) return { ok: false, error: s.fatal }
-  const sources = kinds.map((k) => (opts.dueToday ? s.rows[k].filter((r) => isDueToday(r, s.todays)) : s.rows[k]))
-  return { ok: true, ...mergeMyWork(sources, opts.cursor ?? null, limit), failedKinds: s.failedKinds.filter((k) => kinds.includes(k)) }
+  const sources = kinds.map((k) => {
+    if (opts.dueToday) return s.rows[k].filter((r) => isDueToday(r, s.todays))
+    if (opts.overdueOnly) return s.rows[k].filter((r) => (r.overdueDays ?? 0) > 0)
+    return s.rows[k]
+  })
+  const page = mergeMyWork(sources, opts.cursor ?? null, limit)
+  const rows = page.rows.map((r) => isDueToday(r, s.todays) ? { ...r, dueToday: true } : r)
+  return { ok: true, rows, nextCursor: page.nextCursor, failedKinds: s.failedKinds.filter((k) => kinds.includes(k)) }
 }
 
-/** 요약 수치 셋(스펙 §6.1) — 업무 위젯과 같은 원천(왕복이 늘지 않는다). 검토 칸은 홈이 검토자에게만 그린다 */
+/** 요약 수치(스펙 §6.1) — 업무 위젯과 같은 원천(왕복이 늘지 않는다). 검토 칸은 홈이 검토자에게만 그린다 */
 export async function getPortalSummary(workspaceId: string, actor: Actor, opts: Opts = {}): Promise<PortalSummary> {
   return summarize(await loadMyWorkSources(workspaceId, actor, opts.client, opts.now), opts.t)
 }
@@ -325,7 +331,7 @@ export interface UpcomingRow { id: string; title: string; projectId: string; pro
  * 다가오는 회의(W9) — 내가 참석자인 회차, 그 프로젝트의 오늘부터 days(기본 30)일, 날짜 → 종일 먼저 → 시각 → 제목 순. 회의가 effective 이고 볼 수 있는
  * 프로젝트만(로더 getMyMeetings 도 꺼진 모듈·명단 밖 비공개를 빼지만 여기서 다시 거른다). 오늘을 모르는 프로젝트는 빼고 partial
  */
-export async function getUpcomingMeetings(workspaceId: string, actor: Actor, opts: { limit?: number; days?: number } & Opts = {}):
+export async function getUpcomingMeetings(workspaceId: string, actor: Actor, opts: { limit?: number; days?: number; todayOnly?: boolean } & Opts = {}):
   Promise<{ ok: true; rows: UpcomingRow[]; partial: boolean } | { ok: false; error: string }> {
   try {
     if (!projectsIn(actor, workspaceId).length) return { ok: true, rows: [], partial: false }
@@ -333,7 +339,7 @@ export async function getUpcomingMeetings(workspaceId: string, actor: Actor, opt
     const mods = modsOf(sc.pids, sc.many)
     const on = mods.on('meetings').filter((p) => sc.visible.has(p))
     if (!on.length) return { ok: true, rows: [], partial: mods.failed }
-    const span = Math.min(Math.max(1, opts.days ?? 30), 90)
+    const span = opts.todayOnly ? 0 : Math.min(Math.max(1, opts.days ?? 30), 90)
     const todays = await projectTodays(sc.c, on, opts.now ?? new Date())
     const known = on.filter((p) => (todays.get(p) ?? null) !== null)
     const partial = mods.failed || known.length < on.length
@@ -444,18 +450,26 @@ type LeafRow = { id: string; parent_id: string | null; project_id: string; actua
  * 프로젝트 행 v1(W5·W6) — 상태의 '오늘'은 워크스페이스 tz(판정 R1 — 전체 프로젝트 화면의 상태 배지와 같은 판정). 진척은 그 워크스페이스의 볼 수 있는
  * 프로젝트 잎만 끝까지 읽는다(.range — 전역 완료 조회 getProjectsCompletion 은 1,000행에서 잘리고 범위가 넓다). 즐겨찾기 표시를 위해 개인 설정을 늘 읽는다.
  */
-export async function getProjectRows(workspaceId: string, actor: Actor, opts: { q?: string; status?: ProjectLifecycleStatus; favoritesOnly?: boolean; cursor?: string | null; limit?: number } & Opts = {}):
-  Promise<{ ok: true; rows: ProjectRow[]; nextCursor: string | null } | { ok: false; error: string }> {
+export async function getProjectRows(workspaceId: string, actor: Actor, opts: { q?: string; status?: ProjectLifecycleStatus; ongoingOnly?: boolean; favoritesOnly?: boolean; cursor?: string | null; limit?: number } & Opts = {}):
+  Promise<{ ok: true; rows: ProjectRow[]; nextCursor: string | null; counts?: { active: number; overdue: number } } | { ok: false; error: string }> {
   const limit = Math.min(Math.max(1, opts.limit ?? 20), LIMIT_MAX)
   const base = await projectRowsBase(workspaceId, actor, opts.client, opts.now, opts.t, opts.q?.trim() ?? '')
   if (!base.ok) return base
   // 상태로 거르는데 오늘을 모르면 모든 행이 '모름'이라 거른 결과가 빈 목록으로 위장된다 — 실패로 알린다(3원칙 ①)
-  if (!base.todayKnown && opts.status) return { ok: false, error: '프로젝트를 불러오지 못했습니다.' }
+  if (!base.todayKnown && (opts.status || opts.ongoingOnly)) return { ok: false, error: '프로젝트를 불러오지 못했습니다.' }
+  // 종료 여부가 불확실한 상태에서 홈에 기한 초과 0건이나 잘못된 진행 건수를 표시하지 않는다.
+  if (opts.ongoingOnly && base.rows.some((p) => p.progress === null)) return { ok: false, error: '프로젝트 진척을 확인하지 못했습니다.' }
   if (!base.prefsKnown && opts.favoritesOnly) return { ok: false, error: '즐겨찾기를 불러오지 못했습니다.' }
-  const all = base.rows.filter((p) => (!opts.status || p.status === opts.status) && (!opts.favoritesOnly || p.isFavorite))
+  const all = base.rows.filter((p) => (!opts.status || p.status === opts.status) && (!opts.favoritesOnly || p.isFavorite)
+    && (!opts.ongoingOnly || p.status === 'active' || p.status === 'overdue'))
+  // 홈 미리보기에서 종료일을 넘긴 미완료 프로젝트가 잘리지 않도록 쪽 나눔 전에 정렬한다.
+  if (opts.ongoingOnly) all.sort((a, b) => Number(b.status === 'overdue') - Number(a.status === 'overdue'))
   const start = opts.cursor ? all.findIndex((p) => p.id === opts.cursor) + 1 : 0
   const slice = all.slice(start, start + limit)
-  return { ok: true, rows: slice, nextCursor: start + limit < all.length ? slice[slice.length - 1].id : null }
+  const result = { ok: true as const, rows: slice, nextCursor: start + limit < all.length ? slice[slice.length - 1].id : null }
+  if (!opts.ongoingOnly) return result
+  const overdue = all.filter((p) => p.status === 'overdue').length
+  return { ...result, counts: { active: all.length - overdue, overdue } }
 }
 
 /**

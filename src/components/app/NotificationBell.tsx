@@ -71,7 +71,7 @@ export function NotificationBell() {
     <div className="relative">
       <Tooltip label={t('chrome.notifications')} side="bottom" disabled={open}>
         <button ref={triggerRef} type="button" onClick={toggle} aria-haspopup="dialog" aria-expanded={open} aria-label={t('chrome.notifications')}
-          className="relative rounded-(--radius-control) p-2 text-fg-secondary hover:bg-surface-hover hover:text-fg">
+          className="relative flex size-11 items-center justify-center rounded-(--radius-control) sm:size-9 text-fg-secondary hover:bg-surface-hover hover:text-fg">
           <Bell size={16} aria-hidden />
           {badge > 0 && (
             <span data-bell-badge className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-action px-1 text-xs font-bold text-action-fg ring-2 ring-surface">{badge}</span>
@@ -79,7 +79,7 @@ export function NotificationBell() {
         </button>
       </Tooltip>
       {open && (
-        <div ref={panelRef} role="dialog" aria-label={t('chrome.notifications')} className="absolute right-0 top-full z-(--z-popover) mt-1 w-80 overflow-hidden rounded-(--radius-panel) border border-border bg-surface-raised shadow-(--shadow-popover)">
+        <div ref={panelRef} role="dialog" aria-label={t('chrome.notifications')} className="fixed inset-x-3 top-12 z-(--z-popover) mt-1 max-h-[calc(100dvh-4rem)] overflow-y-auto sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:w-80 rounded-(--radius-panel) border border-border bg-surface-raised shadow-(--shadow-popover)">
           <InboxPanel
             items={inbox} derived={visibleNotifs} unreadAnnouncements={unreadAnn}
             projectId={projectId} loading={inboxLoading || notifLoading} failed={inboxFailed}

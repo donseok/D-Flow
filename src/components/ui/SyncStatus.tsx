@@ -50,11 +50,11 @@ export function SyncStatus({ className = '', timeZone }: { className?: string; t
       <div
         role="status"
         aria-live="polite"
-        className={`flex items-center gap-1.5 text-xs text-neutral-weak ${className}`}
+        className={`flex items-center gap-1.5 text-xs text-warning ${className}`}
         title={t('ui.sync.offlineTitle')}
       >
-        <WifiOff size={14} className="text-neutral-weak" aria-hidden="true" />
-        <span>{t('ui.sync.offline')}{timeStr ? t('ui.sync.lastChecked').replace('{time}', timeStr) : ''}</span>
+        <WifiOff size={14} className="shrink-0 text-warning" aria-hidden="true" />
+        <span>{t('ui.sync.offline')}{timeStr && <span className="sr-only sm:not-sr-only">{t('ui.sync.lastChecked').replace('{time}', timeStr)}</span>}</span>
       </div>
     )
   }
@@ -82,7 +82,7 @@ export function SyncStatus({ className = '', timeZone }: { className?: string; t
         aria-live="polite"
         className={`flex items-center gap-1.5 text-xs text-fg-secondary ${className}`}
       >
-        <Loader2 size={13} className="animate-spin text-neutral-weak" aria-hidden="true" />
+        <Loader2 size={13} className="animate-spin text-fg-secondary" aria-hidden="true" />
         <span>{t('ui.sync.saving')}</span>
       </div>
     )
@@ -97,7 +97,7 @@ export function SyncStatus({ className = '', timeZone }: { className?: string; t
         className={`flex items-center gap-1.5 text-xs text-fg-secondary ${className}`}
         title={t('ui.sync.editingTitle')}
       >
-        <PencilLine size={13} className="text-neutral-weak" aria-hidden="true" />
+        <PencilLine size={13} className="text-fg-secondary" aria-hidden="true" />
         <span>{t('ui.sync.editing').replace('{n}', String(summary.editingCount))}</span>
       </div>
     )

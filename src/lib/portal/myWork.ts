@@ -3,7 +3,7 @@ export type MyWorkKind = 'wbs' | 'issue' | 'approval' | 'meeting'
 export const MY_WORK_KINDS: readonly MyWorkKind[] = ['wbs', 'issue', 'approval', 'meeting']
 export interface MyWorkRow {
   kind: MyWorkKind; id: string; title: string; projectId: string; projectName: string
-  due: string | null; overdueDays: number | null; status: string; href: string
+  due: string | null; overdueDays: number | null; dueToday?: boolean; status: string; href: string
   /** 이슈의 심각도 code(이슈 행만) — 내 이슈 위젯이 정렬·표시에 쓴다 */
   severity?: string | null
 }

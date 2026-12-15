@@ -40,7 +40,7 @@ export default async function AccountPage() {
       currentWorkspace={ws ? { id: ws.id, name: ws.name } : null}
       currentWorkspaceError={!cur.ok || wsPrefs === null}
       startPage={wsPrefs?.startPage ?? null}
-      projectsView={acc?.projectsView === 'cards' ? 'cards' : 'rows'}
+      projectsView={acc === null ? 'rows' : acc.projectsView}
       notif={acc ? (acc.notif ?? {}) : null}
       workspaceOff={workspaceOff}
     />

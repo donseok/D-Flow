@@ -5,7 +5,7 @@
  */
 import { isPortalWidgetId, parsePortalLayout, type PortalLayout, type PortalWidgetId } from './widgets'
 
-/** 프로젝트 목록 보기(계정 키 projectsView) — 기본은 행 목록 */
+/** 프로젝트 목록 보기(계정 키 projectsView) — 저장한 선택이 없으면 데스크톱은 행, 좁은 화면은 카드 */
 export const PROJECTS_VIEWS = ['rows', 'cards'] as const
 export type ProjectsView = (typeof PROJECTS_VIEWS)[number]
 export const DEFAULT_PROJECTS_VIEW: ProjectsView = 'rows'

@@ -27,16 +27,15 @@ export function MyWorkTabNav({
   ]
 
   return (
-    <div role="tablist" aria-label={t('portalUi.tabs.aria')} className="flex border-b border-border gap-6">
+    <nav aria-label={t('portalUi.tabs.aria')} className="flex border-b border-border gap-6">
       {tabs.map((tab) => {
         const active = currentTab === tab.id
         return (
           <Link
             key={tab.id}
-            role="tab"
             href={wsHref(slug, 'my-work', { tab: tab.id === 'work' ? null : tab.id })}
-            aria-selected={active}
-            className={`flex items-center gap-1.5 pb-2.5 text-sm font-medium border-b-2 transition-colors ${
+            aria-current={active ? 'page' : undefined}
+            className={`flex min-h-11 items-center gap-1.5 text-sm font-medium border-b-2 transition-colors ${
               active
                 ? 'border-action text-fg font-semibold'
                 : 'border-transparent text-fg-secondary hover:text-fg'
@@ -44,14 +43,14 @@ export function MyWorkTabNav({
           >
             <span>{tab.label}</span>
             {tab.count !== undefined && tab.count > 0 && (
-              <span className="rounded-full bg-surface-subtle px-1.5 py-0.5 text-xs text-fg-secondary">
+              <span className="tabular-nums text-sm text-fg-secondary">
                 {tab.count}
               </span>
             )}
           </Link>
         )
       })}
-    </div>
+    </nav>
   )
 }
 
@@ -62,7 +61,7 @@ export function MyWorkInboxView() {
 
   const onItemClick = (item: InboxItem) => {
     const snapshot = inbox
-    setInbox((ns) => ns.map((n) => (n.recipientId === item.recipientId ? { ...n, read: true } : n)))
+    setInbox((ns) => ns.map((n) => (n.recipientId === item.recipientId ? { ...n, read: true, seen: true } : n)))
     markInboxItemRead(item.recipientId)
       .then((r) => {
         if (!r.ok) setInbox(snapshot)
@@ -76,7 +75,7 @@ export function MyWorkInboxView() {
 
   const onMarkAllRead = () => {
     const snapshot = inbox
-    setInbox((ns) => ns.map((n) => ({ ...n, read: true })))
+    setInbox((ns) => ns.map((n) => ({ ...n, read: true, seen: true })))
     markAllInboxRead()
       .then((r) => {
         if (!r.ok) setInbox(snapshot)

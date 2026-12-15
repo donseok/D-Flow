@@ -11,6 +11,18 @@ let root: Root, host: HTMLDivElement
 beforeEach(async () => { h.queue.mockReset(); h.flush.mockReset(); h.refresh.mockReset(); host=document.createElement('div'); document.body.append(host); root=createRoot(host); await act(async () => root.render(<ProjectsViewToggle view="rows" />)) })
 afterEach(() => { act(() => root.unmount()); host.remove() })
 describe('프로젝트 보기 전환', () => {
+  it('좁은 화면에서만 카드를 기본값으로 사용하고 계정의 명시적 선택을 우선한다', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+    try {
+      await act(async () => root.render(<ProjectsViewToggle />))
+      expect(host.querySelectorAll('button')[1].getAttribute('aria-pressed')).toBe('true')
+      await act(async () => root.render(<ProjectsViewToggle view="rows" />))
+      expect(host.querySelectorAll('button')[0].getAttribute('aria-pressed')).toBe('true')
+      expect(h.queue).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
   it('계정 키를 저장 완료한 뒤 갱신한다', async () => {
     let finish!: (ok: boolean) => void
     h.flush.mockReturnValue(new Promise(r => { finish = r }))

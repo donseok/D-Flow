@@ -8,18 +8,18 @@ import type { PortalWidgetId } from '@/lib/portal/widgets'
  */
 export function WidgetFrame({ id, title, more, tabs, note, children }: {
   id: PortalWidgetId; title: string
-  more?: { href: string; label: string }; tabs?: ReactNode
+  more?: { href: string; label: ReactNode }; tabs?: ReactNode
   /** 머리 오른쪽의 요약 한 줄(건수 등) */
   note?: ReactNode; children: ReactNode
 }) {
   return (
     <section data-widget={id} aria-labelledby={`widget-${id}`} className="h-full min-w-0 rounded-(--radius-panel) border border-border bg-surface p-5 shadow-(--shadow-card)">
-      <div className="mb-3 flex flex-wrap items-center gap-2">
+      <div className="portal-heading">
         <h2 id={`widget-${id}`} className="text-section text-fg">{title}</h2>
         {tabs}
         <span className="ml-auto flex items-center gap-3">
           {note && <span className="text-meta tabular-nums text-fg-secondary">{note}</span>}
-          {more && <Link href={more.href} className="text-meta font-semibold text-action hover:underline">{more.label}</Link>}
+          {more && <Link href={more.href} className="portal-link">{more.label}</Link>}
         </span>
       </div>
       {children}

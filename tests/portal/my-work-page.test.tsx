@@ -12,7 +12,7 @@ import { makeActor } from '../fixtures/actor'
 const WS = { id: '00000000-0000-0000-7e57-0000000016e1', slug: 'acme', name: 'Acme' }
 const row = { kind: 'issue', id: 'i1', title: '로그인 오류', projectId: 'p1', projectName: 'Apollo', due: '2026-09-30', overdueDays: 1, status: 'open', href: '/p/p1/issues?focus=i1' }
 /** 그 href 의 <a> 가 aria-current="page" 인가(속성 순서 무관) */
-const current = (html: string, href: string) => (html.match(/<a\b[^>]*>/g) ?? []).some((a) => a.includes(`href="${href}"`) && a.includes('aria-current="page"'))
+const current = (html: string, href: string) => (html.match(/<nav[^>]*aria-label="종류"[^>]*>[\s\S]*?<\/nav>/)?.[0].match(/<a\b[^>]*>/g) ?? []).some((a) => a.includes(`href="${href}"`) && a.includes('aria-current="page"'))
 const render = async (q: Record<string, string>) => renderToString(await MyWork({ params: Promise.resolve({ slug: 'acme' }), searchParams: Promise.resolve(q) }))
 beforeEach(() => {
   vi.clearAllMocks()
@@ -64,11 +64,23 @@ describe('내 업무', () => {
     h.getMyWork.mockResolvedValue({ ok: false, error: 'x' })
     expect(await render({})).toMatch(/role="alert"/)
   })
-  it('행 — 종류 아이콘 + 읽히는 종류 글, 지난 기한은 색만이 아니라 글자로', async () => {
+  it('행 — 화면과 보조 기술에 유형 표시, 지난 기한은 색만이 아니라 글자로', async () => {
     const html = await render({})
-    expect(html).toContain('<span class="sr-only">이슈</span>')
+    expect(html).toContain('<span class="work-kind">이슈</span>')
     expect(html).toContain('1일 지남')
     expect(html).toContain('href="/p/p1/issues?focus=i1"')
+  })
+  it('옛 검토 링크도 검토 대기 메뉴를 활성화하고 검토만 불러온다', async () => {
+    const html = await render({ kind: 'approval' })
+    expect(html).toMatch(/<a [^>]*aria-current="page"[^>]*href="\/w\/acme\/my-work\?tab=review"|<a [^>]*href="\/w\/acme\/my-work\?tab=review"[^>]*aria-current="page"/)
+    expect(h.getMyWork).toHaveBeenCalledWith(WS.id, expect.anything(), expect.objectContaining({ kinds: ['approval'] }))
+  })
+  it('지연 필터와 쪽 이동을 유지한다', async () => {
+    h.getMyWork.mockResolvedValue({ ok: true, rows: [row], nextCursor: 'c2', failedKinds: [] })
+    const html = await render({ due: 'overdue' })
+    expect(h.getMyWork).toHaveBeenCalledWith(WS.id, expect.anything(), expect.objectContaining({ overdueOnly: true }))
+    expect(current(html, '/w/acme/my-work?due=overdue')).toBe(true)
+    expect(html).toContain('href="/w/acme/my-work?due=overdue&amp;cursor=c2"')
   })
   it('원천 일부 실패는 받은 행과 함께 알린다(failedKinds)', async () => {
     h.getMyWork.mockResolvedValue({ ok: true, rows: [row], nextCursor: null, failedKinds: ['issue'] })

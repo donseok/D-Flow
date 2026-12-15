@@ -2,14 +2,14 @@
 export const authKo = {
   // 소개(lg 이상의 왼쪽 카드)
   'login.pill': '프로젝트 관리',
-  'login.intro1': '작업 계획·일정·팀을 하나의 흐름으로.',
-  'login.intro2': '프로젝트의 시작부터 완료까지 선명하게.',
+  'login.intro1': '프로젝트별로 작업과 담당자를 정하고',
+  'login.intro2': '일정과 진행 상황을 한곳에서 확인하세요.',
   'login.feature.wbs': '작업 계획',
-  'login.feature.wbsSub': '작업분류체계',
+  'login.feature.wbsSub': '담당자와 기한 지정',
   'login.feature.gantt': '간트 차트',
-  'login.feature.ganttSub': '일정 관리',
-  'login.feature.team': '팀',
-  'login.feature.teamSub': '팀 협업',
+  'login.feature.ganttSub': '작업별 일정 비교',
+  'login.feature.team': '팀 협업',
+  'login.feature.teamSub': '회의록과 이슈 공유',
   // 폼
   'login.lead': '이메일과 비밀번호로 로그인하세요.',
   'login.email': '이메일',

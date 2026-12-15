@@ -3,10 +3,10 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Sparkles, Mail, Lock, Eye, EyeOff, LogIn } from 'lucide-react'
+import { Mail, Lock, Eye, EyeOff, LogIn } from 'lucide-react'
 import { createBrowserClient } from '@/lib/supabase/client'
 import { BRAND } from '@/lib/branding'
-import { BrandGlyph } from '@/components/ui/BrandMark'
+import { BrandMark } from '@/components/ui/BrandMark'
 import { useLocale } from '@/components/providers/LocaleProvider'
 import { useLoginEnv } from '@/components/login/LoginEnv'
 import { recoveryFragment } from '@/lib/auth/recoveryLink'
@@ -65,48 +65,34 @@ export default function Login() {
   }
 
   return (
-    <div className="flex min-h-screen bg-canvas text-fg">
-      {/* ── 좌측 소개(lg 이상) ─────────────────────────────── */}
-      <div className="hidden flex-1 items-center justify-center lg:flex">
-        <div className="mx-10 flex h-[calc(100vh-5rem)] w-full max-w-xl flex-col items-center justify-center rounded-(--radius-panel) border border-border bg-surface shadow-(--shadow-card) p-12">
-          <div className="mx-auto mb-8 w-fit">
-            <BrandGlyph size={80} />
-          </div>
-          <div className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-border bg-surface-subtle px-3.5 py-1.5 text-meta font-semibold text-fg-secondary">
-            <Sparkles className="h-3.5 w-3.5 text-action" aria-hidden />
-            {t('login.pill')}
-          </div>
-          <p className="mt-6 text-center text-title text-fg">{BRAND.tagline}</p>
-          <p className="mx-auto mt-5 max-w-sm text-center text-body text-fg-secondary">
-            {t('login.intro1')}
-            <br />
-            {t('login.intro2')}
-          </p>
-          {/* 설명일 뿐 누르는 것이 아니다 — 카드 모양(테두리·배경)을 주지 않고 세로 선으로만 나눈다 */}
-          <div className="mx-auto mt-10 grid max-w-sm grid-cols-3 divide-x divide-border border-t border-border pt-6">
+    <div data-login className="flex min-h-dvh bg-surface text-fg">
+      <div className="hidden flex-1 items-center justify-center border-r border-border bg-canvas px-12 lg:flex">
+        <div className="w-full max-w-sm py-12">
+          <BrandMark productName={BRAND.productName} size={44} workspaceId={null} hasMark={false} withWordmark />
+          <p className="mt-10 text-kpi text-fg">{BRAND.tagline}</p>
+          <p className="mt-4 text-body text-fg-secondary">{t('login.intro1')}<br />{t('login.intro2')}</p>
+          <dl className="mt-10 divide-y divide-border border-y border-border">
             {FEATURES.map(f => (
-              <div key={f.title} className="px-3 text-center">
-                <p className="text-section text-fg">{t(f.title)}</p>
-                <p className="mt-1 text-meta text-fg-secondary">{t(f.sub)}</p>
+              <div key={f.title} className="flex items-center justify-between py-3">
+                <dt className="text-body font-semibold">{t(f.title)}</dt>
+                <dd className="text-body text-fg-secondary">{t(f.sub)}</dd>
               </div>
             ))}
-          </div>
-          {BRAND.copyright && <div className="mt-auto pt-6 text-meta text-fg-muted">{BRAND.copyright}</div>}
+          </dl>
         </div>
       </div>
 
       {/* ── 로그인 폼 ────────────────────────────────────── */}
-      <div className="flex flex-1 items-center justify-center px-6 py-12">
-        <div className="w-full max-w-md">
-          <div className="mb-8 flex flex-col items-center gap-3 text-center lg:items-start lg:text-left">
-            <span className="lg:hidden"><BrandGlyph size={56} /></span>
-            <h1 className="text-kpi text-fg">{BRAND.productName}</h1>
-            {/* env 태그라인 — lg 이상은 소개 카드가 보인다(스펙 E14 "env 브랜드는 그대로") */}
+      <div className="flex flex-1 items-center justify-center px-6 py-10">
+        <div className="w-full max-w-sm">
+          <div className="mb-7 flex flex-col items-start gap-3">
+            <span className="lg:hidden"><BrandMark productName={BRAND.productName} size={36} workspaceId={null} hasMark={false} withWordmark /></span>
             <p className="text-body text-fg-secondary lg:hidden">{BRAND.tagline}</p>
+            <h1 className="text-title">{t('login.submit')}</h1>
             <p className="text-body text-fg-secondary">{t('login.lead')}</p>
           </div>
 
-          <div className="w-full rounded-(--radius-panel) border border-border bg-surface shadow-(--shadow-card) p-6 sm:p-8">
+          <div className="w-full">
             <form onSubmit={submit} className="space-y-4">
               <div>
                 <label htmlFor="email" className="mb-2 block text-meta font-semibold text-fg-secondary">{t('login.email')}</label>
@@ -176,6 +162,7 @@ export default function Login() {
                 {t(mailReset ? 'login.helpWithMail' : 'login.helpNoMail')}
               </p>
             </form>
+            {BRAND.copyright && <p className="mt-10 text-center text-meta text-fg-muted">{BRAND.copyright}</p>}
           </div>
         </div>
       </div>

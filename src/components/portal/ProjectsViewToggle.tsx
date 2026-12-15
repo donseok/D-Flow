@@ -4,7 +4,10 @@ import { reloadPortalPage } from '@/lib/portal/reload'
 import { flushUiPrefs, queueUiPref } from '@/lib/prefs/debouncedSave'
 import type { ProjectsView } from '@/lib/portal/prefs'
 import { useLocale } from '@/components/providers/LocaleProvider'
-export function ProjectsViewToggle({ view }: { view: ProjectsView }) {
+import { useProjectsView } from './useProjectsView'
+
+export function ProjectsViewToggle({ view: preference }: { view?: ProjectsView }) {
+  const view = useProjectsView(preference)
   const { t } = useLocale()
   const [selected, setSelected] = useState(view), [busy, setBusy] = useState(false), [error, setError] = useState(false)
   useEffect(() => { setSelected(view) }, [view])

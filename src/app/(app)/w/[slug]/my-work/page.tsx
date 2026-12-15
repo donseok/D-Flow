@@ -33,13 +33,14 @@ export default async function MyWorkPage({
   const scope = await loadWorkspaceScope(slug) // 첫 await — 비소속 404
   const q = await searchParams
 
-  const tab: MyWorkTabId = q.tab === 'review' || q.tab === 'inbox' ? q.tab : 'work'
+  const tab: MyWorkTabId = q.tab === 'inbox' ? 'inbox' : q.tab === 'review' || q.kind === 'approval' ? 'review' : 'work'
   const kinds =
     tab === 'review'
       ? ['approval' as MyWorkKind]
       : [...new Set((typeof q.kind === 'string' ? q.kind.split(',') : []).map((k) => k.trim()).filter(isKind))]
   const kindKey = kinds.length && tab !== 'review' ? kinds.join(',') : null // 정규화한 거르기
-  const dueToday = q.due === 'today'
+  const due = tab === 'work' && (q.due === 'today' || q.due === 'overdue') ? q.due : null
+  const dueToday = due === 'today'
   const cursor = typeof q.cursor === 'string' ? q.cursor : null
 
   const res =
@@ -49,6 +50,7 @@ export default async function MyWorkPage({
           cursor,
           limit: 50,
           dueToday,
+          ...(due === 'overdue' && { overdueOnly: true }),
         }))
       : null
 
@@ -60,32 +62,26 @@ export default async function MyWorkPage({
     } catch {}
   }
 
-  /** 칩 — 그 쿼리와 정확히 같을 때만 현재(aria-current) */
-  const chip = (k: string | null, due: boolean, label: string) => (
-    <Link
-      key={label}
-      href={wsHref(scope.ws.slug, 'my-work', { kind: k, due: due ? 'today' : null })}
-      aria-current={kindKey === k && dueToday === due ? 'page' : undefined}
-      className={`chip ${
-        kindKey === k && dueToday === due ? 'bg-surface-selected text-fg' : 'text-fg-secondary'
-      }`}
-    >
+  const filter = (kind: string | null, when: typeof due, label: string) => (
+    <Link key={label} href={wsHref(scope.ws.slug, 'my-work', { kind, due: when })}
+      aria-current={kindKey === kind && due === when ? 'page' : undefined}>
       {label}
     </Link>
   )
 
   return (
-    <PageFrame
+    <PageFrame width="portal"
       header={<PageHeader title={t('nav.myWork')} />}
       toolbar={
-        <div className="space-y-3">
+        <div className="space-y-1">
           <MyWorkTabNav slug={scope.ws.slug} currentTab={tab} reviewCount={reviewCount} />
           {tab === 'work' && (
-            <nav aria-label={t('pages.myWork.kindNav')} className="flex flex-wrap gap-2">
-              {chip(null, false, t('pages.myWork.chipAll'))}
-              {chip('wbs,issue', false, t('pages.myWork.chipMine'))}
-              {chip(null, true, t('pages.myWork.chipDueToday'))}
-              {MY_WORK_KINDS.map((k) => chip(k, false, t(KIND_LABEL_KEY[k])))}
+            <nav aria-label={t('pages.myWork.kindNav')} className="portal-filters portal-work-filters">
+              {filter(null, null, t('pages.myWork.chipAll'))}
+              {filter('wbs,issue', null, t('pages.myWork.chipMine'))}
+              {filter(null, 'today', t('pages.myWork.chipDueToday'))}
+              {filter(null, 'overdue', t('portalUi.widget.dueOverdue'))}
+              {MY_WORK_KINDS.filter((k) => k !== 'approval').map((k) => filter(k, null, t(KIND_LABEL_KEY[k])))}
             </nav>
           )}
         </div>
@@ -103,7 +99,7 @@ export default async function MyWorkPage({
                 ? t('pages.myWork.emptyReview')
                 : dueToday
                 ? t('pages.myWork.emptyDueToday')
-                : t('pages.myWork.empty')
+                : due === 'overdue' ? t('portalUi.overview.noLate') : t('pages.myWork.empty')
             }
           />
           {res.nextCursor && (
@@ -111,7 +107,7 @@ export default async function MyWorkPage({
               href={wsHref(scope.ws.slug, 'my-work', {
                 tab: tab === 'review' ? 'review' : null,
                 kind: kindKey,
-                due: dueToday ? 'today' : null,
+                due,
                 cursor: res.nextCursor,
               })}
               className={buttonClass('ghost')}

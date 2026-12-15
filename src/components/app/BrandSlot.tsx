@@ -12,5 +12,8 @@ export function BrandSlot({ brand, compact }: { brand: ShellBrand; compact: bool
       </span>
     )
   }
-  return <BrandMark productName={brand.productName} hasMark={brand.hasMark} workspaceId={brand.workspaceId} size={28} />
+  return <>
+    <BrandMark productName={brand.productName} hasMark={brand.hasMark} workspaceId={brand.workspaceId} size={28} />
+    {!compact && <span className="ml-2 max-w-32 self-center truncate text-[17px] font-bold tracking-tight">{brand.productName}</span>}
+  </>
 }

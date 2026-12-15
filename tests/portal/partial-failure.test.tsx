@@ -34,7 +34,7 @@ const admin = makeActor({ workspaceRoles: new Map([[WS.id, 'member']]), projectR
 const member = makeActor({ workspaceRoles: new Map([[WS.id, 'member']]), projectRoles: new Map([[P, 'member']]), projectWorkspace: new Map([[P, WS.id]]) })
 const ok = <T,>(rows: T[]) => ({ ok: true, rows })
 const allOn = new Set(['agents', 'meetings', 'minutes', 'announcements'])
-const summary = (review: number) => ({ mine: { ok: true, count: 3 }, review: { ok: true, count: review }, dueToday: { ok: true, count: 0 } })
+const summary = (review: number) => ({ mine: { ok: true, count: 3 }, review: { ok: true, count: review }, overdue: { ok: true, count: 1 }, dueToday: { ok: true, count: 0 } })
 const cfgWith = (value: unknown, status = 'set') => ({ workspaceId: WS.id, revision: 1, keys: { 'portal.widgets': status === 'invalid' ? { status, error: '깨짐' } : { status, value } } })
 beforeEach(() => {
   for (const f of Object.values(h)) f.mockReset()
@@ -94,7 +94,7 @@ describe('포털 v1 — 위젯별 부분 실패(⑥)', () => {
     expect(widget(html, 'announcements')).toContain('data-status-kind="partial_error"')
   })
   it('요약 칸의 독립 실패 — "—" 와 title 에 사유, 나머지 칸은 수', async () => {
-    h.summary.mockResolvedValue({ mine: { ok: false, reason: '일부 항목(이슈)을 불러오지 못했습니다' }, review: { ok: true, count: 1 }, dueToday: { ok: true, count: 2 } })
+    h.summary.mockResolvedValue({ mine: { ok: false, reason: '일부 항목(이슈)을 불러오지 못했습니다' }, review: { ok: true, count: 1 }, overdue: { ok: true, count: 1 }, dueToday: { ok: true, count: 2 } })
     const html = await render()
     expect(html).toMatch(/data-summary="mine"[^>]*title="일부 항목\(이슈\)을 불러오지 못했습니다"[\s\S]*?—/)
     expect(html).toMatch(/data-summary="dueToday"[\s\S]*?>2</)
@@ -103,11 +103,13 @@ describe('포털 v1 — 위젯별 부분 실패(⑥)', () => {
   it('요약 칸의 링크 — 내 업무의 그 거르기로(W7)', async () => {
     const html = await render()
     expect(html).toMatch(/data-summary="mine"[^>]*href="\/w\/acme\/my-work\?kind=wbs%2Cissue"|href="\/w\/acme\/my-work\?kind=wbs%2Cissue"[^>]*data-summary="mine"/)
-    expect(html).toMatch(/href="\/w\/acme\/my-work\?due=today"/)
+    expect(html).toContain('href="/w/acme?due=today"')
+    expect(html).toContain('href="/w/acme/my-work?tab=review"')
+    expect(html).not.toContain('kind=approval')
   })
   it('검토 권한이 없는 사용자 — review 위젯도 검토 칸도 없다(검토 수가 HTML 에 없다)', async () => {
     h.scope.mockResolvedValue({ ws: WS, actor: member, degraded: false, role: 'member' })
-    h.summary.mockResolvedValue({ mine: { ok: true, count: 3 }, review: { ok: true, count: 0 }, dueToday: { ok: true, count: 0 } })
+    h.summary.mockResolvedValue({ mine: { ok: true, count: 3 }, review: { ok: true, count: 0 }, overdue: { ok: true, count: 1 }, dueToday: { ok: true, count: 0 } })
     const html = await render()
     expect(html).not.toContain('data-widget="review"'); expect(html).not.toContain('data-summary="review"'); expect(html).not.toContain('검토 대기')
     expect(h.reviewRows).not.toHaveBeenCalled()
@@ -148,8 +150,8 @@ describe('포털 v1 — 머리·설정·구성·탭', () => {
   it('머리 meta 에 날짜와 워크스페이스 시간대 이름(viewTimezone — 판정 R1), h1 하나', async () => {
     const html = await render()
     expect(h.tz).toHaveBeenCalledWith(WS.id)
-    expect(html).toMatch(/오늘의 업무 · \d+월 \d+일 [월화수목금토일]요일 · 시간대 Asia\/Seoul/)
-    expect(html.match(/<h1/g)).toHaveLength(1); expect(html).toMatch(/<h1[^>]*>홈<\/h1>/)
+    expect(html).toMatch(/\d+월 \d+일 [월화수목금토일]요일 · Asia\/Seoul/)
+    expect(html.match(/<h1/g)).toHaveLength(1); expect(html).toMatch(/<h1[^>]*>오늘의 업무<\/h1>/)
   })
   it('워크스페이스 달력이 손상이면 시간대를 지어내지 않는다 — 머리에 확인 불가', async () => {
     h.tz.mockResolvedValue({ ok: false, error: '시간대 이름이 아닙니다.', key: 'calendar.timezone' })
@@ -183,7 +185,7 @@ describe('포털 v1 — 머리·설정·구성·탭', () => {
   it('옛 숨김 값은 잃지 않는다 — 기본 배치에서 그 위젯이 빠지고(이행), 옛 "다시 보기" 줄은 없다', async () => {
     h.prefs.mockResolvedValue({ portalHiddenWidgets: ['announcements', 'upcoming'] })
     const html = await render()
-    expect(shown(html)).toEqual(['my_work', 'projects', 'review', 'recent_docs']); expect(html).not.toContain('숨긴 위젯')
+    expect(shown(html)).toEqual(['my_work', 'review', 'projects', 'recent_docs']); expect(html).not.toContain('숨긴 위젯')
     expect(h.ann).not.toHaveBeenCalled(); expect(h.upcoming).not.toHaveBeenCalled()
     expect(html).toContain('홈 구성')
   })
@@ -206,8 +208,27 @@ describe('포털 v1 — 머리·설정·구성·탭', () => {
     const html = await render()
     expect(shown(html)).toEqual([]); expect(html).toContain('홈에 올린 위젯이 없습니다'); expect(h.work).not.toHaveBeenCalled()
   })
-  it('업무 위젯 탭 — ?tab=mine 이면 작업·이슈만 읽고 탭에 aria-current, 검토자가 아니면 검토 탭이 없다', async () => {
+  it('기본 홈은 담당 업무 5건, 오늘 회의, 검토 2건과 진행·기한 초과 프로젝트를 조회하고 필터를 전체 보기로 잇는다', async () => {
+    const html = await render({ due: 'overdue' })
+    expect(h.work).toHaveBeenCalledWith(WS.id, admin, expect.objectContaining({ kinds: ['wbs', 'issue'], limit: 5, overdueOnly: true }))
+    expect(h.reviewRows).toHaveBeenCalledWith(WS.id, admin, expect.objectContaining({ limit: 2 }))
+    expect(h.upcoming).toHaveBeenCalledWith(WS.id, admin, expect.objectContaining({ todayOnly: true }))
+    expect(h.projects).toHaveBeenCalledWith(WS.id, admin, expect.objectContaining({ ongoingOnly: true }))
+    expect(current(html, '/w/acme?due=overdue')).toBe(true)
+    expect(html).toContain('href="/w/acme/my-work?due=overdue"')
+    const today = await render({ due: 'today' })
+    expect(current(today, '/w/acme?due=today')).toBe(true)
+    expect(today).toContain('href="/w/acme/my-work?due=today"')
+  })
+  it('기존 홈의 검토 탭을 북마크로 열어도 검토 업무만 표시한다', async () => {
+    const html = await render({ tab: 'review' })
+    expect(current(html, '/w/acme?tab=review')).toBe(true)
+    expect(h.work).toHaveBeenCalledWith(WS.id, admin, expect.objectContaining({ kinds: ['approval'] }))
+  })
+  it('개인 구성 업무 위젯 탭 — ?tab=mine 이면 작업·이슈만 읽고 탭에 aria-current, 검토자가 아니면 검토 탭이 없다', async () => {
+    h.prefs.mockResolvedValue({ portalLayout: { v: 1, items: [{ id: 'my_work', size: 'half' }], known: [] } })
     const html = await render({ tab: 'mine' })
+    expect(html).not.toContain('data-overview')
     expect(h.work).toHaveBeenCalledWith(WS.id, admin, expect.objectContaining({ kinds: ['wbs', 'issue'], limit: 20 }))
     expect(current(html, '/w/acme?tab=mine')).toBe(true); expect(current(html, '/w/acme?tab=all')).toBe(false)
     h.scope.mockResolvedValue({ ws: WS, actor: member, degraded: false, role: 'member' })
@@ -228,7 +249,7 @@ describe('포털 v1 — 머리·설정·구성·탭', () => {
     h.projects.mockResolvedValue({ ok: true, nextCursor: null, rows: [{ id: P, name: 'Apollo', description: null, status: 'active', statusReason: '완료 1/4',
       startDate: '2026-09-01', endDate: '2026-12-31', isFavorite: false, progress: { done: 1, total: 4 }, nextDue: '2026-10-09' }] })
     const w = widget(await render(), 'projects')
-    expect(w).toContain('Apollo'); expect(w).toContain('완료 1/4'); expect(w).toContain('진행중'); expect(w).toContain('다음 기한 2026-10-09')
+    expect(w).toContain('Apollo'); expect(w).toContain('완료 1/4'); expect(w).toContain('진행중'); expect(w).toContain('다음 기한 '); expect(w).toContain('2026-10-09')
     expect(w).toContain(`href="/p/${P}/dashboard"`)
   })
 })

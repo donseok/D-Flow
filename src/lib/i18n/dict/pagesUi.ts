@@ -40,8 +40,8 @@ export const pagesUiKo = {
   'pages.wbs.board.askWorkspaceAdmin': '워크스페이스 관리자에게 문의하세요.',
   'pages.wbs.board.modulesSettings': '모듈·메뉴 설정',
   // ── 워크스페이스 홈(/w/…) ──
-  'pages.home.meta': '오늘의 업무 · {date} · 시간대 {tz}',
-  'pages.home.metaNoTz': '오늘의 업무 · 시간대 확인 불가',
+  'pages.home.meta': '{date} · {tz}',
+  'pages.home.metaNoTz': '시간대 확인 불가',
   'pages.home.noActor': '권한 정보를 읽지 못해 홈을 그리지 못했습니다',
   'pages.home.toSettings': '설정으로',
   'pages.home.widgetConfigFailed': '홈 위젯 설정을 읽지 못해 기본 배치로 보입니다',

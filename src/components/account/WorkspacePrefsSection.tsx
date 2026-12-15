@@ -1,6 +1,7 @@
 'use client'
 
 import { useRef, useState, type KeyboardEvent } from 'react'
+import { useProjectsView } from '@/components/portal/useProjectsView'
 import { Check } from 'lucide-react'
 import type { UiPrefs } from '@/lib/domain/types'
 import { queueUiPref, queueWorkspacePref } from '@/lib/prefs/debouncedSave'
@@ -16,7 +17,8 @@ function PrefRadioGroup<T extends string>({ label, choices, initial, save }: {
   label: string; choices: readonly (readonly [T, DictKey])[]; initial: T; save: (value: T) => void
 }) {
   const { t } = useLocale()
-  const [value, setValue] = useState(initial)
+  const [selected, setValue] = useState<T>()
+  const value = selected ?? initial
   const refs = useRef<(HTMLButtonElement | null)[]>([])
   function select(next: T) {
     if (next === value) return
@@ -41,9 +43,10 @@ export function WorkspacePrefsSection({ currentWorkspace, currentWorkspaceError,
   currentWorkspace: { id: string; name: string } | null
   currentWorkspaceError: boolean
   startPage: UiPrefs['startPage'] | null
-  projectsView: 'rows' | 'cards'
+  projectsView?: 'rows' | 'cards'
 }) {
   const { t } = useLocale()
+  const view = useProjectsView(projectsView)
   return <>
     <section className="card p-5 sm:p-6">
       <h2 className="text-sm font-semibold text-fg">{t('account.ws.current')}</h2>
@@ -57,7 +60,7 @@ export function WorkspacePrefsSection({ currentWorkspace, currentWorkspaceError,
     </section>
     <section className="card p-5 sm:p-6">
       <h2 className="text-sm font-semibold text-fg">{t('account.view.title')}</h2>
-      <div className="mt-3 max-w-sm"><PrefRadioGroup label={t('account.view.label')} choices={PROJECT_VIEWS} initial={projectsView} save={value => queueUiPref({ projectsView: value })} /></div>
+      <div className="mt-3 max-w-sm"><PrefRadioGroup label={t('account.view.label')} choices={PROJECT_VIEWS} initial={view} save={value => queueUiPref({ projectsView: value })} /></div>
     </section>
   </>
 }

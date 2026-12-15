@@ -39,7 +39,7 @@ export function PageFrame({ header, toolbar, variant = 'document', width = 'full
     )
   }
   return (
-    <div ref={rootRef} data-frame="document" style={base} className={`mx-auto w-full ${WIDTH[width]}`}>
+    <div ref={rootRef} data-frame="document" data-portal={width === 'portal' || undefined} style={base} className={`mx-auto w-full ${WIDTH[width]}`}>
       {header}
       {toolbar && <div ref={barRef} data-frame-toolbar className="sticky top-0 z-(--z-sticky) bg-canvas py-2">{toolbar}</div>}
       <div data-frame-body>{children}</div>

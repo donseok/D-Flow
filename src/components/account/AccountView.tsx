@@ -17,7 +17,7 @@ import { useLocale } from '@/components/providers/LocaleProvider'
  * '화면' 카드(언어·테마 선택)는 한국어 전용·라이트 전용 결정(2026-10-10)으로 남는 항목이 없어 카드째 뺐다.
  * HeaderChrome 드롭다운의 비밀번호 변경 진입은 이 화면으로 이동했다(ChangePasswordModal 재사용).
  */
-export function AccountView({ email, displayName, projects, currentWorkspace = null, currentWorkspaceError = false, startPage = null, projectsView = 'rows', tokenWorkspaces = [], tokenWorkspaceError = false, notif = {}, workspaceOff = {} }: {
+export function AccountView({ email, displayName, projects, currentWorkspace = null, currentWorkspaceError = false, startPage = null, projectsView, tokenWorkspaces = [], tokenWorkspaceError = false, notif = {}, workspaceOff = {} }: {
   email: string | null
   displayName: string | null
   projects: { id: string; name: string; workspace_id?: string }[]

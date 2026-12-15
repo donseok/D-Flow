@@ -60,7 +60,7 @@ afterEach(async () => {
 })
 
 describe('MyWorkTabNav & MyWorkInboxView (개정 §5.9.1, SPU2)', () => {
-  it('MyWorkTabNav는 3단 탭을 렌더링하고 활성 탭에 aria-selected=true를 부여한다', async () => {
+  it('MyWorkTabNav는 세 링크를 렌더링하고 현재 페이지에 aria-current를 부여한다', async () => {
     await act(async () => {
       root.render(
         <MyWorkTabNav
@@ -71,7 +71,7 @@ describe('MyWorkTabNav & MyWorkInboxView (개정 §5.9.1, SPU2)', () => {
       )
     })
 
-    const tabs = document.querySelectorAll('[role="tab"]')
+    const tabs = document.querySelectorAll('nav a')
     expect(tabs).toHaveLength(3)
 
     const workTab = tabs[0]
@@ -79,14 +79,14 @@ describe('MyWorkTabNav & MyWorkInboxView (개정 §5.9.1, SPU2)', () => {
     const inboxTab = tabs[2]
 
     expect(workTab.textContent).toContain('내 업무')
-    expect(workTab.getAttribute('aria-selected')).toBe('false')
+    expect(workTab.getAttribute('aria-current')).toBeNull()
 
     expect(reviewTab.textContent).toContain('검토 대기')
     expect(reviewTab.textContent).toContain('3') // 뱃지 수치
-    expect(reviewTab.getAttribute('aria-selected')).toBe('true')
+    expect(reviewTab.getAttribute('aria-current')).toBe('page')
 
     expect(inboxTab.textContent).toContain('알림')
-    expect(inboxTab.getAttribute('aria-selected')).toBe('false')
+    expect(inboxTab.getAttribute('aria-current')).toBeNull()
   })
 
   it('MyWorkInboxView는 알림 목록을 렌더링한다', async () => {

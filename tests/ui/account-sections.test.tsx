@@ -33,6 +33,18 @@ describe('/account 구역과 선호 범위', () => {
     await act(async () => radio('프로젝트 목록').click())
     expect(h.ws).toHaveBeenCalledWith(WS.id, { startPage: 'projects' }); expect(h.ui).not.toHaveBeenCalled()
   })
+  it('선택이 없으면 좁은 화면에서 프로젝트 목록과 같은 카드 보기를 표시한다', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+    try {
+      await mount({ projectsView: undefined })
+      expect(radio('카드').getAttribute('aria-checked')).toBe('true')
+      expect(h.ui).not.toHaveBeenCalled()
+      await mount({ projectsView: 'rows' })
+      expect(radio('카드').getAttribute('aria-checked')).toBe('false')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
   it('목록 보기는 계정 키로 저장한다', async () => {
     await mount()
     await act(async () => radio('카드').click())

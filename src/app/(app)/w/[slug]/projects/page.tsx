@@ -12,8 +12,7 @@ import { PageHeader } from '@/components/app/PageHeader'
 import { StatusMessage } from '@/components/ui/StatusMessage'
 import { NewProjectModal } from '@/components/home/NewProjectModal'
 import { FavoritesProvider } from '@/components/portal/FavoritesProvider'
-import { ProjectRowsTable } from '@/components/portal/ProjectRowsTable'
-import { ProjectCards } from '@/components/portal/ProjectCards'
+import { ProjectList } from '@/components/portal/ProjectList'
 import { ProjectsToolbar } from '@/components/portal/ProjectsToolbar'
 import { wsHref } from '@/lib/workspace/paths'
 import { koTranslate } from '@/lib/i18n/translate'
@@ -30,7 +29,7 @@ export default async function ProjectsPage({ params, searchParams }: {
   const sp = await searchParams
   const { ws, actor } = scope
   const header = (create?: ReactNode) => <PageHeader title={t('nav.allProjects')} meta={ws.name} primaryAction={create} />
-  if (!actor) return <PageFrame header={header()}><StatusMessage kind="partial_error" blocking title={t('pages.projects.noActor')} /></PageFrame>
+  if (!actor) return <PageFrame width="portal" header={header()}><StatusMessage kind="partial_error" blocking title={t('pages.projects.noActor')} /></PageFrame>
   // 기존 달력 손상 경로를 보존한다. 잘못된 시간대로 상태를 지어내지 않는다(R6).
   const zone = await viewTimezone(scope.ws.id)
   if (!zone.ok) return <ConfigLoadError error={zone.error} keyName={zone.key} kind="invalid" />
@@ -46,15 +45,15 @@ export default async function ProjectsPage({ params, searchParams }: {
   const canCreate = isWorkspaceAdmin(actor, ws.id) && res.ok
   const copy = canCreate ? await listWorkspaceProjects(ws.id, actor) : null
   const create = canCreate ? <NewProjectModal workspaceId={ws.id} workspaceName={ws.name} copyCandidates={copy?.ok ? copy.rows.map(p => ({ id: p.id, name: p.name })) : []} defaultOpen={sp.new === '1'} /> : undefined
-  const view = acc.projectsView === 'cards' ? 'cards' : 'rows'
+  const view = acc.projectsView
   const keep = { q, status, fav: favoritesOnly ? '1' : undefined }
-  return <PageFrame header={header(create)} toolbar={<ProjectsToolbar slug={ws.slug} q={q ?? ''} status={status} favoritesOnly={favoritesOnly} view={view} />}>
+  return <PageFrame width="portal" header={header(create)} toolbar={<ProjectsToolbar slug={ws.slug} q={q ?? ''} status={status} favoritesOnly={favoritesOnly} view={view} />}>
     {copy && !copy.ok && <StatusMessage kind="partial_error" compact title={t('pages.projects.copyFailed')} />}
     {wsPrefs === null && <StatusMessage kind="partial_error" compact title={t('pages.projects.favoritesFailed')} detail={t('pages.projects.favoritesFailedDetail')} />}
     <FavoritesProvider key={ws.id} workspaceId={ws.id} initial={wsPrefs === null ? null : wsPrefs.favoriteProjectIds ?? []}>
       {!res.ok ? <StatusMessage kind="partial_error" blocking title={t('pages.projects.loadFailed')} detail={t('pages.common.refreshLater')} />
         : !res.rows.length ? <StatusMessage kind="empty" title={t(q || status || favoritesOnly ? 'pages.projects.emptyFiltered' : 'pages.projects.empty')} />
-        : view === 'cards' ? <ProjectCards rows={res.rows} /> : <ProjectRowsTable rows={res.rows} />}
+        : <ProjectList rows={res.rows} view={view} />}
       {res.ok && res.nextCursor && <Link href={wsHref(ws.slug, 'projects', { ...keep, cursor: res.nextCursor })} className={`${buttonClass('ghost')} mt-4`}>{t('pages.common.more')}</Link>}
     </FavoritesProvider>
   </PageFrame>

@@ -60,6 +60,8 @@ const mtg = (id: string, projectId: string, meetingDate: string, startTime: stri
 let err: ReturnType<typeof vi.spyOn>
 beforeEach(() => {
   vi.clearAllMocks()
+  m.wsCfg.mockReset()
+  m.tzs.mockReset()
   err = vi.spyOn(console, 'error').mockImplementation(() => {})
   m.many.mockResolvedValue({ sets: new Map([[P1, ON], [P2, ON], [PS, ON]]), failed: [] })
   m.wsMods.mockResolvedValue(new Set<ModuleId>(['dashboard', 'wbs', 'members', 'settings', 'minutes', 'meetings', 'issues', 'agents', 'announcements']))
@@ -78,7 +80,7 @@ afterEach(() => { err.mockRestore() })
 describe('getPortalSummary — 칸마다 독립 실패, 행의 프로젝트 오늘(R1)', () => {
   it('내 담당 = 작업 둘 + 이슈 하나, 검토 대기 하나, 오늘 마감 = 기한이 그 프로젝트의 오늘인 작업·이슈 — 비공개 PS 는 세지 않는다', async () => {
     expect(await getPortalSummary(WA, actor, { client: fake(tables()) as never, now: NOW })).toEqual({
-      mine: { ok: true, count: 3 }, review: { ok: true, count: 1 }, dueToday: { ok: true, count: 1 } })
+      mine: { ok: true, count: 3 }, overdue: { ok: true, count: 1 }, review: { ok: true, count: 1 }, dueToday: { ok: true, count: 1 } })
   })
   it('오늘 마감은 프로젝트마다 그 tz 의 오늘 — 같은 순간 서울은 다음 날이라 오늘 마감이 아니다', async () => {
     m.tzs.mockImplementation(async (ids: readonly string[]) => new Map(ids.map((id) => [id, id === P1 ? 'Asia/Seoul' : 'UTC'])))
@@ -89,7 +91,7 @@ describe('getPortalSummary — 칸마다 독립 실패, 행의 프로젝트 오�
   it('이슈 원천 실패 → 내 담당·오늘 마감은 실패(사유), 검토 대기는 수', async () => {
     const s = await getPortalSummary(WA, actor, { client: fake(tables(), { fail: 'issue_assignees' }) as never, now: NOW })
     expect(s.mine).toEqual({ ok: false, reason: '일부 항목(이슈)을 불러오지 못했습니다' })
-    expect(s.dueToday.ok).toBe(false); expect(s.review).toEqual({ ok: true, count: 1 })
+    expect(s.overdue.ok).toBe(false); expect(s.dueToday.ok).toBe(false); expect(s.review).toEqual({ ok: true, count: 1 })
   })
   it('여러 프로젝트 판정이 던지면 세 칸 모두 같은 사유로 실패', async () => {
     m.many.mockRejectedValue(new Error('down'))
@@ -277,5 +279,36 @@ describe('getProjectRows v1(W5·W6, R1)', () => {
     expect(await getProjectRows(WA, actor, { client: fake(tables()) as never, now: NOW, favoritesOnly: true })).toMatchObject({ ok: false })
     const r = await getProjectRows(WA, actor, { client: fake(tables()) as never, now: NOW })
     expect(r.ok && r.rows.every((x) => !x.isFavorite)).toBe(true)
+  })
+})
+
+describe('기본 홈의 미리보기', () => {
+  it('지연 집계는 미리보기 한도와 무관하며 지연만 고른 뒤 쪽을 나눈다', async () => {
+    const items = Array.from({ length: 7 }, (_, i) => wbs('late' + i, P1, M1, '2026-09-20', 10, 'Acme'))
+    const opts = { client: fake(tables({ wbs_items: items })) as never, now: NOW }
+    expect((await getPortalSummary(WA, actor, opts)).overdue).toEqual({ ok: true, count: 7 })
+    const result = await getMyWork(WA, actor, { ...opts, overdueOnly: true, limit: 5 })
+    if (!result.ok) throw new Error(result.error)
+    expect(result.rows).toHaveLength(5)
+    expect(result.rows.every(r => r.overdueDays && r.kind === 'wbs')).toBe(true)
+    expect(result.nextCursor).toBeTruthy()
+    const next = await getMyWork(WA, actor, { ...opts, overdueOnly: true, cursor: result.nextCursor })
+    expect(next.ok && next.rows.length).toBe(2)
+  })
+  it('완료되지 않은 기한 초과 프로젝트를 먼저 표시하고 전체 건수를 센다', async () => {
+    const result = await getProjectRows(WA, actor, { client: fake(tables()) as never, now: NOW, ongoingOnly: true, limit: 1 })
+    expect(result).toMatchObject({ ok: true, counts: { active: 1, overdue: 1 }, rows: [{ id: P2, status: 'overdue' }] })
+  })
+  it('진척 조회에 실패하면 홈에서 기한 초과 0건으로 오인하지 않는다', async () => {
+    const result = await getProjectRows(WA, actor, { client: fake(tables(), { fail: 'wbs_items' }) as never, now: NOW, ongoingOnly: true })
+    expect(result).toMatchObject({ ok: false })
+    expect(result).not.toHaveProperty('counts')
+  })
+  it('오늘 회의에는 다음 날을 포함하지 않는다', async () => {
+    m.meetings.mockResolvedValue({ ok: true, exceptions: [], meetings: [
+      mtg('now', P1, TODAY, '12:00', true), mtg('later', P1, '2026-10-02', '14:00', true),
+    ] })
+    const result = await getUpcomingMeetings(WA, actor, { client: fake(tables()) as never, now: NOW, todayOnly: true })
+    expect(result).toMatchObject({ ok: true, rows: [{ title: 'now' }] })
   })
 })

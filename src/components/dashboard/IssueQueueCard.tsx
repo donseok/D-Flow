@@ -33,7 +33,7 @@ export function IssueQueueCard({ issues, projectId, today, severities, dueSoonDa
 
   return (
     <SectionCard title={tr('dash.issues.queueTitle')} icon={AlertTriangle}
-      actions={<span className="chip bg-danger-weak text-danger">{tr('dash.exec.delayed')} {q.overdueCount} · {tr('dash.exec.dueSoon')} {q.dueSoonCount}</span>}>
+      actions={<span className={`chip ${q.overdueCount ? 'bg-danger-weak text-danger' : q.dueSoonCount ? 'bg-warning-weak text-warning' : 'bg-surface-subtle text-fg-secondary'}`}>{tr('dash.exec.delayed')} {q.overdueCount} · {tr('dash.exec.dueSoon')} {q.dueSoonCount}</span>}>
       {q.rows.length === 0 ? <p className="text-sm text-fg-secondary">{tr('dash.issues.queueEmpty').replace('{n}', String(dueSoonDays))}</p> : (
         <div className="-my-1 divide-y divide-border">
           {q.rows.map(({ issue, kind, days }) => {

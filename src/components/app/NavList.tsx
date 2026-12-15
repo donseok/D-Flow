@@ -101,7 +101,7 @@ export function SideRail({ collapsed, children, label, onToggleCollapsed }: {
   const toggleLabel = known === null ? t('shell.sidebar.toggle') : expanded ? t('shell.sidebar.collapse') : t('shell.sidebar.expand')
   return (
     <div data-side-rail data-collapsed={collapsed === true ? 'true' : collapsed === false ? 'false' : 'auto'}
-      className={`hidden lg:flex ${width} shrink-0 flex-col overflow-y-auto border-r border-border bg-surface px-2 py-3`}>
+      className={`hidden lg:flex ${width} shrink-0 flex-col overflow-y-auto border-r border-border bg-canvas px-2 py-3`}>
       {onToggleCollapsed && (
         <button type="button" data-sidebar-toggle aria-controls={navId} aria-expanded={known === null ? undefined : expanded} aria-label={toggleLabel} title={toggleLabel}
           onClick={() => onToggleCollapsed(expanded)}

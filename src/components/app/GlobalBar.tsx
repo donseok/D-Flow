@@ -77,7 +77,7 @@ export function GlobalBar({
     projectId ??
     (crumbs.project?.href ? crumbs.project.href.replace(/^\/p\//, '').split('/')[0] : undefined)
   return (
-    <header className="relative z-(--z-shell) flex h-12 shrink-0 items-center gap-3 border-b border-border bg-surface px-3">
+    <header data-global-bar className="relative z-(--z-shell) flex h-12 shrink-0 items-center gap-1.5 border-b border-border bg-surface px-2 lg:gap-3 lg:px-3">
       <button type="button" data-drawer-trigger onClick={onOpenDrawer} aria-label={t('shell.bar.openMenu')} className={`rounded-(--radius-control) p-2 hover:bg-surface-hover lg:hidden ${TOUCH_TARGET}`}><Menu size={18} aria-hidden /></button>
       <Link href={homeHref} aria-label={t('shell.bar.home').replace('{name}', () => brand.productName)} className="flex shrink-0 items-center">
         <span className="hidden lg:inline-flex"><BrandSlot brand={brand} compact={false} /></span>
@@ -87,7 +87,7 @@ export function GlobalBar({
         <div className="hidden min-w-0 md:block"><ContextBreadcrumb {...crumbs} scope={scope} workspaceSlot={workspaceSwitcher} projectSlot={projectSwitcher} /></div>
         {scopeName && (
           <button type="button" data-scope-button onClick={onOpenDrawer} aria-haspopup="dialog" aria-label={t('shell.bar.scopeMenu').replace('{name}', () => scopeName)}
-            className="flex min-w-0 max-w-full items-center gap-1 rounded-(--radius-control) px-2 py-1 text-control font-semibold text-fg hover:bg-surface-hover md:hidden">
+            className="flex min-w-0 max-w-full items-center gap-1 rounded-(--radius-control) px-0.5 py-1 text-control font-semibold text-fg hover:bg-surface-hover md:hidden">
             <span className="truncate">{scopeName}</span><ChevronDown size={14} aria-hidden className="shrink-0 text-fg-secondary" />
           </button>
         )}

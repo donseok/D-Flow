@@ -29,7 +29,7 @@ export function ContextBreadcrumb({ scope, workspace, project, screen, workspace
   return (
     <nav aria-label={t('shell.crumb.label')} className="flex min-w-0 items-center gap-2 text-control">
       {workspace && (workspaceSlot ?? <Link href={workspace.href} className="truncate text-fg-secondary hover:text-fg">{workspace.name}</Link>)}
-      {scope === 'workspace' && workspace && <>{sep}<span className="shrink-0 rounded-full bg-surface-subtle px-2 py-0.5 text-meta font-semibold text-fg-secondary">{t('search.scopeWorkspace')}</span></>}
+      {scope === 'workspace' && workspace && <>{sep}<span className="shrink-0 text-[13px] text-fg-secondary">{t('search.scopeWorkspace')}</span></>}
       {scope === 'project' && project && <>{sep}{projectSlot ?? <Link href={project.href} className="truncate font-semibold text-fg hover:underline">{project.name}</Link>}</>}
       {screen && <>{sep}<span aria-current="page" className="truncate text-fg">{screen}</span></>}
     </nav>

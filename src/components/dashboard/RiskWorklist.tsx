@@ -51,7 +51,7 @@ export function RiskWorklist({ items, projectId, today, thresholds = DEFAULT_DAS
 
   return (
     <SectionCard title={tr('dash.risk.title')} icon={AlertTriangle}
-      actions={<span className="chip bg-danger-weak text-danger">{tr('dash.risk.badge').replace('{delayed}', String(risk.delayed)).replace('{dueSoon}', String(risk.dueSoon))}</span>}>
+      actions={<span className={`chip ${risk.delayed ? 'bg-danger-weak text-danger' : risk.dueSoon ? 'bg-warning-weak text-warning' : 'bg-surface-subtle text-fg-secondary'}`}>{tr('dash.risk.badge').replace('{delayed}', String(risk.delayed)).replace('{dueSoon}', String(risk.dueSoon))}</span>}>
       {rows.length === 0 ? <p className="text-sm text-fg-secondary">{tr('dash.risk.empty')}</p> : (
         <div className="-my-1 divide-y divide-border">
           {rows.map(({ item, kind, overdue, dday, gap }) => {

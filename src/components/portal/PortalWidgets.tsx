@@ -4,6 +4,8 @@ import { StatusMessage } from '@/components/ui/StatusMessage'
 import { WidgetError } from './WidgetError'
 import { WidgetFrame } from './WidgetFrame'
 import { KIND_LABEL_KEY, MyWorkList } from './MyWorkList'
+import { AssignedWork, ProjectCounts, ProjectOverview, TodayMeetings, type OverviewOptions } from './Overview'
+import { SummaryCount } from './PortalSummary'
 import { MemoWidget } from './MemoWidget'
 import { ProjectStatusChip } from './ProjectStatusChip'
 import { wsHref, wsMinuteHref } from '@/lib/workspace/paths'
@@ -22,7 +24,7 @@ type AnnRow = { id: string; title: string; projectId: string; projectName: strin
 /** 위젯마다의 로더 결과(홈에 올라간 위젯만 채운다 — 꺼진·올리지 않은 위젯의 원천은 읽지 않는다) */
 export interface WidgetData {
   my_work?: Promise<{ ok: true; rows: MyWorkRow[]; failedKinds: MyWorkKind[] } | Fail>
-  projects?: Promise<{ ok: true; rows: ProjectRow[] } | Fail>
+  projects?: Promise<{ ok: true; rows: ProjectRow[]; counts?: { active: number; overdue: number } } | Fail>
   review?: Promise<{ ok: true; rows: MyWorkRow[] } | Fail>
   upcoming?: Promise<{ ok: true; rows: UpcomingRow[]; partial: boolean } | Fail>
   recent_docs?: Promise<{ ok: true; rows: RecentDoc[] } | Fail>
@@ -41,6 +43,7 @@ export interface WidgetData {
 export type HomeTab = 'all' | 'mine' | 'review'
 export interface QuickLink { key: DictKey; href: string }
 export interface WidgetCtx {
+  overview?: OverviewOptions
   slug: string; workspaceId: string; tab: HomeTab; reviewTab: boolean
   title(id: PortalWidgetId): string
   data: WidgetData
@@ -92,9 +95,18 @@ function changeText(c: ChangeRow): string {
   return `${label} ${fill(t('portalUi.widget.changesArrow'), { from: show(c.oldValue), to: show(c.newValue) })}`
 }
 
+function OverviewCounts({ projects, slug }: { projects: NonNullable<WidgetData['projects']>; slug: string }) {
+  const result = use(projects)
+  return result.ok && result.counts ? <ProjectCounts counts={result.counts} slug={slug} /> : null
+}
+
 export function WidgetSlotView({ slot, ctx }: { slot: Pick<WidgetSlot, 'id' | 'state'>; ctx: WidgetCtx }) {
-  const title = ctx.title(slot.id)
-  const frame = (children: ReactNode, extra: { more?: { href: string; label: string }; tabs?: ReactNode; note?: ReactNode } = {}) =>
+  const { overview } = ctx
+  const title = overview && slot.id === 'upcoming' ? t('portalUi.overview.todayMeetings')
+    : overview && slot.id === 'review' ? t('portalUi.overview.review')
+    : overview && slot.id === 'projects' ? t('portalUi.overview.projects')
+    : ctx.title(slot.id)
+  const frame = (children: ReactNode, extra: { more?: { href: string; label: ReactNode }; tabs?: ReactNode; note?: ReactNode } = {}) =>
     <WidgetFrame id={slot.id} title={title} {...extra}>{children}</WidgetFrame>
   // 켜졌는지(또는 검토자인지) 판정하지 못한 위젯 — 숨기지 않고 실패 카드(W10·R9 ①). 그 원천은 읽지 않는다
   if (slot.state === 'module_unknown') return frame(<WidgetError title={t('portalUi.widget.moduleUnknown')} />)
@@ -103,14 +115,27 @@ export function WidgetSlotView({ slot, ctx }: { slot: Pick<WidgetSlot, 'id' | 's
   switch (slot.id) {
     case 'my_work': {
       if (!d.my_work) return null
+      if (overview) {
+        const empty = overview.filter === 'today' ? t('pages.myWork.emptyDueToday')
+          : overview.filter === 'overdue' ? t('portalUi.overview.noLate') : t('portalUi.widget.workEmpty')
+        return <AssignedWork slug={ctx.slug} options={overview}>
+          {wrap(<Body p={d.my_work} empty="" selfEmpty>{(r) => <MyWorkList rows={r.rows} failedKinds={r.failedKinds} empty={empty} />}</Body>)}
+        </AssignedWork>
+      }
       const tab = (key: HomeTab, label: string) => <Link key={key} href={wsHref(ctx.slug, '', { tab: key })} aria-current={ctx.tab === key ? 'page' : undefined}
-        className={`chip ${ctx.tab === key ? 'bg-surface-selected text-fg' : 'text-fg-secondary hover:bg-surface-hover'}`}>{label}</Link>
-      const tabs = <nav aria-label={t('portalUi.widget.workTabsAria')} className="flex gap-1">{tab('all', t('portalUi.widget.tabAll'))}{tab('mine', t('portalUi.widget.tabMine'))}{ctx.reviewTab && tab('review', t('portalUi.widget.tabReview'))}</nav>
-      return frame(wrap(<Body p={d.my_work} empty="" selfEmpty>{(r) => <MyWorkList bare rows={r.rows} failedKinds={r.failedKinds} empty={t('portalUi.widget.workEmpty')} />}</Body>),
-        { tabs, more: { href: wsHref(ctx.slug, 'my-work'), label: t('portalUi.widget.workMore') } })
+        className="portal-filter">{label}</Link>
+      const tabs = <nav aria-label={t('portalUi.widget.workTabsAria')} className="portal-filters">{tab('all', t('portalUi.widget.tabAll'))}{tab('mine', t('portalUi.widget.tabMine'))}{ctx.reviewTab && tab('review', t('portalUi.widget.tabReview'))}</nav>
+      return frame(wrap(<Body p={d.my_work} empty="" selfEmpty>{(r) => <MyWorkList rows={r.rows} failedKinds={r.failedKinds} empty={t('portalUi.widget.workEmpty')} />}</Body>),
+        { tabs, more: { href: wsHref(ctx.slug, 'my-work', ctx.tab === 'mine' ? { kind: 'wbs,issue' } : ctx.tab === 'review' ? { tab: 'review' } : undefined), label: t('portalUi.widget.workMore') } })
     }
     case 'projects':
       if (!d.projects) return null
+      if (overview) return frame(wrap(<Body p={d.projects} empty={t('portalUi.overview.noProjects')}>
+        {(r) => <ProjectOverview rows={r.rows} />}
+      </Body>), {
+        tabs: <Suspense fallback={null}><OverviewCounts projects={d.projects} slug={ctx.slug} /></Suspense>,
+        more: { href: wsHref(ctx.slug, 'projects'), label: t('nav.allProjects') },
+      })
       return frame(wrap(<Body p={d.projects} empty={t('portalUi.widget.projectsEmpty')}>{(r) => <ul className="divide-y divide-border">
         {r.rows.map((p) => <li key={p.id}>
           <Link href={`/p/${p.id}/dashboard`} className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 rounded-(--radius-control) px-1 py-2 hover:bg-surface-hover">
@@ -121,10 +146,21 @@ export function WidgetSlotView({ slot, ctx }: { slot: Pick<WidgetSlot, 'id' | 's
           </Link></li>)}</ul>}</Body>), { more: { href: wsHref(ctx.slug, 'projects'), label: t('common.viewAll') } })
     case 'review':
       if (!d.review) return null
-      return frame(wrap(<Body p={d.review} empty={t('portalUi.widget.reviewEmpty')}>{(r) => <MyWorkList bare rows={r.rows} failedKinds={[]} empty="" />}</Body>),
-        { more: { href: wsHref(ctx.slug, 'my-work', { kind: 'approval' }), label: t('portalUi.widget.reviewMore') } })
+      if (overview) return frame(wrap(<Body p={d.review} empty={t('portalUi.widget.reviewEmpty')}>
+        {(r) => <ul className="portal-agenda">{r.rows.map((report) => <li key={report.id}>
+          <Link href={report.href}><span><strong>{report.title}</strong><small>{report.projectName}</small></span></Link>
+        </li>)}</ul>}
+      </Body>), { more: { href: wsHref(ctx.slug, 'my-work', { tab: 'review' }), label:
+        <span data-summary="review">{overview.summary.review.ok && overview.summary.review.count > 0
+          ? <><SummaryCount cell={overview.summary.review} />{t('portalUi.overview.reviewMore')}</>
+          : t('common.viewAll')}</span> } })
+      return frame(wrap(<Body p={d.review} empty={t('portalUi.widget.reviewEmpty')}>{(r) => <MyWorkList rows={r.rows} failedKinds={[]} empty="" />}</Body>),
+        { more: { href: wsHref(ctx.slug, 'my-work', { tab: 'review' }), label: t('portalUi.widget.reviewMore') } })
     case 'upcoming':
       if (!d.upcoming) return null
+      if (overview) return frame(wrap(<Body p={d.upcoming} empty={t('portalUi.overview.noMeetings')} partial={t('portalUi.widget.upcomingPartial')}>
+        {(r) => <TodayMeetings rows={r.rows} />}
+      </Body>), { more: { href: wsHref(ctx.slug, 'meetings'), label: t('portalUi.widget.upcomingMore') } })
       return frame(wrap(<Body p={d.upcoming} empty={t('portalUi.widget.upcomingEmpty')} partial={t('portalUi.widget.upcomingPartial')}>{(r) => <ul className="space-y-1">
         {r.rows.map((m) => <li key={m.id}>
           <Link href={m.href} className={ROW}>
@@ -214,7 +250,7 @@ export function WidgetSlotView({ slot, ctx }: { slot: Pick<WidgetSlot, 'id' | 's
               <span className="min-w-0 flex-1"><span className="block truncate text-body text-fg">{it.title}</span>
                 <span className="block truncate text-meta text-fg-secondary">{t(KIND_KEY[it.kind])} · {it.projectName}</span></span>
             </Link></li>)}</ul>
-        </li>)}</ol>}</Body>), { more: { href: wsHref(ctx.slug, 'my-work'), label: t('portalUi.widget.workMore') } })
+        </li>)}</ol>}</Body>), { more: { href: wsHref(ctx.slug, 'my-work', ctx.tab === 'mine' ? { kind: 'wbs,issue' } : ctx.tab === 'review' ? { tab: 'review' } : undefined), label: t('portalUi.widget.workMore') } })
     case 'favorites':
       if (!d.favorites) return null
       return frame(wrap(<Body p={d.favorites} empty={t('portalUi.widget.favEmpty')}>{(r) => <ul className="space-y-1">

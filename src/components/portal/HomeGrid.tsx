@@ -25,7 +25,8 @@ const fill = (s: string, vars: Record<string, string | number>) => Object.entrie
  * 조작은 끌어 놓기에 기대지 않는다: 위젯마다 앞·뒤 버튼과 손잡이의 화살표 키가 같은 일을 하고, 결과를 라이브 영역이 읽어 준다.
  * 새로 더한 위젯은 아직 조회하지 않았으므로 자리표시 카드로 보인다(화면에 올라간 위젯만 조회한다는 규칙을 편집 중에도 지킨다).
  */
-export function HomeGrid({ workspaceId, slots, gallery, defaults, personal, canEdit }: {
+export function HomeGrid({ workspaceId, slots, gallery, defaults, personal, canEdit, overview = false }: {
+  overview?: boolean
   workspaceId: string; slots: HomeGridSlot[]; gallery: HomeGalleryItem[]
   /** 워크스페이스 기본 배치(지금 이 사람이 볼 수 있는 것만) */
   defaults: LayoutItem[]
@@ -121,6 +122,21 @@ export function HomeGrid({ workspaceId, slots, gallery, defaults, personal, canE
     reloadPortalPage()                                                  // 새로 올린 위젯의 내용은 서버가 그린다 — 저장 중 표시는 새 화면이 올 때까지 둔다
   }
 
+  if (!editing && overview) {
+    const cell = (s: HomeGridSlot) => <div key={s.id} data-widget-cell={s.id} data-size={s.size} className={CELL(s.size)}>{s.node}</div>
+    const side = [nodeOf.get('upcoming'), nodeOf.get('review')].filter((s): s is HomeGridSlot => !!s)
+    const rest = slots.filter((s) => s.id !== 'my_work' && !side.includes(s))
+    return (
+      <div ref={root} data-home-grid data-overview>
+        <span role="status" className="sr-only">{live}</span>
+        <div className="portal-desk">
+          {cell(slots[0])}
+          {side.length > 0 && <aside>{side.map(cell)}</aside>}
+        </div>
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">{rest.map(cell)}</div>
+      </div>
+    )
+  }
   if (!editing) {
     return (
       <div ref={root} data-home-grid>
@@ -137,7 +153,7 @@ export function HomeGrid({ workspaceId, slots, gallery, defaults, personal, canE
   return (
     <div ref={root} data-home-grid data-editing>
       <div role="toolbar" aria-label={t('portalUi.edit.toolbarAria')} className="mb-4 flex flex-wrap items-center gap-2 rounded-(--radius-panel) border border-border bg-surface-subtle p-3">
-        <p className="min-w-0 flex-1 basis-60 text-meta text-fg-secondary">{useDefault ? t('portalUi.edit.usingDefault') : t('portalUi.edit.hint')}</p>
+        <p className="min-w-0 flex-1 basis-60 text-meta text-fg-secondary">{useDefault ? t('portalUi.edit.usingDefault') : t(overview ? 'portalUi.edit.overviewHint' : 'portalUi.edit.hint')}</p>
         <Button data-fk="add" data-home-add variant="secondary" icon={<Plus className="h-4 w-4" aria-hidden />} aria-expanded={galleryOpen} aria-controls="home-widget-gallery"
           onClick={() => setGalleryOpen((v) => !v)}>{t(galleryOpen ? 'portalUi.edit.addClose' : 'portalUi.edit.add')}</Button>
         <Button data-home-reset variant="ghost" onClick={reset}>{t('portalUi.edit.reset')}</Button>

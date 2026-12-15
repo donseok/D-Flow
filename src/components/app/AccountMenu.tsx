@@ -25,7 +25,7 @@ export function AccountMenu({ identity }: { identity: ShellIdentity | null }) {
   return (
     <div className="relative">
       <button ref={triggerRef} type="button" data-account-trigger aria-haspopup="dialog" aria-expanded={open} aria-label={t('shell.account.menuLabel').replace('{name}', () => name ?? role)} onClick={() => setOpen(!open)}
-        className="flex items-center gap-2 rounded-full border border-border bg-surface py-1 pl-1 pr-3 hover:bg-surface-hover">
+        className="flex items-center gap-2 min-h-11 min-w-11 justify-center rounded-(--radius-control) bg-surface p-1 hover:bg-surface-hover">
         <span className="flex h-8 w-8 items-center justify-center rounded-full bg-action text-action-fg"><User size={16} aria-hidden /></span>
         <span className="hidden text-meta font-semibold text-fg sm:block">{name ?? role}</span>
       </button>
