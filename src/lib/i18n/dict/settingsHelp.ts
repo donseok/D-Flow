@@ -12,7 +12,7 @@ export const settingsHelpKo = {
   'settings.help.project.levels': '큰 일부터 작은 일까지 단계마다 부르는 이름입니다. 이름을 세 개 적으면 작업을 3단까지 나눌 수 있습니다. 이미 쓰고 있는 깊이보다 줄일 수는 없습니다.',
   'settings.help.project.extra-axis': '작업마다 있는 「업무 분류」 칸을 우리 프로젝트의 말로 바꿉니다. 예를 들어 「담당 사업부」로 적으면 엑셀의 열 이름도 그렇게 나옵니다.',
   'settings.help.project.thresholds': '임박 일수를 늘리면 마감이 더 먼 일까지 「임박」으로 보입니다. 위험 건수를 줄이면 지연이 적어도 빨간색이 됩니다. 표시만 바뀌고 자료는 그대로입니다.',
-  'settings.help.project.privacy': '비공개로 두면 명단에 있는 사람과 워크스페이스·플랫폼 관리자만 볼 수 있습니다. 함께 일할 사람을 먼저 팀 구성에 넣어 두세요.',
+  'settings.help.project.privacy': '비공개로 두면 이 프로젝트에서 권한을 받은 사람과 워크스페이스·플랫폼 관리자만 볼 수 있습니다. 함께 일할 사람의 권한을 팀 구성에서 먼저 정해 두세요.',
   'settings.help.project.import-export': '엑셀로 만든 작업 계획을 올리거나 지금 계획을 엑셀로 받습니다. 올린 파일의 모양을 기억해 두었다가 내보낼 때 같은 모양으로 만듭니다.',
   'settings.help.project.assistant-index': 'AI 어시스턴트가 최신 작업을 찾도록 준비하는 곳입니다. 작업을 직접 고친 뒤 「재색인 필요」가 보이면 다시 만들어 주세요.',
   'settings.help.project.modules': '이 프로젝트에서 쓸 기능을 고릅니다. 끄면 왼쪽 메뉴에서 사라지지만 자료는 남아 있고, 다시 켜면 그대로 돌아옵니다.',

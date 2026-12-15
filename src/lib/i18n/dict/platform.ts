@@ -89,7 +89,7 @@ export const platformKo = {
   'platform.ws.remaining.files': '저장된 파일 {n}개(로고 등)',
   'platform.ws.remaining.other': '그 밖의 자료 {n}건 ({table})',
   'platform.ws.nameField.label': '워크스페이스 이름',
-  'platform.ws.nameField.desc': '워크스페이스 전환 목록, 탭 제목, 메일에 보이는 이름입니다. 주소({slug})는 바뀌지 않습니다.',
+  'platform.ws.nameField.desc': '워크스페이스 전환 목록과 탭 제목에 보이는 이름입니다. 주소({slug})는 바뀌지 않습니다.',
   'platform.ws.nameField.saved': '이름을 저장했습니다.',
   'platform.ws.err.rename_denied': '이 워크스페이스의 관리자만 이름을 바꿀 수 있습니다.',
   'platform.ws.err.not_found': '워크스페이스를 찾지 못했습니다. 목록을 새로고침한 뒤 다시 시도하세요.',
