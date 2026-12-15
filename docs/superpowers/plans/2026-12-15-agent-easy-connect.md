@@ -19,7 +19,7 @@
 | 작업 | 상태 | 커밋 |
 |---|---|---|
 | Task 1 — 스크립트가 `.env` 를 실행하지 않고 읽기, 오류 뒤 처방, 빈 목록 안내 | **끝** (리뷰 통과, 수정 1회) | `4dd0de0c`, `5ba57bf8` |
-| Task 2 — `doctor` 가 원인을 말한다 | **테스트 초안만 있다** — 구현 전 | `tests/skills/dflow-doctor.test.ts.wip` |
+| Task 2 — `doctor` 가 원인을 말한다 | **끝** (리뷰 통과, 수정 1회 — 고른 키 판정을 `pick_token` 과 맞춤) | `f78b2ae9`, `ff6c5611` |
 | Task 8 — 스킬 지시문에서 `.env` 소싱을 없앤다 | 안 함 | |
 | Task 3 — 서버가 킷을 내려 준다(`/api/kit/…`), `install.sh` | 안 함 | |
 | Task 4 — 한 줄 연결 `connect.sh` | 안 함 | |
@@ -260,7 +260,7 @@ it('목록이 비면 표준출력은 비우고, 안내는 표준오류로만 낸
 | 현재 폴더가 git 저장소 최상위가 아니거나 `.claude/skills/dflow-work` 가 없음 | 경고 | `저장소 최상위` |
 | 계약 major 불일치(기존) | 경고 | 기존 문구 + `--update-skills` |
 
-- [ ] **Step 1: `tests/skills/dflow-doctor.test.ts` 를 쓴다** (가짜 curl·격리 HOME. 기본 상태: `.env` 세 키, 저장소 최상위, 스킬 폴더·훅·settings.json 모두 있음)
+- [x] **Step 1: `tests/skills/dflow-doctor.test.ts` 를 쓴다** (가짜 curl·격리 HOME. 기본 상태: `.env` 세 키, 저장소 최상위, 스킬 폴더·훅·settings.json 모두 있음)
 
 ```ts
 const ME = (over = {}) => JSON.stringify({ ok: true, contract_version: '2.5', user_email: 'me@x.test', token_name: '맥북',
@@ -315,10 +315,10 @@ it('경고만 있으면 --strict 도 0 이다', () => {
 })
 ```
 
-- [ ] **Step 2: 실패를 본다** — `npx vitest run tests/skills/dflow-doctor.test.ts` → FAIL.
-- [ ] **Step 3: `cmd_doctor` 를 고친다.** `api_raw` 는 실패하면 `exit` 하므로 doctor 는 서브셸에서 부르고 종료 코드(3·6·7)로 원인을 가른다(처방 줄이 두 번 나오지 않게 doctor 안에서는 `api_raw` 의 표준오류를 버리고 doctor 의 말만 찍는다). 토큰이 여럿이면 프로필마다 점검하되 프로젝트·권한 점검은 고른 토큰(`[선택됨]`)으로만 센다. 날짜 비교는 `date -u +%s` 와 jq 의 `fromdateiso8601`(소수 초는 잘라 낸다)로 한다.
-- [ ] **Step 4: 통과를 본다** — 새 파일과 `tests/skills/dflow-team-kit.test.ts`(F1 doctor 테스트) PASS.
-- [ ] **Step 5: 보고.**
+- [x] **Step 2: 실패를 본다** — `npx vitest run tests/skills/dflow-doctor.test.ts` → FAIL.
+- [x] **Step 3: `cmd_doctor` 를 고친다.** `api_raw` 는 실패하면 `exit` 하므로 doctor 는 서브셸에서 부르고 종료 코드(3·6·7)로 원인을 가른다(처방 줄이 두 번 나오지 않게 doctor 안에서는 `api_raw` 의 표준오류를 버리고 doctor 의 말만 찍는다). 토큰이 여럿이면 프로필마다 점검하되 프로젝트·권한 점검은 고른 토큰(`[선택됨]`)으로만 센다. 날짜 비교는 `date -u +%s` 와 jq 의 `fromdateiso8601`(소수 초는 잘라 낸다)로 한다.
+- [x] **Step 4: 통과를 본다** — 새 파일과 `tests/skills/dflow-team-kit.test.ts`(F1 doctor 테스트) PASS.
+- [x] **Step 5: 보고.**
 
 ---
 
