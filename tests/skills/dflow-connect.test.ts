@@ -140,7 +140,7 @@ function binWith(dir: string, names: string[]): string {
 const TOOLS = ['sh', 'git', 'jq', 'tar', 'gzip', 'mktemp', 'cp', 'rm', 'mv', 'mkdir', 'cat', 'chmod', 'grep', 'find', 'dirname', 'basename',
   'date', 'tr', 'sed', 'head', 'tail', 'cut', 'sort', 'uname', 'cmp', 'touch', 'ls', 'wc', 'env', 'hostname', 'cksum', 'od', 'awk', 'pwd', 'id', 'xargs', 'uniq']
 
-/** 가짜 stty — 호출을 적고, -g 에는 저장 상태 문자열을 낸다. FAKE_STTY_FAIL 이면 실패한다 */
+/** 가짜 stty — 호출을 적고, -g 에는 저장 상태 문자열을 낸다. FAKE_STTY_FAIL 이면 실패한다. FAKE_STTY_ECHO_FAIL 이면 -echo 만 실패한다 */
 function fakeStty(): { dir: string; log: string } {
   const dir = join(tmp, 'sttybin')
   const log = join(tmp, 'stty.log')
@@ -148,6 +148,7 @@ function fakeStty(): { dir: string; log: string } {
   writeFileSync(join(dir, 'stty'), `#!/bin/sh
 printf '%s\\n' "$*" >> "${log}"
 [ -z "\${FAKE_STTY_FAIL:-}" ] || exit 1
+[ -z "\${FAKE_STTY_ECHO_FAIL:-}" ] || [ "\${1:-}" != -echo ] || exit 1
 case "\${1:-}" in -g) printf 'saved:state\\n' ;; esac
 exit 0
 `)
@@ -691,6 +692,39 @@ describe('connect.sh — 후속 수정', () => {
     expectNoLeak(r, SECRET2)
   }, 60_000)
 
+  // 리뷰 I1: 키 모양(dflow_pat_…)이 아닌 낱말(Bearer 등)은 키로 세지 않는다 — `Bearer <키>` 는 키 하나라 줄을 깨끗한 키로 바꾼다.
+  // (doctor·매뉴얼이 이 경우에 「연결 명령을 다시 실행」을 처방한다 — 「키가 여럿」으로 멈추면 막다른 길이 된다.)
+  it('`Bearer <키>` 줄에 같은 키를 다시 받으면 줄을 깨끗한 키 하나로 바꾸고 0', () => {
+    writeFileSync(join(repo, '.env'), `APP=1\nDFLOW_PATS=Bearer ${TOKEN}\n`)
+    const r = run() // DFLOW_TOKEN=TOKEN
+    expect(r.status, r.stdout + r.stderr).toBe(0)
+    expect(readEnv()).toMatch(new RegExp(`^DFLOW_PATS=${TOKEN}$`, 'm'))
+    expect(readEnv()).not.toContain('Bearer')
+    expect(r.stdout).not.toContain('키가 여럿인 .env')
+    expectNoLeak(r)
+  }, 60_000)
+
+  it('`Bearer <키>` 줄에 다른 새 키를 받으면 줄을 새 키로 바꾼다(2 로 멈추지 않는다)', () => {
+    writeFileSync(join(repo, '.env'), `APP=1\nDFLOW_PATS=Bearer ${TOKEN2}\n`)
+    const r = run() // DFLOW_TOKEN=TOKEN
+    expect(r.status, r.stdout + r.stderr).toBe(0)
+    expect(readEnv()).toMatch(new RegExp(`^DFLOW_PATS=${TOKEN}$`, 'm'))
+    expect(readEnv()).not.toContain('Bearer')
+    expect(r.stderr).not.toContain('연결 키가')
+    expectNoLeak(r)
+    expectNoLeak(r, SECRET2)
+  }, 60_000)
+
+  it('멈춤 문구의 개수는 키 모양 낱말만 센다(Bearer 는 빼고 진짜 키 둘)', () => {
+    const before = `DFLOW_PATS=Bearer ${TOKEN2}, ${TOKEN3}\n`
+    writeFileSync(join(repo, '.env'), before)
+    const r = run() // DFLOW_TOKEN=TOKEN — 어느 키와도 다르다
+    expect(r.status, r.stdout + r.stderr).toBe(2)
+    expect(r.stderr).toContain('연결 키가 2개')
+    expect(readFileSync(join(repo, '.env'), 'utf8')).toBe(before)
+    for (const s of [SECRET, SECRET2, SECRET3, ...PREFIXES]) expect(r.stdout + r.stderr).not.toContain(s)
+  }, 60_000)
+
   // F6: 킷 내려받기에 시간 제한 — 서버가 답하지 않으면 영원히 기다리지 않는다
   it('킷을 받을 때 연결 15초·전체 300초 제한을 준다', () => {
     const r = run()
@@ -762,6 +796,19 @@ describe('connect.sh — 후속 수정', () => {
     expect(r.status, r.stdout + r.stderr).toBe(0)
     expect(r.stdout).toContain('키를 묻지 않았습니다 — .env 의 기존 키를 그대로 씁니다')
     expect(readEnv()).toMatch(new RegExp(`^DFLOW_PATS=${TOKEN}$`, 'm'))
+    expectNoLeak(r)
+  }, 60_000)
+
+  // 리뷰 M1: 저장(stty -g)은 됐는데 화면 표시 끄기(-echo)만 실패 — 기존 키로 이어 가고 저장한 상태로 되돌린다
+  it('stty -echo 만 실패해도 .env 에 키가 있으면 그대로 쓰고 터미널을 저장한 상태로 되돌린다', () => {
+    const stty = fakeStty()
+    writeFileSync(join(repo, '.env'), `DFLOW_PATS=${TOKEN}\n`)
+    const r = run({ env: { DFLOW_TOKEN: undefined, DFLOW_CONNECT_TTY: '/dev/null', FAKE_STTY_ECHO_FAIL: '1' }, path: `${stty.dir}:${bin}:${process.env.PATH ?? ''}` })
+    expect(r.status, r.stdout + r.stderr).toBe(0)
+    expect(r.stdout).toContain('터미널의 화면 표시를 끄지 못해 키를 묻지 않았습니다 — .env 의 기존 키를 그대로 씁니다')
+    expect(readEnv()).toMatch(new RegExp(`^DFLOW_PATS=${TOKEN}$`, 'm'))
+    const calls = readFileSync(stty.log, 'utf8').trim().split('\n')
+    expect(calls).toEqual(['-g', '-echo', 'saved:state']) // 저장 → 끄기 실패 → 저장한 상태로 복원(한 번)
     expectNoLeak(r)
   }, 60_000)
 

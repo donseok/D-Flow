@@ -258,11 +258,13 @@ trim_token() {
 }
 
 # 연결 키 형식 — dflow_pat_<prefix>_<비밀>, 영문·숫자·_·- 만(.env 에 따옴표 없이 쓸 수 있는 글자).
-token_ok() {
-  case "$C_TOKEN" in dflow_pat_?*_?*) ;; *) return 1 ;; esac
-  case "$C_TOKEN" in *[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-]*) return 1 ;; esac
+# key_shape_ok 는 셸 함수라 인자로 받아도 외부 프로그램의 인자가 되지 않는다(case 만 쓴다).
+key_shape_ok() { # $1=값
+  case "$1" in dflow_pat_?*_?*) ;; *) return 1 ;; esac
+  case "$1" in *[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-]*) return 1 ;; esac
   return 0
 }
+token_ok() { key_shape_ok "$C_TOKEN"; }
 
 # 숨김 입력을 쓸 수 없다. 키를 화면에 보이게 받는 길은 어떤 경우에도 없다.
 # .env 에 키가 이미 있으면 터미널에서 빈 입력으로 Enter 한 것과 같은 길 — 기존 키를 그대로 쓰고(C_TOKEN=C_OLD_TOKEN)
@@ -370,14 +372,15 @@ get_token() {
 # .env 의 DFLOW_PATS(dflow.sh 의 tokens() 가 읽는 값 — DFLOW_PAT 는 DFLOW_PATS 가 없을 때의 키 하나뿐이다)를 나눠
 # 키 개수(C_OLD_N)와 받은 키가 그 가운데 있는지(C_OLD_HIT)를 본다. 나누는 규칙은 dflow.sh 가 실제로 키를 고르는 규칙과 같다:
 # tokens() 가 쉼표를 줄바꿈으로 바꾸고 pick_token 이 그 목록을 셸의 기본 단어 나누기(공백·탭·줄바꿈)로 돈다 — 그래서
-# 쉼표·공백·탭 어디서든 나뉘고 빈 칸은 세지 않는다(`a b` 도 키 둘이다. `Bearer <키>` 는 `Bearer` 까지 두 낱말로 센다).
-# 나누기는 셸의 IFS 나누기(for), 비교는 case 로만 한다 — 키를 외부 프로그램의 인자로 넘기지 않는다.
+# 쉼표·공백·탭 어디서든 나뉜다(`a b` 도 키 둘이다). 세는 것은 키 모양(key_shape_ok)인 낱말뿐이다 — `Bearer <키>` 는 키
+# 하나라 줄을 깨끗한 키로 바꾸는 길로 간다(doctor·매뉴얼이 이 경우에 연결 명령을 다시 실행하라고 한다). 지워질 수 있는
+# 것은 키 모양이 아닌 낱말뿐이다. 나누기는 셸의 IFS 나누기(for), 비교는 case 로만 한다 — 키를 외부 프로그램의 인자로 넘기지 않는다.
 count_old_keys() {
   C_OLD_N=0; C_OLD_HIT=''
   IFS=", $C_TAB"
   set -f
   for _ck_k in $C_OLD_TOKEN; do
-    [ -n "$_ck_k" ] || continue
+    key_shape_ok "$_ck_k" || continue
     C_OLD_N=$((C_OLD_N + 1))
     case "$_ck_k" in "$C_TOKEN") C_OLD_HIT=1 ;; esac
   done
