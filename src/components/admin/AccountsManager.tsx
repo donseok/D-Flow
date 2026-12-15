@@ -389,6 +389,7 @@ function AddAccountModal({ open, onClose, projectId, workspaceId }: {
             </Field>
           )}
         </div>
+        {projectId && <p data-project-role-hint className="-mt-2 text-xs text-fg-muted">{t('wsAccounts.projectRoleHint')}</p>}
         <Field label={t('wsAccounts.field.initialPw')}>
           <div className="flex gap-2">
             <input className="app-input" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t('wsAccounts.field.initialPwPlaceholder')} />

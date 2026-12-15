@@ -1,14 +1,19 @@
 'use client'
-// 허브 조작 줄 — 켜짐/중지(관리자 토글), 감시 중 에이전트, 내 토큰 링크. 공통 헤더(AgentFrame) 아래 고정 줄에 얹는다.
+// 허브 조작 줄 — 켜짐/중지(관리자 토글), 감시 중 에이전트, 내 PC 연결·내 토큰 링크. 공통 헤더(AgentFrame) 아래 고정 줄에 얹는다.
 // 카운터는 헤더 타일로 올라갔다(2026-09-18). 전체 스튜디오 링크는 스튜디오 탭에 있다(2026-09-14).
 import Link from 'next/link'
 import { Bot, PauseCircle } from 'lucide-react'
 import type { Watcher } from '@/lib/domain/seatmap'
 import { useLocale } from '@/components/providers/LocaleProvider'
 import { fill, type Translate } from '@/components/agents/labelKeys'
+import { ConnectPcPanel } from './ConnectPcPanel'
 
 type Props = {
   projectId: string
+  /** 연결 키를 만들 워크스페이스 — 모르면 null(서버가 소속에서 하나로 정한다) */
+  workspaceId: string | null
+  /** 연결 확인의 접속 시각을 그리는 시간대 */
+  timeZone: string
   registered: boolean
   enabled: boolean
   watchers: Watcher[]
@@ -21,7 +26,7 @@ export function watchLabel(w: Watcher[], t: Translate): string {
   return w.map(x => `${x.agent}${x.slots != null ? ` ${x.busy ?? 0}/${x.slots}` : ''}${x.untilLabel ? ` ~${x.untilLabel}` : ''}`).join(' · ')
 }
 
-export function HubStatusBar({ projectId, registered, enabled, watchers, isAdmin }: Props) {
+export function HubStatusBar({ projectId, workspaceId, timeZone, registered, enabled, watchers, isAdmin }: Props) {
   const { t } = useLocale()
   const badge = !registered
     ? { cls: 'bg-surface-subtle text-fg-muted', label: t('agentHub.status.unregistered'), icon: PauseCircle }
@@ -38,6 +43,7 @@ export function HubStatusBar({ projectId, registered, enabled, watchers, isAdmin
       </div>
       <div className="flex items-center gap-3 text-meta text-fg-secondary">
         <span title={watchLabel(watchers, t)}>{watchers.length ? fill(t('agents.watch.on'), { list: watchLabel(watchers, t) }) : t('agents.watch.none')}</span>
+        <ConnectPcPanel projectId={projectId} workspaceId={workspaceId} timeZone={timeZone} />
         <Link href="/account" className="text-action underline-offset-2 hover:underline">{t('agentHub.status.myToken')}</Link>
       </div>
     </section>

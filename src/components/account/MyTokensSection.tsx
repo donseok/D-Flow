@@ -27,6 +27,9 @@ const SCOPE_OPTIONS: readonly { value: string; labelKey: DictKey; descKey: DictK
 ] as const
 
 const EXPIRES_OPTIONS = [30, 90, 180] as const
+// 에이전트 연결에는 조회(목록·상세)와 claim(착수·보고)이 모두 필요하다 — 처음부터 두 칸을 켜 둔다.
+// 서버 규칙(claim 은 조회를 포함하지 않는다)은 바꾸지 않았다: 기존 claim 전용 토큰의 권한이 넓어지기 때문이다.
+const AGENT_SCOPES = ['work:read', 'work:claim'] as const
 
 /** PAT 발급·목록·폐기(결정 D). 평문은 발급 직후 1회만 표시. */
 export function MyTokensSection({ projects, workspaces = [], currentWorkspaceId, workspaceError = false }: {
@@ -45,7 +48,7 @@ export function MyTokensSection({ projects, workspaces = [], currentWorkspaceId,
   const [workspaceId, setWorkspaceId] = useState(workspaces.some(w => w.id === currentWorkspaceId) ? currentWorkspaceId! : workspaces[0]?.id ?? '')
   const [allProjects, setAllProjects] = useState(true)
   const [selectedProjects, setSelectedProjects] = useState<string[]>([])
-  const [scopes, setScopes] = useState<string[]>(['work:read'])
+  const [scopes, setScopes] = useState<string[]>([...AGENT_SCOPES])
   const [expiresDays, setExpiresDays] = useState<number>(90)
   const [issuing, setIssuing] = useState(false)
   const [issueError, setIssueError] = useState<string | null>(null)
@@ -87,7 +90,7 @@ export function MyTokensSection({ projects, workspaces = [], currentWorkspaceId,
       setName('')
       setSelectedProjects([])
       setAllProjects(true)
-      setScopes(['work:read'])
+      setScopes([...AGENT_SCOPES])
       setExpiresDays(90)
       await reload()
     } catch {
@@ -229,6 +232,9 @@ export function MyTokensSection({ projects, workspaces = [], currentWorkspaceId,
                   </label>
                 ))}
               </div>
+              {!AGENT_SCOPES.every(s => scopes.includes(s)) && (
+                <p role="status" data-pat-both-needed className="mt-1.5 text-xs text-warning">{t('account.pat.bothNeeded')}</p>
+              )}
             </div>
             <label className="block">
               <span className="mb-1.5 block text-xs font-semibold text-fg-secondary">{t('account.pat.expires')}</span>
@@ -251,6 +257,7 @@ export function MyTokensSection({ projects, workspaces = [], currentWorkspaceId,
                   {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}{copied ? t('account.pat.copied') : t('account.pat.copy')}
                 </button>
               </div>
+              <p data-pat-next-step className="mt-2 text-xs text-fg-secondary">{t('account.pat.nextStep')}</p>
             </div>
           )}
         </div>

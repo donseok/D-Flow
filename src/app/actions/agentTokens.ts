@@ -80,7 +80,9 @@ export async function createAgentToken(input: {
     expires_at: new Date(Date.now() + days * 86400_000).toISOString(), created_by: uid,
   }).select('id')
   if (error) {
-    // unique(owner_user_id, name) 충돌 등 — DB 메시지를 위장하지 않는다(표시=로깅).
+    // 같은 이름의 키(폐기된 키 포함 — unique(workspace_id, owner_user_id, name))는 DB 원문 대신 사람 말로 알린다.
+    // 그 밖의 실패는 DB 메시지를 위장하지 않는다(표시=로깅).
+    if (error.code === '23505') return { ok: false, error: t('srv.agentTokens.nameTaken') }
     return { ok: false, error: fill(t('srv.agentTokens.couldNotIssueToken'), { message: error.message }) }
   }
   if (!data || data.length === 0) return { ok: false, error: t('srv.agentTokens.couldNotIssueToken2') }

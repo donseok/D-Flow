@@ -138,6 +138,7 @@ export const serverUiKo = {
   'srv.agentTokens.couldNotVerifyWorkspaceMembership': '워크스페이스 소속을 확인할 수 없습니다.',
   'srv.agentTokens.expiryMust1Days': '만료는 1~{maxExpiresDays}일입니다.',
   'srv.agentTokens.invalidProject': '잘못된 프로젝트입니다.',
+  'srv.agentTokens.nameTaken': '같은 이름의 키가 이미 있습니다(폐기된 키 포함). 다른 이름을 쓰세요.',
   'srv.agentTokens.nameFormatNotValid': '이름 형식이 올바르지 않습니다(64자 이내).',
   'srv.agentTokens.notKnownScope': '{s}는 알 수 없는 스코프입니다.',
   'srv.agentTokens.selectLeastOneScope': '스코프를 1개 이상 선택하세요.',

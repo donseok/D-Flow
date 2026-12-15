@@ -17,7 +17,7 @@ function mockSession(user: { id: string } | null) {
     auth: { getUser: vi.fn(async () => ({ data: { user }, error: null })) },
   })
 }
-function mockAdmin(insertResult: { data?: unknown; error?: { message: string } | null }, memberships = [{ workspace_id: '11111111-1111-4111-8111-111111111111' }]) {
+function mockAdmin(insertResult: { data?: unknown; error?: { message: string; code?: string } | null }, memberships = [{ workspace_id: '11111111-1111-4111-8111-111111111111' }]) {
   const inserted: unknown[] = []
   const b: Record<string, unknown> = {}
   for (const k of ['select', 'eq', 'update', 'order', 'is', 'limit']) b[k] = () => b
@@ -48,6 +48,21 @@ describe('createAgentToken', () => {
     const row = inserted[0] as Record<string, unknown>
     expect(row.token_hash).toMatch(/^[0-9a-f]{64}$/)
     expect(JSON.stringify(row)).not.toContain((r as { token: string }).token)
+  })
+  it('같은 이름의 키가 있으면(유일 위반 23505) DB 원문 대신 사람 말로 알린다', async () => {
+    mockSession({ id: 'u-1' })
+    mockAdmin({ error: { code: '23505', message: 'duplicate key value violates unique constraint "integration_credentials_runner_name_uq"' } })
+    const { createAgentToken } = await import('@/app/actions/agentTokens')
+    const r = await createAgentToken({ name: '내 PC', projectId: null, scopes: ['work:read'], expiresDays: 90 })
+    expect(r).toEqual({ ok: false, error: '같은 이름의 키가 이미 있습니다(폐기된 키 포함). 다른 이름을 쓰세요.' })
+    expect(JSON.stringify(r)).not.toContain('duplicate key')
+  })
+  it('유일 위반이 아닌 DB 오류는 지금 문구 그대로 원문을 싣는다', async () => {
+    mockSession({ id: 'u-1' })
+    mockAdmin({ error: { code: '42501', message: 'permission denied for table x' } })
+    const { createAgentToken } = await import('@/app/actions/agentTokens')
+    const r = await createAgentToken({ name: 'laptop', projectId: null, scopes: ['work:read'], expiresDays: 90 })
+    expect(r).toEqual({ ok: false, error: '발급 실패: permission denied for table x' })
   })
   it('AGENT_API_ENABLED 미설정이면 발급 거부', async () => {
     delete process.env.AGENT_API_ENABLED

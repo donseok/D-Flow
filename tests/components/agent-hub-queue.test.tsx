@@ -141,7 +141,7 @@ describe('ApprovalQueue — 처리는 runHubProcessOp 1건, 응답의 허브로 
 })
 
 describe('HubStatusBar', () => {
-  const base = { projectId: 'p1', watchers: [] }
+  const base = { projectId: 'p1', workspaceId: 'w1', timeZone: 'Asia/Seoul', watchers: [] }
   it('켜짐 배지와 감시자, 관리자에게 설정 링크 — 카운터는 공통 헤더 타일로 올라갔다(2026-09-18)', () => {
     act(() => root.render(<HubStatusBar {...base} registered enabled isAdmin watchers={[{ agent: 'hong/mbp', host: 'mbp', slots: 2, busy: 1, untilLabel: '18:00', lastSeenAt: '2026-09-14T08:59:00Z', projectId: 'p1' }]} />))
     expect(host.querySelector('[data-hub-counter]')).toBeNull()
@@ -154,7 +154,8 @@ describe('HubStatusBar', () => {
   it('미등록이면 안내, 멤버에게는 토글 없음', () => {
     act(() => root.render(<HubStatusBar {...base} registered={false} enabled={false} isAdmin={false} />))
     expect(host.textContent).toContain('첫 위임 때 켜집니다')
-    expect(host.querySelector('button')).toBeNull()
+    // 토글은 없다 — 남는 단추는 모든 멤버에게 보이는 「내 PC 연결」 하나뿐
+    expect([...host.querySelectorAll('button')].map(b => b.hasAttribute('data-connect-open'))).toEqual([true])
   })
   it('관리자에게 프로젝트 모듈 설정 링크를 보인다', () => {
     act(() => root.render(<HubStatusBar {...base} registered enabled isAdmin />))

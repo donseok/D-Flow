@@ -1,7 +1,9 @@
 // 내 계정 — PAT 발급 폼(MyTokensSection). 스코프 설명·안내 문구(스테이징 피드백 2026-08-11).
 export const accountKo = {
   'account.scope.workRead.desc': '작업 목록·상세 조회만 가능',
-  'account.scope.workClaim.desc': '작업 착수(claim)·반납(release)·완료 보고·WBS import 까지 가능 — 조회 포함',
+  'account.scope.workClaim.desc': '작업 착수(claim)·반납(release)·진행·완료 보고·WBS import. 목록·상세 조회는 「조회」 칸이 따로 필요합니다',
+  'account.pat.bothNeeded': '에이전트를 연결하려면 두 칸이 모두 필요합니다.',
+  'account.pat.nextStep': '이 키는 프로젝트의 에이전트 화면 「내 PC 연결」 안내에서 씁니다.',
   // 알림 유형 토글(NotifPrefsSection — SPU1, 개정 §4.10). 유형 키는 NOTIFICATION_CATALOG 와 같다(tests/ui/account-notif-prefs.test.tsx 가 대조)
   'account.notif.title': '알림',
   'account.notif.desc': '알림함에 보일 알림 유형을 고릅니다. 끈 유형은 이미 받은 알림도 알림함에서 숨겨집니다.',

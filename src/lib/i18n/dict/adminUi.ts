@@ -224,6 +224,7 @@ export const adminUiKo = {
   'wsAccounts.colName': '이름',
   'wsAccounts.colWsRole': '워크스페이스 역할',
   'wsAccounts.colProjectAccess': '이 프로젝트 권한',
+  'wsAccounts.projectRoleHint': '조회는 읽기만 합니다. 실적 입력·이슈 등록·에이전트 연결을 할 사람은 멤버 이상으로 주세요.',
   'wsAccounts.noProjectNotice': '아직 프로젝트가 없어 프로젝트 권한은 표시하지 않습니다. 프로젝트를 만든 뒤 명단에서 권한을 줍니다.',
   'wsAccounts.platformAdmin': '플랫폼 관리자',
   'wsAccounts.colCreated': '생성일',

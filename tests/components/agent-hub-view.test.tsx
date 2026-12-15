@@ -14,6 +14,8 @@ import type { HubWbsBundle } from '@/components/agent-hub/AgentHubView'
 const refresh = vi.fn(), apply = vi.fn()
 vi.mock('@/app/actions/agentHub', () => ({ refreshAgentHub: (...a: unknown[]) => refresh(...(a as [])), applyHubDelegations: (...a: unknown[]) => apply(...(a as [])), runHubProcessOp: vi.fn() }))
 vi.mock('@/app/actions/wbsSpec', () => ({ setAgentDelegation: vi.fn(), updateAgentPrompt: vi.fn() }))
+const tokens = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn() }))
+vi.mock('@/app/actions/agentTokens', () => ({ listMyAgentTokens: (...a: unknown[]) => tokens.list(...(a as [])), createAgentToken: (...a: unknown[]) => tokens.create(...(a as [unknown])) }))
 vi.mock('@/app/actions/agentWork', () => ({ approveAgentCompletion: vi.fn(), rejectAgentCompletion: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }), usePathname: () => '/p/p1/agents' }))
 // 실시간 구독(0098) — 채널은 스텁이고 broadcast 콜백만 붙잡아 테스트가 직접 쏜다.
@@ -270,5 +272,18 @@ describe('[RF5] 허브 상세 — 근무일을 찾지 못하면 그 사유를 �
     expect(host.querySelector('[data-hub-no-workday]')).toBeNull()                     // 상세를 열기 전에는 없다
     await act(async () => { (host.querySelector('[data-hub-open="a1"]') as HTMLButtonElement).click() })
     expect(host.querySelector('[data-hub-no-workday]')?.textContent).toBe(translate('wbs.noWorkday'))   // 이 파일의 useLocale 목은 ko 사전을 읽는다
+  })
+})
+
+describe('내 PC 연결 — 허브가 워크스페이스·시간대를 패널에 넘긴다', () => {
+  it('상태 줄의 단추로 열면 허브가 아는 워크스페이스로 이 프로젝트 한정 키를 만든다', async () => {
+    vi.useRealTimers()   // 패널의 비동기 읽기는 가짜 타이머 없이 흘린다
+    tokens.list.mockResolvedValue({ ok: true, tokens: [] })
+    tokens.create.mockResolvedValue({ ok: true, token: 'dflow_pat_X', prefix: 'AAAAAAAAAAAA' })
+    const actorView = { userId: 'u1', isSuperuser: false, workspaceId: 'w-7', workspaceRole: 'member', projectRole: 'member', memberId: 'm1', rosterTeamIds: [], rosterTeamCodes: [], primaryTeamCode: null }
+    await act(async () => { root.render(<AgentHubView initial={hub()} wbs={wbs({ actorView: actorView as never })} timeZone="Asia/Seoul" />) })
+    await act(async () => { (host.querySelector('[data-connect-open]') as HTMLButtonElement).click() })
+    await act(async () => { (document.querySelector('[data-connect-create]') as HTMLButtonElement).click() })
+    expect(tokens.create).toHaveBeenCalledWith({ name: '내 PC', workspaceId: 'w-7', projectIds: ['p1'], scopes: ['work:read', 'work:claim'], expiresDays: 90 })
   })
 })

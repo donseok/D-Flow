@@ -381,6 +381,24 @@ describe('AccountsManager', () => {
       await act(async () => { await Promise.resolve(); await Promise.resolve() })
     }
 
+    it('프로젝트 권한 칸 아래에 멤버 이상 안내가 있고, 기본값은 여전히 조회다', async () => {
+      render()
+      await openAndFill()
+      const hint = document.body.querySelector('[data-project-role-hint]')
+      expect(hint?.textContent).toContain('멤버 이상')
+      expect(hint?.textContent).toContain('에이전트 연결')
+      expect(field('이 프로젝트 권한').querySelector('select')!.value).toBe('viewer')
+      // 안내는 권한 칸 아래(뒤)에 온다
+      const select = field('이 프로젝트 권한').querySelector('select')!
+      expect(select.compareDocumentPosition(hint!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it('프로젝트가 없으면 권한 칸이 없으므로 안내도 없다', async () => {
+      render(undefined, true, null)
+      await openAndFill()
+      expect(document.body.querySelector('[data-project-role-hint]')).toBeNull()
+    })
+
     it('프로젝트가 없으면 projectId: null, accessRole: null 로 부른다', async () => {
       render(undefined, true, null)
       await openAndFill()

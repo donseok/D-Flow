@@ -167,7 +167,7 @@ export function AgentHubView({ initial, wbs, timeZone, showTimeZone = false }: {
   const tools = (
     <>
       <span aria-hidden className="h-4 w-px bg-border" />
-      <HubStatusBar projectId={hub.projectId} registered={hub.registered} enabled={hub.enabled}
+      <HubStatusBar projectId={hub.projectId} workspaceId={wbs.actorView?.workspaceId ?? null} timeZone={timeZone} registered={hub.registered} enabled={hub.enabled}
         watchers={hub.watchers} isAdmin={hub.viewer.isAdmin} />
       <div className="ml-auto flex items-center gap-2 text-xs text-fg-secondary">
         <span data-hub-stamp className={`tabular-nums ${error ? 'text-warning' : 'text-fg-muted'}`}>
