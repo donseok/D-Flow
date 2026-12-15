@@ -50,8 +50,8 @@ description: D-Flow 에서 내게 배정되고 에이전트 위임(tags:agent)�
   ```
   첫 줄은 `DFLOW_AS=<값>`·`DFLOW_AS=없음`·`DFLOW_AS=ENV_FAILED` 중 하나다.
   **`dflow.sh env DFLOW_AS` 가 0 이 아닌 코드로 끝나면 「없음」으로 보지 않고 멈춘다**(`ENV_FAILED` — 아래 `AS_UNREADABLE`).
-  그 명령은 값이 키 꼴이면(`DFLOW_AS` 에 prefix 가 아니라 키 전체를 적은 경우) 값을 찍지 않고 빈 출력·exit 2 로 끝나므로,
-  빈 값으로 읽으면 사람이 적어 둔 `DFLOW_AS` 를 조용히 무시하고 키를 자동으로 고르게 된다.
+  그 명령은 실패하면 빈 출력으로 끝난다(예: `DFLOW_AS` 에 prefix 가 아니라 키 전체를 적으면 값을 찍지 않고 exit 2,
+  `.env` 를 읽지 못하면 exit 2). 빈 값으로 읽으면 사람이 적어 둔 `DFLOW_AS` 를 조용히 무시하고 키를 자동으로 고르게 된다.
   그다음 토큰마다 한 줄 JSON 이 나온다(`n`·`prefix`·`name`·`email`·`who`·`expires_at`·`projects`·`bound`·`selected`·`in_use`,
   `/me` 가 실패한 토큰은 `error`). 토큰 값은 나오지 않는다. `bound` 는 그 키의 프로젝트에 이 리포의 바인딩 프로젝트가
   있다는 뜻이고, `selected` 는 지금 설정으로 `dflow.sh` 가 고르는 키다. `who` 는 그 키의 신원 슬러그(잠금 `owner` 의
@@ -88,10 +88,11 @@ description: D-Flow 에서 내게 배정되고 에이전트 위임(tags:agent)�
   - `KEY_NOT_FOUND`: "`.env` 의 `DFLOW_AS` 가 어느 토큰과도 맞지 않는다. `dflow.sh profiles` 의 `prefix` 로 고쳐라" 와
     profiles 출력을 표로 내고 끝낸다. `DFLOW_AS` 는 prefix 만 받는다(이메일·이름 불가). 훅이 네트워크 없이 같은 키를
     골라야 하기 때문이다.
-  - `AS_UNREADABLE`: `KEY_NOT_FOUND` 와 같이 다룬다. "`.env` 의 `DFLOW_AS` 를 읽지 못했다(키 전체가 들어 있으면 이렇게
-    된다). 키 전체가 아니라 `dflow.sh profiles` 의 `prefix` 12자로 고쳐라" 와 그 명령의 stderr, profiles 출력을 표로 내고
-    끝낸다. 키를 대신 고르거나 `.env` 에 `DFLOW_AS` 를 덧붙이지 않는다. 사람이 적어 둔 값을 조용히 무시하면 의도한
-    계정이 아닌 신원으로 작업이 claim 된다.
+  - `AS_UNREADABLE`: `KEY_NOT_FOUND` 와 같이 다룬다. 원인을 짐작해 단정하지 않는다 — `dflow.sh env DFLOW_AS` 가 표준오류에
+    낸 까닭을 그대로 보여 주고 그 까닭이 가리키는 것을 고치라고 한 뒤 profiles 출력을 표로 내고 끝낸다. 흔한 까닭은
+    `DFLOW_AS` 에 키 전체가 들어 있는 것이다(그때는 `dflow.sh profiles` 의 `prefix` 12자로 고친다). `.env` 를 읽지 못한
+    경우도 같은 길로 온다. 키를 대신 고르거나 `.env` 에 `DFLOW_AS` 를 덧붙이지 않는다. 사람이 적어 둔 값을 조용히
+    무시하면 의도한 계정이 아닌 신원으로 작업이 claim 된다.
   - `KEY_IN_USE`: "이 키의 신원(`<who>`)은 `<in_use 경로>` 의 팀장이 쓰고 있다. 같은 신원으로는 팀장을 둘 띄울 수
     없다(`SAME_IDENTITY_LEAD`)" 와 profiles 출력을 표로 내고 끝낸다. `DFLOW_AS` 가 있었다면 "이 워크트리의 `.env` 에서
     `DFLOW_AS` 줄을 지우고 다시 실행하면 남은 키에서 고른다" 를 덧붙인다. 다른 키로 **자동으로 바꾸지 않는다.** 사람이
