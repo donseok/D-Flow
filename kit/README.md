@@ -23,7 +23,7 @@ D-Flow(작업 관리) 와 Claude Code 를 잇는 스킬 묶음. **D-Flow 리포 
 5. Claude Code 를 **리포 루트에서** 열고 `/dflow-work` 를 입력한다 — 스킬은 프로젝트 스코프(`.claude/skills/`)라 cwd 가 리포 루트여야 한다.
 
 연결 명령이 하는 일(이 순서): 인자·저장소·도구(git curl jq tar) 검사 → 서버에서 킷 받기(임시 폴더에만) → 연결 키 받기 →
-`<리포>/.claude/skills/dflow-*` 설치(저장소에 이미 커밋돼 있으면 건너뜀) → `~/.dflow/hooks/heartbeat.sh` 설치 → `.gitignore` 에 `.env` →
+`<리포>/.claude/skills/dflow-*` 설치(저장소에 이미 커밋돼 있으면 건너뜀) → `~/.dflow/hooks/heartbeat.sh` 설치 → `.gitignore` 에 `.env`(`.env*` 같은 다른 규칙으로 이미 무시되면 그대로) →
 `<리포>/.env` 에 `DFLOW_API_BASE`·`DFLOW_PROJECT_ID`·`DFLOW_PATS` 세 줄(다른 줄은 그대로 둔다) → `~/.claude/settings.json` 에 heartbeat 훅 등록 →
 서버에서 받은 킷의 `dflow.sh doctor --strict` 로 점검. 같은 명령을 다시 실행해도 같은 결과다.
 
@@ -31,9 +31,12 @@ D-Flow(작업 관리) 와 Claude Code 를 잇는 스킬 묶음. **D-Flow 리포 
 |---|---|
 | `--no-hooks` | `~/.claude`·`~/.dflow` 의 실시간 신호 훅을 등록하지 않는다(오피스에 실시간 상태가 보이지 않는다) |
 | `--update-skills` | 저장소에 커밋된 스킬도 서버의 킷으로 다시 설치한다 — 팀에서 한 사람이 하고 커밋한다 |
-| `DFLOW_TOKEN` | 키를 물을 터미널이 없을 때(`stty` 없음 등) 키를 환경변수로 준다. 명령줄에는 쓰지 않는다: `read -rs DFLOW_TOKEN && export DFLOW_TOKEN`. 연결이 끝나면 같은 창에서 `unset DFLOW_TOKEN` — 키가 그 창에서 여는 Claude Code 에 넘어가지 않게(연결 명령도 끝에 `이 터미널에서 unset DFLOW_TOKEN 을 실행하세요` 로 알린다) |
+| `DFLOW_TOKEN` | 키를 물을 터미널이 없을 때(`stty` 없음 등) 키를 환경변수로 준다. 명령줄에는 쓰지 않는다: `read -rs DFLOW_TOKEN && export DFLOW_TOKEN`. 연결이 끝나면 같은 창에서 `unset DFLOW_TOKEN` — 키가 그 창에서 여는 Claude Code 에 넘어가지 않게(연결 명령도 끝에 `이 터미널에서 unset DFLOW_TOKEN 을 실행하세요` 로 알린다). 터미널도 `DFLOW_TOKEN` 도 없는데 `.env` 에 키가 이미 있으면 묻지 않고 그 키를 그대로 쓴다(`연결 키: 터미널이 없어 키를 묻지 않았습니다 — .env 의 기존 키를 그대로 씁니다`) |
 
-종료 코드: 0 연결 준비 완료 · 1 설치는 됐지만 점검에 문제(✗) · 2 사용법·환경(인자, 저장소 밖, 도구 없음, 키 형식, `.env` 가 git 추적 중, 키가 여럿인 `.env` 에 없는 키 …) · 6 킷을 받거나 설치하지 못함(로컬 파일 쓰기 실패 포함).
+종료 코드: 0 연결 준비 완료 · 1 설치는 됐지만 점검에 문제(✗) · 2 사용법·환경(인자, 저장소 밖, 도구 없음, 키를 받을 길 없음, 키 형식, `.env` 가 git 추적 중, 키가 여럿인 `.env` 에 없는 키 …) · 6 킷을 받거나 설치하지 못함(시간 초과·로컬 파일 쓰기 실패 포함).
+`--server` 가 `localhost`·`127.0.0.1`·`[::1]` 이 아닌 `http://` 주소면 키와 스크립트가 암호화 없이 오간다는 경고(⚠)를 내고 계속한다 — `https://` 주소를 쓴다.
+
+`DFLOW_PROJECT_MAP` 으로 여러 프로젝트를 묶은 리포는 **내 PC 연결** 이 만드는 키(그 프로젝트 하나용)로는 점검을 통과하지 못한다 — D-Flow 웹 → 우상단 계정 → **「개인 액세스 토큰(PAT)」** 의 **새 토큰 발급** 에서 **허용 프로젝트** 에 그 프로젝트들을 모두 고르고 두 권한 칸을 켠 키를 만들어 쓴다.
 
 `.env` 의 `DFLOW_PATS` 에 키가 둘 이상이면(`/dflow-team` 구성) 그 가운데 하나를 받았을 때는 토큰 줄과 `DFLOW_AS` 를 그대로 두고(`키가 여럿인 .env — 토큰 줄은 그대로 둡니다`), 어느 것과도 다른 키를 받으면 `.env 의 DFLOW_PATS 에 연결 키가 N개 있는데 받은 키는 그 어느 것과도 다릅니다` 로 아무것도 쓰지 않고 멈춘다(2) — 바꿀 키를 `.env` 의 `DFLOW_PATS` 에서 손으로 바꾸고 다시 실행하거나, 키를 그대로 두려면 키를 물을 때 입력을 비우고 Enter.
 점검 줄마다의 뜻과 할 일은 D-Flow 사용자 매뉴얼의 「내 PC 의 에이전트 연결하기」 「막혔을 때」 표에 있다.
@@ -101,6 +104,7 @@ D-Flow 좌석표(`/w/<slug>/agents`)가 "진행 중/무응답/끊김"을 구분�
 `.dflow-agent` 가 없으면 `agent/` 브랜치에서만 보낸다. 기본 브랜치의 팀장 세션에서는 아무것도 보내지 않는다.
 
 연결 명령이 이 훅 파일을 두고 settings.json 에 등록한다(`--no-hooks` 로 끌 수 있다). 손으로 할 때는 아래를 따른다.
+연결 명령은 늘 `~/.claude/settings.json` 에 등록한다 — `CLAUDE_CONFIG_DIR` 로 Claude Code 설정 폴더를 옮겼다면 그 폴더의 `settings.json` 에 아래 2번대로 손으로 등록한다.
 
 1. `sh dflow-kit/install.sh <리포> --hooks` → `~/.dflow/hooks/heartbeat.sh`
 2. `~/.claude/settings.json` 의 `hooks.PostToolUse` 배열에 아래 원소를 추가한다(기존 원소는 그대로 둔다):

@@ -84,6 +84,7 @@ Supabase `dflow-prod`(ref `aivjcfoeshnhqdrfteyq`, 무료 플랜). 좌표·환경
 빌드/테스트는 이 훅이 돌리지 않는다. GitHub Actions(`.github/workflows/ci.yml`)가 push/PR 뒤에 lint·test·build 와
 db 기준선 대조를 돌리지만 사후 검사라 push 를 막지는 못한다(Vercel 은 Actions 결과를 기다리지 않고 `main` 을 바로 배포한다). push 전에 `npm run lint`·
 `npm run test`·`npm run build` 를 직접 돌리고, push 뒤 Actions 결과를 확인한다.
+킷에 실리는 스킬 문서(`.claude/skills/` 의 `dflow-work`·`dflow-dev`·`dflow-poll`·`dflow-merge`·`dflow-team`·`dflow-export`·`dflow-wbs-nlevel`·`_shared/node`·`_shared/style`, `kit/hooks/` — `.md`·`.sh`)에 `docs/superpowers`·`docs/agent/claude-skill`·`~/project/`·`/Users/`·`/home/` 가 들어가면(예외 표식 줄 제외) `scripts/kit-build.sh` 가 실패해 `prebuild`(`scripts/kit-pack.mjs` — `npm run build`·Vercel 배포)가 멈춘다.
 긴급 우회는 `SKIP_GUARD=1 git push`(G5 는 예외). (SP0 의 첫 push 는 squash 루트가 G1 에 걸려 SKIP_GUARD=1 과 1회성 강제 교체로
 올렸다 — docs/fork-policy.md. 그 뒤로는 `main` force push 금지가 그대로다.) (배포 뒤에는 `SMOKE_URL=https://d-flow-eight.vercel.app npm run smoke:prod`
 로 재확인한다.)
