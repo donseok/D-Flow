@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-15-agent-easy-connect-design.md` — 각 작업은 이 문서의 절 번호를 가리킨다. 구현자는 자기 작업이 가리키는 절을 먼저 읽는다.
 
-## 진행 상황과 이어서 할 일 (2026-12-15 아침에 멈춤)
+## 진행 상황과 이어서 할 일 (2026-12-15 — 구현·리뷰·전체 확인 끝, 머지는 사람이 정한다)
 
 > 이 절이 실행 기록이다. 작업 폴더 `.superpowers/sdd/…` 의 기록(ledger)·지시서·리뷰 자료는 git 에 올라가지 않는다. 다른 PC 에서는 이 절을 보고 이어 가고, 작업을 끝낼 때마다 이 절의 표와 아래 체크박스를 고친다.
 
@@ -25,18 +25,26 @@
 | Task 4 — 한 줄 연결 `connect.sh` | **끝** (리뷰 통과, 수정 1회 — settings.json 모드 보존·쓰기 실패 때 원본 보존·키 임시 파일을 git 디렉터리 안에·`--server` 줄바꿈 거부) | `938cc731`, `308a038c` |
 | Task 5 — 화면(「내 PC 연결」, 토큰 기본값, 계정 추가 안내) | **끝** (리뷰 통과) | `1401de02` |
 | Task 6 — 매뉴얼·킷 문서 | **끝** (리뷰 통과) | `bdcd7ee2` |
-| Task 7 — 전체 확인 | 안 함 | |
+| Task 7 — 전체 확인 | **끝** (아래 「Task 7 에서 확인한 것」) | |
+| 브랜치 전체 리뷰 → 수정 묶음 1회 → 재리뷰 | **끝** (치명 0·중요 2 를 고침, 재리뷰에서 전부 해결 확인) | `cc9fb10d`, `34fdf913`, `6fe70678` |
 
 - 브랜치 `feat/agent-easy-connect` (`main` `42f7d4a2` 에서 분기). `main` 은 건드리지 않았다.
 - 실행 순서: **2 → 8 → 3 → 4 → 5 → 6 → 7**. 2·8 은 같은 `dflow.sh` 를 고치고, 4 는 2·3 뒤, 6 은 4·5 뒤다.
-- 지금 사용자에게 달라진 것은 Task 1 뿐이다(스크립트 안쪽). 「내 PC 연결」 화면·연결 명령·킷 내려받기는 아직 없다.
-- 멈춘 시점의 상태: 전체 테스트 1,190 파일 / 16,305건 통과, 타입 검사 통과, `npm run lint` 오류 0(경고 15건은 이 작업과 무관한 기존 파일). `npm run build` 는 돌리지 않았다(Task 7).
+- 구현 6개 작업과 전체 확인이 끝났다. 남은 것은 사람의 눈 확인과 `main` 머지·push 결정이다(아래 「전부 끝난 뒤 남는 일」).
+
+### Task 7 에서 확인한 것 (`6fe70678` 기준)
+
+- 타입 검사 통과, `npm run lint` 오류 0(경고 15건은 이 작업과 무관한 기존 파일), 전체 테스트 1,198 파일 / 16,468건 통과, `npm run build` 통과.
+- 빌드의 `prebuild` 가 `kit-dist/` 세 파일을 만들고, 라우트 추적 파일(`.next/server/app/api/kit/[file]/route.js.nft.json`)에 그 세 파일이 실린다.
+- `next start` 에 세션 없이: `VERSION`·`connect.sh`(`#!/bin/sh`, `kit/connect.sh` 와 바이트 동일)·`dflow-kit.tgz`(gzip, 150항목) 200, `install.sh`·`..%2Fpackage.json`·`VERSION.bak` 404, `/kit/connect.sh`(api 없이)는 로그인으로 307.
+- 끝에서 끝까지(로컬 Supabase, 격리한 `HOME`, 빈 git 저장소, 실제 `curl … | sh`): 로컬 DB 에 시험 키 한 줄을 넣어(확인 뒤 삭제) 「연결 준비 완료」까지 갔고, 설치된 `dflow.sh` 의 `doctor --strict`·`list` 가 돈다. 틀린 키는 「연결 키가 틀렸거나 만료·폐기」로 1. 키가 둘인 `.env` 에서 같은 키로 다시 실행하면 `.env` 가 바이트 동일, 다른 키면 2 로 멈추고 `.env`·`HOME` 이 그대로다. 어느 출력에도 키의 비밀 부분이 없다.
+- 화면: 진짜 사전·진짜 Modal 로 「내 PC 연결」 패널을 구동해 글자를 읽었다(열기·키 만들기·연결 확인 세 결과). 사전에 없는 키가 그대로 보이는 곳은 없다.
+- **확인하지 못한 것**: 로그인한 실제 브라우저 화면의 눈 확인(패널 창 크기, 계정 화면 안내 문구 간격), Windows(Git Bash·WSL), jq 1.6 실행(이 PC 는 1.7.1), dash 에서 키 입력 중 Ctrl-C, GNU tar 의 HTML 판정, Vercel 빌드 이미지의 `sh`·`tar`, 자체 호스팅(standalone) 번들에 `kit-dist/` 가 실리는지.
 
 ### 다른 PC 에서 이어 하는 법
 
-1. `git fetch origin && git switch feat/agent-easy-connect && npm install` (`npm install` 이 pre-push 훅을 건다).
-2. Claude Code 에 이렇게 시킨다: 「`docs/superpowers/plans/2026-12-15-agent-easy-connect.md` 의 "진행 상황과 이어서 할 일"을 읽고 Task 2 부터 이어서 구현해줘」.
-3. Task 2 는 테스트 초안의 이름에서 `.wip` 을 떼는 것으로 시작한다: `git mv tests/skills/dflow-doctor.test.ts.wip tests/skills/dflow-doctor.test.ts`. 구현 전이라 26건 가운데 24건이 실패하는 것이 정상이다. 초안은 리뷰받지 않았다 — 아래 "Task 2 를 구현할 때 지킬 결정"과 다르면 테스트를 고친다.
+1. `git fetch origin && git switch feat/agent-easy-connect && npm install` (`npm install` 이 pre-push 훅을 건다). 이 PC 의 커밋이 push 됐는지 먼저 확인한다(작업 중에는 push 하지 않았다).
+2. 남은 일은 아래 「전부 끝난 뒤 남는 일」뿐이다.
 
 ### 계획 본문과 다르게 정한 것 (본문보다 우선한다)
 
@@ -65,20 +73,39 @@
 10. 마지막 줄: 문제·경고가 모두 0 이면 정확히 `연결 준비 완료`, 아니면 정확히 `문제 N건 · 경고 M건`(N 이 0 이어도).
 11. 계획의 테스트 스케치에 나오는 `iso(+60)` 은 테스트 안에 두는 도우미다(지금부터 그만큼 뒤 날짜의 ISO 문자열).
 
-### 미뤄 둔 작은 지적 (마지막 전체 리뷰 때 고칠지 정한다)
+### 실행 중 조정자가 정한 것 (스펙·계획이 답하지 않은 자리)
 
-- Task 1: 소문자 키 거부, 토큰이 아닌 키의 "환경이 이긴다"에 테스트가 없다(리뷰어가 손으로 확인했다).
-- Task 1: 가짜 curl 틀이 `dflow-env-reader.test.ts`·`dflow-errors.test.ts` 에 거의 같은 꼴로 있다(공용 도우미로 뽑을 수 있다).
-- Task 1: `dflow.sh` 의 CR 제거 루프는 이제 환경에서 온 값에만 의미가 있다 — 주석이 그렇게 말하지 않는다.
+- 연결 스크립트의 점검은 **방금 받은 킷의** `dflow.sh` 로 한다(저장소에 커밋된 옛 판이 거짓 「연결 준비 완료」를 내지 않게). 저장소의 `dflow.sh` 가 킷과 다르면 경고한다.
+- 숨김 입력을 쓸 수 없으면(터미널·`stty` 없음) 키를 화면에 보이게 받지 않고 2 로 멈추며 `DFLOW_TOKEN` 으로 넘기는 법을 안내한다. 그렇게 넘긴 경우 끝에 `unset DFLOW_TOKEN` 을 하라고 찍는다.
+- 키는 스킬 설치보다 먼저 받는다(틀리면 아무것도 남기지 않고 멈춘다).
+- 고르지 않은 키는 인증 실패만 경고한다(권한·프로젝트는 보지 않는다).
+- 키가 여럿인 `.env` 에 **다른** 새 키를 넣으려 하면 쓰기 전에 2 로 멈춘다(같은 키면 토큰 줄·`DFLOW_AS` 를 그대로 둔다). 어느 키를 대신하는지 스크립트가 알 길이 없어 덧붙이거나 갈아 끼우지 않는다.
+- `DFLOW_AS`·`--as` 에 키 전체가 들어 있으면 값을 찍지 않는다(`dflow.sh env DFLOW_AS` 는 2).
+
+### 미뤄 둔 작은 지적 (후속 과제 — 머지를 막지 않는다고 리뷰가 분류했다)
+
+- `/dflow-team`: `DFLOW_AS` 에 키 전체가 들어 있으면 `dflow.sh env DFLOW_AS` 가 빈 값·2 라 지시문이 「DFLOW_AS 없음」 갈래로 가서 키를 자동으로 고른다 — 지시문에 「env 가 2 면 멈춘다」를 적거나 표식을 내게 한다.
+- `dflow.sh env` 의 그 가림이 허용된 모든 키에 걸리고 문구는 `DFLOW_AS` 전용이다.
+- `.env.local.example` 의 `DFLOW_KIT_DIST` 설명 「비우면」은 「없으면」이 맞다(빈 값은 기본값으로 물러서지 않는다).
+- 훅 경고·매뉴얼 표의 괄호(심볼릭 링크·읽기 불가)가 실제 원인(파일 만들기·백업·쓰기 실패 포함)보다 좁다.
+- 매뉴얼 「직접 설정하기」 4번: 이 방법은 훅을 등록하지 않아 끝 줄이 `문제 0건 · 경고 1건` 인데 「연결 준비 완료 가 나오면」이라고만 적혀 있다.
+- 연결 스크립트의 키 세기는 쉼표 칸 단위다 — 공백으로 키 둘을 적은 `DFLOW_PATS` 는 하나로 본다.
+- 킷 내려받기 `curl` 에 시간 제한이 없다(`--connect-timeout`·`--max-time`). `.gitignore` 판정은 `.env`·`/.env` 줄만 본다(`git check-ignore` 가 낫다). `--server http://`(localhost 가 아닌 곳)에 경고가 없다.
+- `DFLOW_PROJECT_MAP` 이 있는 저장소는 패널이 만든 단일 프로젝트 키로 점검을 통과할 수 없다(계정 화면에서 여러 프로젝트 키를 만들라는 안내가 없다). `CLAUDE_CONFIG_DIR` 을 쓰는 사람은 훅이 다른 파일에 등록된다.
+- `dflow-kit.tgz` 항목에 빌드한 계정 이름·uid 가 들어간다(자체 설치에서 공개 파일에 실린다).
+- 스킬 문서(`.claude/skills/**`)에 저장소 밖 절대 경로나 `docs/superpowers` 가 들어가면 `prebuild` 가 실패해 배포가 멈춘다 — `CLAUDE.md` 에 한 줄 적어 둘 만하다.
+- 터미널이 없는 환경에서는 `.env` 에 키가 이미 있어도 다시 실행이 2 로 멈춘다(빈 입력으로 유지하려면 터미널이 필요하다).
+- 서버의 DB 가 죽어 있으면 `/api/v1/agent/me` 가 401 이라 점검이 「키가 틀렸다」고 말한다(이전부터의 동작).
+- 이전부터 있던 것: `dflow.sh` 가 토큰을 `curl -H` 인자로 넘긴다(`curl -K -` 로 바꾸기), `dflow-export`·`dflow-wbs-nlevel` 지시문이 PAT 를 직접 쓴다.
+- 테스트 빈틈: Task 1 의 소문자 키 거부·"환경이 이긴다", doctor 의 403·기타 4xx·`scopes:[]`, 다시 쓴 지시문 줄의 회귀, 연결 스크립트의 심볼릭 링크·`TMPDIR`·`stty -echo` 만 실패. 가짜 curl 틀이 여러 테스트 파일에 거의 같은 꼴로 있다.
+- 화면: 만드는 중에 창을 닫으면 키가 서버에만 생긴다(이름 하나가 남는다), 이름 제안이 오기 전에 만들기를 누르면 「이미 있는 이름」이 나올 수 있다, `latestSeenKey` 가 만료된 키를 뺀다.
 
 ### 전부 끝난 뒤 남는 일
 
-1. **브랜치 전체 리뷰** 한 번(상위 모델) → 지적을 한 차례 고친다.
-2. **전체 검사**(Task 7): 타입 검사·`npm run lint`·`npm run test`·`npm run build`, 그리고 개발 서버를 띄워 `/api/kit/VERSION`·`connect.sh`·`dflow-kit.tgz` 가 로그인 없이 내려오는지 `curl` 로 본다.
-3. **실제 연결을 끝에서 끝까지**: 로컬 Supabase(colima)를 띄우고 실제 연결 키를 만들어, 빈 git 저장소 + 격리한 `HOME` 에서 `curl … | sh` 한 줄을 돌려 「연결 준비 완료」까지 가는지 본다. 가짜 curl 테스트만으로는 서버와 맞물리는지 알 수 없다.
-4. **`main` 머지와 push 는 사람이 정한다** — `main` push 가 곧 운영 배포다. 이 작업에는 마이그레이션이 없다. 배포 뒤 `https://d-flow-eight.vercel.app/api/kit/VERSION` 과 `npm run smoke:prod` 를 확인한다.
-5. **실제 PC 에서 한 줄 연결을 직접 해 본다.** 자동으로 확인하지 못하는 것: Windows(Git Bash·WSL), 자체 호스팅(standalone) 번들에 `kit-dist/` 가 들어가는지.
-6. 킷을 이미 쓰는 저장소는 **킷을 다시 설치**해야 이번 변경(과 `42f7d4a2` 의 인수인계 수정)이 들어간다.
+1. **눈 확인**: `npm run dev` 로 로그인해 에이전트 화면의 「내 PC 연결」 창과 계정 화면의 토큰 안내 문구를 본다(UI 위험 파일은 건드리지 않았다).
+2. **`main` 머지와 push 는 사람이 정한다** — `main` push 가 곧 운영 배포다. 이 작업에는 마이그레이션이 없다. 배포 뒤 `https://d-flow-eight.vercel.app/api/kit/VERSION` 의 `source: d-flow <sha>` 가 배포 커밋과 같은지(= `prebuild` 가 Vercel 에서 돌았는지) 보고 `npm run smoke:prod` 를 돌린다.
+3. **실제 PC 에서 한 줄 연결을 직접 해 본다.** 자동으로 확인하지 못하는 것: Windows(Git Bash·WSL), 자체 호스팅(standalone) 번들에 `kit-dist/` 가 들어가는지.
+4. 킷을 이미 쓰는 저장소는 **킷을 다시 설치**해야 이번 변경(과 `42f7d4a2` 의 인수인계 수정)이 들어간다.
 
 ## Global Constraints
 
@@ -666,8 +693,8 @@ it('스킬 지시문과 스크립트 어디에도 .env 를 셸로 실행하는 �
 
 ### Task 7: 전체 확인 (조정자)
 
-- [ ] `NODE_OPTIONS=--max-old-space-size=4096 npx tsc --noEmit -p tsconfig.json --incremental false` · `npm run lint` · `npm run test -- --maxWorkers=4` · `npm run build`(prebuild 가 `kit-dist/` 를 만든다).
-- [ ] `npm run dev` 를 띄우고 세션 없이: `curl -s http://localhost:<포트>/api/kit/connect.sh | head -1` 이 `#!/bin/sh`, `curl -s …/api/kit/dflow-kit.tgz | tar tz | head` 가 킷 파일 목록, `curl -s -o /dev/null -w '%{http_code}' …/api/kit/install.sh` 가 `404`, `…/kit/connect.sh`(api 없이)는 `307`(로그인) — 공개 범위가 넓어지지 않았다.
-- [ ] 끝에서 끝: 격리한 `HOME` 과 빈 git 저장소에서 화면이 만드는 명령을 그대로 실행한다(`curl -fsSL http://localhost:<포트>/api/kit/connect.sh | DFLOW_TOKEN=<형식만 맞는 가짜 키> sh -s -- --server http://localhost:<포트> --project <UUID>`). 스킬·`.env`·훅이 생기고, doctor 가 "연결 키가 틀렸거나 만료·폐기"를 말하며 1 로 끝나는지 본다(로컬 DB 가 없으면 서버가 무엇을 돌려주는지 그대로 기록한다).
-- [ ] 고친 화면을 진짜 사전으로 한 번 더 구동해 본다(저장소 `verify` 스킬의 3번). 임시 검증 파일은 지운다.
-- [ ] 스펙의 「확인하지 못한 채 가는 것」을 결과 보고에 그대로 적는다.
+- [x] `NODE_OPTIONS=--max-old-space-size=4096 npx tsc --noEmit -p tsconfig.json --incremental false` · `npm run lint` · `npm run test -- --maxWorkers=4` · `npm run build`(prebuild 가 `kit-dist/` 를 만든다).
+- [x] `npm run dev` 를 띄우고 세션 없이: `curl -s http://localhost:<포트>/api/kit/connect.sh | head -1` 이 `#!/bin/sh`, `curl -s …/api/kit/dflow-kit.tgz | tar tz | head` 가 킷 파일 목록, `curl -s -o /dev/null -w '%{http_code}' …/api/kit/install.sh` 가 `404`, `…/kit/connect.sh`(api 없이)는 `307`(로그인) — 공개 범위가 넓어지지 않았다.
+- [x] 끝에서 끝: 격리한 `HOME` 과 빈 git 저장소에서 화면이 만드는 명령을 그대로 실행한다(`curl -fsSL http://localhost:<포트>/api/kit/connect.sh | DFLOW_TOKEN=<형식만 맞는 가짜 키> sh -s -- --server http://localhost:<포트> --project <UUID>`). 스킬·`.env`·훅이 생기고, doctor 가 "연결 키가 틀렸거나 만료·폐기"를 말하며 1 로 끝나는지 본다(로컬 DB 가 없으면 서버가 무엇을 돌려주는지 그대로 기록한다).
+- [x] 고친 화면을 진짜 사전으로 한 번 더 구동해 본다(저장소 `verify` 스킬의 3번). 임시 검증 파일은 지운다.
+- [x] 스펙의 「확인하지 못한 채 가는 것」을 결과 보고에 그대로 적는다.
