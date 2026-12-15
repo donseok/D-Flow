@@ -205,6 +205,9 @@ describe('dflow.sh doctor — 원인을 말한다', () => {
     expect(r.stdout).toMatch(/^ {2}⚠ .*실시간.*연결 명령/m)
     expect(r.stdout).toMatch(/^ {2}⚠ .*만료/m)
     expect(last(r)).toBe('문제 0건 · 경고 2건')
+    // 손 등록을 안내받는 경우를 연결 명령(hook_manual)의 실제 경우 전부로 적는다 — 링크·읽기뿐 아니라 만들기·백업·쓰기 실패도
+    const hook = r.stdout.split('\n').find((l) => l.includes('실시간 상태가 보이지 않습니다')) ?? ''
+    for (const s of ['심볼릭 링크', '읽을 수 없거나', '새로 만들거나', '백업하거나', '고쳐 쓰지 못했을 때']) expect(hook, s).toContain(s)
   })
 
   it('훅 파일이 실행 파일이 아니어도 경고한다', () => {

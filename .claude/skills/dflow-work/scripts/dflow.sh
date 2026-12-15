@@ -749,7 +749,7 @@ doc_local() {
   [ -n "$_dl_p$_dl_h$_dl_r" ] || return 0
   printf '이 저장소·PC:\n'
   [ -z "$_dl_p" ] || doc_bad "DFLOW_PROJECT_ID 가 없습니다 — 어느 프로젝트의 작업인지 가릴 수 없어 착수하지 않습니다. .env 에 DFLOW_PROJECT_ID=<프로젝트 ID> 를 넣거나 「내 PC 연결」의 연결 명령을 다시 실행하세요."
-  [ -z "$_dl_h" ] || doc_warn "오피스에 실시간 상태가 보이지 않습니다 — ~/.dflow/hooks/heartbeat.sh 가 없거나 실행 파일이 아니거나 ~/.claude/settings.json 에 등록되지 않았습니다. 연결 명령을 다시 실행하거나, 연결 명령이 손으로 등록하라고 했다면(settings.json 이 심볼릭 링크이거나 읽을 수 없을 때) 그 안내나 킷 안내서(README.md)의 「좌석표 heartbeat 훅」대로 손으로 등록하세요."
+  [ -z "$_dl_h" ] || doc_warn "오피스에 실시간 상태가 보이지 않습니다 — ~/.dflow/hooks/heartbeat.sh 가 없거나 실행 파일이 아니거나 ~/.claude/settings.json 에 등록되지 않았습니다. 연결 명령을 다시 실행하거나, 연결 명령이 손으로 등록하라고 했다면(settings.json 이 심볼릭 링크이거나, JSON 이 아니거나 hooks 모양이 달라 읽을 수 없거나, 그 파일을 새로 만들거나 백업하거나 고쳐 쓰지 못했을 때) 그 안내나 킷 안내서(README.md)의 「좌석표 heartbeat 훅」대로 손으로 등록하세요."
   [ -z "$_dl_r" ] || doc_warn "저장소 최상위가 아니거나 이 저장소에 킷(.claude/skills/dflow-work)이 없습니다 — 저장소 최상위 폴더에서 실행하거나, 없으면 연결 명령을 실행하세요."
 }
 
@@ -814,8 +814,14 @@ cmd_env() {
   esac
   [ $# -eq 1 ] || die 2 "env 는 KEY 하나만 받습니다 — dflow.sh env <KEY>"
   eval "_ev=\${$1:-}"
-  # DFLOW_AS 에 키 전체를 잘못 넣었으면 값을 내지 않는다 — env 는 토큰을 내지 않는다.
-  case "$_ev" in dflow_pat_*) die 2 "$1 에 연결 키 전체가 들어 있습니다 — prefix 12자만 적으세요(dflow.sh profiles 로 확인. 값은 찍지 않았습니다)." ;; esac
+  # 값 자리에 키 전체를 잘못 넣었으면 값을 내지 않는다 — env 는 토큰을 내지 않는다. 할 일은 KEY 마다 다르다:
+  # DFLOW_AS 는 그 키의 prefix 만 적고, 그 밖의 KEY 에는 키가 들어갈 자리가 아니다.
+  case "$_ev" in
+    dflow_pat_*)
+      [ "$1" = DFLOW_AS ] \
+        && die 2 "$1 에 연결 키 전체가 들어 있습니다 — prefix 12자만 적으세요(dflow.sh profiles 로 확인. 값은 찍지 않았습니다)."
+      die 2 "$1 자리에 연결 키가 들어 있습니다 — 키는 DFLOW_PATS 에만 적고 $1 에는 그 설정 값을 적으세요(값은 찍지 않았습니다)." ;;
+  esac
   printf '%s\n' "$_ev"
 }
 

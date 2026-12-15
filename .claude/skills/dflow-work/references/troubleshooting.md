@@ -203,6 +203,7 @@ dflow.sh --as alice@example.com claim <순번>
 `DFLOW_AS=… 에 맞는 토큰이 없습니다`(exit 2)는 그 값이 어느 토큰의 prefix 와도 다르다는 뜻이다. 이메일·이름은 받지
 않는다. 값에 키 전체(`dflow_pat_…`)를 넣었으면 값 대신 `(키 전체가 들어 있습니다 — prefix 12자만 적으세요)` 가 찍히고
 `dflow.sh env DFLOW_AS` 도 값을 내지 않고 exit 2 다 — 키의 셋째 `_` 칸(prefix 12자)만 적는다. heartbeat 훅도 같은 값을 따르며, 맞는 토큰이 없으면 아무것도 보내지 않는다.
+다른 KEY(`DFLOW_API_BASE` 등)의 값 자리에 키가 들어 있어도 `dflow.sh env` 는 값을 내지 않고 `<KEY> 자리에 연결 키가 들어 있습니다 — 키는 DFLOW_PATS 에만 적고 …` 로 exit 2 다.
 
 ## 기타 확인사항
 

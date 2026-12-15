@@ -135,6 +135,31 @@ describe('dflow.sh env <KEY> — .env 의 값을 실행 없이 읽는다', () =>
     expect(run(['env', 'DFLOW_API_BASE']).stdout).toBe('https://x.test/\n')
   })
 
+  // 후속 F1 — 키 꼴 값의 가림은 허용된 KEY 모두에 걸린다. 문구는 KEY 에 맞아야 한다(DFLOW_AS 전용 「prefix 12자만」을 다른 KEY 에 내지 않는다).
+  it.each(['DFLOW_API_BASE', 'DFLOW_PROJECT_ID', 'DFLOW_PROJECT_MAP', 'DFLOW_AUTOMERGE'])(
+    'env %s 의 값 자리에 연결 키가 있으면 값을 찍지 않고 2 — 키는 DFLOW_PATS 에만 적으라고 한다', (key) => {
+      writeEnv(`${key}=${TOKEN}\n`)
+      const r = run(['env', key])
+      expect(r.status).toBe(2)
+      expect(r.stdout).toBe('')
+      expect(r.stderr).toContain(`${key} 자리에 연결 키가 들어 있습니다`)
+      expect(r.stderr).toContain('DFLOW_PATS 에만')
+      expect(r.stderr).not.toContain('prefix 12자')
+      expect(r.stderr.trim().split('\n')).toHaveLength(1)
+      expect(r.stdout + r.stderr).not.toContain(SECRET)
+      expect(r.stdout + r.stderr).not.toContain('dflow_pat_AAAAAAAAAAAA')
+    })
+
+  it('env DFLOW_AS 의 값이 연결 키면 지금처럼 prefix 12자만 적으라고 한다(값은 찍지 않고 2)', () => {
+    writeEnv(`DFLOW_AS=${TOKEN}\n`)
+    const r = run(['env', 'DFLOW_AS'])
+    expect(r.status).toBe(2)
+    expect(r.stdout).toBe('')
+    expect(r.stderr).toContain('prefix 12자만')
+    expect(r.stderr).not.toContain('DFLOW_PATS 에만')
+    expect(r.stdout + r.stderr).not.toContain(SECRET)
+  })
+
   it('사용법에 env 명령이 있다', () => {
     const r = run([])
     expect(r.status).toBe(2)
@@ -187,5 +212,41 @@ describe('스킬 지시문의 .env 소싱 제거(스펙 §10.1)', () => {
     expect(team).toContain('[ "$(.claude/skills/dflow-work/scripts/dflow.sh env DFLOW_AUTOMERGE)" = 1 ]')
     const merge = readFileSync(join(skills, 'dflow-merge/SKILL.md'), 'utf8')
     expect(merge).toContain('api=$(.claude/skills/dflow-work/scripts/dflow.sh env DFLOW_API_BASE); api=${api%/}')
+  })
+
+  // 후속 F1 — DFLOW_AS 에 키 전체가 들어 있으면 env 가 빈 값·2 로 끝난다. 지시문이 그것을 「DFLOW_AS 없음」으로 읽으면
+  // 사람이 적어 둔 DFLOW_AS 를 조용히 무시하고 키를 자동으로 골라 .env 끝에 또 DFLOW_AS 를 덧붙인다.
+  it('/dflow-team 키 판정은 env DFLOW_AS 가 실패하면 「없음」으로 보지 않고 멈춘다', () => {
+    const team = readFileSync(join(skills, 'dflow-team/SKILL.md'), 'utf8')
+    expect(team).toContain('`dflow.sh env DFLOW_AS` 가 0 이 아닌 코드로 끝나면 「없음」으로 보지 않고 멈춘다')
+    expect(team).toContain('`AS_UNREADABLE`')
+    // 표의 첫 행이 실패 갈래다 — 「있다」·「없다」 갈래보다 먼저 본다
+    const row = team.indexOf('| 첫 줄이 `DFLOW_AS=ENV_FAILED`')
+    expect(row).toBeGreaterThan(-1)
+    expect(row).toBeLessThan(team.indexOf('| `DFLOW_AS` 가 있다(값이 비어 있지 않다)'))
+    expect(row).toBeLessThan(team.indexOf('| 없고 토큰이 1개'))
+  })
+
+  it('/dflow-team 키 판정 블록을 돌리면 env 실패는 ENV_FAILED, 빈 값은 없음, prefix 는 그대로 찍힌다(키는 찍지 않는다)', () => {
+    const team = readFileSync(join(skills, 'dflow-team/SKILL.md'), 'utf8')
+    const m = team.match(/\((if as=\$\(\.claude\/skills\/dflow-work\/scripts\/dflow\.sh env DFLOW_AS\);[^\n]*?fi);/)
+    expect(m, '키 판정 블록의 env DFLOW_AS 부분').not.toBeNull()
+    const snippet = m![1]
+    const scripts = join(repo, '.claude/skills/dflow-work/scripts')
+    mkdirSync(scripts, { recursive: true })
+    writeFileSync(join(scripts, 'dflow.sh'), readFileSync(DFLOW))
+    chmodSync(join(scripts, 'dflow.sh'), 0o755)
+    const sh = () => spawnSync('sh', ['-c', snippet], {
+      encoding: 'utf8', cwd: repo,
+      env: { ...BASE_ENV, PATH: `${bin}:${process.env.PATH ?? ''}`, HOME: join(tmp, 'home'), XDG_CACHE_HOME: join(tmp, 'cache') },
+    })
+    writeEnv(`DFLOW_PATS=${TOKEN}\nDFLOW_AS=${TOKEN}\n`)
+    const bad = sh()
+    expect(bad.stdout).toBe('DFLOW_AS=ENV_FAILED\n')
+    expect(bad.stdout + bad.stderr).not.toContain(SECRET)
+    writeEnv(`DFLOW_PATS=${TOKEN}\n`)
+    expect(sh().stdout).toBe('DFLOW_AS=없음\n')
+    writeEnv(`DFLOW_PATS=${TOKEN}\nDFLOW_AS=AAAAAAAAAAAA\n`)
+    expect(sh().stdout).toBe('DFLOW_AS=AAAAAAAAAAAA\n')
   })
 })

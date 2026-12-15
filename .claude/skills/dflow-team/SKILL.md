@@ -45,10 +45,14 @@ description: D-Flow 에서 내게 배정되고 에이전트 위임(tags:agent)�
   체크아웃마다(주 체크아웃, 그리고 「두 번째 팀장」 의 팀장 워크트리마다) **워크트리마다 따로** 있으므로, 키도
   워크트리마다 정한다. 팀원의 `.env` 링크는 자기 팀장의 체크아웃을 가리키므로 팀원은 자기 팀장의 키를 따른다.
   ```bash
-  (as=$(.claude/skills/dflow-work/scripts/dflow.sh env DFLOW_AS); echo "DFLOW_AS=${as:-없음}"; .claude/skills/dflow-work/scripts/dflow.sh profiles) \
+  (if as=$(.claude/skills/dflow-work/scripts/dflow.sh env DFLOW_AS); then echo "DFLOW_AS=${as:-없음}"; else echo "DFLOW_AS=ENV_FAILED"; fi; .claude/skills/dflow-work/scripts/dflow.sh profiles) \
     | .claude/skills/dflow-team/scripts/live-leads.sh --mark
   ```
-  토큰마다 한 줄 JSON 이 나온다(`n`·`prefix`·`name`·`email`·`who`·`expires_at`·`projects`·`bound`·`selected`·`in_use`,
+  첫 줄은 `DFLOW_AS=<값>`·`DFLOW_AS=없음`·`DFLOW_AS=ENV_FAILED` 중 하나다.
+  **`dflow.sh env DFLOW_AS` 가 0 이 아닌 코드로 끝나면 「없음」으로 보지 않고 멈춘다**(`ENV_FAILED` — 아래 `AS_UNREADABLE`).
+  그 명령은 값이 키 꼴이면(`DFLOW_AS` 에 prefix 가 아니라 키 전체를 적은 경우) 값을 찍지 않고 빈 출력·exit 2 로 끝나므로,
+  빈 값으로 읽으면 사람이 적어 둔 `DFLOW_AS` 를 조용히 무시하고 키를 자동으로 고르게 된다.
+  그다음 토큰마다 한 줄 JSON 이 나온다(`n`·`prefix`·`name`·`email`·`who`·`expires_at`·`projects`·`bound`·`selected`·`in_use`,
   `/me` 가 실패한 토큰은 `error`). 토큰 값은 나오지 않는다. `bound` 는 그 키의 프로젝트에 이 리포의 바인딩 프로젝트가
   있다는 뜻이고, `selected` 는 지금 설정으로 `dflow.sh` 가 고르는 키다. `who` 는 그 키의 신원 슬러그(잠금 `owner` 의
   `<신원>` 과 같은 규칙)이고, `in_use` 는 같은 리포의 **다른 워크트리에서 살아 있는 팀장**이 그 신원을 쓰고 있으면 그
@@ -59,6 +63,7 @@ description: D-Flow 에서 내게 배정되고 에이전트 위임(tags:agent)�
 
   | 상태 | 처리 |
   |---|---|
+  | 첫 줄이 `DFLOW_AS=ENV_FAILED` 다(`dflow.sh env DFLOW_AS` 가 실패했다) | 「없음」으로 보지 않는다. 묻지도, 자동 선택하지도, `.env` 에 덧붙이지도 않고 `AS_UNREADABLE` 로 끝낸다 |
   | `DFLOW_AS` 가 있다(값이 비어 있지 않다) | 묻지 않는다. `selected` 가 `true` 인 행이 없으면 `KEY_NOT_FOUND`, 그 행의 `in_use` 가 `null` 이 아니면 `KEY_IN_USE` 로 끝낸다 |
   | 없고 토큰이 1개 | 그 행의 `in_use` 가 `null` 이 아니면 `KEY_IN_USE` 로 끝내고, 아니면 그대로 간다 |
   | 없고 토큰이 2개 이상 | `error` 가 없고 `bound` 가 `true` 이고 `in_use` 가 `null` 인 행이 후보다 |
@@ -83,6 +88,10 @@ description: D-Flow 에서 내게 배정되고 에이전트 위임(tags:agent)�
   - `KEY_NOT_FOUND`: "`.env` 의 `DFLOW_AS` 가 어느 토큰과도 맞지 않는다. `dflow.sh profiles` 의 `prefix` 로 고쳐라" 와
     profiles 출력을 표로 내고 끝낸다. `DFLOW_AS` 는 prefix 만 받는다(이메일·이름 불가). 훅이 네트워크 없이 같은 키를
     골라야 하기 때문이다.
+  - `AS_UNREADABLE`: `KEY_NOT_FOUND` 와 같이 다룬다. "`.env` 의 `DFLOW_AS` 를 읽지 못했다(키 전체가 들어 있으면 이렇게
+    된다). 키 전체가 아니라 `dflow.sh profiles` 의 `prefix` 12자로 고쳐라" 와 그 명령의 stderr, profiles 출력을 표로 내고
+    끝낸다. 키를 대신 고르거나 `.env` 에 `DFLOW_AS` 를 덧붙이지 않는다. 사람이 적어 둔 값을 조용히 무시하면 의도한
+    계정이 아닌 신원으로 작업이 claim 된다.
   - `KEY_IN_USE`: "이 키의 신원(`<who>`)은 `<in_use 경로>` 의 팀장이 쓰고 있다. 같은 신원으로는 팀장을 둘 띄울 수
     없다(`SAME_IDENTITY_LEAD`)" 와 profiles 출력을 표로 내고 끝낸다. `DFLOW_AS` 가 있었다면 "이 워크트리의 `.env` 에서
     `DFLOW_AS` 줄을 지우고 다시 실행하면 남은 키에서 고른다" 를 덧붙인다. 다른 키로 **자동으로 바꾸지 않는다.** 사람이
