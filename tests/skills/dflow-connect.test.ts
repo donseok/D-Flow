@@ -380,6 +380,108 @@ describe('connect.sh — 한 줄 연결', () => {
   }, 60_000)
 })
 
+// 리뷰 fix 1 — 모드·쓰기 실패·키가 든 임시 파일의 자리·줄바꿈 주입
+const isRoot = typeof process.getuid === 'function' && process.getuid() === 0 // root 는 권한을 무시해 쓰기 실패를 만들 수 없다
+/** 키가 든 .env 임시 파일(옛 이름·새 이름) — 저장소 작업 폴더와 git 디렉터리 어디에도 남지 않아야 한다 */
+const envTemps = (dir: string) => namesUnder(dir).filter((n) => /dflow-env\.tmp|\.env\.dflow-tmp/.test(n))
+
+describe('connect.sh — 파일을 안전하게 쓴다', () => {
+  it.each([
+    ['600 이던 settings.json 은 600 그대로', 0o600],
+    ['644 이던 settings.json 은 644 그대로', 0o644],
+  ])('%s', (_n, mode) => {
+    writeFileSync(settingsPath(), JSON.stringify({ env: { SECRET_X: '1' } }))
+    chmodSync(settingsPath(), mode)
+    const r = run()
+    expect(r.status, r.stdout + r.stderr).toBe(0)
+    expect(readSettings().hooks.PostToolUse).toHaveLength(1)
+    expect(readSettings().env).toEqual({ SECRET_X: '1' })
+    expect(statSync(settingsPath()).mode & 0o777).toBe(mode)
+    expect(statSync(join(home, '.claude/settings.json.dflow-bak')).mode & 0o777).toBe(mode)
+  }, 60_000)
+
+  it('없던 settings.json 은 600 으로 만든다', () => {
+    rmSync(settingsPath(), { force: true })
+    const r = run()
+    expect(r.status, r.stdout + r.stderr).toBe(0)
+    expect(statSync(settingsPath()).mode & 0o777).toBe(0o600)
+  }, 60_000)
+
+  it.skipIf(isRoot)('settings.json 을 고쳐 쓸 수 없으면 원본을 바이트 그대로 두고 손 등록을 안내한다', () => {
+    const body = JSON.stringify({ theme: 'x' })
+    writeFileSync(settingsPath(), body)
+    writeFileSync(join(home, '.claude/settings.json.dflow-bak'), body) // 백업은 이미 있다 → 다시 쓰는 길까지 간다
+    chmodSync(join(home, '.claude'), 0o555) // 임시 파일을 만들 수 없다
+    try {
+      const r = run()
+      expect(r.status, r.stdout + r.stderr).toBe(0) // 훅만 빠지고 연결은 계속한다(doctor 는 경고)
+      expect(r.stderr).toMatch(/손으로 등록/)
+      expect(readFileSync(settingsPath(), 'utf8')).toBe(body)
+      expect(readdirSync(join(home, '.claude')).sort()).toEqual(['settings.json', 'settings.json.dflow-bak'])
+    } finally {
+      chmodSync(join(home, '.claude'), 0o755)
+    }
+  }, 60_000)
+
+  it.skipIf(isRoot)('.env 임시 파일을 쓸 수 없으면 원래 .env 를 바이트 그대로 두고 6 으로 끝난다', () => {
+    const before = `APP=1\nDFLOW_PATS=${TOKEN2}\nDFLOW_AS=ZZZZZZZZZZZZ\nLAST=z`
+    writeFileSync(join(repo, '.env'), before)
+    // 키가 든 임시 파일은 git 디렉터리에 둔다 — 그곳을 쓰기 불가로 하면 쓰기가 실패한다(작업 폴더에 두었다면 이 시험은 성공해 버린다)
+    chmodSync(join(repo, '.git'), 0o555)
+    try {
+      const r = run()
+      expect(r.status, r.stdout + r.stderr).toBe(6)
+      expect(r.stderr).toMatch(/\.env 를 쓰지 못했습니다/)
+      expect(readFileSync(join(repo, '.env'), 'utf8')).toBe(before)
+      expect(envTemps(repo)).toEqual([])
+      expectNoLeak(r)
+    } finally {
+      chmodSync(join(repo, '.git'), 0o755)
+    }
+  }, 60_000)
+
+  it.each(['sh', 'dash'])('%s: .env 를 그리다가 쓰기가 실패하면 render_env 가 실패를 돌려준다(반쪽 파일로 덮지 않는다)', (shell) => {
+    const w = spawnSync('sh', ['-c', `command -v ${shell}`], { encoding: 'utf8' })
+    if (w.status !== 0) return // 그 셸이 없는 PC
+    // 맨 끝의 main 호출만 빼고 함수를 읽어 들인 뒤, 닫힌 표준출력(쓰기마다 EBADF)으로 render_env 를 돌린다.
+    const src = readFileSync(CONNECT, 'utf8').replace(/\nmain "\$@" <\/dev\/null\n?$/, '\n')
+    expect(src).not.toMatch(/^main "\$@"/m)
+    writeFileSync(join(repo, '.env'), 'APP=1\nB=2\n')
+    const harness = `${src}
+C_TAB=$(printf '\\t'); C_CR=$(printf '\\r'); C_BOM=$(printf '\\357\\273\\277')
+C_TOP=$1; C_SERVER=https://x.test; C_PROJECT=${P}; C_TOKEN=''; C_TOKEN_CHANGED=1
+if render_env >&- 2>/dev/null; then echo RC=0; else echo RC=1; fi
+if render_env >/dev/null; then echo OK=0; else echo OK=1; fi
+`
+    const r = spawnSync(shell, ['-c', harness, 'h', repo], { encoding: 'utf8', env: { ...baseEnv(), HOME: home } })
+    expect(r.stdout, r.stderr).toContain('RC=1')
+    expect(r.stdout).toContain('OK=0') // 정상 쓰기는 0
+  }, 60_000)
+
+  it('성공·점검 실패 뒤에도 키가 든 임시 파일이 작업 폴더·git 디렉터리 어디에도 없다', () => {
+    const a = run()
+    expect(a.status, a.stdout + a.stderr).toBe(0)
+    expect(envTemps(repo)).toEqual([])
+    const b = run({ env: { DFLOW_TOKEN: TOKEN2, FAKE_BODY: ME({ scopes: ['work:read'] }) } })
+    expect(b.status, b.stdout + b.stderr).toBe(1)
+    expect(envTemps(repo)).toEqual([])
+    expect(git('status', '--porcelain', '--ignored')).not.toMatch(/dflow-env|dflow-tmp/)
+  }, 60_000)
+
+  it.each([
+    ['--server 에 줄바꿈', ['--server', 'https://x.test\nDFLOW_AS=ZZZ', '--project', P]],
+    ['--server 에 CR', ['--server', 'https://x.test\rDFLOW_AS=ZZZ', '--project', P]],
+    ['--project 에 줄바꿈', ['--server', 'https://x.test', '--project', `${P}\nDFLOW_AS=ZZZ`]],
+  ])('%s → 2 로 끝나고 아무것도 쓰지 않는다', (_n, args) => {
+    const r = run({ args })
+    expect(r.status, r.stdout + r.stderr).toBe(2)
+    expect(r.stderr).toMatch(/내 PC 연결/)
+    expect(existsSync(join(repo, '.env'))).toBe(false)
+    expect(existsSync(join(repo, '.claude'))).toBe(false)
+    expect(existsSync(join(home, '.dflow'))).toBe(false)
+  }, 60_000)
+})
+
 describe('connect.sh — 키 받기', () => {
   it('터미널에서 빈 입력이면 .env 의 기존 키를 그대로 쓰고, 숨김 입력을 켰다가 되돌린다', () => {
     const stty = fakeStty()

@@ -87,8 +87,10 @@ parse_args() {
     *) bad_usage '--server 는 http:// 또는 https:// 로 시작하는 서버 주소여야 합니다.' ;;
   esac
   case "$C_SERVER" in
-    *' '*|*"$C_TAB"*|*'"'*|*"'"*|*'\'*|*'`'*|*'$'*) bad_usage '--server 주소에 공백·따옴표 같은 쓸 수 없는 글자가 있습니다.' ;;
+    *' '*|*"$C_TAB"*|*"$C_CR"*|*"$C_NL"*|*'"'*|*"'"*|*'\'*|*'`'*|*'$'*)
+      bad_usage '--server 주소에 공백·줄바꿈·따옴표 같은 쓸 수 없는 글자가 있습니다.' ;;
   esac
+  # 통째로 맞춰 보는 무늬라 줄바꿈·공백이 섞인 값은 여기서 걸린다(.env 에 줄이 끼어들지 않는다).
   _h='[0123456789abcdefABCDEF]'
   case "$C_PROJECT" in
     $_h$_h$_h$_h$_h$_h$_h$_h-$_h$_h$_h$_h-$_h$_h$_h$_h-$_h$_h$_h$_h-$_h$_h$_h$_h$_h$_h$_h$_h$_h$_h$_h$_h) ;;
@@ -163,6 +165,13 @@ check_repo_files() {
   fi
   C_SKILLS_TRACKED=''
   git -C "$C_TOP" ls-files --error-unmatch .claude/skills/dflow-work/scripts/dflow.sh >/dev/null 2>&1 && C_SKILLS_TRACKED=1
+  # 키가 든 임시 파일을 둘 곳 — git 디렉터리 안은 git 이 추적할 수 없다(trap 이 못 도는 종료에도 커밋될 길이 없다).
+  # 워크트리·서브모듈은 .git 이 파일이라 rev-parse 로 실제 폴더를 절대경로로 얻는다.
+  C_GITDIR=$(git -C "$C_TOP" rev-parse --absolute-git-dir 2>/dev/null) && [ -n "$C_GITDIR" ] || {
+    C_GITDIR=$(git -C "$C_TOP" rev-parse --git-dir 2>/dev/null) || C_GITDIR=''
+    case "$C_GITDIR" in ''|/*|[A-Za-z]:[/\\]*) ;; *) C_GITDIR="$C_TOP/$C_GITDIR" ;; esac
+  }
+  [ -n "$C_GITDIR" ] && [ -d "$C_GITDIR" ] || fail 2 "이 저장소의 git 폴더를 찾지 못했습니다($C_TOP) — 저장소가 온전한지 확인하세요(git status)."
   return 0
 }
 
@@ -350,6 +359,7 @@ ensure_gitignore() {
 # .env 를 한 줄씩 다시 써서 표준출력으로 낸다. DFLOW_API_BASE·DFLOW_PROJECT_ID·DFLOW_PATS 는 첫 줄만 새 값으로 바꾸고
 # 같은 키가 또 나오면 버린다(앞의 공백·export·첫 줄 BOM·줄 끝 CR 은 지킨다). 키가 바뀌면 DFLOW_AS 줄의 값을 비운다.
 # 그 밖의 줄은 글자 그대로다. 마지막 줄에 줄바꿈이 없었으면 붙인다(뒤에 더하는 줄과 붙지 않게). 없던 키는 끝에 더한다.
+# 쓰기가 하나라도 실패하면(디스크가 참 등) 1 — 반쪽 임시 파일로 .env 를 덮지 않게 write_env 가 멈춘다.
 render_env() {
   _re_base=1; _re_proj=1; _re_pats=1
   if [ -f "$C_TOP/.env" ]; then
@@ -378,36 +388,40 @@ render_env() {
       case "$_re_k" in
         DFLOW_API_BASE)
           [ -n "$_re_base" ] || continue
-          _re_base=''; printf '%s%sDFLOW_API_BASE=%s%s\n' "$_re_bom" "$_re_pre" "$C_SERVER" "$_re_cr" ;;
+          _re_base=''; printf '%s%sDFLOW_API_BASE=%s%s\n' "$_re_bom" "$_re_pre" "$C_SERVER" "$_re_cr" || return 1 ;;
         DFLOW_PROJECT_ID)
           [ -n "$_re_proj" ] || continue
-          _re_proj=''; printf '%s%sDFLOW_PROJECT_ID=%s%s\n' "$_re_bom" "$_re_pre" "$C_PROJECT" "$_re_cr" ;;
+          _re_proj=''; printf '%s%sDFLOW_PROJECT_ID=%s%s\n' "$_re_bom" "$_re_pre" "$C_PROJECT" "$_re_cr" || return 1 ;;
         DFLOW_PATS)
           [ -n "$_re_pats" ] || continue
-          _re_pats=''; printf '%s%sDFLOW_PATS=%s%s\n' "$_re_bom" "$_re_pre" "$C_TOKEN" "$_re_cr" ;;
+          _re_pats=''; printf '%s%sDFLOW_PATS=%s%s\n' "$_re_bom" "$_re_pre" "$C_TOKEN" "$_re_cr" || return 1 ;;
         DFLOW_AS)
-          if [ -n "$C_TOKEN_CHANGED" ]; then printf '%s%sDFLOW_AS=%s\n' "$_re_bom" "$_re_pre" "$_re_cr"
-          else printf '%s\n' "$_re_raw"; fi ;;
-        *) printf '%s\n' "$_re_raw" ;;
+          if [ -n "$C_TOKEN_CHANGED" ]; then printf '%s%sDFLOW_AS=%s\n' "$_re_bom" "$_re_pre" "$_re_cr" || return 1
+          else printf '%s\n' "$_re_raw" || return 1; fi ;;
+        *) printf '%s\n' "$_re_raw" || return 1 ;;
       esac
     done < "$C_TOP/.env"
   fi
   if [ -n "$_re_base$_re_proj$_re_pats" ]; then
-    printf '%s\n' '# D-Flow 에이전트 연결(connect.sh) — 이 파일은 git 에 올리지 않는다'
-    [ -z "$_re_base" ] || printf 'DFLOW_API_BASE=%s\n' "$C_SERVER"
-    [ -z "$_re_proj" ] || printf 'DFLOW_PROJECT_ID=%s\n' "$C_PROJECT"
-    [ -z "$_re_pats" ] || printf 'DFLOW_PATS=%s\n' "$C_TOKEN"
+    printf '%s\n' '# D-Flow 에이전트 연결(connect.sh) — 이 파일은 git 에 올리지 않는다' || return 1
+    if [ -n "$_re_base" ]; then printf 'DFLOW_API_BASE=%s\n' "$C_SERVER" || return 1; fi
+    if [ -n "$_re_proj" ]; then printf 'DFLOW_PROJECT_ID=%s\n' "$C_PROJECT" || return 1; fi
+    if [ -n "$_re_pats" ]; then printf 'DFLOW_PATS=%s\n' "$C_TOKEN" || return 1; fi
   fi
   return 0
 }
 
 write_env() {
-  # 같은 폴더의 임시 파일(권한 600)에 다 쓴 뒤 mv — 쓰다 죽어도 반쪽 .env 가 남지 않는다. 임시 파일은 cleanup 이 지운다.
-  C_ENV_TMP="$C_TOP/.env.dflow-tmp.$$"
-  ( umask 077 && render_env >"$C_ENV_TMP" ) \
-    && chmod 600 "$C_ENV_TMP" && mv -f "$C_ENV_TMP" "$C_TOP/.env" \
-    || fail 6 ".env 를 쓰지 못했습니다($C_TOP/.env) — 권한·디스크를 확인하고 연결 명령을 다시 실행하세요."
-  C_ENV_TMP=''
+  # git 디렉터리 안의 임시 파일(권한 600)에 다 쓴 뒤 mv — 쓰다 죽어도 반쪽 .env 가 남지 않고, 키가 든 임시 파일이
+  # 작업 폴더(커밋될 수 있는 자리)에 놓이지 않는다. 쓰기가 실패하면 원래 .env 는 그대로 두고 임시 파일을 지운다.
+  C_ENV_TMP="$C_GITDIR/dflow-env.tmp.$$"
+  if ( umask 077 && render_env >"$C_ENV_TMP" ) 2>/dev/null \
+     && chmod 600 "$C_ENV_TMP" && mv -f "$C_ENV_TMP" "$C_TOP/.env"; then
+    C_ENV_TMP=''
+  else
+    rm -f "$C_ENV_TMP"; C_ENV_TMP=''
+    fail 6 ".env 를 쓰지 못했습니다($C_TOP/.env 는 바꾸지 않았습니다) — 권한·디스크 여유를 확인하고 연결 명령을 다시 실행하세요."
+  fi
   chmod 600 "$C_TOP/.env" 2>/dev/null || :
   _we_note=''
   if [ -n "$C_TOKEN_CHANGED" ] && [ -n "$C_OLD_AS" ]; then _we_note=' · 새 키라 DFLOW_AS 를 비움'; fi
@@ -418,6 +432,12 @@ write_env() {
 hook_manual() { # $1=까닭
   warn "$1 — 실시간 신호 훅은 손으로 등록하세요: ~/.claude/settings.json 의 hooks.PostToolUse 배열에 아래 원소를 더합니다."
   printf '    %s\n' "$C_HOOK_EL" >&2
+}
+
+# 다 쓴 settings 임시 파일이 온전한지 — JSON 으로 끝까지 읽히고 heartbeat 원소가 들어 있어야 원본과 바꾼다(jq·쓰기 실패 방어).
+settings_ok() { # $1=파일
+  jq -e 'type == "object" and ([.hooks.PostToolUse[]? | .hooks[]? | .command? | strings | select(contains(".dflow/hooks/heartbeat.sh"))] | length > 0)' \
+    "$1" >/dev/null 2>&1
 }
 
 register_hook() {
@@ -433,12 +453,14 @@ register_hook() {
     hook_manual '~/.claude/settings.json 이 심볼릭 링크라 고쳐 쓰지 않았습니다'; return 0
   fi
   if [ ! -e "$_rh_s" ]; then
+    # 새로 만드는 파일은 600 — settings.json 의 env 블록에 비밀을 두는 사람이 있다.
     if mkdir -p "$HOME/.claude" \
-       && jq -n --argjson el "$C_HOOK_EL" '{hooks: {PostToolUse: [$el]}}' >"$C_SET_TMP" \
-       && mv -f "$C_SET_TMP" "$_rh_s"; then
+       && ( umask 077 && jq -n --argjson el "$C_HOOK_EL" '{hooks: {PostToolUse: [$el]}}' >"$C_SET_TMP" ) 2>/dev/null \
+       && chmod 600 "$C_SET_TMP" && settings_ok "$C_SET_TMP" && mv -f "$C_SET_TMP" "$_rh_s"; then
       C_SET_TMP=''
       ok '실시간 신호 훅 등록: ~/.claude/settings.json (새로 만듦)'
     else
+      rm -f "$C_SET_TMP"; C_SET_TMP=''
       hook_manual '~/.claude/settings.json 을 만들지 못했습니다'
     fi
     return 0
@@ -454,12 +476,16 @@ register_hook() {
   if [ ! -e "$_rh_s.dflow-bak" ]; then
     cp -p "$_rh_s" "$_rh_s.dflow-bak" || { hook_manual '~/.claude/settings.json 의 백업을 만들지 못해 손대지 않았습니다'; return 0; }
   fi
-  if jq --argjson el "$C_HOOK_EL" '.hooks = ((.hooks // {}) | .PostToolUse = ((.PostToolUse // []) + [$el]))' "$_rh_s" >"$C_SET_TMP" \
-     && mv -f "$C_SET_TMP" "$_rh_s"; then
+  # 있던 파일의 모드를 지킨다: 원본을 cp -p 로 임시 파일에 복사해 모드를 옮긴 뒤 > 로 내용만 덮는다(> 는 모드를 바꾸지 않는다).
+  # jq 가 실패하거나 쓰다 끊겨 결과가 온전하지 않으면 원본과 바꾸지 않는다.
+  if cp -p "$_rh_s" "$C_SET_TMP" \
+     && jq --argjson el "$C_HOOK_EL" '.hooks = ((.hooks // {}) | .PostToolUse = ((.PostToolUse // []) + [$el]))' "$_rh_s" >"$C_SET_TMP" \
+     && settings_ok "$C_SET_TMP" && mv -f "$C_SET_TMP" "$_rh_s"; then
     C_SET_TMP=''
     ok '실시간 신호 훅 등록: ~/.claude/settings.json (백업: settings.json.dflow-bak)'
   else
-    hook_manual '~/.claude/settings.json 을 고쳐 쓰지 못했습니다'
+    rm -f "$C_SET_TMP"; C_SET_TMP=''
+    hook_manual '~/.claude/settings.json 을 고쳐 쓰지 못했습니다(원본은 그대로입니다)'
   fi
 }
 
@@ -497,8 +523,9 @@ run_doctor() {
 # ---- main ----------------------------------------------------------------------
 main() {
   set -u
-  C_TAB=$(printf '\t'); C_CR=$(printf '\r'); C_BOM=$(printf '\357\273\277')
-  C_TMP=''; C_KIT=''; C_ENV_TMP=''; C_HOOK_TMP=''; C_SET_TMP=''; C_STTY_SAVED=''; C_TTY=/dev/tty
+  C_TAB=$(printf '\t'); C_CR=$(printf '\r'); C_BOM=$(printf '\357\273\277'); C_NL='
+'
+  C_TMP=''; C_KIT=''; C_GITDIR=''; C_ENV_TMP=''; C_HOOK_TMP=''; C_SET_TMP=''; C_STTY_SAVED=''; C_TTY=/dev/tty
   C_TOKEN=''; C_OLD_TOKEN=''; C_OLD_AS=''; C_TOKEN_CHANGED=''; C_INSTALLED=''; C_SKILLS_TRACKED=''; C_EV=''
   # 훅 원소의 명령 — 글자 그대로(작은따옴표). 훅 파일이 없거나 지워져도 Claude Code 를 멈추지 않는다.
   C_HOOK_CMD='if [ -x "${HOME-}/.dflow/hooks/heartbeat.sh" ]; then /bin/sh "${HOME-}/.dflow/hooks/heartbeat.sh"; else cat >/dev/null 2>&1 || :; fi'
