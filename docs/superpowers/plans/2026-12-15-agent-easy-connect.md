@@ -20,7 +20,7 @@
 |---|---|---|
 | Task 1 — 스크립트가 `.env` 를 실행하지 않고 읽기, 오류 뒤 처방, 빈 목록 안내 | **끝** (리뷰 통과, 수정 1회) | `4dd0de0c`, `5ba57bf8` |
 | Task 2 — `doctor` 가 원인을 말한다 | **끝** (리뷰 통과, 수정 1회 — 고른 키 판정을 `pick_token` 과 맞춤) | `f78b2ae9`, `ff6c5611` |
-| Task 8 — 스킬 지시문에서 `.env` 소싱을 없앤다 | 안 함 | |
+| Task 8 — 스킬 지시문에서 `.env` 소싱을 없앤다 | **끝** (리뷰 통과) | `92d2575f` |
 | Task 3 — 서버가 킷을 내려 준다(`/api/kit/…`), `install.sh` | 안 함 | |
 | Task 4 — 한 줄 연결 `connect.sh` | 안 함 | |
 | Task 5 — 화면(「내 PC 연결」, 토큰 기본값, 계정 추가 안내) | 안 함 | |
@@ -633,7 +633,7 @@ Task 1 구현 중 드러났다: 스크립트는 고쳤지만 `/dflow-team`·`/df
 - `.env` 의 값을 셸에서 직접 쓰던 곳은 `dflow.sh env` 로 읽는다. 예: `[ "${DFLOW_AUTOMERGE:-}" = 1 ]` → `[ "$(.claude/skills/dflow-work/scripts/dflow.sh env DFLOW_AUTOMERGE)" = 1 ]`, `api=${DFLOW_API_BASE%/}` → `api=$(.claude/skills/dflow-work/scripts/dflow.sh env DFLOW_API_BASE); api=${api%/}`, `${DFLOW_PROJECT_ID:-}`·`${DFLOW_PROJECT_MAP:-}`·`${DFLOW_AS:-없음}` 도 같은 식.
 - `dflow-team/SKILL.md` 23행의 설명("부를 때마다 `set -a; . ./.env; set +a` 를 앞에 붙인다")과 `dflow-work/SKILL.md` 18행을 이렇게 바꾼다: `dflow.sh` 는 `.env` 를 스스로 읽는다(셸로 실행하지 않는다). 앞에 아무것도 붙이지 않는다. `.env` 의 값이 필요하면 `dflow.sh env <KEY>` 로 읽는다.
 
-- [ ] **Step 1: `tests/skills/dflow-env-cmd.test.ts`** (Task 1 의 틀. `.env` 는 다섯 KEY 와 토큰을 모두 담는다)
+- [x] **Step 1: `tests/skills/dflow-env-cmd.test.ts`** (Task 1 의 틀. `.env` 는 다섯 KEY 와 토큰을 모두 담는다)
 
 ```ts
 it.each([
@@ -657,10 +657,10 @@ it('스킬 지시문과 스크립트 어디에도 .env 를 셸로 실행하는 �
 })
 ```
 
-- [ ] **Step 2: 실패를 본다** — `npx vitest run tests/skills/dflow-env-cmd.test.ts` → FAIL(`env` 명령 없음, 지시문에 소싱 19곳).
-- [ ] **Step 3: `dflow.sh env` 를 넣고 지시문을 고친다.** 고치기 전에 `tests/skills/dflow-team*.test.ts`·`dflow-merge-remote.test.ts`·`dflow-team-shell-blocks.test.ts` 가 지시문의 셸 블록을 어떻게 뽑아 돌리는지 읽는다 — 테스트가 가짜 `dflow.sh` 를 쓰면 그 가짜도 `env` 를 받게 고친다.
-- [ ] **Step 4: 통과를 본다** — 새 파일과 `npx vitest run tests/skills/` 전체 PASS. `sh scripts/kit-build.sh <임시 폴더>` 통과(킷 밖 경로 검사).
-- [ ] **Step 5: 커밋하고 보고.**
+- [x] **Step 2: 실패를 본다** — `npx vitest run tests/skills/dflow-env-cmd.test.ts` → FAIL(`env` 명령 없음, 지시문에 소싱 19곳).
+- [x] **Step 3: `dflow.sh env` 를 넣고 지시문을 고친다.** 고치기 전에 `tests/skills/dflow-team*.test.ts`·`dflow-merge-remote.test.ts`·`dflow-team-shell-blocks.test.ts` 가 지시문의 셸 블록을 어떻게 뽑아 돌리는지 읽는다 — 테스트가 가짜 `dflow.sh` 를 쓰면 그 가짜도 `env` 를 받게 고친다.
+- [x] **Step 4: 통과를 본다** — 새 파일과 `npx vitest run tests/skills/` 전체 PASS. `sh scripts/kit-build.sh <임시 폴더>` 통과(킷 밖 경로 검사).
+- [x] **Step 5: 커밋하고 보고.**
 
 ---
 
