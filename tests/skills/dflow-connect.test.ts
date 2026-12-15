@@ -178,7 +178,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     -o) out="$2"; shift 2 ;;
     -w) wfmt="$2"; shift 2 ;;
-    -H|-X|--data) shift 2 ;;
+    -H|-X|--data|--connect-timeout|--max-time) shift 2 ;;
     -*) shift ;;
     *) url="$1"; shift ;;
   esac
@@ -187,6 +187,7 @@ emit() { if [ -n "$out" ]; then cat > "$out"; else cat; fi; }
 case "$url" in
   */api/kit/dflow-kit.tgz)
     [ -z "\${FAKE_KIT_FAIL:-}" ] || { echo "curl: (22) The requested URL returned error: 404" >&2; exit 22; }
+    [ -z "\${FAKE_KIT_TIMEOUT:-}" ] || { echo "curl: (28) Operation timed out after 300000 milliseconds" >&2; exit 28; }
     if [ -n "\${FAKE_KIT_HTML:-}" ]; then printf '<!doctype html><html><title>로그인</title></html>' | emit
     else emit < "${join(dist, 'dflow-kit.tgz')}"; fi ;;
   */api/v1/agent/me)
@@ -656,5 +657,122 @@ describe('connect.sh — DFLOW_TOKEN 을 지우라는 안내', () => {
     expect(r.status, r.stdout + r.stderr).toBe(2)
     expect(r.stderr).toContain('read -rs DFLOW_TOKEN && export DFLOW_TOKEN')
     expect(r.stderr).toMatch(/연결이 끝나면 .*unset DFLOW_TOKEN/)
+  }, 60_000)
+})
+
+// 후속 수정(2026-12-15) — F5 키 세기·F6 시간 제한·F7 .gitignore 판정·F8 http 경고·F9 터미널 없는 다시 실행
+describe('connect.sh — 후속 수정', () => {
+  // F5: dflow.sh 의 pick_token 은 쉼표와 공백 어디서든 나눈 낱말을 키로 쓴다. 세는 규칙이 쉼표 칸뿐이면
+  // `DFLOW_PATS=a b` 를 키 하나로 보고 줄을 새 키로 통째로 바꿔 다른 키가 사라진다.
+  it('공백으로 나눈 키 둘이 있는 .env 에 다른 새 키를 받으면 2 로 멈추고 .env 가 바이트 그대로다', () => {
+    const before = `APP=1\nDFLOW_PATS=${TOKEN2} ${TOKEN3}\nDFLOW_AS=BBBBBBBBBBBB\n`
+    writeFileSync(join(repo, '.env'), before)
+    const r = run() // DFLOW_TOKEN=TOKEN — 어느 키와도 다르다
+    expect(r.status, r.stdout + r.stderr).toBe(2)
+    expect(r.stderr).toContain('연결 키가 2개')
+    expect(readFileSync(join(repo, '.env'), 'utf8')).toBe(before)
+    expect(existsSync(join(repo, '.claude'))).toBe(false)
+    expect(existsSync(join(home, '.dflow'))).toBe(false)
+    for (const s of [SECRET, SECRET2, SECRET3, ...PREFIXES]) expect(r.stdout + r.stderr).not.toContain(s)
+  }, 60_000)
+
+  it('공백으로 나눈 키 둘이 있는 .env 에 그 가운데 하나를 받으면 토큰 줄을 글자 그대로 둔다', () => {
+    const tokenLine = `DFLOW_PATS=${TOKEN2} ${TOKEN}`
+    writeFileSync(join(repo, '.env'), `APP=1\n${tokenLine}\nDFLOW_AS=AAAAAAAAAAAA\n`)
+    const r = run() // DFLOW_TOKEN=TOKEN — 둘째 낱말
+    expect(r.stdout).toContain('키가 여럿인 .env — 토큰 줄은 그대로 둡니다')
+    const env = readEnv()
+    expect(env).toContain(`\n${tokenLine}\n`)
+    expect(env).toMatch(/^DFLOW_AS=AAAAAAAAAAAA$/m)
+    // 공백으로 나눈 칸은 점검이 형식이 틀린 키로 본다(쉼표로 고치라는 할 일) — 연결 명령은 줄을 고치지 않고 그 말을 보여 준다
+    expect(r.status, r.stdout + r.stderr).toBe(1)
+    expect(r.stdout).toContain('(형식이 틀린 키)')
+    expectNoLeak(r)
+    expectNoLeak(r, SECRET2)
+  }, 60_000)
+
+  // F6: 킷 내려받기에 시간 제한 — 서버가 답하지 않으면 영원히 기다리지 않는다
+  it('킷을 받을 때 연결 15초·전체 300초 제한을 준다', () => {
+    const r = run()
+    expect(r.status, r.stdout + r.stderr).toBe(0)
+    const kit = readFileSync(curlLog, 'utf8').split('\n').filter((l) => l.includes('/api/kit/dflow-kit.tgz'))
+    expect(kit).toHaveLength(1)
+    expect(kit[0]).toContain('--connect-timeout 15')
+    expect(kit[0]).toContain('--max-time 300')
+  }, 60_000)
+
+  it('시간 초과는 「킷을 받지 못했습니다」로 6 이고 아무것도 설치하지 않는다', () => {
+    const r = run({ env: { FAKE_KIT_TIMEOUT: '1' } })
+    expect(r.status, r.stdout + r.stderr).toBe(6)
+    expect(r.stderr).toContain('킷을 받지 못했습니다')
+    expect(r.stderr).toContain('Operation timed out')
+    expect(existsSync(join(repo, '.claude'))).toBe(false)
+    expect(existsSync(join(repo, '.env'))).toBe(false)
+  }, 60_000)
+
+  // F7: .gitignore 의 다른 패턴(.env*)이 이미 .env 를 무시하면 줄을 더하지 않는다(설치기 install.sh 도 같은 판정)
+  it('.gitignore 에 .env* 만 있는 저장소 — .env 는 이미 무시되므로 .gitignore 가 늘지 않는다', () => {
+    writeFileSync(join(repo, '.gitignore'), '.env*\n')
+    const r = run()
+    expect(r.status, r.stdout + r.stderr).toBe(0)
+    expect(readFileSync(join(repo, '.gitignore'), 'utf8')).toBe('.env*\n')
+    expect(r.stdout).not.toContain('.gitignore 에 .env 추가')
+    expect(r.stderr).not.toContain('git 에서 무시되지 않습니다')
+    expect(spawnSync('git', ['-C', repo, 'check-ignore', '-q', '.env']).status).toBe(0)
+  }, 60_000)
+
+  it('.gitignore 가 .env 를 무시하지 않으면 지금처럼 .env 줄을 넣는다', () => {
+    writeFileSync(join(repo, '.gitignore'), 'node_modules\n')
+    const r = run()
+    expect(r.status, r.stdout + r.stderr).toBe(0)
+    expect(readFileSync(join(repo, '.gitignore'), 'utf8')).toMatch(/^\.env$/m)
+    expect(readFileSync(join(repo, '.gitignore'), 'utf8').match(/^\.env$/gm)).toHaveLength(1) // 설치기와 연결 명령이 두 번 넣지 않는다
+  }, 60_000)
+
+  // F8: http:// 서버(로컬이 아닌 곳)는 막지 않고 경고만 한다
+  it.each(['http://x.test', 'http://192.168.0.10:3000'])('--server %s 는 암호화 없이 오간다고 경고한다(막지는 않는다)', (server) => {
+    const r = run({ args: ['--server', server, '--project', P] })
+    expect(r.status, r.stdout + r.stderr).toBe(0)
+    expect(r.stderr).toMatch(/^ {2}⚠ .*암호화.*https:\/\//m)
+    expectNoLeak(r)
+  }, 60_000)
+
+  it.each(['http://localhost:3000', 'http://127.0.0.1:3000', 'http://[::1]:3000', 'https://x.test'])('--server %s 는 경고하지 않는다', (server) => {
+    const r = run({ args: ['--server', server, '--project', P] })
+    expect(r.status, r.stdout + r.stderr).toBe(0)
+    expect(r.stderr).not.toMatch(/암호화/)
+  }, 60_000)
+
+  // F9: 터미널이 없고 DFLOW_TOKEN 도 없는데 .env 에 키가 있으면 빈 입력 Enter 와 같은 길 — 기존 키를 그대로 쓴다
+  it('터미널이 없어도 .env 에 키가 있으면 묻지 않고 그 키를 그대로 쓴다', () => {
+    writeFileSync(join(repo, '.env'), `APP=1\nDFLOW_PATS=${TOKEN}\nDFLOW_AS=AAAAAAAAAAAA\n`)
+    const r = run({ env: { DFLOW_TOKEN: undefined } }) // 터미널은 막아 두었다
+    expect(r.status, r.stdout + r.stderr).toBe(0)
+    expect(r.stdout).toContain('터미널이 없어 키를 묻지 않았습니다 — .env 의 기존 키를 그대로 씁니다')
+    expect(readEnv()).toMatch(new RegExp(`^DFLOW_PATS=${TOKEN}$`, 'm'))
+    expect(readEnv()).toMatch(/^DFLOW_AS=AAAAAAAAAAAA$/m)
+    expect(r.stdout + r.stderr).not.toContain('unset DFLOW_TOKEN') // 환경변수로 받지 않았다
+    expectNoLeak(r)
+  }, 60_000)
+
+  it('숨김 입력을 켤 수 없어도(stty 실패) .env 에 키가 있으면 그대로 쓴다 — 화면에 보이게 받지 않는다', () => {
+    const stty = fakeStty()
+    writeFileSync(join(repo, '.env'), `DFLOW_PATS=${TOKEN}\n`)
+    const r = run({ env: { DFLOW_TOKEN: undefined, DFLOW_CONNECT_TTY: '/dev/null', FAKE_STTY_FAIL: '1' }, path: `${stty.dir}:${bin}:${process.env.PATH ?? ''}` })
+    expect(r.status, r.stdout + r.stderr).toBe(0)
+    expect(r.stdout).toContain('키를 묻지 않았습니다 — .env 의 기존 키를 그대로 씁니다')
+    expect(readEnv()).toMatch(new RegExp(`^DFLOW_PATS=${TOKEN}$`, 'm'))
+    expectNoLeak(r)
+  }, 60_000)
+
+  it('터미널이 없고 .env 에 키도 없으면 지금처럼 2 로 멈추고 DFLOW_TOKEN 을 안내한다(아무것도 바꾸지 않는다)', () => {
+    writeFileSync(join(repo, '.env'), 'APP=1\nDFLOW_PATS=\n')
+    const r = run({ env: { DFLOW_TOKEN: undefined } })
+    expect(r.status, r.stdout + r.stderr).toBe(2)
+    expect(r.stderr).toContain('DFLOW_TOKEN')
+    expect(readFileSync(join(repo, '.env'), 'utf8')).toBe('APP=1\nDFLOW_PATS=\n')
+    expect(existsSync(join(repo, '.claude'))).toBe(false)
+    expect(existsSync(join(repo, '.gitignore'))).toBe(false)
+    expect(existsSync(join(home, '.dflow'))).toBe(false)
   }, 60_000)
 })

@@ -59,7 +59,11 @@ else
   echo ".env 이미 있음 — DFLOW_API_BASE / DFLOW_PATS / DFLOW_PROJECT_ID 세 키가 있는지 확인할 것"
 fi
 touch "$TARGET/.gitignore"
-grep -qx '\.env' "$TARGET/.gitignore" || printf '\n# dflow-kit — 토큰 파일\n.env\n' >> "$TARGET/.gitignore"
+# 먼저 git 에 묻는다 — 이미 무시되고 있으면(.env*·*.env 같은 다른 패턴 포함) 줄을 더하지 않는다.
+# git 이 판정하지 못하거나(리포가 아님 등) 무시되지 않으면 `.env` 줄이 있는지로 본다.
+if git -C "$TARGET" check-ignore -q .env 2>/dev/null; then :
+else grep -qx '\.env' "$TARGET/.gitignore" || printf '\n# dflow-kit — 토큰 파일\n.env\n' >> "$TARGET/.gitignore"
+fi
 
 # 3-c) 줄끝 고정: Windows 의 core.autocrlf=true 클론에서 스킬 스크립트가 CRLF 로 바뀌면 sh 가 `\r` 에서 죽는다.
 touch "$TARGET/.gitattributes"

@@ -5,8 +5,9 @@
 #   (파일로 받아 sh connect.sh --server … 로 돌려도 같다)
 # 하는 일: 인자·자리·도구 검사 → 서버에서 킷 받기 → 연결 키 받기 → 스킬 설치(저장소에 이미 커밋돼 있으면 건너뜀)
 #          → .env 의 DFLOW_ 세 키 → ~/.claude 훅 등록 → 서버 킷의 dflow.sh doctor --strict 로 점검.
-# exit: 0 연결 준비 완료 / 1 설치는 됐지만 점검에 문제 / 2 사용법·환경(인자, 저장소 밖, 도구 없음, 키를 받을 길 없음,
-#       키 형식, .env 가 git 추적 중, 키가 여럿인 .env 에 없는 키) / 6 킷을 받거나 설치하지 못함(로컬 파일 쓰기 실패 포함)
+# exit: 0 연결 준비 완료 / 1 설치는 됐지만 점검에 문제 / 2 사용법·환경(인자, 저장소 밖, 도구 없음, 키를 받을 길 없음 —
+#       터미널·DFLOW_TOKEN 이 없고 .env 에 키도 없을 때, 키 형식, .env 가 git 추적 중, 키가 여럿인 .env 에 없는 키)
+#       / 6 킷을 받거나 설치하지 못함(시간 초과·로컬 파일 쓰기 실패 포함)
 # exit 2 로 끝나는 검사는 모두 저장소·홈의 파일을 하나도 바꾸기 전에 한다(킷은 임시 폴더에만 받는다).
 #
 # 연결 키(토큰)는 셸 변수와 내장 명령(printf·read·case·[)·권한 600 파일로만 다룬다 — 출력·명령줄 인자·파일 이름·로그에
@@ -100,6 +101,23 @@ parse_args() {
   C_PROJECT=$(printf '%s' "$C_PROJECT" | tr 'ABCDEF' 'abcdef')
 }
 
+# http:// 서버는 막지 않는다(사내망·시험 서버). 이 PC 자신(localhost·127.0.0.1·[::1])이 아니면 한 줄 알린다 —
+# 연결 키와 내려받는 스크립트가 암호화 없이 네트워크를 지난다. 주소는 비밀이 아니다(키는 여기 오지 않는다).
+warn_plain_http() {
+  case "$C_SERVER" in http://*) ;; *) return 0 ;; esac
+  _wh=${C_SERVER#http://}
+  _wh=${_wh%%/*}; _wh=${_wh%%"?"*}; _wh=${_wh%%"#"*}   # 경로·질의·조각
+  _wh=${_wh##*@}                                         # 사용자 정보
+  case "$_wh" in
+    \[*\]*) _wh="${_wh%%]*}]" ;;                         # [IPv6]:포트
+    *) _wh=${_wh%%:*} ;;                                  # 호스트:포트
+  esac
+  case "$_wh" in
+    [Ll][Oo][Cc][Aa][Ll][Hh][Oo][Ss][Tt]|127.0.0.1|'[::1]') return 0 ;;
+  esac
+  warn "--server 가 http:// 주소입니다 — 연결 키와 내려받는 스크립트가 암호화 없이 오갑니다. 서버가 https:// 를 지원하면 https:// 주소로 다시 실행하세요(연결은 계속합니다)."
+}
+
 # ---- 2) 자리 -----------------------------------------------------------------
 locate_repo() {
   command -v git >/dev/null 2>&1 || check_tools   # git 이 없으면 저장소인지 볼 수 없다 — 도구 안내로 끝낸다
@@ -130,7 +148,8 @@ check_tools() {
 # ---- 4) 킷 받기(임시 폴더에만) ------------------------------------------------
 fetch_kit() {
   _url="$C_SERVER/api/kit/dflow-kit.tgz"
-  if ! curl -fsSL -o "$C_TMP/dflow-kit.tgz" "$_url" 2>"$C_TMP/curl.err"; then
+  # 시간 제한 — 서버가 답하지 않거나 중간에 멈추면 영원히 기다리지 않고 아래 「받지 못했습니다」로 간다(curl 28).
+  if ! curl -fsSL --connect-timeout 15 --max-time 300 -o "$C_TMP/dflow-kit.tgz" "$_url" 2>"$C_TMP/curl.err"; then
     fail 6 "킷을 받지 못했습니다: $_url" "  $(head -n 3 "$C_TMP/curl.err" 2>/dev/null)" \
            '  서버 주소(--server)를 확인하세요. 주소가 맞는데도 안 되면 서버가 옛 판이거나 킷이 실리지 않은 것입니다 — 운영자에게 알리세요.'
   fi
@@ -245,7 +264,19 @@ token_ok() {
   return 0
 }
 
-no_hidden_input() { # $1=까닭
+# 숨김 입력을 쓸 수 없다. 키를 화면에 보이게 받는 길은 어떤 경우에도 없다.
+# .env 에 키가 이미 있으면 터미널에서 빈 입력으로 Enter 한 것과 같은 길 — 기존 키를 그대로 쓰고(C_TOKEN=C_OLD_TOKEN)
+# 그 사실을 get_token 이 한 줄로 알린다(C_PROMPT_SKIPPED 의 말). 없으면 DFLOW_TOKEN 으로 넘기는 법을 알리고 2.
+no_hidden_input() { # $1=까닭(멈출 때의 첫 줄) $2=기존 키로 이어 갈 때 알리는 말의 앞부분("…해 키를 묻지 않았습니다")
+  if [ -n "$C_OLD_TOKEN" ]; then
+    if [ -n "${C_STTY_SAVED:-}" ]; then
+      stty "$C_STTY_SAVED" <"$C_TTY" 2>/dev/null || stty echo <"$C_TTY" 2>/dev/null
+      C_STTY_SAVED=''
+    fi
+    C_TOKEN=$C_OLD_TOKEN
+    C_PROMPT_SKIPPED=$2
+    return 0
+  fi
   fail 2 "$1 — 키를 화면에 보이게 받지 않습니다. 환경변수 DFLOW_TOKEN 으로 키를 넘기세요." \
          '  bash 라면: read -rs DFLOW_TOKEN && export DFLOW_TOKEN   (Enter 뒤 키를 붙여 넣고 다시 Enter — 화면에 보이지 않습니다)' \
          '  그다음 같은 창에서 연결 명령을 다시 실행하세요. 키를 명령줄에 직접 적지 마세요(셸 기록에 남습니다).' \
@@ -255,12 +286,16 @@ no_hidden_input() { # $1=까닭
 prompt_token() {
   C_TTY=${DFLOW_CONNECT_TTY:-/dev/tty}
   # 터미널을 열 수 있는지 — 열지 못하면(파이프·CI·터미널 없는 자식) 물을 길이 없다.
-  ( true <"$C_TTY" ) 2>/dev/null || no_hidden_input '연결 키를 물을 터미널이 없습니다'
-  command -v stty >/dev/null 2>&1 || no_hidden_input '이 터미널에는 stty 가 없어 키를 숨겨 입력받을 수 없습니다'
+  # no_hidden_input 은 .env 에 키가 없으면 끝내고(2), 있으면 기존 키를 두고 돌아온다 — 그때는 묻지 않고 끝낸다.
+  ( true <"$C_TTY" ) 2>/dev/null \
+    || { no_hidden_input '연결 키를 물을 터미널이 없습니다' '터미널이 없어'; return 0; }
+  command -v stty >/dev/null 2>&1 \
+    || { no_hidden_input '이 터미널에는 stty 가 없어 키를 숨겨 입력받을 수 없습니다' '이 터미널에는 stty 가 없어'; return 0; }
   _pt_saved=$(stty -g <"$C_TTY" 2>/dev/null) && [ -n "$_pt_saved" ] \
-    || no_hidden_input '터미널 설정(stty)을 읽지 못해 키를 숨겨 입력받을 수 없습니다'
+    || { no_hidden_input '터미널 설정(stty)을 읽지 못해 키를 숨겨 입력받을 수 없습니다' '터미널 설정(stty)을 읽지 못해'; return 0; }
   C_STTY_SAVED=$_pt_saved    # 이제부터 끝날 때(중단 포함) cleanup 이 되돌린다
-  stty -echo <"$C_TTY" 2>/dev/null || no_hidden_input '터미널의 화면 표시를 끄지 못해 키를 숨겨 입력받을 수 없습니다'
+  stty -echo <"$C_TTY" 2>/dev/null \
+    || { no_hidden_input '터미널의 화면 표시를 끄지 못해 키를 숨겨 입력받을 수 없습니다' '터미널의 화면 표시를 끄지 못해'; return 0; }
   _pt_try=0
   while [ "$_pt_try" -lt 3 ]; do
     _pt_try=$((_pt_try + 1))
@@ -304,7 +339,11 @@ get_token() {
   unset DFLOW_TOKEN   # 뒤에 부르는 프로그램(설치·점검)의 환경에 남기지 않는다(사용자 창의 값은 끝에 지우라고 말한다)
   if [ "$C_TOKEN" = "$C_OLD_TOKEN" ]; then
     C_TOKEN_CHANGED=''
-    ok "연결 키: .env 의 키와 같습니다($_gt_from)"
+    if [ -n "$C_PROMPT_SKIPPED" ]; then
+      say "  - 연결 키: ${C_PROMPT_SKIPPED} 키를 묻지 않았습니다 — .env 의 기존 키를 그대로 씁니다(키를 바꾸려면 DFLOW_TOKEN 으로 넘기세요)"
+    else
+      ok "연결 키: .env 의 키와 같습니다($_gt_from)"
+    fi
     return 0
   fi
   count_old_keys
@@ -328,24 +367,23 @@ get_token() {
   fi
 }
 
-# .env 의 DFLOW_PATS(dflow.sh 의 tokens() 가 읽는 값 — DFLOW_PAT 는 DFLOW_PATS 가 없을 때의 키 하나뿐이다)를 쉼표로 나눠
-# 키 개수(C_OLD_N, 빈 칸은 세지 않고 칸 앞뒤 공백은 뗀다)와 받은 키가 그 가운데 있는지(C_OLD_HIT)를 본다.
-# 비교는 case 로만 한다 — 키를 외부 프로그램의 인자로 넘기지 않는다.
+# .env 의 DFLOW_PATS(dflow.sh 의 tokens() 가 읽는 값 — DFLOW_PAT 는 DFLOW_PATS 가 없을 때의 키 하나뿐이다)를 나눠
+# 키 개수(C_OLD_N)와 받은 키가 그 가운데 있는지(C_OLD_HIT)를 본다. 나누는 규칙은 dflow.sh 가 실제로 키를 고르는 규칙과 같다:
+# tokens() 가 쉼표를 줄바꿈으로 바꾸고 pick_token 이 그 목록을 셸의 기본 단어 나누기(공백·탭·줄바꿈)로 돈다 — 그래서
+# 쉼표·공백·탭 어디서든 나뉘고 빈 칸은 세지 않는다(`a b` 도 키 둘이다. `Bearer <키>` 는 `Bearer` 까지 두 낱말로 센다).
+# 나누기는 셸의 IFS 나누기(for), 비교는 case 로만 한다 — 키를 외부 프로그램의 인자로 넘기지 않는다.
 count_old_keys() {
   C_OLD_N=0; C_OLD_HIT=''
-  _ck_rest=$C_OLD_TOKEN
-  while [ -n "$_ck_rest" ]; do
-    case "$_ck_rest" in
-      *,*) _ck_k=${_ck_rest%%,*}; _ck_rest=${_ck_rest#*,} ;;
-      *) _ck_k=$_ck_rest; _ck_rest='' ;;
-    esac
-    while :; do case "$_ck_k" in ' '*|"$C_TAB"*) _ck_k=${_ck_k#?} ;; *) break ;; esac; done
-    while :; do case "$_ck_k" in *' '|*"$C_TAB") _ck_k=${_ck_k%?} ;; *) break ;; esac; done
+  IFS=", $C_TAB"
+  set -f
+  for _ck_k in $C_OLD_TOKEN; do
     [ -n "$_ck_k" ] || continue
     C_OLD_N=$((C_OLD_N + 1))
     case "$_ck_k" in "$C_TOKEN") C_OLD_HIT=1 ;; esac
   done
-  _ck_k=''; _ck_rest=''
+  set +f
+  IFS=" $C_TAB$C_NL"   # 이 스크립트는 IFS 를 달리 쓰지 않는다 — 셸의 기본값으로 되돌린다
+  _ck_k=''
 }
 
 # ---- 4 이어서) 스킬 설치·훅 파일 ------------------------------------------------
@@ -382,8 +420,16 @@ install_hook_file() {
 }
 
 # ---- 6) .gitignore · .env ------------------------------------------------------
+# 먼저 git 에 묻는다 — 이미 무시되고 있으면(.env*·*.env 같은 다른 패턴 포함) 줄을 더하지 않는다. git 이 판정하지 못하면
+# (check-ignore 의 0·1 이 아닌 코드) `.env`·`/.env` 줄이 있는지로 물러선다.
 ensure_gitignore() {
   _g="$C_TOP/.gitignore"
+  git -C "$C_TOP" check-ignore -q .env 2>/dev/null
+  case $? in
+    0) return 0 ;;
+    1) _gi_git=1 ;;
+    *) _gi_git='' ;;
+  esac
   if [ -f "$_g" ] && tr -d '\r' <"$_g" | grep -qxE '/?\.env'; then :; else
     {
       if [ -s "$_g" ] && [ -n "$(tail -c 1 "$_g")" ]; then printf '\n'; fi
@@ -391,6 +437,7 @@ ensure_gitignore() {
     } >>"$_g" || fail 6 ".gitignore 에 .env 를 넣지 못했습니다($_g) — 연결 키를 쓰지 않고 멈춥니다. 권한을 확인하세요."
     ok '.gitignore 에 .env 추가'
   fi
+  [ -n "$_gi_git" ] || return 0   # git 이 판정하지 못하는 자리에서는 아래 확인도 같은 이유로 틀린 경고가 된다
   git -C "$C_TOP" check-ignore -q .env 2>/dev/null \
     || warn '.env 가 git 에서 무시되지 않습니다(.gitignore 의 다른 규칙이 되살리는 것 같습니다) — git add 로 .env 를 올리지 않게 규칙을 확인하세요.'
 }
@@ -576,7 +623,7 @@ main() {
 '
   C_TMP=''; C_KIT=''; C_GITDIR=''; C_ENV_TMP=''; C_HOOK_TMP=''; C_SET_TMP=''; C_STTY_SAVED=''; C_TTY=/dev/tty
   C_TOKEN=''; C_OLD_TOKEN=''; C_OLD_AS=''; C_TOKEN_CHANGED=''; C_INSTALLED=''; C_SKILLS_TRACKED=''; C_EV=''
-  C_TOKEN_FROM_ENV=''; C_KEEP_PATS=''; C_OLD_N=0; C_OLD_HIT=''
+  C_TOKEN_FROM_ENV=''; C_KEEP_PATS=''; C_OLD_N=0; C_OLD_HIT=''; C_PROMPT_SKIPPED=''
   C_UNSET_NOTE='이 터미널에서 unset DFLOW_TOKEN 을 실행하세요 — 키가 이 창의 환경에 남아 있으면 여기서 여는 claude 에 그대로 넘어갑니다(키는 .env 에 들어갔습니다).'
   # 훅 원소의 명령 — 글자 그대로(작은따옴표). 훅 파일이 없거나 지워져도 Claude Code 를 멈추지 않는다.
   C_HOOK_CMD='if [ -x "${HOME-}/.dflow/hooks/heartbeat.sh" ]; then /bin/sh "${HOME-}/.dflow/hooks/heartbeat.sh"; else cat >/dev/null 2>&1 || :; fi'
@@ -588,6 +635,7 @@ main() {
 
   parse_args "$@"                 # 1
   locate_repo                     # 2
+  warn_plain_http                 # 1 이어서 — 막지 않고 알리기만(쓰는 것 없음)
   check_tools                     # 3
   C_TMP=$(mktemp -d 2>/dev/null) && [ -d "$C_TMP" ] || fail 2 '임시 폴더를 만들지 못했습니다(mktemp -d) — TMPDIR 을 확인하세요.'
   C_KIT="$C_TMP/kit"
