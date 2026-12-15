@@ -1,0 +1,141 @@
+// tests/skills/kit-pack.test.ts
+// 킷 묶기(scripts/kit-pack.mjs)·킷 조립(scripts/kit-build.sh)·설치(kit/install.sh)의 실제 동작을 임시 폴더에서 돌려 본다.
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const ROOT = process.cwd()
+const NODE = process.execPath
+const PACK = join(ROOT, 'scripts/kit-pack.mjs')
+
+let tmp: string
+let out: string // kit-build.sh 의 출력(= 풀어 놓은 킷)
+
+/** which 로 찾은 명령을 심링크한 PATH 폴더 — 없는 명령은 일부러 빼서 "설치돼 있지 않은 PC" 를 흉내 낸다 */
+function binWith(dir: string, names: string[]): string {
+  mkdirSync(dir, { recursive: true })
+  for (const n of names) {
+    const r = spawnSync('sh', ['-c', `command -v ${n}`], { encoding: 'utf8' })
+    const p = r.stdout.trim()
+    if (r.status === 0 && p.startsWith('/')) symlinkSync(p, join(dir, n))
+  }
+  return dir
+}
+
+const BASIC = ['sh', 'cp', 'rm', 'mv', 'mkdir', 'cat', 'touch', 'chmod', 'grep', 'find', 'dirname', 'basename', 'date', 'tr', 'sed', 'head', 'ls', 'mktemp', 'wc', 'printf', 'env', 'uname', 'sort', 'cut', 'awk', 'ln', 'tail', 'pwd']
+
+beforeAll(() => {
+  tmp = mkdtempSync(join(tmpdir(), 'dflow-kit-pack-'))
+  out = join(tmp, 'kit')
+  const r = spawnSync('sh', ['scripts/kit-build.sh', out], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, DFLOW_KIT_SOURCE: 'abc12345' } })
+  expect(r.status, r.stderr).toBe(0)
+})
+afterAll(() => rmSync(tmp, { recursive: true, force: true }))
+
+describe('kit-build.sh', () => {
+  it('git 없이도 VERSION 을 쓴다', () => {
+    expect(readFileSync(join(out, 'VERSION'), 'utf8')).toMatch(/^source: d-flow abc12345$/m)
+    const bin = binWith(join(tmp, 'bin-nogit'), BASIC)
+    const o2 = join(tmp, 'kit-nogit')
+    const r = spawnSync('sh', [join(ROOT, 'scripts/kit-build.sh'), o2], { encoding: 'utf8', env: { ...process.env, PATH: bin } })
+    expect(r.status, r.stderr).toBe(0)
+    expect(readFileSync(join(o2, 'VERSION'), 'utf8')).toMatch(/^source: d-flow unknown$/m)
+  })
+})
+
+describe('kit-pack.mjs', () => {
+  it('풀면 바로 쓸 수 있는 묶음과 VERSION 을 만든다', () => {
+    const dist = join(tmp, 'dist-ok')
+    const r = spawnSync(NODE, [PACK], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, DFLOW_KIT_DIST: dist, VERCEL_GIT_COMMIT_SHA: 'deadbeefcafe0000', DFLOW_KIT_SOURCE: '' } })
+    expect(r.status, r.stderr).toBe(0)
+    const names = spawnSync('tar', ['tzf', join(dist, 'dflow-kit.tgz')], { encoding: 'utf8' }).stdout.split('\n').map((s) => s.replace(/^\.\//, ''))
+    for (const f of ['install.sh', 'VERSION', 'hooks/heartbeat.sh', 'skills/dflow-work/scripts/dflow.sh', 'worker-allow.json', '.env.example']) expect(names).toContain(f)
+    expect(readFileSync(join(dist, 'VERSION'), 'utf8')).toContain('d-flow deadbeef')
+    expect(readFileSync(join(dist, 'VERSION'), 'utf8')).not.toContain('deadbeefc')
+    // 풀어서 install.sh 를 쓸 수 있는 꼴이어야 한다(감싸는 폴더 없음)
+    const ex = join(tmp, 'extracted')
+    mkdirSync(ex)
+    expect(spawnSync('tar', ['xzf', join(dist, 'dflow-kit.tgz'), '-C', ex]).status).toBe(0)
+    expect(existsSync(join(ex, 'install.sh'))).toBe(true)
+  })
+
+  it('connect.sh 가 있으면 함께 싣고 없으면 건너뛴다', () => {
+    const dist = join(tmp, 'dist-connect')
+    const has = existsSync(join(ROOT, 'kit/connect.sh'))
+    const r = spawnSync(NODE, [PACK], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, DFLOW_KIT_DIST: dist } })
+    expect(r.status, r.stderr).toBe(0)
+    expect(existsSync(join(dist, 'connect.sh'))).toBe(has)
+  })
+
+  it('묶기에 실패하면 빌드를 실패시키고, --soft 와 DFLOW_KIT_SKIP 만 넘어간다', () => {
+    const dist = join(tmp, 'dist-fail')
+    const bin = binWith(join(tmp, 'bin-notar'), BASIC.concat(['git']))
+    const env = { ...process.env, DFLOW_KIT_DIST: dist, PATH: bin }
+    const hard = spawnSync(NODE, [PACK], { cwd: ROOT, encoding: 'utf8', env })
+    expect(hard.status).toBe(1)
+    expect(hard.stderr).toContain('tar')
+    // 실패한 묶기가 반쯤 쓴 출력을 남기지 않는다
+    expect(existsSync(join(dist, 'dflow-kit.tgz'))).toBe(false)
+    expect(existsSync(join(dist, 'VERSION'))).toBe(false)
+    const soft = spawnSync(NODE, [PACK, '--soft'], { cwd: ROOT, encoding: 'utf8', env })
+    expect(soft.status).toBe(0)
+    expect(soft.stderr).toContain('경고')
+    expect(spawnSync(NODE, [PACK], { cwd: ROOT, encoding: 'utf8', env: { ...env, DFLOW_KIT_SKIP: '1' } }).status).toBe(0)
+    expect(existsSync(join(dist, 'dflow-kit.tgz'))).toBe(false)
+  })
+
+  it('다시 묶을 때 이전 산출물을 새 것으로 바꾼다(임시 파일이 남지 않는다)', () => {
+    const dist = join(tmp, 'dist-twice')
+    const env = { ...process.env, DFLOW_KIT_DIST: dist }
+    expect(spawnSync(NODE, [PACK], { cwd: ROOT, encoding: 'utf8', env }).status).toBe(0)
+    expect(spawnSync(NODE, [PACK], { cwd: ROOT, encoding: 'utf8', env }).status).toBe(0)
+    expect(readdirSync(dist).filter((n) => n.includes('.tmp'))).toEqual([])
+  })
+})
+
+describe('install.sh', () => {
+  it('--hooks 를 앞에 써도 받고, gh·node 가 없어도 설치한다', () => {
+    const bin = binWith(join(tmp, 'bin-min'), BASIC.concat(['git', 'curl', 'jq']))
+    const home = join(tmp, 'home')
+    const target = join(tmp, 'target')
+    mkdirSync(home, { recursive: true })
+    mkdirSync(target, { recursive: true })
+    expect(spawnSync('git', ['init', '-q', target]).status).toBe(0)
+    const env = { ...process.env, PATH: bin, HOME: home }
+    const r = spawnSync('sh', [join(out, 'install.sh'), '--hooks', target], { encoding: 'utf8', env })
+    expect(r.status, r.stderr).toBe(0)
+    expect(existsSync(join(target, '.claude/skills/dflow-work/scripts/dflow.sh'))).toBe(true)
+    expect(existsSync(join(home, '.dflow/hooks/heartbeat.sh'))).toBe(true)
+    const all = r.stdout + r.stderr
+    expect(all).toMatch(/경고:.*gh/)
+    expect(all).toMatch(/경고:.*node/)
+    expect(all).not.toMatch(/set -a/)
+    expect(all).toContain('dflow.sh doctor')
+  })
+
+  it('git·curl·jq 가 없으면 설치하지 않고 이유를 말한다', () => {
+    const bin = binWith(join(tmp, 'bin-nojq'), BASIC.concat(['git', 'curl']))
+    const target = join(tmp, 'target2')
+    mkdirSync(target, { recursive: true })
+    const r = spawnSync('sh', [join(out, 'install.sh'), target], { encoding: 'utf8', env: { ...process.env, PATH: bin, HOME: join(tmp, 'home2') } })
+    expect(r.status).toBe(2)
+    expect(r.stderr).toContain('jq')
+    expect(existsSync(join(target, '.claude'))).toBe(false)
+  })
+})
+
+describe('package.json', () => {
+  it('빌드 앞에 킷을 묶는다', () => {
+    const s = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).scripts
+    expect(s.prebuild).toBe('node scripts/kit-pack.mjs')
+    expect(s.predev).toBe('node scripts/check-env-target.mjs && node scripts/kit-pack.mjs --soft')
+  })
+  it('kit-dist 는 git 에 올리지 않는다', () => {
+    expect(readFileSync(join(ROOT, '.gitignore'), 'utf8')).toMatch(/^\/kit-dist\/$/m)
+  })
+  it('서버리스 번들이 kit-dist 를 싣는다', () => {
+    expect(readFileSync(join(ROOT, 'next.config.ts'), 'utf8')).toContain('"/api/kit/[file]": ["./kit-dist/**"]')
+  })
+})

@@ -6,7 +6,7 @@
     "node": "^22.13.0 || >=24"
   },
   "scripts": {
-    "predev": "node scripts/check-env-target.mjs",
+    "predev": "node scripts/check-env-target.mjs && node scripts/kit-pack.mjs --soft",
     "dev": "next dev",
     "env:local": "node scripts/env-swap.mjs local",
     "env:staging": "node scripts/env-swap.mjs staging",
@@ -24,6 +24,7 @@
     "catalog:write": "node scripts/settings-catalog.mjs",
     "jobs:write": "node scripts/jobs-vercel-crons.mjs",
     "manual:build": "node scripts/manual-build.mjs",
+    "prebuild": "node scripts/kit-pack.mjs",
     "build": "NODE_OPTIONS=\"${NODE_OPTIONS:-} --max-old-space-size=4096\" next build",
     "start": "next start",
     "lint": "eslint",

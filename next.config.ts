@@ -26,6 +26,8 @@ const nextConfig: NextConfig = {
     "/api/report": ["./src/lib/report/assets/default/weekly_report_*.pptx", "./src/lib/report/assets/default/weekly_report_*.xlsx"],
     "/api/export": ["./src/lib/report/assets/default/wbs_export_xlsx.xlsx"],
     "/api/issue-analysis": ["./src/lib/report/assets/default/issue_analysis_pptx.pptx"],
+    // 에이전트 킷 묶음(prebuild 의 scripts/kit-pack.mjs 가 만든다) — 라우트가 런타임에 fs 로 읽는다.
+    "/api/kit/[file]": ["./kit-dist/**"],
   },
   async headers() {
     // 보안 헤더·정적 경로의 CSP·기존 두 규칙(스테이징 noindex, 프로덕션 툴바 숨김)의 구성은 순수 함수 한 곳이다(단위 테스트가 정책을 고정한다).

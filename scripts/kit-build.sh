@@ -1,7 +1,8 @@
 #!/bin/sh
 # kit-build.sh — D-Flow 정본(.claude/skills/dflow-*)에서 dflow-kit 배포 킷을 조립한다.
 # 사용법: scripts/kit-build.sh <출력 폴더>   (예: ~/dflow-kit — 그 폴더가 git 리포면 커밋·push 는 사람이)
-# 출력: <출력>/skills/dflow-* · skills/_shared · install.sh · .env.example · README.md · VERSION
+# 출력: <출력>/skills/dflow-* · skills/_shared · install.sh · connect.sh(있을 때) · .env.example · README.md · VERSION
+# VERSION 첫 줄의 출처: DFLOW_KIT_SOURCE → git rev-parse --short HEAD → unknown (Vercel 빌드에는 .git 이 없을 수 있다)
 set -eu
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -30,9 +31,13 @@ cp "$ROOT/kit/.env.example" "$OUT/.env.example"
 cp "$ROOT/kit/.gitattributes" "$OUT/.gitattributes"
 cp "$ROOT/kit/worker-allow.json" "$OUT/worker-allow.json"
 cp "$ROOT/kit/README.md" "$OUT/README.md"
+# connect.sh — 서버가 /api/kit/connect.sh 로 내려 주는 한 줄 연결 스크립트. Task 4 가 만들기 전에는 없을 수 있다(없으면 건너뛴다).
+if [ -f "$ROOT/kit/connect.sh" ]; then cp "$ROOT/kit/connect.sh" "$OUT/connect.sh"; chmod +x "$OUT/connect.sh"; else rm -f "$OUT/connect.sh"; fi
 mkdir -p "$OUT/hooks" && cp "$ROOT/kit/hooks/heartbeat.sh" "$OUT/hooks/heartbeat.sh" && chmod +x "$OUT/hooks/heartbeat.sh"
-printf 'source: d-flow %s\nbuilt: %s\nskills: %s\n' \
-  "$(git -C "$ROOT" rev-parse --short HEAD)" "$(date +%Y-%m-%d)" "$SKILLS" > "$OUT/VERSION"
+SRC="${DFLOW_KIT_SOURCE:-}"
+[ -n "$SRC" ] || SRC=$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null) || SRC=""
+[ -n "$SRC" ] || SRC=unknown
+printf 'source: d-flow %s\nbuilt: %s\nskills: %s\n' "$SRC" "$(date +%Y-%m-%d)" "$SKILLS" > "$OUT/VERSION"
 
 # 킷 밖을 가리키는 경로(리포 문서·개발자 PC 의 절대경로)가 남아 있으면 빌드 실패 — 다른 PC 에서 깨진다.
 if grep -rn 'docs/superpowers\|docs/agent/claude-skill\|~/project/\|/Users/\|/home/' "$OUT/skills" "$OUT/hooks" --include='*.md' --include='*.sh' \

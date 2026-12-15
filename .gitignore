@@ -20,6 +20,9 @@
 # production
 /build
 
+# 에이전트 킷 묶음 — 빌드·dev 시작 때 scripts/kit-pack.mjs 가 만든다
+/kit-dist/
+
 # misc
 .DS_Store
 *.pem
