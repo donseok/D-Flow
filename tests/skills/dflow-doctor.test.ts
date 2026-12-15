@@ -1,14 +1,9 @@
-// ── 초안(WIP, 2026-12-15) ─────────────────────────────────────────────────────────────
-// Task 2(doctor 가 원인을 말한다)의 테스트 초안이다. cmd_doctor 를 아직 고치지 않아 26건 가운데 24건이 실패한다.
-// 이어서 할 때: 이름에서 .wip 을 떼고(git mv … dflow-doctor.test.ts) 구현한다. 리뷰받지 않은 초안이라
-// 구현 계획의 "Task 2 를 구현할 때 지킬 결정"과 다르면 이 파일을 고친다. 이 머리말은 그때 지운다.
-// ──────────────────────────────────────────────────────────────────────────────────────
 // tests/skills/dflow-doctor.test.ts
 // dflow.sh doctor 가 원인을 말하는지 검증한다(스펙 §6.3, P8·P11). 가짜 curl·격리 HOME 으로 실제 스크립트를 돌린다.
 // 기본 상태: .env 세 키, 저장소 최상위, 스킬 폴더·훅·settings.json 모두 있음 → 「연결 준비 완료」.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -129,11 +124,21 @@ describe('dflow.sh doctor — 원인을 말한다', () => {
   it('「인증 실패」는 401 에만 쓰고 나머지 실패는 「확인 실패」다', () => {
     const a = run(['doctor'], { FAKE_CODE: '401', FAKE_BODY: '{}' })
     expect(a.stdout).toContain('프로필 1: AAAAAAAAAAAA 인증 실패 [선택됨]\n')
-    for (const env of [{ FAKE_CURL_EXIT: '7' }, { FAKE_CODE: '404', FAKE_BODY: '{}' }, { FAKE_CODE: '500', FAKE_BODY: '{}' }]) {
+    const fails: Record<string, string>[] = [{ FAKE_CURL_EXIT: '7' }, { FAKE_CODE: '404', FAKE_BODY: '{}' }, { FAKE_CODE: '500', FAKE_BODY: '{}' }]
+    for (const env of fails) {
       const r = run(['doctor'], env)
       expect(r.stdout).toContain('프로필 1: AAAAAAAAAAAA 확인 실패 [선택됨]\n')
       expect(r.stdout).not.toContain('인증 실패')
     }
+  })
+
+  it('200 이어도 JSON 이 아닌 응답(프록시 로그인 화면)은 「확인 실패」이고 주소를 보라고 한다', () => {
+    const r = run(['doctor', '--strict'], { FAKE_BODY: '<html>proxy login</html>' })
+    expect(r.status).toBe(1)
+    expect(r.stdout).toContain('프로필 1: AAAAAAAAAAAA 확인 실패 [선택됨]\n')
+    expect(r.stdout).toMatch(/^ {2}✗ .*D-Flow.*DFLOW_API_BASE/m)
+    expect(r.stderr).toBe('')
+    expect(last(r)).toBe('문제 1건 · 경고 0건')
   })
 
   it('형식이 틀린 토큰은 서버를 부르지 않고, 값을 찍지 않고 알린다', () => {
@@ -146,6 +151,26 @@ describe('dflow.sh doctor — 원인을 말한다', () => {
     expect(r.stdout + r.stderr).not.toContain('AAAAAAAAAAAA')
     expect(existsSync(curlLog)).toBe(false)
     expect(last(r)).toBe('문제 1건 · 경고 0건')
+  })
+
+  it('고르지 않은 키의 형식 오류는 경고이고, 그 키로는 서버를 부르지 않는다', () => {
+    writeEnv(`DFLOW_API_BASE=https://x.test\nDFLOW_PATS=${TOKEN}, Bearer ${TOKEN_C}\nDFLOW_PROJECT_ID=${P}\nDFLOW_AS=AAAAAAAAAAAA\n`)
+    const r = run(['doctor', '--strict'], { FAKE_BODY: ME() })
+    expect(r.status).toBe(0)
+    expect(r.stdout).toContain('프로필 1: AAAAAAAAAAAA 맥북 me@x.test (계약 2.5, 프로젝트 1) [선택됨]\n')
+    expect(r.stdout).toContain('프로필 2: (형식이 틀린 키)\n  ⚠ ')
+    expect(r.stdout + r.stderr).not.toContain('CCCCCCCCCCCC')
+    expect(r.stdout + r.stderr).not.toContain(SECRET)
+    expect(readFileSync(curlLog, 'utf8').trim().split('\n')).toHaveLength(1) // 고른 키 A 의 /me 한 번뿐
+    expect(last(r)).toBe('문제 0건 · 경고 1건')
+  })
+
+  it('쉼표 뒤 공백은 키의 일부로 보지 않는다(명령도 공백을 떼고 쓴다)', () => {
+    const r = run(['doctor', '--strict'], { DFLOW_PATS: `${TOKEN}, ${TOKEN_C}`, DFLOW_AS: 'CCCCCCCCCCCC', FAKE_BODY: ME() })
+    expect(r.status).toBe(0)
+    expect(r.stdout).toMatch(/^프로필 2: CCCCCCCCCCCC 맥북 .*\[선택됨\]$/m)
+    expect(r.stdout).not.toContain('형식이 틀린 키')
+    expect(last(r)).toBe('연결 준비 완료')
   })
 
   it('프로젝트 ID 가 없으면 문제다', () => {
@@ -194,6 +219,21 @@ describe('dflow.sh doctor — 원인을 말한다', () => {
     expect(last(run(['doctor', '--strict'], { FAKE_BODY: ME({ token_expires_at: null }) }))).toBe('연결 준비 완료')
     expect(last(run(['doctor', '--strict'], { FAKE_BODY: ME({ token_expires_at: undefined }) }))).toBe('연결 준비 완료')
     expect(last(run(['doctor', '--strict'], { FAKE_BODY: ME({ token_expires_at: '2099-01-01T00:00:00Z' }) }))).toBe('연결 준비 완료')
+  })
+
+  it('서버가 내는 꼴(마이크로초·+00:00·다른 시간대)의 만료 시각도 읽는다', () => {
+    // supabase-js 는 timestamptz 를 "2026-12-18T09:00:00.123456+00:00" 꼴로 준다. jq 의 fromdateiso8601 은 이 꼴을 못 읽는다.
+    const pg = (days: number, tz = '+00:00') => {
+      const d = new Date(Date.now() + days * 864e5)
+      const shift = tz === '+00:00' ? 0 : (tz.startsWith('-') ? -1 : 1) * (Number(tz.slice(1, 3)) * 60 + Number(tz.slice(4, 6))) * 6e4
+      return new Date(d.getTime() + shift).toISOString().replace(/\.\d+Z$/, `.123456${tz}`)
+    }
+    for (const exp of [pg(3), pg(3, '+09:00'), pg(3, '-05:00')]) {
+      const r = run(['doctor', '--strict'], { FAKE_BODY: ME({ token_expires_at: exp }) })
+      expect(r.stdout).toMatch(/^ {2}⚠ 연결 키가 3일 안에 만료됩니다/m)
+      expect(last(r)).toBe('문제 0건 · 경고 1건')
+    }
+    expect(last(run(['doctor', '--strict'], { FAKE_BODY: ME({ token_expires_at: pg(30, '+09:00') }) }))).toBe('연결 준비 완료')
   })
 
   it('스킬 폴더가 없으면(저장소 최상위가 아닌 자리) 경고한다', () => {

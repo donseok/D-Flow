@@ -36,7 +36,8 @@ usage() {
   done <ref> <요약> [--auto-links]
   release <ref>
   profiles               토큰마다 한 줄 JSON(n·prefix·name·email·expires_at·projects·bound·selected). 토큰 값은 내지 않는다
-  doctor                 설정·의존성·계약 버전 점검
+  doctor [--strict]      연결 점검 — 문제(✗)·경고(⚠)마다 원인과 할 일. 끝 줄은 「연결 준비 완료」 또는 「문제 N건 · 경고 M건」.
+                         --strict 면 문제가 있을 때 exit 1(없으면 늘 0)
 exit: 0 성공 / 2 사용법·설정 / 3 인증 / 4 상태충돌 / 5 권한 / 6 네트워크·서버·로컬 환경 / 7 기능꺼짐 / 10 중단됨
       10 = 사람이 D-Flow 에서 작업을 중단했다(409 code=cancelled). 더 진행하지 말고 멈춘다
 EOF
@@ -593,45 +594,192 @@ cmd_profiles() {
   done
 }
 
+# ---- doctor: 연결이 왜 안 되는지 말한다 ---------------------------------------
+# 점검 줄은 문제면 "  ✗ ", 경고면 "  ⚠ " 로 시작하고 원인과 할 일을 함께 적는다. 셈(_dp·_dw)은 이 함수들이 올린다 —
+# $(…)·파이프 안에서 부르면 서브셸이 셈을 잃으므로 cmd_doctor 의 흐름에서 바로 부른다. 출력은 전부 표준출력이다.
+doc_bad()  { printf '  ✗ %s\n' "$1"; _dp=$((_dp + 1)); }
+doc_warn() { printf '  ⚠ %s\n' "$1"; _dw=$((_dw + 1)); }
+# 키에 딸린 실패: 명령이 쓰는 키(고른 키)면 문제, 아니면 경고 — 고르지 않은 키는 어느 명령도 쓰지 않는다.
+doc_key()  { if [ -n "$_dsel" ]; then doc_bad "$1"; else doc_warn "$1"; fi; }
+
+# 연결 키 형식 — dflow_pat_<prefix>_<비밀>, 공백 없음. 서버에 보내기 전에 본다. 키 값은 어디에도 찍지 않는다.
+token_well_formed() {
+  case "$1" in dflow_pat_?*_?*) ;; *) return 1 ;; esac
+  case "$1" in *' '*|*"$_tab"*) return 1 ;; esac
+}
+
+# /me 가 실패한 키 — api_raw 의 종료 코드로 원인을 가른다(cmd_profiles 의 auth/unreachable 와 같은 기준).
+# 「인증 실패」는 401 에만 쓴다. 서버에 닿지 않은 것을 인증 실패로 말하면 멀쩡한 키를 버리게 된다.
+doc_me_failed() { # $1=api_raw 종료 코드 $2=prefix
+  if [ "$1" -eq 3 ]; then
+    printf '프로필 %d: %s 인증 실패%s\n' "$_n" "$2" "$_mark"
+    doc_key "연결 키가 틀렸거나 만료·폐기됐습니다 — 에이전트 화면 「내 PC 연결」에서 새로 만들어 .env 의 DFLOW_PATS 를 바꾸세요."
+    return 0
+  fi
+  printf '프로필 %d: %s 확인 실패%s\n' "$_n" "$2" "$_mark"
+  case "$1" in
+    6) doc_key "서버에 닿지 않습니다($_base) — .env 의 DFLOW_API_BASE 주소와 네트워크·프록시를 확인하세요." ;;
+    7) doc_key "이 주소($_base)에 D-Flow 에이전트 API 가 없습니다(404) — .env 의 DFLOW_API_BASE 가 D-Flow 서버 주소인지 확인하세요." ;;
+    *) doc_key "서버가 연결 확인 요청(/api/v1/agent/me)을 거절했습니다(종료 코드 $1) — 잠시 뒤 다시 점검하고, 되풀이되면 D-Flow 관리자에게 알리세요." ;;
+  esac
+}
+
+# 고른 키의 권한 두 칸. 옛 work:report 는 서버가 착수 권한으로 받는다(externalApi LEGACY_EQUIVALENT).
+doc_scopes() { # $1=/me 본문
+  _ds=$(printf '%s' "$1" | jq -r 'if (.scopes | type) == "array" then " " + (.scopes | join(" ")) + " " else "?" end' 2>/dev/null)
+  if [ "$_ds" = '?' ] || [ -z "$_ds" ]; then
+    doc_warn "이 키의 권한을 확인하지 못했습니다 — 서버가 옛 판이라 /me 응답에 scopes 가 없습니다."
+    return 0
+  fi
+  case "$_ds" in *' work:claim '*|*' work:report '*) ;; *)
+    doc_bad "이 키에는 「착수」 권한(work:claim)이 없어 작업을 잡지 못합니다 — 에이전트 화면 「내 PC 연결」에서 새로 만드세요(「조회」·「착수」 두 권한이 함께 들어갑니다)." ;;
+  esac
+  case "$_ds" in *' work:read '*) ;; *)
+    doc_bad "이 키에는 「조회」 권한(work:read)이 없어 작업 목록을 못 봅니다 — 에이전트 화면 「내 PC 연결」에서 새로 만드세요(「조회」·「착수」 두 권한이 함께 들어갑니다)." ;;
+  esac
+}
+
+# 바인딩한 프로젝트(claim 이 쓰는 ALLOWED_PROJECTS)가 고른 키로 접근 가능한지. /me 의 projects 에는 조회 전용·
+# 에이전트 기능 꺼짐·키 허용 범위 밖인 프로젝트가 애초에 없어서, 빠졌다는 사실만 알 수 있고 원인이 무엇인지는 모른다
+# (.env 의 ID 오타도 똑같이 보인다). 그래서 원인 후보를 모두 적고, 지금 쓸 수 있는 프로젝트 이름을 붙인다.
+doc_projects() { # $1=/me 본문
+  [ -n "$ALLOWED_PROJECTS" ] || return 0      # 바인딩이 없는 것은 doc_local 이 한 번 센다
+  if ! printf '%s' "$1" | jq -e '(.projects | type) == "array"' >/dev/null 2>&1; then
+    doc_warn "이 키로 쓸 수 있는 프로젝트를 확인하지 못했습니다 — 서버가 옛 판이라 /me 응답에 projects 가 없습니다."
+    return 0
+  fi
+  _dnames=$(printf '%s' "$1" | jq -r '[.projects[] | (.name // .id)] | join(", ")' 2>/dev/null)
+  if [ -n "$_dnames" ]; then _dnames="지금 쓸 수 있는 프로젝트: $_dnames"; else _dnames='지금 쓸 수 있는 프로젝트가 없습니다.'; fi
+  set -f
+  for _dpid in $ALLOWED_PROJECTS; do
+    printf '%s' "$1" | jq -e --arg id "$_dpid" 'any(.projects[]; .id == $id)' >/dev/null 2>&1 && continue
+    doc_bad "프로젝트 $(printf '%s' "$_dpid" | cut -c1-8) 에서 에이전트를 쓸 수 없습니다 — ① 그 프로젝트 권한이 「조회」(관리자에게 멤버 권한 요청) ② 프로젝트의 에이전트 기능이 꺼짐(관리자: 프로젝트 설정 › 모듈·메뉴) ③ 연결 키의 허용 프로젝트에 없음(「내 PC 연결」에서 새로 만들기) ④ .env 의 프로젝트 ID 오타 가운데 하나입니다. $_dnames"
+  done
+  set +f
+}
+
+# 만료가 7일 안이면 경고. 값이 없거나(null) 읽지 못하면 만료 없음으로 본다. 서버는 소수 초·시간대(+00:00)를
+# 붙여 내는데 jq 의 fromdateiso8601 은 초 단위 Z 꼴만 읽으므로, 소수 초를 버리고 시간대는 초로 바꿔 뺀다.
+doc_expiry() { # $1=/me 본문
+  _dexp=$(printf '%s' "$1" | jq -r '
+    (.token_expires_at // empty) | strings
+    | capture("^(?<d>[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(\\.[0-9]+)?(?<z>Z|[+-][0-9]{2}:?[0-9]{2})?$")
+    | (.z // "Z") as $z
+    | (if $z == "Z" then 0
+       else (($z[1:3] | tonumber) * 3600 + ($z[-2:] | tonumber) * 60) * (if $z[0:1] == "-" then -1 else 1 end) end) as $off
+    | (((.d + "Z") | fromdateiso8601) - $off) as $t
+    | ($t - now) as $left
+    | select($left < 7 * 86400)
+    | "\(if $left <= 0 then 0 else (($left + 86399) / 86400 | floor) end) \($t | todate | .[0:10])"' 2>/dev/null)
+  [ -n "$_dexp" ] || return 0
+  _dd=${_dexp%% *}
+  if [ "$_dd" = 0 ]; then _dd='오늘'; else _dd="${_dd}일 안에"; fi
+  doc_warn "연결 키가 $_dd 만료됩니다(${_dexp#* }) — 만료 전에 에이전트 화면 「내 PC 연결」에서 새로 만드세요."
+}
+
+# 키 한 칸(쉼표로 나눈 값)을 점검한다. 권한·프로젝트·만료는 명령이 쓰는 키(고른 키)만 본다.
+doc_profile() { # $1=키 한 칸
+  _t=$1
+  while :; do case "$_t" in ' '*|"$_tab"*) _t=${_t#?} ;; *) break ;; esac; done
+  while :; do case "$_t" in *' '|*"$_tab") _t=${_t%?} ;; *) break ;; esac; done
+  [ -n "$_t" ] || return 0
+  _n=$((_n + 1))
+  # 고른 키: --as·DFLOW_AS 가 없으면 첫 키(형식이 틀려도 명령은 그 칸으로 돈다), 있으면 pick_token 이 고른 키.
+  _dsel=''
+  if [ -z "$AS" ]; then [ "$_n" -ne 1 ] || _dsel=1
+  elif [ -n "$_sel" ] && [ "$_t" = "$_sel" ]; then _dsel=1; fi
+  _mark=''; [ -z "$_dsel" ] || _mark=' [선택됨]'
+  if ! token_well_formed "$_t"; then
+    printf '프로필 %d: (형식이 틀린 키)%s\n' "$_n" "$_mark"
+    doc_key "연결 키 형식이 아닙니다 — 키는 dflow_pat_ 로 시작하고 공백이 없어야 합니다(앞의 Bearer·따옴표·공백을 지우세요). 서버에 보내지 않았습니다."
+    return 0
+  fi
+  _me=$(TOKEN="$_t" api_raw GET /api/v1/agent/me 2>/dev/null); _rc=$?
+  if [ "$_rc" -ne 0 ]; then doc_me_failed "$_rc" "$(token_prefix "$_t")"; return 0; fi
+  if ! printf '%s' "$_me" | jq -e 'type == "object"' >/dev/null 2>&1; then
+    printf '프로필 %d: %s 확인 실패%s\n' "$_n" "$(token_prefix "$_t")" "$_mark"
+    doc_key "서버 응답이 D-Flow 의 것이 아닙니다($_base) — DFLOW_API_BASE 가 D-Flow 서버 주소인지, 프록시·로그인 화면이 끼지 않았는지 확인하세요."
+    return 0
+  fi
+  _cv=$(printf '%s' "$_me" | jq -r '.contract_version' 2>/dev/null)
+  # prefix·이름을 함께 찍는다 — 한 계정에 키가 둘이면 email 만으로는 어느 키인지 알 수 없다.
+  printf '프로필 %d: %s %s %s (계약 %s, 프로젝트 %d)%s\n' "$_n" "$(token_prefix "$_t")" \
+    "$(printf '%s' "$_me" | jq -r '.token_name // "-"' 2>/dev/null)" \
+    "$(printf '%s' "$_me" | jq -r '.user_email' 2>/dev/null)" "$_cv" \
+    "$(printf '%s' "$_me" | jq -r '.projects | length' 2>/dev/null)" "$_mark"
+  # 값이 없는 것과 major 가 다른 것은 처방이 다르다 — 전자는 킷을 갱신해도 안 고쳐진다.
+  if [ -z "$_cv" ] || [ "$_cv" = "null" ]; then
+    doc_warn "계약 버전 확인 불가 — /me 응답에 contract_version 이 없습니다(서버 배포·응답을 확인하세요)."
+  elif [ "${_cv%%.*}" != "${CONTRACT_VERSION%%.*}" ]; then
+    doc_warn "계약 major 불일치(서버 $_cv / 스킬 $CONTRACT_VERSION) — 연결 명령에 --update-skills 를 붙여 다시 실행해 킷을 갱신하세요(손으로 설치했다면 install.sh 재실행)."
+  fi
+  [ -n "$_dsel" ] || return 0
+  doc_scopes "$_me"
+  doc_projects "$_me"
+  doc_expiry "$_me"
+}
+
+# 키와 무관한 점검 — 한 번만 센다. 하나라도 걸리면 머리 줄 아래에 모아 찍는다.
+doc_local() {
+  _dl_p=''; _dl_h=''; _dl_r=''
+  [ -n "$ALLOWED_PROJECTS" ] || _dl_p=1
+  # 훅: 파일이 실행 가능하고 Claude Code 설정에 등록돼 있어야 오피스 좌석표가 실시간으로 움직인다.
+  [ -x "$HOME/.dflow/hooks/heartbeat.sh" ] && grep -q 'heartbeat\.sh' "$HOME/.claude/settings.json" 2>/dev/null || _dl_h=1
+  # 자리: 스킬은 저장소 최상위 기준 상대 경로(.env·.claude/skills)로 돈다. --show-prefix 는 최상위에서 빈 값이다
+  # (최상위 경로를 $PWD 와 비교하면 심볼릭 링크·Windows 경로 표기 차이로 오판한다).
+  _dl_x=$(${DFLOW_GIT:-git} rev-parse --show-prefix 2>/dev/null) && [ -z "$_dl_x" ] && [ -d .claude/skills/dflow-work ] || _dl_r=1
+  [ -n "$_dl_p$_dl_h$_dl_r" ] || return 0
+  printf '이 저장소·PC:\n'
+  [ -z "$_dl_p" ] || doc_bad "DFLOW_PROJECT_ID 가 없습니다 — 어느 프로젝트의 작업인지 가릴 수 없어 착수하지 않습니다. .env 에 DFLOW_PROJECT_ID=<프로젝트 ID> 를 넣거나 「내 PC 연결」의 연결 명령을 다시 실행하세요."
+  [ -z "$_dl_h" ] || doc_warn "오피스에 실시간 상태가 보이지 않습니다 — ~/.dflow/hooks/heartbeat.sh 가 없거나 실행 파일이 아니거나 ~/.claude/settings.json 에 등록되지 않았습니다. 연결 명령을 다시 실행하세요."
+  [ -z "$_dl_r" ] || doc_warn "저장소 최상위가 아니거나 이 저장소에 킷(.claude/skills/dflow-work)이 없습니다 — 저장소 최상위 폴더에서 실행하거나, 없으면 연결 명령을 실행하세요."
+}
+
 cmd_doctor() {
+  _strict=''
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --strict) _strict=1 ;;
+      *) die 2 "doctor 의 알 수 없는 옵션: $1 — dflow.sh doctor [--strict]" ;;
+    esac
+    shift
+  done
   need curl; need jq
   _base=$(base) || exit $?
   printf 'base: %s\n' "$_base"
-  _n=0
   _toks=$(tokens) || exit $?
   _sel=$(pick_token "$AS" "$AS_EXACT" 2>/dev/null) || _sel=''
-  # printf '%s' 는 개행을 안 붙인다 — POSIX read 는 구분자 없이 끝난 마지막 줄에서 0 이 아닌
-  # 값을 돌려주므로 루프 본문이 그 줄에 대해 아예 실행되지 않는다. 토큰이 하나뿐이면
-  # 반복이 0 회가 되고 rc 는 0 이라, doctor 가 아무것도 안 찍고 성공으로 끝났다(2026-08-27 감사).
-  printf '%s\n' "$_toks" | while IFS= read -r _t; do
-    [ -n "$_t" ] || continue
-    _n=$((_n+1))
-    _mark=''; [ -n "$_sel" ] && [ "$_t" = "$_sel" ] && _mark=' [선택됨]'
-    _me=$(TOKEN="$_t" api_raw GET /api/v1/agent/me) \
-      || { printf '프로필 %d: %s 인증 실패%s\n' "$_n" "$(token_prefix "$_t")" "$_mark"; continue; }
-    _cv=$(printf '%s' "$_me" | jq -r '.contract_version' 2>/dev/null)
-    # prefix·이름을 함께 찍는다 — 한 계정에 키가 둘이면 email 만으로는 어느 키인지 알 수 없다.
-    printf '프로필 %d: %s %s %s (계약 %s, 프로젝트 %d)%s\n' "$_n" "$(token_prefix "$_t")" \
-      "$(printf '%s' "$_me" | jq -r '.token_name // "-"' 2>/dev/null)" \
-      "$(printf '%s' "$_me" | jq -r '.user_email' 2>/dev/null)" "$_cv" \
-      "$(printf '%s' "$_me" | jq -r '.projects | length' 2>/dev/null)" "$_mark"
-    # 값이 없는 것과 major 가 다른 것은 처방이 다르다 — 전자는 킷을 갱신해도 안 고쳐진다.
-    if [ -z "$_cv" ] || [ "$_cv" = "null" ]; then
-      printf '  ⚠ 계약 버전 확인 불가 — /me 응답에 contract_version 이 없습니다(서버 배포·응답을 확인하세요).\n'
-    elif [ "${_cv%%.*}" != "${CONTRACT_VERSION%%.*}" ]; then
-      printf '  ⚠ 계약 major 불일치(서버 %s / 스킬 %s) — install.sh 재실행으로 킷을 갱신하세요.\n' \
-        "$_cv" "$CONTRACT_VERSION"
-    fi
+  _dp=0; _dw=0; _n=0; _tab=$(printf '\t')
+  # 키 한 칸이 한 줄이다. 파이프(| while read)로 돌면 서브셸이 셈을 잃으므로 IFS 를 줄바꿈으로 둔 for 로 돈다 —
+  # 목록은 for 가 시작할 때 한 번 펼쳐지므로 본문 첫머리에서 IFS·글로브를 되돌린다.
+  _oifs=$IFS
+  IFS='
+'
+  set -f
+  for _dt in $_toks; do
+    IFS=$_oifs; set +f
+    doc_profile "$_dt"
   done
-  # 키 선택 경고 — 토큰이 여럿인데 고정하지 않았거나, 고정한 값이 어느 토큰과도 맞지 않는다.
+  IFS=$_oifs; set +f
+  # 키 선택 — 토큰이 여럿인데 고정하지 않았거나(경고), 고정한 값이 어느 토큰과도 맞지 않는다(문제: 모든 명령이 멈춘다).
   # pick_token 은 실패하면 exit 하므로 서브셸에서 부른다.
   _cnt=$(printf '%s\n' "$_toks" | grep -c .)
   if [ -n "${DFLOW_AS:-}" ]; then
-    ( pick_token "$DFLOW_AS" 1 ) >/dev/null 2>&1 \
-      || printf '⚠ DFLOW_AS=%s 에 맞는 토큰이 없습니다 — dflow.sh profiles 의 prefix 를 적으세요.\n' "$DFLOW_AS"
+    if ! ( pick_token "$DFLOW_AS" 1 ) >/dev/null 2>&1; then
+      printf '⚠ DFLOW_AS=%s 에 맞는 토큰이 없습니다 — dflow.sh profiles 의 prefix 를 적으세요.\n' "$DFLOW_AS"
+      doc_bad "고른 키가 없어 list·claim 등 모든 명령이 멈춥니다 — .env 의 DFLOW_AS 를 위 프로필 줄의 prefix 로 고치거나, 키가 하나뿐이면 DFLOW_AS 줄을 지우세요."
+    fi
   elif [ "$_cnt" -ge 2 ]; then
     printf '⚠ 토큰이 %d개인데 DFLOW_AS 가 없습니다 — 첫 토큰을 씁니다(.env 에 DFLOW_AS=<prefix>).\n' "$_cnt"
+    _dw=$((_dw + 1))
   fi
+  doc_local
+  # 끝 줄은 연결 스크립트가 읽는다 — 글자를 바꾸지 않는다.
+  if [ "$_dp" -eq 0 ] && [ "$_dw" -eq 0 ]; then printf '연결 준비 완료\n'
+  else printf '문제 %d건 · 경고 %d건\n' "$_dp" "$_dw"; fi
+  # 종료 코드는 기본 0 이다(다른 스킬이 출력을 읽는다). --strict 만 문제가 있으면 1.
+  [ -z "$_strict" ] || [ "$_dp" -eq 0 ] || exit 1
+  return 0
 }
 
 # ---- main ----------------------------------------------------------------
