@@ -22,9 +22,9 @@
 | Task 2 — `doctor` 가 원인을 말한다 | **끝** (리뷰 통과, 수정 1회 — 고른 키 판정을 `pick_token` 과 맞춤) | `f78b2ae9`, `ff6c5611` |
 | Task 8 — 스킬 지시문에서 `.env` 소싱을 없앤다 | **끝** (리뷰 통과) | `92d2575f` |
 | Task 3 — 서버가 킷을 내려 준다(`/api/kit/…`), `install.sh` | **끝** (리뷰 통과) | `df2bee8c` |
-| Task 4 — 한 줄 연결 `connect.sh` | 안 함 | |
+| Task 4 — 한 줄 연결 `connect.sh` | **끝** (리뷰 통과, 수정 1회 — settings.json 모드 보존·쓰기 실패 때 원본 보존·키 임시 파일을 git 디렉터리 안에·`--server` 줄바꿈 거부) | `938cc731`, `308a038c` |
 | Task 5 — 화면(「내 PC 연결」, 토큰 기본값, 계정 추가 안내) | **끝** (리뷰 통과) | `1401de02` |
-| Task 6 — 매뉴얼·킷 문서 | 안 함 | |
+| Task 6 — 매뉴얼·킷 문서 | **끝** (리뷰 통과) | `bdcd7ee2` |
 | Task 7 — 전체 확인 | 안 함 | |
 
 - 브랜치 `feat/agent-easy-connect` (`main` `42f7d4a2` 에서 분기). `main` 은 건드리지 않았다.
@@ -424,7 +424,7 @@ it('파일이 없으면 빈 응답이 아니라 404 와 사유를 준다', async
   ```
   `~/.claude/settings.json` 을 고치기 전에 `settings.json.dflow-bak` 이 없으면 한 번 백업한다.
 
-- [ ] **Step 1: `tests/skills/dflow-connect.test.ts`** — `beforeAll` 에서 `kit-pack.mjs` 로 묶음을 한 번 만든다. 가짜 curl 은 `*/api/kit/dflow-kit.tgz` 에 그 파일을(또는 `FAKE_KIT_HTML=1` 이면 `<!doctype html>…` 을), `/api/v1/agent/me` 에 Task 2 의 `ME()` 를 준다. `run(args, env)` 는 `cat kit/connect.sh | sh -s -- …args` 꼴로 돌린다(파이프 실행이 실제 쓰임이다). 기본 env 에 `DFLOW_TOKEN`.
+- [x] **Step 1: `tests/skills/dflow-connect.test.ts`** — `beforeAll` 에서 `kit-pack.mjs` 로 묶음을 한 번 만든다. 가짜 curl 은 `*/api/kit/dflow-kit.tgz` 에 그 파일을(또는 `FAKE_KIT_HTML=1` 이면 `<!doctype html>…` 을), `/api/v1/agent/me` 에 Task 2 의 `ME()` 를 준다. `run(args, env)` 는 `cat kit/connect.sh | sh -s -- …args` 꼴로 돌린다(파이프 실행이 실제 쓰임이다). 기본 env 에 `DFLOW_TOKEN`.
 
 ```ts
 const ARGS = ['--server', 'https://x.test', '--project', P]
@@ -491,10 +491,10 @@ it('stty 가 없어도 DFLOW_TOKEN 으로 된다', () => { /* PATH 에서 stty �
 it('토큰이 바뀌면 옛 DFLOW_AS 를 비운다', () => { /* .env 에 DFLOW_AS=ZZZZZZZZZZZZ → 실행 뒤 그 줄의 값이 비어 있다 */ })
 ```
 
-- [ ] **Step 2: 실패를 본다** — FAIL(파일 없음).
-- [ ] **Step 3: `kit/connect.sh` 를 쓴다.** 스펙 §6.2 의 1~9 순서 그대로. 스킬이 커밋돼 있는지는 `git -C <최상위> ls-files --error-unmatch .claude/skills/dflow-work/scripts/dflow.sh` 로, `.env` 가 추적 중인지는 같은 명령의 `.env` 로 본다. 묶음이 gzip 인지는 `tar tzf` 가 성공하는지로 본다. `.env` 는 임시 파일에 다시 써서 `mv` 한다(쓰다 죽어도 반쪽 파일이 남지 않게). 임시 폴더는 `trap` 으로 지운다. 출력은 스펙 §5 의 터미널 예시 모양(`  ✓ …` 줄)을 따른다.
-- [ ] **Step 4: 통과를 본다** — 새 파일, `tests/skills/kit-pack.test.ts`, `tests/skills/shell-syntax.test.ts` PASS. `sh -n kit/connect.sh && dash -n kit/connect.sh`.
-- [ ] **Step 5: 보고.**
+- [x] **Step 2: 실패를 본다** — FAIL(파일 없음).
+- [x] **Step 3: `kit/connect.sh` 를 쓴다.** 스펙 §6.2 의 1~9 순서 그대로. 스킬이 커밋돼 있는지는 `git -C <최상위> ls-files --error-unmatch .claude/skills/dflow-work/scripts/dflow.sh` 로, `.env` 가 추적 중인지는 같은 명령의 `.env` 로 본다. 묶음이 gzip 인지는 `tar tzf` 가 성공하는지로 본다. `.env` 는 임시 파일에 다시 써서 `mv` 한다(쓰다 죽어도 반쪽 파일이 남지 않게). 임시 폴더는 `trap` 으로 지운다. 출력은 스펙 §5 의 터미널 예시 모양(`  ✓ …` 줄)을 따른다.
+- [x] **Step 4: 통과를 본다** — 새 파일, `tests/skills/kit-pack.test.ts`, `tests/skills/shell-syntax.test.ts` PASS. `sh -n kit/connect.sh && dash -n kit/connect.sh`.
+- [x] **Step 5: 보고.**
 
 ---
 
@@ -596,7 +596,7 @@ it('화면에 번역 키가 그대로 보이지 않는다', async () => { /* 패
 **Interfaces:**
 - Consumes: Task 4 의 명령·종료 문구, Task 2 의 doctor 문구, Task 5 의 화면 이름(「내 PC 연결」, 「연결 키 만들기」, 「연결 확인」, 「직접 설정하기」).
 
-- [ ] **Step 1: `11-agents.md`** — 25행의 "설치·연결은 다루지 않으니 담당자에게 문의"를 지우고 "내 컴퓨터에 연결하는 방법은 [내 PC 의 에이전트 연결하기](#내-pc-의-에이전트-연결하기)"로 바꾼다. 새 절 **「내 PC 의 에이전트 연결하기」** 를 「에이전트가 보이지 않을 때」 앞에 넣는다. 글투·표기(굵은 화면 이름, `> **주의**`·`> **팁**`)는 같은 장을 따른다. 내용:
+- [x] **Step 1: `11-agents.md`** — 25행의 "설치·연결은 다루지 않으니 담당자에게 문의"를 지우고 "내 컴퓨터에 연결하는 방법은 [내 PC 의 에이전트 연결하기](#내-pc-의-에이전트-연결하기)"로 바꾼다. 새 절 **「내 PC 의 에이전트 연결하기」** 를 「에이전트가 보이지 않을 때」 앞에 넣는다. 글투·표기(굵은 화면 이름, `> **주의**`·`> **팁**`)는 같은 장을 따른다. 내용:
   1. 미리 준비할 것 — Claude Code 설치와 로그인, git, jq, 프로젝트 저장소를 내려받은 폴더. 프로젝트 권한이 멤버 이상.
   2. 세 단계 — 화면 이름 그대로(**내 PC 연결** → **연결 키 만들기** → 명령 복사해 저장소 폴더에서 실행 → 키 붙여 넣기 → **연결 확인**).
   3. 연결한 뒤 — 그 폴더에서 Claude Code 를 열고 `/dflow-work`. 바뀐 파일을 커밋하라는 말은 저장소의 첫 사람에게만 나온다는 점.
@@ -604,14 +604,14 @@ it('화면에 번역 키가 그대로 보이지 않는다', async () => { /* 패
   5. 막혔을 때 — 표: 터미널에 나온 말 | 뜻 | 할 일. doctor 의 문제·경고 줄마다 한 줄(Task 2 의 표와 같은 낱말).
   6. 관리자가 먼저 해 둘 것 — 기능 켜기 두 곳, 사람을 멤버 이상으로, 작업에 개인 담당자 지정과 위임 체크. 각 항목은 이미 있는 절을 가리킨다.
   7. 직접 설정하기 — 명령을 쓸 수 없을 때 `.env` 세 줄을 손으로 적는 길(화면의 「직접 설정하기」가 값을 준다).
-- [ ] **Step 2: `01-getting-started.md:505`** 의 참조가 새 절을 가리키게 하고, 토큰은 두 칸이 모두 필요하다는 한 문장을 넣는다. `90-faq.md` 에서 에이전트 연결을 "담당자에게 문의"로 끝내는 답을 새 절 링크로 바꾼다.
-- [ ] **Step 3: `npm run manual:build`** → `chapters.generated.*` 갱신. `npx vitest run tests/manual tests/content` (있는 것만) PASS.
-- [ ] **Step 4: `kit/README.md`** — `## 설치` 절을 연결 명령 중심으로 다시 쓴다: 「프로젝트의 에이전트 화면 → 내 PC 연결 → 명령을 저장소 폴더에서 실행」. 없는 저장소를 clone 하라는 줄을 지운다. 손 설치는 `## 직접 설치` 로 남기되 토큰은 「개인 액세스 토큰(PAT)」에서 조회·claim 두 칸 모두, doctor 는 `sh .claude/skills/dflow-work/scripts/dflow.sh doctor`. `## 갱신` 은 "연결 명령에 `--update-skills`". `## 의존` 은 필수 `git curl jq`, 일부 기능 `gh`·`node`·`tmux`(`/dflow-team` 의 터미널 백엔드). 훅 절은 "연결 명령이 등록한다 · 손으로 할 때는 아래"로. **유지할 것**(테스트가 본다): 표의 `| dflow-team |` 줄, `## Windows(Git Bash)` 제목.
-- [ ] **Step 5: `kit/.env.example`** — 프로젝트 ID 설명을 "이 저장소가 맡는 D-Flow 프로젝트(주소 `/p/<UUID>/` 의 UUID). 작업 목록·착수·감시를 이 값으로 거른다"로. 토큰 설명에 화면 이름 「개인 액세스 토큰(PAT)」과 두 칸.
-- [ ] **Step 6: `.claude/skills/dflow-work/README.md`·`references/troubleshooting.md`** — 아래만 고친다(다시 쓰지 않는다): 토큰 화면 이름을 「개인 액세스 토큰(PAT)」으로 통일 · 계약 버전 표기를 `dflow.sh` 의 `CONTRACT_VERSION` 과 서버(2.5)에 맞춤 · 스킬 수 7 · `me`·`list` 출력 예시를 실제 출력으로(직접 돌려 붙인다 — 가짜 curl 로) · `env | grep DFLOW` 를 `sh .claude/skills/dflow-work/scripts/dflow.sh profiles` 로(토큰 값을 내지 않는다) · 예시 명령이 그대로 치면 되도록 경로를 붙임 · 빈 목록 표를 "`doctor` 를 돌린다 → 문제 줄대로" 로 · 착수 뒤 브랜치에 관한 서로 다른 두 문장을 실제(`SKILL.md`)에 맞춤 · 없는 절을 가리키는 참조를 실제 위치로.
-- [ ] **Step 7: `agent-office-four-pc-guide.md`** 머리에 한 줄: "2026-12-15 부터 연결은 에이전트 화면의 「내 PC 연결」 한 줄 명령으로 한다 — 사용자 매뉴얼 「내 PC 의 에이전트 연결하기」. 아래는 그 전의 손 설치 기록이다."
-- [ ] **Step 8: 확인** — `sh scripts/kit-build.sh <임시 폴더>` 가 통과한다(킷 밖 경로 검사). `npx vitest run tests/skills/dflow-team-kit.test.ts` PASS. `dflow-work/README.md` 와 `kit/README.md` 에서 `set -a; . ./.env` 를 없앴으면 `tests/skills/dflow-env-cmd.test.ts` 의 `dflow-work/README.md` 예외를 지우고 `kit/README.md`·`kit/install.sh` 를 검사 대상에 더한다 → PASS.
-- [ ] **Step 9: 보고.**
+- [x] **Step 2: `01-getting-started.md:505`** 의 참조가 새 절을 가리키게 하고, 토큰은 두 칸이 모두 필요하다는 한 문장을 넣는다. `90-faq.md` 에서 에이전트 연결을 "담당자에게 문의"로 끝내는 답을 새 절 링크로 바꾼다.
+- [x] **Step 3: `npm run manual:build`** → `chapters.generated.*` 갱신. `npx vitest run tests/manual tests/content` (있는 것만) PASS.
+- [x] **Step 4: `kit/README.md`** — `## 설치` 절을 연결 명령 중심으로 다시 쓴다: 「프로젝트의 에이전트 화면 → 내 PC 연결 → 명령을 저장소 폴더에서 실행」. 없는 저장소를 clone 하라는 줄을 지운다. 손 설치는 `## 직접 설치` 로 남기되 토큰은 「개인 액세스 토큰(PAT)」에서 조회·claim 두 칸 모두, doctor 는 `sh .claude/skills/dflow-work/scripts/dflow.sh doctor`. `## 갱신` 은 "연결 명령에 `--update-skills`". `## 의존` 은 필수 `git curl jq`, 일부 기능 `gh`·`node`·`tmux`(`/dflow-team` 의 터미널 백엔드). 훅 절은 "연결 명령이 등록한다 · 손으로 할 때는 아래"로. **유지할 것**(테스트가 본다): 표의 `| dflow-team |` 줄, `## Windows(Git Bash)` 제목.
+- [x] **Step 5: `kit/.env.example`** — 프로젝트 ID 설명을 "이 저장소가 맡는 D-Flow 프로젝트(주소 `/p/<UUID>/` 의 UUID). 작업 목록·착수·감시를 이 값으로 거른다"로. 토큰 설명에 화면 이름 「개인 액세스 토큰(PAT)」과 두 칸.
+- [x] **Step 6: `.claude/skills/dflow-work/README.md`·`references/troubleshooting.md`** — 아래만 고친다(다시 쓰지 않는다): 토큰 화면 이름을 「개인 액세스 토큰(PAT)」으로 통일 · 계약 버전 표기를 `dflow.sh` 의 `CONTRACT_VERSION` 과 서버(2.5)에 맞춤 · 스킬 수 7 · `me`·`list` 출력 예시를 실제 출력으로(직접 돌려 붙인다 — 가짜 curl 로) · `env | grep DFLOW` 를 `sh .claude/skills/dflow-work/scripts/dflow.sh profiles` 로(토큰 값을 내지 않는다) · 예시 명령이 그대로 치면 되도록 경로를 붙임 · 빈 목록 표를 "`doctor` 를 돌린다 → 문제 줄대로" 로 · 착수 뒤 브랜치에 관한 서로 다른 두 문장을 실제(`SKILL.md`)에 맞춤 · 없는 절을 가리키는 참조를 실제 위치로.
+- [x] **Step 7: `agent-office-four-pc-guide.md`** 머리에 한 줄: "2026-12-15 부터 연결은 에이전트 화면의 「내 PC 연결」 한 줄 명령으로 한다 — 사용자 매뉴얼 「내 PC 의 에이전트 연결하기」. 아래는 그 전의 손 설치 기록이다."
+- [x] **Step 8: 확인** — `sh scripts/kit-build.sh <임시 폴더>` 가 통과한다(킷 밖 경로 검사). `npx vitest run tests/skills/dflow-team-kit.test.ts` PASS. `dflow-work/README.md` 와 `kit/README.md` 에서 `set -a; . ./.env` 를 없앴으면 `tests/skills/dflow-env-cmd.test.ts` 의 `dflow-work/README.md` 예외를 지우고 `kit/README.md`·`kit/install.sh` 를 검사 대상에 더한다 → PASS.
+- [x] **Step 9: 보고.**
 
 ---
 
