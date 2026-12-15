@@ -20,11 +20,14 @@ description: D-Flow 작업(내 작업 조회·착수·진행 보고·완료 보�
    ```bash
    dflow.sh doctor
    ```
-   성공(exit 0) 출력:
+   성공(exit 0) 출력 — 문제·경고가 없으면 끝 줄이 `연결 준비 완료` 다:
    ```
-   base: https://d-flow.example.com
-   프로필 1: OxMb1D1097Qz 맥북-에어 alice@example.com (계약 2.4, 프로젝트 3) [선택됨]
+   base: https://d-flow.example
+   프로필 1: OxMb1D1097Qz 내 PC me@example.com (계약 2.5, 프로젝트 1) [선택됨]
+   연결 준비 완료
    ```
+   문제(`  ✗ `)나 경고(`  ⚠ `)가 있으면 줄마다 원인과 할 일이 나오고 끝 줄은 `문제 N건 · 경고 M건` 이다
+   (`doctor --strict` 는 문제가 있을 때만 exit 1).
    계약 버전은 **major 가 다를 때만** 문제다 — "계약 major 불일치" 경고가 뜨면 dflow-kit
    (스킬 배포 킷)을 최신으로 갱신하라고 사용자에게 안내한다. minor 차이(서버의 additive 확장)는
    정상이라 경고가 안 뜨고, 경고가 뜰 때만 그 메시지에 서버·스킬 양쪽 값이 함께 찍힌다

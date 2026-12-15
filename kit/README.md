@@ -8,22 +8,56 @@ D-Flow(작업 관리) 와 Claude Code 를 잇는 스킬 묶음. **D-Flow 리포 
 
 ## 설치 (PC 마다 1회, 프로젝트 리포마다 1회)
 
+설치는 연결 명령 한 줄이다. 킷은 D-Flow 서버가 직접 내려 주므로 따로 받아 둘 저장소나 폴더가 없다.
+
+1. D-Flow 웹에서 프로젝트의 **에이전트** 화면 → **내 PC 연결** 을 연다.
+2. **① 연결 키 만들기** — 이 PC 이름을 확인하고 **연결 키 만들기** 를 눌러 키를 복사한다. 키는 이 창에서 한 번만 보인다.
+   키는 「조회」·「착수(claim)」 두 권한이 함께 든 개인 액세스 토큰(PAT)이며 이 프로젝트에만 쓸 수 있다(90일).
+3. **② 프로젝트 저장소 폴더에서 이 명령을 실행** — **명령 복사** 로 복사해 **프로젝트 리포 폴더 안에서** 실행한다:
+
+   ```bash
+   curl -fsSL <서버>/api/kit/connect.sh | sh -s -- --server <서버> --project <프로젝트 ID> [--no-hooks] [--update-skills]
+   ```
+
+4. **③** 터미널이 키를 물으면(화면에 보이지 않는다) 붙여 넣고 Enter. 끝 줄이 `연결 준비 완료` 면 된다. 창의 **연결 확인** 으로 서버가 이 키의 접속을 봤는지 확인할 수 있다.
+5. Claude Code 를 **리포 루트에서** 열고 `/dflow-work` 를 입력한다 — 스킬은 프로젝트 스코프(`.claude/skills/`)라 cwd 가 리포 루트여야 한다.
+
+연결 명령이 하는 일(이 순서): 인자·저장소·도구(git curl jq tar) 검사 → 서버에서 킷 받기(임시 폴더에만) → 연결 키 받기 →
+`<리포>/.claude/skills/dflow-*` 설치(저장소에 이미 커밋돼 있으면 건너뜀) → `~/.dflow/hooks/heartbeat.sh` 설치 → `.gitignore` 에 `.env` →
+`<리포>/.env` 에 `DFLOW_API_BASE`·`DFLOW_PROJECT_ID`·`DFLOW_PATS` 세 줄(다른 줄은 그대로 둔다) → `~/.claude/settings.json` 에 heartbeat 훅 등록 →
+서버에서 받은 킷의 `dflow.sh doctor --strict` 로 점검. 같은 명령을 다시 실행해도 같은 결과다.
+
+| 옵션·환경변수 | 뜻 |
+|---|---|
+| `--no-hooks` | `~/.claude`·`~/.dflow` 의 실시간 신호 훅을 등록하지 않는다(오피스에 실시간 상태가 보이지 않는다) |
+| `--update-skills` | 저장소에 커밋된 스킬도 서버의 킷으로 다시 설치한다 — 팀에서 한 사람이 하고 커밋한다 |
+| `DFLOW_TOKEN` | 키를 물을 터미널이 없을 때(`stty` 없음 등) 키를 환경변수로 준다. 명령줄에는 쓰지 않는다: `read -rs DFLOW_TOKEN && export DFLOW_TOKEN` |
+
+종료 코드: 0 연결 준비 완료 · 1 설치는 됐지만 점검에 문제(✗) · 2 사용법·환경(인자, 저장소 밖, 도구 없음, 키 형식, `.env` 가 git 추적 중 …) · 6 킷을 받거나 설치하지 못함.
+점검 줄마다의 뜻과 할 일은 D-Flow 사용자 매뉴얼의 「내 PC 의 에이전트 연결하기」 「막혔을 때」 표에 있다.
+
+저장소에 스킬을 처음 설치한 사람만 `다음: ① 바뀐 파일(.claude/skills · .claude/settings.json · .gitignore · .gitattributes)을 커밋해 팀과 공유합니다` 를 본다.
+`.claude/skills/` 는 리포에 커밋하고 기본 브랜치에 push 한다(`/dflow-team` 팀원 워크트리는 `origin` 의 스킬을 쓴다). 팀원은 클론만으로 같은 스킬을 쓰고, 연결 명령으로 자기 `.env` 와 훅만 만든다. `.env` 는 커밋하지 않는다.
+
+## 직접 설치
+
+연결 명령을 쓸 수 없을 때(터미널 정책 등)의 손 설치다. 킷을 서버에서 받아 `install.sh` 를 돌린다:
+
 ```bash
-git clone git@github.com:<your-org>/dflow-kit.git ~/dflow-kit
-~/dflow-kit/install.sh ~/project/<내 리포>
+mkdir dflow-kit && curl -fsSL <서버>/api/kit/dflow-kit.tgz | tar xz -C dflow-kit
+sh dflow-kit/install.sh <대상 리포 경로> [--hooks]
 ```
 
-install.sh 가 하는 일: 의존 명령 점검(git curl jq gh node) → `<리포>/.claude/skills/dflow-*` 복사 →
+install.sh 가 하는 일: 의존 명령 점검(필수 git curl jq · 일부 기능 gh node) → `<리포>/.claude/skills/dflow-*` 복사 →
 `.env` 초안 + `.gitignore` 보강 → `.claude/settings.json` 에 워커 허용 목록 병합(git 은 이 PC 의 절대경로) → 다음 단계 안내.
+`--hooks` 를 주면 `~/.dflow/hooks/heartbeat.sh` 도 둔다(settings.json 등록은 아래 「좌석표 heartbeat 훅」).
 
 그 다음 사람이 할 일:
 
-1. D-Flow 웹 → `/account` "내 토큰" → PAT 발급
-2. `<리포>/.env` 에 `DFLOW_API_BASE`(스테이징/운영) · `DFLOW_PATS` · `DFLOW_PROJECT_ID` 기입. 토큰이 둘 이상이면 `DFLOW_AS=<prefix>` 로 이 리포의 키를 고정한다(prefix 는 `dflow.sh profiles` 로 확인. `/dflow-team` 은 비어 있으면 시작할 때 묻고 적는다)
-3. 확인: `cd <리포> && (set -a; . ./.env; set +a; .claude/skills/dflow-work/scripts/dflow.sh doctor)`
+1. D-Flow 웹 → 우상단 계정 → **「개인 액세스 토큰(PAT)」** 에서 키를 발급한다. 권한 칸은 **조회(work:read)** 와 **claim/release/완료보고(work:claim)** 두 칸 모두 켠다 — 한 칸이라도 빠지면 목록을 못 보거나 착수하지 못한다(`doctor` 가 알려 준다).
+2. `<리포>/.env` 에 `DFLOW_API_BASE`(서버 주소) · `DFLOW_PATS`(위 키) · `DFLOW_PROJECT_ID`(프로젝트 주소 `/p/<UUID>/` 의 UUID) 기입. 키가 둘 이상이면 `DFLOW_AS=<prefix>` 로 이 리포의 키를 고정한다(prefix 는 `dflow.sh profiles` 로 확인. `/dflow-team` 은 비어 있으면 시작할 때 묻고 적는다)
+3. 확인: `cd <리포> && sh .claude/skills/dflow-work/scripts/dflow.sh doctor` — `.env` 는 `dflow.sh` 가 직접 읽는다(셸로 실행하지 않는다). 끝 줄이 `연결 준비 완료` 면 된다.
 4. Claude Code 를 **리포 루트에서** 연다 — 스킬은 프로젝트 스코프(`.claude/skills/`)라 cwd 가 리포 루트여야 한다
-
-`.claude/skills/` 는 리포에 커밋하고 기본 브랜치에 push 한다(`/dflow-team` 팀원 워크트리는 `origin` 의 스킬을 쓴다). 팀원은 클론만으로 같은 스킬을 쓴다. `.env` 는 커밋하지 않는다.
 
 ## 들어 있는 것
 
@@ -41,19 +75,19 @@ install.sh 가 하는 일: 의존 명령 점검(git curl jq gh node) → `<리�
 
 ## 갱신
 
-```bash
-cd ~/dflow-kit && git pull && ./install.sh ~/project/<내 리포>
-```
+연결 명령 끝에 `--update-skills` 를 붙여 다시 실행한다(저장소에 이미 커밋된 스킬도 서버의 킷으로 다시 설치된다). 팀에서 한 사람이 하고 바뀐 파일을 커밋한다.
+손으로 설치했다면 서버에서 킷을 다시 받아 `install.sh` 를 다시 돌린다(위 「직접 설치」).
 
 `doctor` 가 계약 버전 불일치를 알리면 이 절차로 갱신한다. `VERSION` 파일에 빌드 원본(D-Flow 커밋) 이 있다.
 
 ## 의존
 
-git · curl · jq · gh(GitHub CLI, `done --auto-links` 와 리포 생성용) · node 18.17+(dflow-wbs-nlevel·dflow-export 스크립트). macOS: `brew install jq gh node`.
+필수: git · curl · jq(연결 명령은 tar 도 쓴다 — 대부분의 OS 에 기본으로 있다). 일부 기능에만: gh(GitHub CLI, `done --auto-links` 와 리포 생성용) · node 18.17+(dflow-wbs-nlevel·dflow-export 스크립트) ·
+tmux(`/dflow-team` 의 터미널 백엔드 — Orca 백엔드를 쓰면 필요 없다). macOS: `brew install jq gh node tmux`.
 
 ## Windows(Git Bash)
 
-Git for Windows 의 Git Bash 에서 같은 `install.sh` 를 쓴다. 킷과 설치 대상의 `.gitattributes` 가 스킬 줄끝을
+Git for Windows 의 Git Bash(또는 WSL)에서 같은 연결 명령·`install.sh` 를 쓴다. 이 조합에서의 숨김 입력(`stty`)과 `$HOME` 위치는 아직 실제 Windows PC 에서 확인하지 못했다 — 키를 물을 수 없으면 `DFLOW_TOKEN` 환경변수로 준다. 킷과 설치 대상의 `.gitattributes` 가 스킬 줄끝을
 LF 로 고정한다(이미 CRLF 로 받은 클론은 `git add --renormalize .`). `.env` 를 CRLF 로 저장해도 `dflow.sh`·
 heartbeat 훅이 `\r` 을 걷어낸다. 네이티브 설치기(`irm https://claude.ai/install.ps1 | iex`)는 `~/.local/bin` 을
 PATH 에 넣으라고 경고하므로 그대로 따른다. `/dflow-team` 은 `powershell.exe` 를 쓴다(프로세스 시작 시각·권한 감지).
@@ -64,7 +98,9 @@ D-Flow 좌석표(`/w/<slug>/agents`)가 "진행 중/무응답/끊김"을 구분�
 훅은 진행 중 작업(`docs/tasks/*/state.json` 의 phase 가 design/build/verify/refactor/rejected)이 있는 워크트리에서만 보내고,
 `.dflow-agent` 가 없으면 `agent/` 브랜치에서만 보낸다. 기본 브랜치의 팀장 세션에서는 아무것도 보내지 않는다.
 
-1. `./install.sh <리포> --hooks` → `~/.dflow/hooks/heartbeat.sh`
+연결 명령이 이 훅 파일을 두고 settings.json 에 등록한다(`--no-hooks` 로 끌 수 있다). 손으로 할 때는 아래를 따른다.
+
+1. `sh dflow-kit/install.sh <리포> --hooks` → `~/.dflow/hooks/heartbeat.sh`
 2. `~/.claude/settings.json` 의 `hooks.PostToolUse` 배열에 아래 원소를 추가한다(기존 원소는 그대로 둔다):
    ```json
    { "matcher": "*", "hooks": [ { "type": "command", "timeout": 5,

@@ -16,11 +16,12 @@
 
 **해결**:
 1. 명령 사용법 확인: `dflow.sh <명령> --help` (있으면)
-2. env 변수 확인:
+2. 설정 확인 — `dflow.sh` 는 저장소 루트의 `.env` 를 스스로 읽는다(셸에 `DFLOW_` 변수를 따로 내보내지 않아도 된다):
    ```bash
-   echo "API_BASE: $DFLOW_API_BASE"
-   echo "PAT: $(echo $DFLOW_PATS | head -c 20)..."
+   sh .claude/skills/dflow-work/scripts/dflow.sh env DFLOW_API_BASE   # 서버 주소(빈 줄이면 미설정)
+   sh .claude/skills/dflow-work/scripts/dflow.sh doctor               # 빠진 값·키 문제를 줄마다 알려 준다
    ```
+   토큰 값은 어디에도 찍지 않는다 — `env` 는 토큰을 내지 않고, 키 목록은 `dflow.sh profiles`(prefix 만) 로 본다.
 3. 진행률은 0~99 범위만 허용
 4. `done` 전에 반드시 push 완료:
    ```bash
@@ -35,17 +36,16 @@
 **원인**: 토큰 만료, 폐기, 또는 불일치
 
 **해결**:
-1. 웹 로그인 → `/account` → 'API 토큰' 확인
+1. 웹 로그인 → `/account` → 「개인 액세스 토큰(PAT)」 에서 그 키의 상태 확인
+   (또는 프로젝트 에이전트 화면 「내 PC 연결」 → 키 새로 만들기)
 2. 토큰 만료 여부 확인 (만료 시 새로 발급)
 3. 토큰 폐기 여부 확인 (폐기 시 새로 발급)
 4. PAT 형식 재확인: `dflow_pat_` 로 시작해야 함
-5. env 변수에 올바른 토큰이 설정되었는지 확인:
-   ```bash
-   # DFLOW_PATS (여러 토큰 쉼표 구분) 또는 DFLOW_PAT (단일)
-   export DFLOW_PATS="dflow_pat_..."
-   ```
+5. `.env` 에 올바른 토큰이 들어 있는지 확인: `DFLOW_PATS=`(여러 토큰은 쉼표 구분) 또는 `DFLOW_PAT=`(단일) 줄.
+   값은 화면에 찍지 말고 `sh .claude/skills/dflow-work/scripts/dflow.sh doctor` 로 어느 키가 어떻게 막혔는지 본다
+   (새 키는 「내 PC 연결」의 연결 명령을 다시 실행하면 `.env` 에 들어간다).
 
-토큰 스코프도 확인: `work:read` + `work:claim` 최소 필요.
+토큰 권한도 확인: 「개인 액세스 토큰(PAT)」의 두 칸 `work:read`(조회) + `work:claim`(claim/release/완료보고)이 모두 필요.
 
 ### exit 4 — 선행·상태로 인한 진행 불가(로컬 차단 포함)
 
@@ -84,7 +84,7 @@
 
 | 상황 | 해결 |
 |---|---|
-| `insufficient_scope` | 토큰 스코프 부족. `/account` 에서 `work:read`, `work:claim` 재발급(완료 보고·import 는 `work:claim` 에 포함) |
+| `insufficient_scope` | 토큰 스코프 부족. `/account` 의 「개인 액세스 토큰(PAT)」 에서 `work:read`, `work:claim` 두 칸을 모두 켜 재발급(완료 보고·import 는 `work:claim` 에 포함) |
 | `not_claim_owner` | 다른 사람이 claim 한 작업을 당신이 release/report 시도. 소유자에게 요청 |
 | `not_assignee` | 배정된 담당자만 claim 가능한 작업. 담당자 변경은 웹 UI에서 |
 | `forbidden_role` | 프로젝트 멤버 아님. 프로젝트 관리자에게 멤버십 요청 |
@@ -92,18 +92,35 @@
 
 **기본 확인**:
 ```bash
-dflow.sh me
+sh .claude/skills/dflow-work/scripts/dflow.sh me
 ```
-출력 예:
+출력 예(JSON):
 ```
-user_email: a@b.c
-scopes: work:read, work:claim
-projects: Project A (admin), Project B (member)
+{
+  "ok": true,
+  "user_email": "me@example.com",
+  "token_name": "내 PC",
+  "token_prefix": "OxMb1D1097Qz",
+  "scopes": [
+    "work:read",
+    "work:claim"
+  ],
+  "kind": "pat",
+  "token_expires_at": "2027-02-13T00:53:24Z",
+  "contract_version": "2.5",
+  "projects": [
+    {
+      "id": "1a2b3c4d-1111-4111-8111-111111111111",
+      "name": "예시 프로젝트",
+      "role": "member"
+    }
+  ]
+}
 ```
 
-- 스코프에 필요한 권한이 있는지 확인
-- 프로젝트 멤버십이 있는지 확인
-- 필요하면 웹 `/account` → 토큰 재발급 또는 멤버십 요청
+- `scopes` 에 필요한 권한(`work:read`·`work:claim`)이 모두 있는지 확인
+- `projects` 에 이 프로젝트가 있고 `role` 이 `member` 이상인지 확인(조회 전용 프로젝트와 에이전트 기능이 꺼진 프로젝트는 나오지 않는다)
+- 필요하면 웹 `/account` → 「개인 액세스 토큰(PAT)」 에서 토큰 재발급 또는 프로젝트 관리자에게 멤버십 요청
 
 ### exit 6 — 네트워크·서버·로컬 환경 실패
 
@@ -114,7 +131,7 @@ projects: Project A (admin), Project B (member)
 **해결**:
 1. 네트워크 연결 확인:
    ```bash
-   ping $(echo $DFLOW_API_BASE | cut -d/ -f3)
+   ping $(sh .claude/skills/dflow-work/scripts/dflow.sh env DFLOW_API_BASE | cut -d/ -f3)
    ```
 2. `DFLOW_API_BASE` URL 확인 (올바른 호스트인지)
 3. 서버 상태 확인 (조직 Slack 또는 상태 페이지)
@@ -132,14 +149,17 @@ projects: Project A (admin), Project B (member)
 
 **진단**:
 ```bash
-dflow.sh me
+sh .claude/skills/dflow-work/scripts/dflow.sh doctor
 ```
 
-| 결과 | 의미 | 해결 |
+`doctor` 가 문제(`  ✗ `)와 경고(`  ⚠ `)를 줄마다 원인과 할 일로 말한다 — 그 줄대로 고친다.
+`dflow.sh me` 가 exit 7 이거나 `projects` 가 비어 있을 때 doctor 가 가려 주는 흔한 원인은 다음과 같다.
+
+| doctor 의 줄 | 의미 | 해결 |
 |---|---|---|
-| exit 7 | 기능 꺼짐 | 조직에 문의 |
-| exit 0 + 프로젝트 없음 | 아직 위임된 작업 없음, 또는 설정에서 "전체 중지" | 웹 → WBS 항목 명세 패널 "에이전트 위임" 체크(자동 활성) / 설정 › 에이전트 › 재개 |
-| exit 0 + 프로젝트 있음 | 작업 없음 | 목록 다시 조회 또는 잠시 기다린 후 재시도 |
+| `이 주소(…)에 D-Flow 에이전트 API 가 없습니다(404)` | `DFLOW_API_BASE` 가 D-Flow 서버 주소가 아니거나 서버에서 기능이 꺼져 있다 | 주소 확인, 그래도 같으면 서버 운영자에게 문의 |
+| `프로젝트 xxxxxxxx 에서 에이전트를 쓸 수 없습니다 — ① … ④ …` | 조회 전용 권한 · 프로젝트의 에이전트 기능 꺼짐(프로젝트 설정 › 모듈·메뉴) · 키의 허용 프로젝트에 없음 · `.env` 의 프로젝트 ID 오타 | 줄이 적은 네 원인 순서대로 확인 |
+| 문제·경고 없음(`연결 준비 완료`)인데 목록이 비어 있다 | 연결은 정상이고 가져갈 작업이 없다 | 에이전트 화면 「위임·승인」 탭에서 그 작업의 **위임** 칸이 체크됐고 **담당자가 키 주인 본인**인지 확인 후 목록을 다시 조회 |
 
 ## cache 와 상태 복구
 
@@ -187,10 +207,11 @@ dflow.sh --as alice@example.com claim <순번>
 
 ### git branch 상태
 
-claim 성공 후:
+`dflow.sh claim` 은 브랜치를 만들지 않는다 — `agent/<주문id 8자>-<slug>` 브랜치는 claim 직후 호출자가 직접 만든다
+(`SKILL.md` 의 「착수」 절):
 ```bash
-git branch -a
-# agent/<주문id 8자>-<slug> 브랜치가 생성되어 있어야 함
+git fetch origin && git switch -c agent/<주문id8>-<slug> origin/<기본브랜치>
+git branch --show-current   # agent/ 로 시작하는 브랜치 위에서 구현·push 한다
 ```
 
 ### 커밋 트레일러 확인
@@ -214,11 +235,12 @@ git commit --amend --trailer "DFlow-Order: <주문 UUID>"
    dflow.sh doctor
    ```
 
-2. 환경 전체 확인:
+2. 환경 전체 확인 (토큰 값은 나오지 않는다):
    ```bash
-   echo "=== ENV ===" && env | grep DFLOW
-   echo "=== Network ===" && curl -I $DFLOW_API_BASE/api/v1/agent/me
+   echo "=== KEYS ===" && sh .claude/skills/dflow-work/scripts/dflow.sh profiles
+   echo "=== Network ===" && curl -I "$(sh .claude/skills/dflow-work/scripts/dflow.sh env DFLOW_API_BASE)/api/v1/agent/me"
    echo "=== Git ===" && git status
    ```
+   Network 줄은 서버에 닿는지만 본다 — 토큰 없이 부르므로 `401` 이 와도 정상이다(닿았다는 뜻).
 
 3. 조직의 D-Flow 관리자에게 보고 (exit code, 타임스탬프, 위 로그 포함)

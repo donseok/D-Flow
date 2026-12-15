@@ -143,7 +143,7 @@ describe('dflow.sh env <KEY> — .env 의 값을 실행 없이 읽는다', () =>
 })
 
 describe('스킬 지시문의 .env 소싱 제거(스펙 §10.1)', () => {
-  // .claude/skills/dflow-*/ 아래의 모든 .md·.sh 와 kit/hooks/*.sh. dflow-work/README.md 만 뺀다(Task 6 이 고치고 이 예외를 지운다).
+  // .claude/skills/dflow-*/ 아래의 모든 .md·.sh(dflow-work/README.md 포함)와 kit/hooks/*.sh, 킷 안내서 kit/README.md, 킷 설치기 kit/install.sh.
   const walk = (dir: string): string[] =>
     readdirSync(dir).flatMap((n) => {
       const p = join(dir, n)
@@ -153,12 +153,13 @@ describe('스킬 지시문의 .env 소싱 제거(스펙 §10.1)', () => {
   const files = [
     ...readdirSync(skills).filter((n) => n.startsWith('dflow-')).flatMap((n) => walk(join(skills, n))),
     ...readdirSync(join(ROOT, 'kit/hooks')).map((n) => join(ROOT, 'kit/hooks', n)),
+    join(ROOT, 'kit/README.md'),
+    join(ROOT, 'kit/install.sh'),
   ]
     .filter((f) => /\.(md|sh)$/.test(f))
-    .filter((f) => relative(ROOT, f) !== '.claude/skills/dflow-work/README.md')
   const rel = (f: string) => relative(ROOT, f)
 
-  it('검사 대상에 세 지시문과 훅이 들어 있다', () => {
+  it('검사 대상에 세 지시문과 훅·킷 안내서·설치기가 들어 있다', () => {
     const names = files.map(rel)
     for (const f of [
       '.claude/skills/dflow-team/SKILL.md',
@@ -166,8 +167,10 @@ describe('스킬 지시문의 .env 소싱 제거(스펙 §10.1)', () => {
       '.claude/skills/dflow-work/SKILL.md',
       '.claude/skills/dflow-work/scripts/dflow.sh',
       'kit/hooks/heartbeat.sh',
+      '.claude/skills/dflow-work/README.md',
+      'kit/README.md',
+      'kit/install.sh',
     ]) expect(names, f).toContain(f)
-    expect(names).not.toContain('.claude/skills/dflow-work/README.md')
   })
 
   it('스킬 지시문과 스크립트 어디에도 .env 를 셸로 실행하는 줄이 없다', () => {
