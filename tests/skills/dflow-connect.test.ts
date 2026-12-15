@@ -573,3 +573,88 @@ describe('connect.sh — Review Focus', () => {
     expectNoLeak(r)
   }, 60_000)
 })
+
+// 최종 리뷰 B1 — 키가 여럿인 .env(DFLOW_PATS=a,b + DFLOW_AS, /dflow-team 의 정식 구성)에서 다시 연결해도 다른 키가 사라지지 않는다
+const SECRET3 = 'r'.repeat(24)
+const TOKEN3 = `dflow_pat_CCCCCCCCCCCC_${SECRET3}`
+const PREFIXES = ['AAAAAAAAAAAA', 'BBBBBBBBBBBB', 'CCCCCCCCCCCC']
+
+describe('connect.sh — 키가 여럿인 .env', () => {
+  it('받은 키가 그 가운데 하나면 토큰 줄과 DFLOW_AS 를 바이트 그대로 두고 주소만 맞춘다', () => {
+    // 따옴표·끝 주석이 붙은 토큰 줄도 글자 그대로 남아야 한다
+    const tokenLines = `DFLOW_PATS="${TOKEN2},${TOKEN}"   # 노트북·데스크톱\nDFLOW_AS=BBBBBBBBBBBB\n`
+    writeFileSync(join(repo, '.env'), `APP=1\nDFLOW_API_BASE=https://old.test\n${tokenLines}DFLOW_PROJECT_ID=${P}\n`)
+    const r = run() // DFLOW_TOKEN=TOKEN — 둘째 키
+    expect(r.status, r.stdout + r.stderr).toBe(0)
+    expect(r.stdout).toContain('키가 여럿인 .env — 토큰 줄은 그대로 둡니다')
+    expect(readEnv()).toBe(`APP=1\nDFLOW_API_BASE=https://x.test\n${tokenLines}DFLOW_PROJECT_ID=${P}\n`)
+    // 다시 실행해도 바이트가 같다
+    const once = readFileSync(join(repo, '.env'))
+    const again = run()
+    expect(again.status, again.stdout + again.stderr).toBe(0)
+    expect(readFileSync(join(repo, '.env')).equals(once)).toBe(true)
+    expectNoLeak(r)
+    expectNoLeak(r, SECRET2)
+  }, 60_000)
+
+  it('받은 키가 그 어느 것과도 다르면 아무것도 쓰기 전에 2 로 멈추고 개수만 말한다', () => {
+    const before = `APP=1\nDFLOW_API_BASE=https://old.test\nDFLOW_PATS=${TOKEN2},${TOKEN3}\nDFLOW_AS=BBBBBBBBBBBB\n`
+    writeFileSync(join(repo, '.env'), before)
+    const settings = JSON.stringify({ theme: 'x' })
+    writeFileSync(settingsPath(), settings)
+    const r = run() // DFLOW_TOKEN=TOKEN — 어느 키와도 다르다
+    expect(r.status, r.stdout + r.stderr).toBe(2)
+    expect(r.stderr).toContain('연결 키가 2개')
+    expect(r.stderr).toMatch(/DFLOW_PATS 에서 바꿀 키를 손으로/)
+    expect(r.stderr).toMatch(/입력을 비운 채 Enter/)
+    expect(r.stderr).toContain('unset DFLOW_TOKEN') // 환경변수로 넘겼으면 그것부터 지워야 키를 묻는다
+    // 저장소·홈은 바이트 그대로 — 스킬·훅·.gitignore 도 없다
+    expect(readFileSync(join(repo, '.env'), 'utf8')).toBe(before)
+    expect(existsSync(join(repo, '.claude'))).toBe(false)
+    expect(existsSync(join(repo, '.gitignore'))).toBe(false)
+    expect(existsSync(join(home, '.dflow'))).toBe(false)
+    expect(readFileSync(settingsPath(), 'utf8')).toBe(settings)
+    expect(readdirSync(join(home, '.claude'))).toEqual(['settings.json'])
+    // 키 값은 어느 것도(비밀도 prefix 도) 찍지 않는다
+    for (const s of [SECRET, SECRET2, SECRET3, ...PREFIXES]) expect(r.stdout + r.stderr).not.toContain(s)
+    expectNoLeak(r)
+  }, 60_000)
+
+  it('빈 입력이면 기존 키들과 DFLOW_AS 를 그대로 쓴다', () => {
+    const stty = fakeStty()
+    writeFileSync(join(repo, '.env'), `DFLOW_PATS=${TOKEN},${TOKEN2}\nDFLOW_AS=BBBBBBBBBBBB\n`)
+    const r = run({ env: { DFLOW_TOKEN: undefined, DFLOW_CONNECT_TTY: '/dev/null' }, path: `${stty.dir}:${bin}:${process.env.PATH ?? ''}` })
+    expect(r.status, r.stdout + r.stderr).toBe(0)
+    expect(readEnv()).toMatch(new RegExp(`^DFLOW_PATS=${TOKEN},${TOKEN2}$`, 'm'))
+    expect(readEnv()).toMatch(/^DFLOW_AS=BBBBBBBBBBBB$/m)
+    // 키를 터미널에서 받았으면 unset 안내는 없다(B2 는 DFLOW_TOKEN 으로 받았을 때만)
+    expect(r.stdout + r.stderr).not.toContain('unset DFLOW_TOKEN')
+    expectNoLeak(r)
+    expectNoLeak(r, SECRET2)
+  }, 60_000)
+})
+
+// 최종 리뷰 B2 — connect.sh 의 unset 은 자기 프로세스에만 듣는다. DFLOW_TOKEN 으로 받았으면 사용자 창에서 지우라고 말한다
+describe('connect.sh — DFLOW_TOKEN 을 지우라는 안내', () => {
+  const UNSET = '이 터미널에서 unset DFLOW_TOKEN 을 실행하세요'
+  it('성공하면 표준출력에 한 줄 찍는다', () => {
+    const r = run()
+    expect(r.status, r.stdout + r.stderr).toBe(0)
+    expect(r.stdout).toContain(UNSET)
+    expectNoLeak(r)
+  }, 60_000)
+
+  it('점검에 문제가 있어도(1) 찍는다', () => {
+    const r = run({ env: { FAKE_BODY: ME({ scopes: ['work:read'] }) } })
+    expect(r.status, r.stdout + r.stderr).toBe(1)
+    expect(r.stderr).toContain(UNSET)
+    expectNoLeak(r)
+  }, 60_000)
+
+  it('키를 물을 수 없을 때의 DFLOW_TOKEN 안내도 연결이 끝나면 지우라고 한다', () => {
+    const r = run({ env: { DFLOW_TOKEN: '' } }) // 터미널을 막아 두었다
+    expect(r.status, r.stdout + r.stderr).toBe(2)
+    expect(r.stderr).toContain('read -rs DFLOW_TOKEN && export DFLOW_TOKEN')
+    expect(r.stderr).toMatch(/연결이 끝나면 .*unset DFLOW_TOKEN/)
+  }, 60_000)
+})

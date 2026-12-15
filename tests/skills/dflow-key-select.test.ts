@@ -185,6 +185,26 @@ describe('dflow.sh doctor 의 키 표시(스펙 §4-3)', () => {
     expect(r.stdout).toContain('⚠ DFLOW_AS=ZZZZZZZZZZZZ 에 맞는 토큰이 없습니다 — dflow.sh profiles 의 prefix 를 적으세요.')
     expect(r.stdout).not.toContain('[선택됨]')
   })
+  it('DFLOW_AS 에 키 전체를 넣었으면 그 값 대신 고정 문구를 찍는다(점검·명령·env 어디서도 키를 되풀이하지 않는다)', () => {
+    const MASK = '(키 전체가 들어 있습니다 — prefix 12자만 적으세요)'
+    const d = run(['doctor'], { DFLOW_AS: A })
+    expect(d.status).toBe(0)
+    expect(d.stdout).toContain(`⚠ DFLOW_AS=${MASK} 에 맞는 토큰이 없습니다 — dflow.sh profiles 의 prefix 를 적으세요.`)
+    expect(d.stdout).toMatch(/^ {2}✗ 고른 키가 없어/m)
+    // 명령은 pick_token 의 멈춤 줄로 끝난다(2)
+    const m = run(['me'], { DFLOW_AS: A })
+    expect(m.status).toBe(2)
+    expect(m.stderr).toContain(`DFLOW_AS=${MASK} 에 맞는 토큰이 없습니다`)
+    // env 는 토큰을 내지 않는다 — 값이 키면 찍지 않고 2
+    const e = run(['env', 'DFLOW_AS'], { DFLOW_AS: A })
+    expect(e.status).toBe(2)
+    expect(e.stdout).toBe('')
+    expect(e.stderr).toContain('prefix 12자만')
+    for (const r of [d, m, e]) {
+      expect(r.stdout + r.stderr).not.toContain(SECRET)
+      expect(r.stdout + r.stderr).not.toContain('dflow_pat_AAAAAAAAAAAA')
+    }
+  })
 })
 
 describe('/dflow-team 키 판정(스펙 §6)', () => {

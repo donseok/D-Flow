@@ -6,7 +6,7 @@
 # 하는 일: 인자·자리·도구 검사 → 서버에서 킷 받기 → 연결 키 받기 → 스킬 설치(저장소에 이미 커밋돼 있으면 건너뜀)
 #          → .env 의 DFLOW_ 세 키 → ~/.claude 훅 등록 → 서버 킷의 dflow.sh doctor --strict 로 점검.
 # exit: 0 연결 준비 완료 / 1 설치는 됐지만 점검에 문제 / 2 사용법·환경(인자, 저장소 밖, 도구 없음, 키를 받을 길 없음,
-#       키 형식, .env 가 git 추적 중) / 6 킷을 받거나 설치하지 못함(로컬 파일 쓰기 실패 포함)
+#       키 형식, .env 가 git 추적 중, 키가 여럿인 .env 에 없는 키) / 6 킷을 받거나 설치하지 못함(로컬 파일 쓰기 실패 포함)
 # exit 2 로 끝나는 검사는 모두 저장소·홈의 파일을 하나도 바꾸기 전에 한다(킷은 임시 폴더에만 받는다).
 #
 # 연결 키(토큰)는 셸 변수와 내장 명령(printf·read·case·[)·권한 600 파일로만 다룬다 — 출력·명령줄 인자·파일 이름·로그에
@@ -248,7 +248,8 @@ token_ok() {
 no_hidden_input() { # $1=까닭
   fail 2 "$1 — 키를 화면에 보이게 받지 않습니다. 환경변수 DFLOW_TOKEN 으로 키를 넘기세요." \
          '  bash 라면: read -rs DFLOW_TOKEN && export DFLOW_TOKEN   (Enter 뒤 키를 붙여 넣고 다시 Enter — 화면에 보이지 않습니다)' \
-         '  그다음 같은 창에서 연결 명령을 다시 실행하세요. 키를 명령줄에 직접 적지 마세요(셸 기록에 남습니다).'
+         '  그다음 같은 창에서 연결 명령을 다시 실행하세요. 키를 명령줄에 직접 적지 마세요(셸 기록에 남습니다).' \
+         '  연결이 끝나면 같은 창에서 unset DFLOW_TOKEN 을 실행하세요(키가 그 창에서 여는 claude 의 환경에 남지 않게).'
 }
 
 prompt_token() {
@@ -295,18 +296,56 @@ get_token() {
     token_ok || fail 2 '환경변수 DFLOW_TOKEN 의 값이 연결 키 형식이 아닙니다 — 키는 dflow_pat_ 로 시작하고 공백이 없어야 합니다(값은 찍지 않았습니다).' \
                        '  에이전트 화면 「내 PC 연결」에서 복사한 키를 그대로 넣으세요.'
     _gt_from='환경변수 DFLOW_TOKEN'
+    C_TOKEN_FROM_ENV=1
   else
     prompt_token
     _gt_from='입력'
   fi
-  unset DFLOW_TOKEN   # 뒤에 부르는 프로그램(설치·점검)의 환경에 남기지 않는다
+  unset DFLOW_TOKEN   # 뒤에 부르는 프로그램(설치·점검)의 환경에 남기지 않는다(사용자 창의 값은 끝에 지우라고 말한다)
   if [ "$C_TOKEN" = "$C_OLD_TOKEN" ]; then
     C_TOKEN_CHANGED=''
     ok "연결 키: .env 의 키와 같습니다($_gt_from)"
+    return 0
+  fi
+  count_old_keys
+  if [ "$C_OLD_N" -ge 2 ] && [ -n "$C_OLD_HIT" ]; then
+    # 키가 여럿인 .env(/dflow-team 의 구성)에서 그 가운데 하나를 다시 받았다 — 토큰 줄과 DFLOW_AS 는 손대지 않는다.
+    C_TOKEN_CHANGED=''; C_KEEP_PATS=1
+    ok "키가 여럿인 .env — 토큰 줄은 그대로 둡니다(받은 키는 그 가운데 하나입니다 · $_gt_from)"
+  elif [ "$C_OLD_N" -ge 2 ]; then
+    # 줄을 새 키 하나로 바꾸면 다른 키가 사라지고 되살릴 길이 없다(키는 한 번만 보인다). 아무것도 쓰기 전에 멈춘다.
+    # 키 값은 어느 것도 찍지 않는다 — 개수만.
+    _gt_l1=".env 의 DFLOW_PATS 에 연결 키가 ${C_OLD_N}개 있는데 받은 키는 그 어느 것과도 다릅니다 — 다른 키를 지우지 않으려고 아무것도 바꾸지 않고 멈춥니다(키 값은 찍지 않았습니다)."
+    _gt_l2='  키를 바꾸려면: .env 의 DFLOW_PATS 에서 바꿀 키를 손으로 새 키로 바꾼 뒤(DFLOW_AS 가 그 키를 가리켰다면 새 키의 prefix 로) 연결 명령을 다시 실행하세요.'
+    _gt_l3='  키를 그대로 두려면: 연결 명령을 다시 실행하고 키를 물을 때 입력을 비운 채 Enter 를 누르세요.'
+    if [ -n "$C_TOKEN_FROM_ENV" ]; then
+      fail 2 "$_gt_l1" "$_gt_l2" "$_gt_l3" '  환경변수 DFLOW_TOKEN 으로 키를 넘겼다면 먼저 이 터미널에서 unset DFLOW_TOKEN 을 실행하세요 — 그래야 연결 명령이 키를 묻습니다.'
+    fi
+    fail 2 "$_gt_l1" "$_gt_l2" "$_gt_l3"
   else
     C_TOKEN_CHANGED=1
     ok "연결 키 받음($_gt_from)"
   fi
+}
+
+# .env 의 DFLOW_PATS(dflow.sh 의 tokens() 가 읽는 값 — DFLOW_PAT 는 DFLOW_PATS 가 없을 때의 키 하나뿐이다)를 쉼표로 나눠
+# 키 개수(C_OLD_N, 빈 칸은 세지 않고 칸 앞뒤 공백은 뗀다)와 받은 키가 그 가운데 있는지(C_OLD_HIT)를 본다.
+# 비교는 case 로만 한다 — 키를 외부 프로그램의 인자로 넘기지 않는다.
+count_old_keys() {
+  C_OLD_N=0; C_OLD_HIT=''
+  _ck_rest=$C_OLD_TOKEN
+  while [ -n "$_ck_rest" ]; do
+    case "$_ck_rest" in
+      *,*) _ck_k=${_ck_rest%%,*}; _ck_rest=${_ck_rest#*,} ;;
+      *) _ck_k=$_ck_rest; _ck_rest='' ;;
+    esac
+    while :; do case "$_ck_k" in ' '*|"$C_TAB"*) _ck_k=${_ck_k#?} ;; *) break ;; esac; done
+    while :; do case "$_ck_k" in *' '|*"$C_TAB") _ck_k=${_ck_k%?} ;; *) break ;; esac; done
+    [ -n "$_ck_k" ] || continue
+    C_OLD_N=$((C_OLD_N + 1))
+    case "$_ck_k" in "$C_TOKEN") C_OLD_HIT=1 ;; esac
+  done
+  _ck_k=''; _ck_rest=''
 }
 
 # ---- 4 이어서) 스킬 설치·훅 파일 ------------------------------------------------
@@ -358,10 +397,12 @@ ensure_gitignore() {
 
 # .env 를 한 줄씩 다시 써서 표준출력으로 낸다. DFLOW_API_BASE·DFLOW_PROJECT_ID·DFLOW_PATS 는 첫 줄만 새 값으로 바꾸고
 # 같은 키가 또 나오면 버린다(앞의 공백·export·첫 줄 BOM·줄 끝 CR 은 지킨다). 키가 바뀌면 DFLOW_AS 줄의 값을 비운다.
+# 키가 여럿인 .env 에서 그 가운데 하나를 받았으면(C_KEEP_PATS) DFLOW_PATS 줄은 모두 글자 그대로 둔다.
 # 그 밖의 줄은 글자 그대로다. 마지막 줄에 줄바꿈이 없었으면 붙인다(뒤에 더하는 줄과 붙지 않게). 없던 키는 끝에 더한다.
 # 쓰기가 하나라도 실패하면(디스크가 참 등) 1 — 반쪽 임시 파일로 .env 를 덮지 않게 write_env 가 멈춘다.
 render_env() {
   _re_base=1; _re_proj=1; _re_pats=1
+  [ -z "$C_KEEP_PATS" ] || _re_pats=''
   if [ -f "$C_TOP/.env" ]; then
     _re_first=1
     while IFS= read -r _re_raw || [ -n "$_re_raw" ]; do
@@ -393,6 +434,7 @@ render_env() {
           [ -n "$_re_proj" ] || continue
           _re_proj=''; printf '%s%sDFLOW_PROJECT_ID=%s%s\n' "$_re_bom" "$_re_pre" "$C_PROJECT" "$_re_cr" || return 1 ;;
         DFLOW_PATS)
+          if [ -n "$C_KEEP_PATS" ]; then printf '%s\n' "$_re_raw" || return 1; continue; fi
           [ -n "$_re_pats" ] || continue
           _re_pats=''; printf '%s%sDFLOW_PATS=%s%s\n' "$_re_bom" "$_re_pre" "$C_TOKEN" "$_re_cr" || return 1 ;;
         DFLOW_AS)
@@ -425,7 +467,8 @@ write_env() {
   chmod 600 "$C_TOP/.env" 2>/dev/null || :
   _we_note=''
   if [ -n "$C_TOKEN_CHANGED" ] && [ -n "$C_OLD_AS" ]; then _we_note=' · 새 키라 DFLOW_AS 를 비움'; fi
-  ok ".env 작성 (DFLOW_API_BASE · DFLOW_PROJECT_ID · DFLOW_PATS$_we_note)"
+  if [ -n "$C_KEEP_PATS" ]; then ok '.env 작성 (DFLOW_API_BASE · DFLOW_PROJECT_ID — 토큰 줄은 그대로)'
+  else ok ".env 작성 (DFLOW_API_BASE · DFLOW_PROJECT_ID · DFLOW_PATS$_we_note)"; fi
 }
 
 # ---- 7) 훅 등록 ----------------------------------------------------------------
@@ -509,10 +552,16 @@ run_doctor() {
   _rd_rc=$?
   cat "$C_TMP/doctor.out"
   if [ "$_rd_rc" -ne 0 ]; then
+    if [ -n "$C_TOKEN_FROM_ENV" ]; then
+      fail 1 '점검에서 문제가 나왔습니다 — 위 ✗ 줄의 할 일을 한 뒤 연결 명령을 다시 실행하세요(설치·.env·훅은 이미 마쳤습니다).' \
+             "  $C_UNSET_NOTE"
+    fi
     fail 1 '점검에서 문제가 나왔습니다 — 위 ✗ 줄의 할 일을 한 뒤 연결 명령을 다시 실행하세요(설치·.env·훅은 이미 마쳤습니다).'
   fi
   _rd_last=$(tail -n 1 "$C_TMP/doctor.out")
   [ "$_rd_last" = '연결 준비 완료' ] || say '연결 준비 완료 — 경고(⚠)는 지금 연결을 막지 않습니다. 위의 할 일을 확인하세요.'
+  # connect.sh 의 unset 은 자기 프로세스에만 듣는다 — 사용자 창에 남은 키는 그 창에서 여는 claude 에 넘어간다.
+  [ -z "$C_TOKEN_FROM_ENV" ] || say "$C_UNSET_NOTE"
   if [ -n "$C_INSTALLED" ]; then
     say '다음: ① 바뀐 파일(.claude/skills · .claude/settings.json · .gitignore · .gitattributes)을 커밋해 팀과 공유합니다 ② 이 폴더에서 claude 를 열고 /dflow-work 를 입력합니다'
   else
@@ -527,6 +576,8 @@ main() {
 '
   C_TMP=''; C_KIT=''; C_GITDIR=''; C_ENV_TMP=''; C_HOOK_TMP=''; C_SET_TMP=''; C_STTY_SAVED=''; C_TTY=/dev/tty
   C_TOKEN=''; C_OLD_TOKEN=''; C_OLD_AS=''; C_TOKEN_CHANGED=''; C_INSTALLED=''; C_SKILLS_TRACKED=''; C_EV=''
+  C_TOKEN_FROM_ENV=''; C_KEEP_PATS=''; C_OLD_N=0; C_OLD_HIT=''
+  C_UNSET_NOTE='이 터미널에서 unset DFLOW_TOKEN 을 실행하세요 — 키가 이 창의 환경에 남아 있으면 여기서 여는 claude 에 그대로 넘어갑니다(키는 .env 에 들어갔습니다).'
   # 훅 원소의 명령 — 글자 그대로(작은따옴표). 훅 파일이 없거나 지워져도 Claude Code 를 멈추지 않는다.
   C_HOOK_CMD='if [ -x "${HOME-}/.dflow/hooks/heartbeat.sh" ]; then /bin/sh "${HOME-}/.dflow/hooks/heartbeat.sh"; else cat >/dev/null 2>&1 || :; fi'
   C_HOOK_EL=''
@@ -542,7 +593,7 @@ main() {
   C_KIT="$C_TMP/kit"
   fetch_kit                       # 4 — 임시 폴더에만 받는다(6)
   check_repo_files                # 6 의 멈춤(.env 추적 중)은 어떤 쓰기보다 먼저(2)
-  get_token                       # 5 — 키를 받을 길·형식(2)
+  get_token                       # 5 — 키를 받을 길·형식·키가 여럿인 .env 에 없는 키(2)
   install_skills                  # 4 — 여기서부터 저장소·홈에 쓴다
   install_hook_file               # 4 — 훅 파일은 사용자 PC 의 것이라 늘 킷의 것으로
   ensure_gitignore                # 6 — 키를 쓰기 전에 .env 를 무시하게

@@ -2,7 +2,7 @@
 # dflow.sh — D-Flow Agent API 얇은 curl 래퍼. 계약 v2.x (references/api-contract.md).
 # 정확한 기대 버전은 아래 CONTRACT_VERSION 하나뿐이다 — 주석과 비교문에 숫자를 따로 두면
 # 둘이 따로 낡는다(2026-08-27 감사: 서버가 2.1 인데 비교문만 2.0 으로 남아 있었다).
-# exit: 0 성공 / 2 사용법·설정 / 3 인증 / 4 상태충돌 / 5 권한 / 6 네트워크·서버·로컬 환경 / 7 기능꺼짐 / 10 중단됨(409 code=cancelled)
+# exit: 0 성공 / 1 doctor --strict 의 문제(✗) / 2 사용법·설정 / 3 인증 / 4 상태충돌 / 5 권한 / 6 네트워크·서버·로컬 환경 / 7 기능꺼짐 / 10 중단됨(409 code=cancelled)
 # 토큰은 env 확장으로만 전달한다 — echo·파일 기록·명령 문자열 보간 금지.
 set -u
 
@@ -41,7 +41,7 @@ usage() {
   env <KEY>              .env 의 값 한 줄(환경의 값이 이긴다. 없으면 빈 줄). 서버·토큰 없이 동작한다.
                          KEY 는 DFLOW_API_BASE·DFLOW_PROJECT_ID·DFLOW_PROJECT_MAP·DFLOW_AS·DFLOW_AUTOMERGE 뿐 —
                          토큰(DFLOW_PATS·DFLOW_PAT) 등 그 밖의 KEY 는 exit 2
-exit: 0 성공 / 2 사용법·설정 / 3 인증 / 4 상태충돌 / 5 권한 / 6 네트워크·서버·로컬 환경 / 7 기능꺼짐 / 10 중단됨
+exit: 0 성공 / 1 doctor --strict 의 문제(✗) / 2 사용법·설정 / 3 인증 / 4 상태충돌 / 5 권한 / 6 네트워크·서버·로컬 환경 / 7 기능꺼짐 / 10 중단됨
       10 = 사람이 D-Flow 에서 작업을 중단했다(409 code=cancelled). 더 진행하지 말고 멈춘다
 EOF
   exit 2
@@ -181,6 +181,14 @@ profile_email() { # $1=token → 캐시에서 email, 없으면 /me 조회 후 �
 # 키 선택: --as → DFLOW_AS → 첫 토큰. ① prefix 완전 일치(네트워크 없음) ② --as 에 한해 이메일 부분 일치.
 # DFLOW_AS 는 prefix 만 받는다 — heartbeat 훅이 /me 없이 같은 키를 골라야 하기 때문이다. 맞는 키가 없을 때
 # 첫 토큰으로 물러서지 않는다. 다른 신원으로 조용히 도는 것이 이 선택이 막으려는 오동작이다.
+# 선택 값(DFLOW_AS·--as)을 메시지에 찍을 때 — 키 전체(dflow_pat_…)를 잘못 넣었으면 값 대신 고정 문구를 낸다.
+# 그 밖의 값은 글자 그대로(사람이 자기 오타를 보고 고친다).
+shown_sel() { # $1=선택 값
+  case "$1" in
+    dflow_pat_*) printf '%s' '(키 전체가 들어 있습니다 — prefix 12자만 적으세요)' ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
 pick_token() { # $1=선택 값('' 허용) $2=1 이면 prefix 일치만(DFLOW_AS)
   _want="$1"; _found=''
   # 토큰이 없으면 tokens 의 한 줄로 끝낸다 — $(tokens) 를 for 에 바로 쓰면 그 die 가 서브셸만 끝내고
@@ -190,12 +198,12 @@ pick_token() { # $1=선택 값('' 허용) $2=1 이면 prefix 일치만(DFLOW_AS)
     [ -z "$_want" ] && { printf '%s' "$_t"; return 0; }
     [ "$(token_prefix "$_t")" = "$_want" ] && { printf '%s' "$_t"; return 0; }
   done
-  [ -z "${2:-}" ] || die 2 "DFLOW_AS=$_want 에 맞는 토큰이 없습니다 — prefix 만 받습니다(dflow.sh profiles 로 확인)."
+  [ -z "${2:-}" ] || die 2 "DFLOW_AS=$(shown_sel "$_want") 에 맞는 토큰이 없습니다 — prefix 만 받습니다(dflow.sh profiles 로 확인)."
   for _t in $_pt_toks; do
     _e=$(profile_email "$_t") || continue
     case "$_e" in *"$_want"*) _found="$_t"; break;; esac
   done
-  [ -n "$_found" ] || die 2 "프로필을 찾지 못했습니다: $_want"
+  [ -n "$_found" ] || die 2 "프로필을 찾지 못했습니다: $(shown_sel "$_want")"
   printf '%s' "$_found"
 }
 
@@ -741,7 +749,7 @@ doc_local() {
   [ -n "$_dl_p$_dl_h$_dl_r" ] || return 0
   printf '이 저장소·PC:\n'
   [ -z "$_dl_p" ] || doc_bad "DFLOW_PROJECT_ID 가 없습니다 — 어느 프로젝트의 작업인지 가릴 수 없어 착수하지 않습니다. .env 에 DFLOW_PROJECT_ID=<프로젝트 ID> 를 넣거나 「내 PC 연결」의 연결 명령을 다시 실행하세요."
-  [ -z "$_dl_h" ] || doc_warn "오피스에 실시간 상태가 보이지 않습니다 — ~/.dflow/hooks/heartbeat.sh 가 없거나 실행 파일이 아니거나 ~/.claude/settings.json 에 등록되지 않았습니다. 연결 명령을 다시 실행하세요."
+  [ -z "$_dl_h" ] || doc_warn "오피스에 실시간 상태가 보이지 않습니다 — ~/.dflow/hooks/heartbeat.sh 가 없거나 실행 파일이 아니거나 ~/.claude/settings.json 에 등록되지 않았습니다. 연결 명령을 다시 실행하거나, 연결 명령이 손으로 등록하라고 했다면(settings.json 이 심볼릭 링크이거나 읽을 수 없을 때) 그 안내나 킷 안내서(README.md)의 「좌석표 heartbeat 훅」대로 손으로 등록하세요."
   [ -z "$_dl_r" ] || doc_warn "저장소 최상위가 아니거나 이 저장소에 킷(.claude/skills/dflow-work)이 없습니다 — 저장소 최상위 폴더에서 실행하거나, 없으면 연결 명령을 실행하세요."
 }
 
@@ -776,7 +784,7 @@ cmd_doctor() {
   _cnt=$(printf '%s\n' "$_toks" | grep -c .)
   if [ -n "${DFLOW_AS:-}" ]; then
     if ! ( pick_token "$DFLOW_AS" 1 ) >/dev/null 2>&1; then
-      printf '⚠ DFLOW_AS=%s 에 맞는 토큰이 없습니다 — dflow.sh profiles 의 prefix 를 적으세요.\n' "$DFLOW_AS"
+      printf '⚠ DFLOW_AS=%s 에 맞는 토큰이 없습니다 — dflow.sh profiles 의 prefix 를 적으세요.\n' "$(shown_sel "$DFLOW_AS")"
       doc_bad "고른 키가 없어 list·claim 등 모든 명령이 멈춥니다 — .env 의 DFLOW_AS 를 위 프로필 줄의 prefix 로 고치거나, 키가 하나뿐이면 DFLOW_AS 줄을 지우세요."
     fi
   elif [ "$_cnt" -ge 2 ]; then
@@ -785,7 +793,7 @@ cmd_doctor() {
   fi
   # --as 로 고른 값이 어느 키와도 맞지 않으면 그 옵션을 붙인 명령은 모두 exit 2 로 멈춘다(AS_EXACT 가 비면 --as 다).
   if [ -z "$AS_EXACT" ] && [ -z "$_sel" ]; then
-    doc_bad "--as $AS 에 맞는 키가 없어 이 옵션을 붙인 명령은 모두 멈춥니다 — dflow.sh profiles 의 prefix 나 이메일을 적으세요."
+    doc_bad "--as $(shown_sel "$AS") 에 맞는 키가 없어 이 옵션을 붙인 명령은 모두 멈춥니다 — dflow.sh profiles 의 prefix 나 이메일을 적으세요."
   fi
   doc_local
   # 끝 줄은 연결 스크립트가 읽는다 — 글자를 바꾸지 않는다.
@@ -806,6 +814,8 @@ cmd_env() {
   esac
   [ $# -eq 1 ] || die 2 "env 는 KEY 하나만 받습니다 — dflow.sh env <KEY>"
   eval "_ev=\${$1:-}"
+  # DFLOW_AS 에 키 전체를 잘못 넣었으면 값을 내지 않는다 — env 는 토큰을 내지 않는다.
+  case "$_ev" in dflow_pat_*) die 2 "$1 에 연결 키 전체가 들어 있습니다 — prefix 12자만 적으세요(dflow.sh profiles 로 확인. 값은 찍지 않았습니다)." ;; esac
   printf '%s\n' "$_ev"
 }
 
