@@ -4,6 +4,7 @@ import { useLocale } from '@/components/providers/LocaleProvider'
 import { useState } from 'react'
 import { DEFAULT_WEEKLY_COLUMNS, parseWeeklyColumns, WEEKLY_COLUMNS_MAX, type WeeklyColumn } from '@/lib/domain/weeklyColumns'
 import { HelpBox, useHelpDescription } from './help/HelpTopic'
+import { WeeklyColumnsPicture } from './help/ProjectPictures'
 import { useSettingsCommand } from './useSettingsCommand'
 
 export function WeeklyColumnsEditor({ projectId, value, revision, canEdit }: {
@@ -22,7 +23,7 @@ export function WeeklyColumnsEditor({ projectId, value, revision, canEdit }: {
   }
   return <div className="space-y-3">
     <p className="text-sm text-fg-secondary">{t('settings.weeklyColumns.hint')}</p>
-    <HelpBox />
+    <HelpBox><WeeklyColumnsPicture columns={draft} /></HelpBox>
     {value === null && <p role="alert" className="text-sm text-danger">{t('settings.weeklyColumns.invalid')}</p>}
     <ol className="space-y-2" aria-describedby={describedBy}>
       {draft.map((c, i) => <li key={c.id} className="flex flex-wrap items-center gap-2 rounded border border-border p-2">

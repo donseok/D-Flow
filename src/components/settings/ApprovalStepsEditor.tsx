@@ -12,6 +12,7 @@ import {
 import { PREDECESSOR_GATES, type PredecessorGate } from '@/lib/domain/agentWork'
 import type { DictKey } from '@/lib/i18n/dict'
 import { HelpBox, HelpButton, HelpField, useHelpDescription } from './help/HelpTopic'
+import { ApprovalPicture, PredecessorPicture } from './help/ProjectPictures'
 import { helpBodyId } from '@/lib/settings/helpTopics'
 import { useSettingsCommand } from './useSettingsCommand'
 
@@ -55,7 +56,7 @@ export function ApprovalStepsEditor({ projectId, steps, distinct, gate, revision
 
   return (
     <div data-approval-steps-editor className="space-y-4">
-      <HelpBox />
+      <HelpBox><ApprovalPicture steps={rows} /></HelpBox>
       {/* 열 머리 — 첫 칸의 'review' 같은 글자가 이름이 아니라 내부 코드임을 알린다(BUG-26). 한 줄 배치(xl)에서만 낸다 — 그 밑에서는 칸이 접힌다(칸마다 aria-label) */}
       <div aria-hidden className="hidden grid-cols-[2rem_8rem_minmax(0,1fr)_11rem_8.5rem] gap-2 px-2 text-meta font-semibold text-fg-muted xl:grid">
         <span />
@@ -106,7 +107,7 @@ export function ApprovalStepsEditor({ projectId, steps, distinct, gate, revision
         {/* 물음표가 묶음의 이름에 섞이지 않게 legend 밖에 둔다 — 보이는 이름은 그 옆에 같은 글자로 */}
         <legend className="sr-only">{t('settings.workflow.predecessor_gate.label')}</legend>
         <div className="mb-1 flex items-center gap-2"><span aria-hidden className="text-xs font-semibold text-fg">{t('settings.workflow.predecessor_gate.label')}</span><HelpButton /></div>
-        <HelpBox />
+        <HelpBox><PredecessorPicture gate={g} /></HelpBox>
         {PREDECESSOR_GATES.map((v) => (
           <label key={v} className="flex items-center gap-2 text-xs text-fg">
             <input type="radio" name={`gate-${projectId}`} value={v} checked={g === v} disabled={locked} data-predecessor-gate={v}

@@ -7,6 +7,7 @@ import { useLocale } from '@/components/providers/LocaleProvider'
 import { DEFAULT_DUE_SOON_DAYS, DELAYED_RED_COUNT, DELAYED_RED_COUNT_MAX, DUE_SOON_DAYS_MAX } from '@/lib/domain/dashboard'
 import type { SettingKey } from '@/lib/settings/registry'
 import { HelpBox } from './help/HelpTopic'
+import { ThresholdsPicture } from './help/ProjectPictures'
 import { useSettingsCommand } from './useSettingsCommand'
 
 const DAYS_KEY = 'dashboard.due_soon_days'
@@ -58,7 +59,7 @@ export function DashboardThresholdsEditor({ projectId, dueSoonDays, delayedRedCo
 
   return (
     <div data-dashboard-thresholds-editor className="space-y-4">
-      <HelpBox />
+      <HelpBox><ThresholdsPicture days={nextDays} red={nextRed} /></HelpBox>
       {invalid && <p role="alert" className="text-xs text-danger">{t('settings.dashboard.thresholds.invalid')}</p>}
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="block space-y-1.5">

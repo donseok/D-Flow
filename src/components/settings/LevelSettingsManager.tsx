@@ -13,6 +13,7 @@ import { ConfigStateNotice } from './ConfigStateNotice'
 import { ConflictCompare } from './ConflictCompare'
 import { SettingsSaveBar } from './SettingsSaveBar'
 import { HelpBox } from './help/HelpTopic'
+import { LevelsPicture } from './help/ProjectPictures'
 import { useLocale } from '@/components/providers/LocaleProvider'
 
 export function messageOf(r: SettingsCommandResult): string | null {
@@ -81,7 +82,7 @@ export function LevelSettingsManager({ projectId, levelLabels, revision }: {
 
   return (
     <div className="space-y-2">
-      <HelpBox />
+      <HelpBox><LevelsPicture labels={labels} /></HelpBox>
       <ol className="space-y-1.5">
         {labels.map((label, i) => (
           <li key={i} className="flex items-center gap-2">

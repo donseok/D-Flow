@@ -8,6 +8,7 @@ import { ConflictCompare } from './ConflictCompare'
 import { SettingsSaveBar } from './SettingsSaveBar'
 import { ConfigStateNotice } from './ConfigStateNotice'
 import { HelpBox, HelpButton, useHelpDescription } from './help/HelpTopic'
+import { MilestonePicture } from './help/ProjectPictures'
 import { useLocale } from '@/components/providers/LocaleProvider'
 
 const lines = (text: string) => text.split(/\r?\n/).map(value => value.trim()).filter(Boolean)
@@ -84,7 +85,7 @@ export function MilestoneKeywordsEditor({ projectId, revision, initial, source, 
       <span className="text-xs text-fg-muted">{repair ? t('settings.notify.policy.corrupted') : source} {t('settings.appliesNowSuffix')}</span>
     </div>
     <p className="text-xs text-fg-secondary">{t('settings.milestoneKw.desc')}</p>
-    <HelpBox />
+    <HelpBox><MilestonePicture keywords={lines(text)} /></HelpBox>
     {repair && <ConfigStateNotice kind="invalid" keyName="core.milestone_keywords" message={invalidReason}
       isAdmin settingsHref="#milestone-keywords" />}
     <textarea id="milestone-keywords" className="app-textarea min-h-28 w-full text-sm" value={text} aria-describedby={describedBy}

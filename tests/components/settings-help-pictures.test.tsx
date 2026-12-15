@@ -7,6 +7,11 @@ import { LocaleProvider } from '@/components/providers/LocaleProvider'
 import { TimezonePicture, WeekStartPicture, WorkingDaysPicture } from '@/components/settings/help/CalendarPictures'
 import { ToastProvider } from '@/components/ui/Toast'
 import { CalendarSettingsPanel } from '@/components/settings/CalendarSettingsPanel'
+import {
+  ApprovalPicture, AutoFilePicture, FormsPicture, IssueCodePicture, IssueStatusPicture, LevelsPicture, MilestonePicture, PredecessorPicture, ThresholdsPicture, ViewsPicture,
+  WeeklyAreasPicture, WeeklyColumnsPicture,
+} from '@/components/settings/help/ProjectPictures'
+import { codeExample, DEFAULT_ID_POLICY, type IdPolicy } from '@/lib/issues/idPolicy'
 import { TeamPicture } from '@/components/settings/help/TeamPicture'
 import type { IsoDow } from '@/lib/domain/calendar'
 
@@ -121,5 +126,84 @@ describe('팀', () => {
     const r = draw(<TeamPicture teams={[]} />)
     expect(r.text).toContain('기획팀')
     expect(r.caption).toBe('보기입니다. 팀을 만들면 작업 목록에 그 이름과 색으로 보입니다.')
+  })
+})
+
+describe('프로젝트 그림', () => {
+  it('업무영역 — 쓰는 영역 앞의 셋이 주간보고 표의 줄 머리다', () => {
+    const r = draw(<WeeklyAreasPicture areas={['설계', '구매', '시공', '시운전']} />)
+    expect(r.cells).toEqual(['설계:work', '구매:work', '시공:work'])
+    expect(r.caption).toBe('주간보고 표에 영역마다 한 줄씩 생깁니다.')
+    expect(draw(<WeeklyAreasPicture areas={[]} />).caption).toBe('보기입니다. 영역을 저장하면 주간보고 표에 한 줄씩 생깁니다.')
+  })
+  it('WBS 단계 — 적는 중인 이름으로 들여 쓰고, 넷을 넘으면 나머지 수를 말한다', () => {
+    const r = draw(<LevelsPicture labels={['단계', '작업 묶음', '작업']} />)
+    expect(r.cells).toEqual(['단계:on', '작업 묶음:work', '작업:work'])
+    expect(r.caption).toBe('작업을 3단까지 나눌 수 있습니다.')
+    const deep = draw(<LevelsPicture labels={['가', '나', '다', '라', '마', '바']} />)
+    expect(deep.cells).toHaveLength(4); expect(deep.caption).toBe('작업을 6단까지 나눌 수 있습니다. 그림에는 위의 4단만 그렸습니다.')
+    expect(draw(<LevelsPicture labels={['단계', ' ']} />).caption).toBe('이름이 빈 단계가 있습니다. 이름을 적어야 저장됩니다.')
+  })
+  it('마일스톤 — 첫 낱말이 든 작업이 이정표가 된다', () => {
+    const r = draw(<MilestonePicture keywords={['준공', '착공']} />)
+    expect(r.cells).toEqual(['준공:on']); expect(r.caption).toBe('작업 이름에 「준공」 글자가 들어 있으면 이정표(◆)로 보입니다.')
+    expect(draw(<MilestonePicture keywords={[]} />).caption).toBe('낱말을 적으면 그 낱말이 든 작업이 이정표(◆)로 보입니다.')
+  })
+  it('대시보드 판정 — 두 숫자를 따라간다', () => {
+    const r = draw(<ThresholdsPicture days={7} red={4} />)
+    expect(r.caption).toBe('마감이 7일 안으로 남으면 「임박」, 늦은 작업이 4건부터 「위험」입니다. 비중이 가장 큰 단계가 늦으면 한 칸 더 올라갑니다.')
+    expect(r.text).toContain('1~3건'); expect(r.text).toContain('4건~')
+    // 1건부터 위험이면 '주의' 구간이 없다
+    expect(draw(<ThresholdsPicture days={7} red={1} />).text).not.toContain('주의')
+    expect(draw(<ThresholdsPicture days={7} red={2} />).text).toContain('주의1건')
+    for (const [d, n] of [[null, 4], [7, null]] as const) expect(draw(<ThresholdsPicture days={d} red={n} />).caption).toBe('두 칸에 숫자를 적으면 달라지는 모습이 보입니다.')
+  })
+  it('기본 보기 — 고른 보기를 강조한다', () => {
+    const r = draw(<ViewsPicture view="timeline" />)
+    expect(r.cells).toEqual(['표:work', '간트:on', '보드:work']); expect(r.caption).toBe('작업 계획을 처음 열면 「간트」 보기가 나옵니다.')
+  })
+  it('이슈 번호 — 조각을 이으면 실제 예시와 같다', () => {
+    const cases: IdPolicy[] = [DEFAULT_ID_POLICY, { prefix: 'BUG', pattern: '{prefix}-{area}/{yy}.{seq:4}', counter_scope: 'area', reset: 'yearly' }, { prefix: '', pattern: 'A{yyyy}_{prefix}{seq:2}', counter_scope: 'project', reset: 'never' }]
+    for (const policy of cases) {
+      const code = codeExample(policy, { areaCode: 'MEC', year: 2026 })
+      const r = draw(<IssueCodePicture policy={policy} areaCode="MEC" year={2026} />)
+      expect(r.cells.map((c) => c.replace(/:\w+$/, '')).join('')).toBe(code)
+      expect(r.caption).toBe(`예: ${code}. 번호는 이슈마다 하나씩 올라갑니다.`)
+    }
+    expect(draw(<IssueCodePicture policy={{ ...DEFAULT_ID_POLICY, pattern: '{prefix}' }} areaCode={null} year={2026} />).caption).toBe('번호 규칙을 바르게 적으면 만들어질 번호가 보입니다.')
+  })
+  it('폴더 자동 정리 — 켜면 보낸 폴더, 끄면 담당 팀 폴더', () => {
+    expect(draw(<AutoFilePicture on />).caption).toBe('보낸 폴더 그대로 들어갑니다.')
+    const off = draw(<AutoFilePicture on={false} />)
+    expect(off.caption).toBe('보낸 폴더를 따르지 않고 담당 팀 폴더에 들어갑니다. 담당 팀이 없으면 미분류에 남습니다.')
+    expect(off.cells).toEqual(['설계 / 주간회의:off', '담당 팀 폴더:on'])
+  })
+  it('보고서 양식', () => { expect(draw(<FormsPicture />).caption).toBe('양식에 마련된 자리에 작성한 내용이 들어가 보고서가 됩니다.') })
+  it('주간보고 항목 — 이월을 켠 항목만 넘어온다', () => {
+    const col = (label: string, carryOver: boolean) => ({ id: label || 'x', label, carryOver })
+    const some = draw(<WeeklyColumnsPicture columns={[col('내용', true), col('이슈', false)]} />)
+    expect(some.cells).toEqual(['내용:work', '내용:on', '이슈:work', '이슈:off'])
+    expect(some.caption).toBe('이월을 켠 항목만 지난주의 차주 계획이 이번 주 금주 실적으로 넘어옵니다.')
+    expect(draw(<WeeklyColumnsPicture columns={[col('내용', false)]} />).caption).toBe('이월을 켠 항목이 없어 이번 주 금주 실적은 빈 칸으로 시작합니다.')
+    expect(draw(<WeeklyColumnsPicture columns={[col('', true)]} />).cells[0]).toBe('…:work')
+  })
+  it('이슈 상태 — 네 묶음에 나눠 담고 많으면 수를 말한다', () => {
+    const st = (label: string, category: string, active = true) => ({ label, category, active })
+    const r = draw(<IssueStatusPicture statuses={[st('접수', 'open'), st('분석', 'in_progress'), st('조치', 'in_progress'), st('검증', 'in_progress'), st('완료', 'resolved'), st('옛것', 'open', false)]} />)
+    expect(r.cells).toEqual(['접수:on', '분석:on', '조치:on', '완료:on']); expect(r.text).toContain('+1'); expect(r.text).not.toContain('옛것')
+    expect(r.caption).toBe('상태마다 네 묶음 가운데 하나에 들어갑니다.')
+    expect(draw(<IssueStatusPicture statuses={[st('접수', 'open')]} />).caption).toBe('「해결」 묶음에 쓰는 상태가 하나는 있어야 합니다.')
+    expect(draw(<IssueStatusPicture statuses={[]} />).caption).toBe('「열림」 묶음에 쓰는 상태가 하나는 있어야 합니다.')
+  })
+  it('승인 단계 — 편집 중인 단계와 승인자', () => {
+    const r = draw(<ApprovalPicture steps={[{ label: '1차 검토', approver: 'subtree_or_admin' }, { label: '', approver: 'admin' }]} />)
+    expect(r.cells).toEqual(['검수 대기:work', '1차 검토:on', '2번째 승인:on', '완료:work'])
+    expect(r.caption).toBe('2번 모두 승인해야 완료됩니다.')
+    const one = draw(<ApprovalPicture steps={[{ label: '', approver: 'subtree_or_admin' }]} />)
+    expect(one.cells[1]).toBe('승인:on'); expect(one.caption).toBe('한 번 승인하면 완료됩니다.')
+  })
+  it('선행 작업 — 에이전트가 뒤 작업을 맡는 지점', () => {
+    expect(draw(<PredecessorPicture gate="reached" />)).toMatchObject({ caption: '앞 작업이 「검수 대기」에 오면 에이전트가 뒤 작업을 맡을 수 있습니다.', cells: ['작업 중:off', '검수 대기:on', '완료:on'] })
+    expect(draw(<PredecessorPicture gate="final" />)).toMatchObject({ caption: '앞 작업이 「완료」돼야 에이전트가 뒤 작업을 맡을 수 있습니다.', cells: ['작업 중:off', '검수 대기:off', '완료:on'] })
   })
 })

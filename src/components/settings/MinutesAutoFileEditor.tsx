@@ -5,6 +5,7 @@
 import { useState } from 'react'
 import { useLocale } from '@/components/providers/LocaleProvider'
 import { HelpBox, useHelpDescription } from './help/HelpTopic'
+import { AutoFilePicture } from './help/ProjectPictures'
 import { useSettingsCommand } from './useSettingsCommand'
 
 const KEY = 'minutes.auto_file_by_path'
@@ -30,7 +31,7 @@ export function MinutesAutoFileEditor({ projectId, value, revision, canEdit, inv
 
   return (
     <div data-minutes-auto-file className="space-y-2">
-      <HelpBox />
+      <HelpBox><AutoFilePicture on={draft} /></HelpBox>
       {invalid && !repaired && <p role="alert" className="text-xs text-danger">{t('settings.minutes.auto_file_by_path.invalid')}</p>}
       <div className="flex items-center gap-2 rounded-(--radius-control) bg-surface-subtle p-2">
         <span className="min-w-0 flex-1 text-sm text-fg">{t('settings.minutes.auto_file_by_path.switch')}</span>
