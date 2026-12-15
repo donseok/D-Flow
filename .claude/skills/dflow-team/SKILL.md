@@ -20,8 +20,9 @@ description: D-Flow 에서 내게 배정되고 에이전트 위임(tags:agent)�
 참조: `references/backends.md`(백엔드별 spawn·정리 명령, 차이표, 고아 정리 규칙), `references/worker-prompt.md`
 (팀원 규칙. 팀장은 포인터로 넘기기만 한다), `references/events.md`(events.jsonl 이벤트 표·기록 명령).
 
-이 문서의 `dflow.sh` 는 `.claude/skills/dflow-work/scripts/dflow.sh` 이며, 부를 때마다 `set -a; . ./.env; set +a`
-를 앞에 붙인다. `<기본브랜치>` 는 「1. 시작」 전제 검사가 구한 이름이다(`origin/HEAD` 에서 `origin/` 을 뗀 값, 그 ref
+이 문서의 `dflow.sh` 는 `.claude/skills/dflow-work/scripts/dflow.sh` 이며, `.env` 를 스스로 읽는다(셸로 실행하지 않는다).
+앞에 아무것도 붙이지 않는다. `.env` 의 값이 필요하면 `dflow.sh env <KEY>` 로 읽는다.
+`<기본브랜치>` 는 「1. 시작」 전제 검사가 구한 이름이다(`origin/HEAD` 에서 `origin/` 을 뗀 값, 그 ref
 가 없으면 `git ls-remote --symref origin HEAD` 의 값).
 `<MAIN>`·`<MAIN_CHECKOUT>` 은 팀장 체크아웃의 절대경로, `<신원>`·`<host>` 는 「1. 시작」 전제 검사가 만든
 슬러그다.
@@ -44,7 +45,7 @@ description: D-Flow 에서 내게 배정되고 에이전트 위임(tags:agent)�
   체크아웃마다(주 체크아웃, 그리고 「두 번째 팀장」 의 팀장 워크트리마다) **워크트리마다 따로** 있으므로, 키도
   워크트리마다 정한다. 팀원의 `.env` 링크는 자기 팀장의 체크아웃을 가리키므로 팀원은 자기 팀장의 키를 따른다.
   ```bash
-  (set -a; . ./.env; set +a; echo "DFLOW_AS=${DFLOW_AS:-없음}"; .claude/skills/dflow-work/scripts/dflow.sh profiles) \
+  (as=$(.claude/skills/dflow-work/scripts/dflow.sh env DFLOW_AS); echo "DFLOW_AS=${as:-없음}"; .claude/skills/dflow-work/scripts/dflow.sh profiles) \
     | .claude/skills/dflow-team/scripts/live-leads.sh --mark
   ```
   토큰마다 한 줄 JSON 이 나온다(`n`·`prefix`·`name`·`email`·`who`·`expires_at`·`projects`·`bound`·`selected`·`in_use`,
@@ -180,7 +181,7 @@ description: D-Flow 에서 내게 배정되고 에이전트 위임(tags:agent)�
   인자가 아니라 `.env` 로 받는 이유: 컨텍스트 압축 뒤에도 스윕마다 같은 값을 다시 읽어야 하고, 리포마다 정하는
   운영 정책이라 실행마다 다르게 줄 일이 아니다. 값은 스윕마다 아래로 읽는다.
   ```bash
-  (set -a; . ./.env; set +a; [ "${DFLOW_AUTOMERGE:-}" = 1 ] && echo AUTOMERGE_ON || echo AUTOMERGE_OFF)
+  ([ "$(.claude/skills/dflow-work/scripts/dflow.sh env DFLOW_AUTOMERGE)" = 1 ] && echo AUTOMERGE_ON || echo AUTOMERGE_OFF)
   ```
   켜는 이유: 의존 사슬이 있는 WBS 에서 선행이 승인될 때까지 후속이 착수하지 못하면, 사람이 Task 마다 승인해야
   진척된다(2026-09-19 실측: 팀원 4명 중 3명이 `skipped 선행 승인 대기`). 대가는 사람이 보기 전에
@@ -300,7 +301,7 @@ jq -c --arg a '<신원>/<host>/lead' --arg r '<MAIN>' 'select(.agent == $a and .
      ```bash
      w='<워크트리>'; id8='<id8>'
      br=$(git -C "$w" branch --show-current)
-     (set -a; . ./.env; set +a; .claude/skills/dflow-work/scripts/dflow.sh show "$id8") \
+     (.claude/skills/dflow-work/scripts/dflow.sh show "$id8") \
        | jq -c --arg h 'claude-<host>' '.order | {status, mine,
            same_host: (((.claimed_by // "") | ascii_downcase) == $h)}'
      jq -r --arg a '<신원>/<host>/lead' --arg r '<MAIN>' --arg i "$id8" \
@@ -410,9 +411,9 @@ tmux 절대경로. Orca 백엔드면 빈 값)을 출력한다. 백엔드 이름�
    grep -q -- '--worker' .claude/skills/dflow-dev/SKILL.md || bad OLD_DFLOW_DEV
    grep -q 'origin/agent/\*' .claude/skills/dflow-merge/SKILL.md || bad OLD_DFLOW_MERGE
    test -f .env || bad NO_ENV
-   (set -a; . ./.env; set +a; [ -n "${DFLOW_PROJECT_ID:-}${DFLOW_PROJECT_MAP:-}" ]) || bad "NO_PROJECT .env 에 DFLOW_PROJECT_ID 또는 DFLOW_PROJECT_MAP 을 넣어라"
-   (set -a; . ./.env; set +a; .claude/skills/dflow-work/scripts/dflow.sh doctor)   # 진단 출력용. 종료 코드로 판정하지 않는다
-   email=$(set -a; . ./.env; set +a; .claude/skills/dflow-work/scripts/dflow.sh me | jq -r '.user_email // empty')
+   ([ -n "$(.claude/skills/dflow-work/scripts/dflow.sh env DFLOW_PROJECT_ID)$(.claude/skills/dflow-work/scripts/dflow.sh env DFLOW_PROJECT_MAP)" ]) || bad "NO_PROJECT .env 에 DFLOW_PROJECT_ID 또는 DFLOW_PROJECT_MAP 을 넣어라"
+   (.claude/skills/dflow-work/scripts/dflow.sh doctor)   # 진단 출력용. 종료 코드로 판정하지 않는다
+   email=$(.claude/skills/dflow-work/scripts/dflow.sh me | jq -r '.user_email // empty')
    [ -n "$email" ] || bad AUTH
    who=$(printf '%s' "$email" | cut -d@ -f1 | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9-]/-/g')
    host=$(hostname | cut -d. -f1 | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9-]/-/g')
@@ -622,7 +623,7 @@ tmux 절대경로. Orca 백엔드면 빈 값)을 출력한다. 백엔드 이름�
    계보의 워커임이 드러나므로 같은 모호함이 없다. 답을 기다리는 `blocked` 를 빼는 이유: 그 작업은 claimed 이면서 슬롯도
    잡고 있어 재개 대상이 아니다. 그 팀원은 자기 화면에서 답을 기다리는 중이고, 4번이 답 대기 목록을 이어받는다.
    ```bash
-   (set -a; . ./.env; set +a; .claude/skills/dflow-work/scripts/dflow.sh list --scope claimed) | awk -F'\t' 'NF>=4 && $2=="CL" {print $4}'
+   (.claude/skills/dflow-work/scripts/dflow.sh list --scope claimed) | awk -F'\t' 'NF>=4 && $2=="CL" {print $4}'
    ```
    상태 열이 `CL` 인 행만 센다. 이유: `--scope claimed` 는 보고까지 끝난 `RP`(reported) 행도 돌려주는데, 그 작업은
    승인 대기이지 재개 대상이 아니다.
@@ -652,7 +653,7 @@ tmux 절대경로. Orca 백엔드면 빈 값)을 출력한다. 백엔드 이름�
    마지막 신호 뒤 70분에 꺼지므로 시작과 매 기상마다 보낸다.
    ```bash
    LOCK=$(git rev-parse --git-path dflow-team.lock); lead=$(cut -d' ' -f1 "$LOCK/owner")
-   set -a; . ./.env; set +a; .claude/skills/dflow-work/scripts/dflow.sh watch --agent "$lead" \
+   .claude/skills/dflow-work/scripts/dflow.sh watch --agent "$lead" \
      --slots <N> --busy <M> --until '<UNTIL_LABEL>' --json || :
    ```
    **절전 방지**: `<UNTIL>` 이 오늘이 아니거나 `none` 이고 `uname -s` 가 `Darwin` 이면, 이어서 아래를 Bash
@@ -797,10 +798,10 @@ LOCK=$(git rev-parse --git-path dflow-team.lock); o_who=; o_ts=; o_pid=
 { read -r o_who o_ts o_pid < "$LOCK/owner"; } 2>/dev/null || true
 if [ "$o_who" = '<신원>/<host>/lead' ] && [ "$o_pid" = "$LEAD_PID" ]; then
   date +%s > "$LOCK/beat" && { echo LOCK_OK
-    wr=$(set -a; . ./.env; set +a; .claude/skills/dflow-work/scripts/dflow.sh watch --agent "$o_who" \
+    wr=$(.claude/skills/dflow-work/scripts/dflow.sh watch --agent "$o_who" \
       --slots <N> --busy <M> --until '<UNTIL_LABEL>' --json) \
-      && ps=$(set -a; . ./.env; set +a; { printf '%s\n' "${DFLOW_PROJECT_ID:-}"
-           printf '%s' "${DFLOW_PROJECT_MAP:-}" | tr ',' '\n' | sed -n 's/^[^=]*=//p'; } | tr -d ' ' | sed '/^$/d') \
+      && ps=$({ .claude/skills/dflow-work/scripts/dflow.sh env DFLOW_PROJECT_ID
+           .claude/skills/dflow-work/scripts/dflow.sh env DFLOW_PROJECT_MAP | tr ',' '\n' | sed -n 's/^[^=]*=//p'; } | tr -d ' ' | sed '/^$/d') \
       && printf '%s' "$wr" | jq -c --arg ps "$ps" '($ps | split("\n")) as $ok
            | {n: (.resume_requests | if . == null then "NULL" else length end),
            err: (.resume_requests_error // "-"),
@@ -870,7 +871,7 @@ sed -n '/^## 기록 명령/,$p' .claude/skills/dflow-team/references/events.md  
 
 poll exit 0 의 show 필터:
 ```bash
-(set -a; . ./.env; set +a; .claude/skills/dflow-work/scripts/dflow.sh show <id8>) \
+(.claude/skills/dflow-work/scripts/dflow.sh show <id8>) \
   | jq -c '{order: .order.id, ref: .order.item.external_ref, spec_empty: ((.order.item.spec // "") | length == 0),
             deps_unmet: [.depends_evidence[]? | select(has("reached") and .reached == false) | .external_ref]}'
 ```
@@ -911,7 +912,7 @@ show 가 실패하면(dflow.sh 가 0 이 아닌 코드로 끝나거나, 404 로 
 ```bash
 git -C <워크트리> log -1 --format=%ct                                        # 1. 워크트리가 있으면 HEAD 커밋 시각
 git fetch origin && git log -1 --format=%ct 'origin/agent/<id8>-<slug>'   # 1. 워크트리가 없으면 원격 tip 커밋 시각
-(set -a; . ./.env; set +a; .claude/skills/dflow-work/scripts/dflow.sh show <id8>) | jq -r '[.reports[]?] | last | .created_at // empty'   # 2. 서버 최신 progress
+(.claude/skills/dflow-work/scripts/dflow.sh show <id8>) | jq -r '[.reports[]?] | last | .created_at // empty'   # 2. 서버 최신 progress
 git -C <워크트리> status --porcelain | cksum                                 # 3. 미커밋 변경 목록
 ```
 2번의 show 가 실패하면 증거 없음이 아니라 측정 실패로 기록하고, 그 `TICK` 에서는 2번을 비교에서 뺀다.
@@ -1233,7 +1234,7 @@ poll exit 8, poll 오류 exit, `failed not-isolated`, 기상 때 확인한 종�
    LOCK=$(git rev-parse --git-path dflow-team.lock); o_who=; o_ts=; o_pid=
    { read -r o_who o_ts o_pid < "$LOCK/owner"; } 2>/dev/null || true
    if [ "$o_who" = '<신원>/<host>/lead' ] && [ "$o_pid" = "$LEAD_PID" ]; then
-     set -a; . ./.env; set +a; .claude/skills/dflow-work/scripts/dflow.sh watch --agent "$o_who" --stop || :
+     .claude/skills/dflow-work/scripts/dflow.sh watch --agent "$o_who" --stop || :
    fi
    if [ "$o_who" = '<신원>/<host>/lead' ] && [ "$o_pid" = "$LEAD_PID" ]; then
      rm -f "$(git rev-parse --git-path dflow-team.stop)"

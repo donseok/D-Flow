@@ -154,7 +154,7 @@ describe('/dflow-merge --on-report 와 /dflow-team 자동 머지(2026-09-19)', (
   })
 
   it('팀장은 DFLOW_AUTOMERGE=1 일 때만 --on-report 로 스윕하고, done 결과에서 곧바로 스윕한다', () => {
-    expect(team).toContain('[ "${DFLOW_AUTOMERGE:-}" = 1 ] && echo AUTOMERGE_ON || echo AUTOMERGE_OFF')
+    expect(team).toContain('[ "$(.claude/skills/dflow-work/scripts/dflow.sh env DFLOW_AUTOMERGE)" = 1 ] && echo AUTOMERGE_ON || echo AUTOMERGE_OFF')
     expect(team).toContain('자동 머지(`AUTOMERGE_ON`, 「인자」)면 `--on-report` 하나만 붙여')
     expect(team).toContain('자동 머지(`AUTOMERGE_ON`)면 **먼저 승인 스윕을 곧바로 한다**')
   })

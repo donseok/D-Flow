@@ -38,6 +38,9 @@ usage() {
   profiles               토큰마다 한 줄 JSON(n·prefix·name·email·expires_at·projects·bound·selected). 토큰 값은 내지 않는다
   doctor [--strict]      연결 점검 — 문제(✗)·경고(⚠)마다 원인과 할 일. 끝 줄은 「연결 준비 완료」 또는 「문제 N건 · 경고 M건」.
                          --strict 면 문제가 있을 때 exit 1(없으면 늘 0)
+  env <KEY>              .env 의 값 한 줄(환경의 값이 이긴다. 없으면 빈 줄). 서버·토큰 없이 동작한다.
+                         KEY 는 DFLOW_API_BASE·DFLOW_PROJECT_ID·DFLOW_PROJECT_MAP·DFLOW_AS·DFLOW_AUTOMERGE 뿐 —
+                         토큰(DFLOW_PATS·DFLOW_PAT) 등 그 밖의 KEY 는 exit 2
 exit: 0 성공 / 2 사용법·설정 / 3 인증 / 4 상태충돌 / 5 권한 / 6 네트워크·서버·로컬 환경 / 7 기능꺼짐 / 10 중단됨
       10 = 사람이 D-Flow 에서 작업을 중단했다(409 code=cancelled). 더 진행하지 말고 멈춘다
 EOF
@@ -793,7 +796,22 @@ cmd_doctor() {
   return 0
 }
 
+# .env 의 값 하나를 찍는다. 스킬 지시문은 .env 를 셸로 실행(소싱)하지 않고 이것으로 값을 읽는다 — 앱용 .env 의 줄이
+# 명령으로 돌지 않게. 토큰은 내지 않는다: 허용 목록 밖의 KEY 는 이름도 되풀이하지 않고 거부한다(KEY 자리에 토큰을
+# 잘못 붙여 넣었을 수 있다). 값은 위 자동 로드가 읽은 것이다(환경의 값이 키마다 이긴다).
+cmd_env() {
+  case "${1:-}" in
+    DFLOW_API_BASE|DFLOW_PROJECT_ID|DFLOW_PROJECT_MAP|DFLOW_AS|DFLOW_AUTOMERGE) ;;
+    *) die 2 "env 는 토큰을 내지 않습니다 — 읽을 수 있는 KEY: DFLOW_API_BASE·DFLOW_PROJECT_ID·DFLOW_PROJECT_MAP·DFLOW_AS·DFLOW_AUTOMERGE" ;;
+  esac
+  [ $# -eq 1 ] || die 2 "env 는 KEY 하나만 받습니다 — dflow.sh env <KEY>"
+  eval "_ev=\${$1:-}"
+  printf '%s\n' "$_ev"
+}
+
 # ---- main ----------------------------------------------------------------
+# env 는 서버·토큰을 쓰지 않는다 — curl·jq 점검과 토큰 선택보다 먼저 처리해 그것들이 없어도 돌게 한다.
+if [ "${1:-}" = env ]; then shift; cmd_env "$@"; exit $?; fi
 need curl; need jq
 AS="${DFLOW_AS:-}"; AS_EXACT=1          # .env 의 DFLOW_AS 는 prefix 만
 [ "${1:-}" = "--as" ] && { AS="$2"; AS_EXACT=''; shift 2; }

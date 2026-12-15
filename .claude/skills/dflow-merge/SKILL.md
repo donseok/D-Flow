@@ -27,7 +27,7 @@ description 의 사용법에도 노출하지 않는다. 이 플래그가 있으�
      `git diff --name-only origin/<기본브랜치>...<ref> -- 'docs/tasks/*/state.json'` 로 찾고
      `git show <ref>:<경로>` 로 읽는다. `git show` 에는 glob 을 쓰지 않는다(경로를 해석하지 않는다).
      ```bash
-     set -a; . ./.env; set +a; api=${DFLOW_API_BASE%/}
+     api=$(.claude/skills/dflow-work/scripts/dflow.sh env DFLOW_API_BASE); api=${api%/}
      git fetch origin
      for ref in $(git branch -r --list 'origin/agent/*'); do
        id8=$(printf '%s' "${ref#origin/agent/}" | cut -c1-8)
@@ -78,7 +78,7 @@ description 의 사용법에도 노출하지 않는다. 이 플래그가 있으�
      증적의 `head_sha` 만 뽑는다. 스윕마다 spec 본문을 컨텍스트에 싣지 않기 위해서다. `head_sha` 는 4번의 승인 뒤
      변경 확인에 쓴다.
      ```bash
-     j=$(set -a; . ./.env; set +a; .claude/skills/dflow-work/scripts/dflow.sh show <order 전체 UUID>); echo "show=$?"
+     j=$(.claude/skills/dflow-work/scripts/dflow.sh show <order 전체 UUID>); echo "show=$?"
      printf '%s' "$j" | jq -c '{status: .order.status, last: ([.reports[]? | select(.kind == "completion")] | last | {review_action, review_note, head_sha: .evidence.head_sha})}'
      ```
 2. **판정: approved 만 진행**(`--on-report` 면 승인 대기도): 후보마다 아래 중 하나로 보고한다. 승인 대기나 데이터 없음으로 뭉개지 않는다.
