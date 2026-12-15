@@ -56,7 +56,8 @@ import type { ExportLayout } from '@/components/settings/exportLayout'
 import { latestKeyChange } from '@/lib/settings/history'
 import { todayIn, ymdIn } from '@/lib/domain/calendar'
 import { CalendarSettingsPanel } from '@/components/settings/CalendarSettingsPanel'
-import { HelpBox } from '@/components/settings/help/HelpTopic'
+import { HelpBox, HelpButton, HelpField } from '@/components/settings/help/HelpTopic'
+import type { HelpTopicId } from '@/lib/settings/helpTopics'
 import { TeamPicture } from '@/components/settings/help/TeamPicture'
 import { calendarFieldOf } from '@/lib/settings/calendarField'
 import { createServerClient } from '@/lib/supabase/server'
@@ -156,6 +157,12 @@ async function loadTeams(projectId: string, workspaceId: string) {
 
 /** 탭 제목 — 화면 이름만 낸다(프로젝트 이름은 싣지 않는다 — 레이아웃의 존재 은닉과 같은 이유) */
 export async function generateMetadata() { return { title: t('nav.settings') } }
+/** 용어·분류 카드 → 도움말 주제 */
+const VOCAB_HELP: Readonly<Partial<Record<VocabKey, HelpTopicId>>> = {
+  'attendance.types': 'project.attendance-types', 'meetings.categories': 'project.meeting-categories', 'issues.severities': 'project.issue-severities',
+  'issues.sources': 'project.issue-sources', 'issues.cause_categories': 'project.issue-causes',
+}
+
 export default async function SettingsPage({ params }: { params: Promise<{ projectId: string }> }) {
   const { projectId } = await params
   await requireModulePage({ projectId }, 'settings')   // 스펙 §4.2 1행 — 꺼지면 notFound(), 로더보다 앞(R14)
@@ -341,7 +348,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
         {/* ── 기본 정보 ── */}
         <SectionCard
           searchText="project name description start date end date 프로젝트 이름 설명 기간 마일스톤 키워드"
-          title={t('settings.coreInfoTitle')}
+          title={t('settings.coreInfoTitle')} help="project.core-info"
           icon={Info}
           actions={canMutate && project ? (
             <ProjectInfoEditButton
@@ -353,6 +360,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
             />
           ) : undefined}
         >
+        <HelpBox />
         {workspaceLink && (
           <Link href={`/w/${encodeURIComponent(workspaceLink.slug)}/settings`} className="mb-4 inline-flex text-sm font-medium text-action hover:underline">
             {t('pages.projSettings.wsSettingsLink').replace('{name}', () => nameBeforeWorkspaceWord(workspaceLink.name))}
@@ -374,18 +382,18 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
             <span className="tabular-nums">{project?.end_date ? fmtDate(project.end_date) : t('settings.tbd')}</span>
           </InfoRow>
         </dl>
-        {pc.ok && <div className="mt-6 border-t border-border pt-5">
+        {pc.ok && <HelpField topic="project.milestone" className="mt-6 border-t border-border pt-5">
           <MilestoneKeywordsEditor projectId={projectId} revision={pc.cfg.revision}
             initial={pc.cfg.keys['core.milestone_keywords'].status === 'set' || pc.cfg.keys['core.milestone_keywords'].status === 'default' ? pc.cfg.keys['core.milestone_keywords'].value : []}
             source={pc.cfg.keys['core.milestone_keywords'].status === 'set' ? t('pages.projSettings.source.project') : t('pages.projSettings.source.product')}
             invalidReason={pc.cfg.keys['core.milestone_keywords'].status === 'invalid' ? pc.cfg.keys['core.milestone_keywords'].error : undefined} />
-        </div>}
+        </HelpField>}
         </SectionCard>
       {/* ── WBS 단계 (관리자) — 라벨 배열이 곧 깊이. 축소 검증은 서버 액션이 한다. ── */}
         {isAdmin && labels && (
           <SectionCard
             searchText="core.level_labels 단계 깊이 WBS"
-            title={t('pages.projSettings.levelsTitle')}
+            title={t('pages.projSettings.levelsTitle')} help="project.levels"
             icon={ListTree}
           >
             <p className="-mt-2 mb-4 text-xs leading-5 text-fg-secondary">
@@ -393,20 +401,21 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
             </p>
             {labels.ok
               ? <LevelSettingsManager projectId={projectId} levelLabels={labels.value} revision={revision} />
-              : <ConfigLoadError error={labels.error} keyName={labels.key} kind={labels.kind}
-                isAdmin={canMutate} settingsHref={`/p/${projectId}/settings`} />}
+              : <><HelpBox /><ConfigLoadError error={labels.error} keyName={labels.key} kind={labels.kind}
+                isAdmin={canMutate} settingsHref={`/p/${projectId}/settings`} /></>}
           </SectionCard>
         )}
       {/* ── 추가 축 이름 (관리자) — 단계 이름 곁의 '작업 구조의 이름'. 손상 값도 편집기를 그린다(복구 경로) ── */}
         {isAdmin && extraAxisState && (
-          <SectionCard searchText="core.extra_axis_label 추가 축 업무 분류 WBS" title={t('settings.core.extra_axis_label.label')} icon={ListTree}>
+          <SectionCard searchText="core.extra_axis_label 추가 축 업무 분류 WBS" title={t('settings.core.extra_axis_label.label')} icon={ListTree} help="project.extra-axis">
+            <HelpBox />
             <ExtraAxisLabelEditor key={`axis-${revision}`} projectId={projectId} revision={revision} canEdit={canMutate}
               value={extraAxisState.status === 'set' ? extraAxisState.value : null} invalid={extraAxisState.status === 'invalid'} />
           </SectionCard>
         )}
       {/* ── 대시보드 판정 기준 (관리자) — '임박' 일수·지연 '위험' 건수. 표시·판정 전용 ── */}
         {isAdmin && dueSoonDays && delayedRedCount && (
-          <SectionCard searchText={`dashboard.due_soon_days dashboard.delayed_red_count threshold due soon delayed risk ${t('settings.dashboard.thresholds.title')} ${t('settings.dashboard.due_soon_days.label')} ${t('settings.dashboard.delayed_red_count.label')}`} title={t('settings.dashboard.thresholds.title')} icon={Gauge}>
+          <SectionCard searchText={`dashboard.due_soon_days dashboard.delayed_red_count threshold due soon delayed risk ${t('settings.dashboard.thresholds.title')} ${t('settings.dashboard.due_soon_days.label')} ${t('settings.dashboard.delayed_red_count.label')}`} title={t('settings.dashboard.thresholds.title')} icon={Gauge} help="project.thresholds">
             <p className="-mt-2 mb-4 text-xs leading-5 text-fg-secondary">{t('settings.dashboard.thresholds.intro')}</p>
             <DashboardThresholdsEditor key={`thresholds-${revision}`} projectId={projectId} revision={revision} canEdit={canMutate}
               dueSoonDays={dueSoonDays.ok ? dueSoonDays.value : null} delayedRedCount={delayedRedCount.ok ? delayedRedCount.value : null}
@@ -418,7 +427,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
         {isAdmin && (
           <SectionCard
             searchText="프로젝트 공개 범위 비공개"
-            title={t('settings.privacyTitle')}
+            title={t('settings.privacyTitle')} help="project.privacy"
             icon={Lock}
             actions={<ProjectPrivacyToggle projectId={projectId} isPrivate={Boolean(project?.is_private)} />}
           >
@@ -427,17 +436,19 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
               <strong className="text-fg">{t('settings.privacyDescStrong')}</strong>
               {t('settings.privacyDesc2')}
             </p>
+            <HelpBox />
           </SectionCard>
         )}
       {/* ── WBS 데이터 가져오기 / 내보내기 ── */}
         <SectionCard
         searchText="wbs.excel_profile import export 데이터 가져오기 내보내기"
-        title={t('settings.importExportTitle')}
+        title={t('settings.importExportTitle')} help="project.import-export"
         icon={Upload}
       >
         <p className="-mt-2 mb-4 text-xs leading-5 text-fg-secondary">
           {t('settings.importDesc')}
         </p>
+        <HelpBox />
         <Link href={`/p/${projectId}/import`} className="btn btn-primary">
           <Upload className="h-4 w-4" />
           {t('settings.openImportWizard')}
@@ -460,7 +471,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
       {/* ── AI 어시스턴트 의미검색 색인 ── */}
         <SectionCard
         searchText="ai.enabled 색인 재색인"
-        title={t('settings.assistantTitle')}
+        title={t('settings.assistantTitle')} help="project.assistant-index"
         icon={Sparkles}
         actions={
           // 좁은 화면(390)에서 카드 머리 actions 는 줄어들지 않아(shrink-0) 폭을 여기서 묶고 줄바꿈한다
@@ -478,6 +489,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
             {t('settings.assistantDesc3')}
           </span>
         </p>
+        <HelpBox />
         </SectionCard>
       {/* ── 서버 LLM 설정 (슈퍼유저 전용) ── */}
         {isSuperuser && llm && (
@@ -507,7 +519,8 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
         {/* ════ 모듈·메뉴 ════ */}
         <div id="project-modules" className="scroll-mt-24 space-y-5">
         <div>
-        <SectionCard searchText="modules.enabled 모듈 메뉴 views.default 작업 계획 기본 보기" title={t('pages.projSettings.nav.modules')} icon={LayoutList}>
+        <SectionCard searchText="modules.enabled 모듈 메뉴 views.default 작업 계획 기본 보기" title={t('pages.projSettings.nav.modules')} icon={LayoutList} help="project.modules">
+          <HelpBox />
           {pc.ok && workspaceModules ? (() => {
             const enabled = pc.cfg.keys['modules.enabled']
             const allowed = workspaceModules.keys['modules.allowed']
@@ -526,12 +539,12 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
                 options={MODULES.filter(m => PROJECT_TOGGLABLE.has(m.id)).map(m => ({ id: m.id, label: t(MODULE_LABEL_KEY[m.id]),
                   allowed: allowedIds.includes(m.id), available: m.envAvailable() }))} />
               {/* 작업 계획 기본 보기(views.default — SP3b UI-3 과제 7) — 같은 '모듈·메뉴' 범주 안 구역 */}
-              <section aria-labelledby="project-views-default" data-settings-search="views.default 작업 계획 기본 보기 표 간트 보드" className="mt-8 border-t border-border pt-6">
-                <h4 id="project-views-default" className="mb-3 text-sm font-semibold text-fg">{t('settings.views.default.label')}</h4>
+              <HelpField as="section" topic="project.views-default" aria-labelledby="project-views-default" data-settings-search="views.default 작업 계획 기본 보기 표 간트 보드" className="mt-8 border-t border-border pt-6">
+                <div className="mb-3 flex items-center gap-2"><h4 id="project-views-default" className="text-sm font-semibold text-fg">{t('settings.views.default.label')}</h4><HelpButton /></div>
                 <ViewsDefaultEditor projectId={projectId} revision={pc.cfg.revision} kanbanOn={kanbanOn} labelledBy="project-views-default"
                   initial={pc.cfg.keys['views.default'].status === 'set' || pc.cfg.keys['views.default'].status === 'default' ? pc.cfg.keys['views.default'].value : null}
                   invalidReason={pc.cfg.keys['views.default'].status === 'invalid' ? pc.cfg.keys['views.default'].error : undefined} />
-              </section>
+              </HelpField>
             </>
           })() : workspaceModulesError ? <ConfigLoadError error={workspaceModulesError} /> : null}
         </SectionCard>
@@ -587,12 +600,13 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
         {isAdmin && pc.ok && (
           <SectionCard
             searchText="업무영역 주간보고 영역 담당 팀 weekly areas"
-            title={t('pages.projSettings.areasTitle')}
+            title={t('pages.projSettings.areasTitle')} help="project.weekly-areas"
             icon={ListTree}
           >
             <p className="-mt-2 mb-4 text-xs leading-5 text-fg-secondary">
               {t('pages.projSettings.areasDesc')}
             </p>
+            <HelpBox />
             {teams.ok ? (
               <ProjectAreasManager
                 projectId={projectId}
@@ -606,26 +620,28 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
           </SectionCard>
         )}
           {isAdmin && pc.ok && issuesGate.ok && (
-            <SectionCard searchText="issue areas code prefix pattern counter" title={t('settings.issueAreas.title')} icon={ListTree}>
+            <SectionCard searchText="issue areas code prefix pattern counter" title={t('settings.issueAreas.title')} icon={ListTree} help="project.issue-areas">
               <p className="-mt-2 mb-4 text-xs leading-5 text-fg-secondary">{t('settings.issueAreas.desc')}</p>
+              <HelpBox />
               {teams.ok ? <ProjectAreasManager projectId={projectId} kind="issue_area" areas={pc.cfg.areas.issue_area} teamOptions={areaTeamOptions(teams.visible, pc.cfg.teams, pc.cfg.areas.issue_area)} /> : <p role="alert" className="text-sm text-danger">{ERR_TEAMS_UI}</p>}
             </SectionCard>
           )}
         </div>
         {isAdmin && pc.ok && issuesGate.ok && <div id="project-issues" className="scroll-mt-24 space-y-5">
-          <SectionCard searchText="issues.id_policy issue code analysis policy" title={t('settings.issues.policy.title')} icon={LayoutList}>
+          <SectionCard searchText="issues.id_policy issue code analysis policy" title={t('settings.issues.policy.title')} icon={LayoutList} help="project.issue-code">
             <p className="mb-4 text-xs leading-5 text-fg-secondary">{t('settings.issues.id_policy.desc')}</p>
-            {issuePolicy?.ok && issueAnalysis?.ok && issueYear !== null ? <IssuePolicyEditor key={`${projectId}-${revision}`} projectId={projectId} policy={issuePolicy.value as IdPolicy} revision={revision} areas={pc.cfg.areas.issue_area} year={issueYear} canEdit={canMutate} analysis={issueAnalysis.value as IssueAnalysisSetting} analysisEnabled={analysisState === 'on'} /> : <ConfigStateNotice kind="unavailable" />}
+            {issuePolicy?.ok && issueAnalysis?.ok && issueYear !== null ? <IssuePolicyEditor key={`${projectId}-${revision}`} projectId={projectId} policy={issuePolicy.value as IdPolicy} revision={revision} areas={pc.cfg.areas.issue_area} year={issueYear} canEdit={canMutate} analysis={issueAnalysis.value as IssueAnalysisSetting} analysisEnabled={analysisState === 'on'} /> : <><HelpBox /><ConfigStateNotice kind="unavailable" /></>}
           </SectionCard>
         </div>}
 
         {isAdmin && pc.ok && minutesGate.ok && attachmentPolicy && <div id="project-minutes" className="scroll-mt-24 space-y-5">
-          <SectionCard searchText="minutes.attachments 회의록 첨부 정책 용량 개수 형식 미리보기 attachment" title={t('settings.minutes.attachments.label')} icon={Paperclip}>
+          <SectionCard searchText="minutes.attachments 회의록 첨부 정책 용량 개수 형식 미리보기 attachment" title={t('settings.minutes.attachments.label')} icon={Paperclip} help="project.attachments">
             <p className="-mt-2 mb-4 text-xs leading-5 text-fg-secondary">{t('settings.minutes.attachments.desc')}</p>
+            <HelpBox />
             <AttachmentPolicyEditor key={`${projectId}-${revision}`} scope={{ projectId }} revision={revision} canEdit={canMutate}
               policy={attachmentPolicy.ok ? attachmentPolicy.value as AttachmentPolicy : null} invalid={!attachmentPolicy.ok} />
           </SectionCard>
-          {autoFile && <SectionCard searchText="minutes.auto_file_by_path 회의록 외부 업로드 폴더 자동 정리 편철 folder path upload" title={t('settings.minutes.auto_file_by_path.label')} icon={FolderInput}>
+          {autoFile && <SectionCard searchText="minutes.auto_file_by_path 회의록 외부 업로드 폴더 자동 정리 편철 folder path upload" title={t('settings.minutes.auto_file_by_path.label')} icon={FolderInput} help="project.auto-file">
             <p className="-mt-2 mb-4 text-xs leading-5 text-fg-secondary">{t('settings.minutes.auto_file_by_path.desc')}</p>
             <MinutesAutoFileEditor key={`${projectId}-${revision}`} projectId={projectId} revision={revision} canEdit={canMutate}
               value={autoFile.ok ? autoFile.value as boolean : null} invalid={!autoFile.ok} />
@@ -636,7 +652,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
           {vocabKeys.map(key => {
             const st = pc.cfg.keys[key]
             const ok = st.status === 'set' || st.status === 'default'
-            return <SectionCard key={key} searchText={`${key} 용어 분류 어휘 vocabulary ${t(`settings.${key}.label` as DictKey)}`} title={t(`settings.${key}.label` as DictKey)} icon={LayoutList}>
+            return <SectionCard key={key} searchText={`${key} 용어 분류 어휘 vocabulary ${t(`settings.${key}.label` as DictKey)}`} title={t(`settings.${key}.label` as DictKey)} icon={LayoutList} help={VOCAB_HELP[key]}>
               <p className="-mt-2 mb-4 text-xs leading-5 text-fg-secondary">{t(`settings.${key}.desc` as DictKey)}</p>
               <VocabEditor key={`${projectId}-${key}-${revision}`} projectId={projectId} vocabKey={key} revision={revision} canEdit={canMutate}
                 value={ok ? (st.value as readonly VocabEntry[]) : null} invalid={!ok} />
@@ -645,8 +661,9 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
         </div>}
 
         {isAdmin && pc.ok && formKinds && <div id="project-forms" className="scroll-mt-24 space-y-5">
-          <SectionCard searchText="forms 양식 템플릿 보고서 pptx xlsx 업로드 매핑 자리표시자" title={t('pages.projSettings.formsTitle')} icon={Upload}>
+          <SectionCard searchText="forms 양식 템플릿 보고서 pptx xlsx 업로드 매핑 자리표시자" title={t('pages.projSettings.formsTitle')} icon={Upload} help="project.forms">
             <p className="-mt-2 mb-4 text-xs leading-5 text-fg-secondary">{t('pages.projSettings.formsDesc')}</p>
+            <HelpBox />
             {/* revision 을 key 에 넣지 않는다 — 넣으면 활성화·업로드 뒤 router.refresh() 가 새 revision 을 가져오는 순간 remount 돼
                 "등록하고 활성화했습니다 … 슬라이드 N 의 표를 연결했습니다" 알림이 사라진다. revision 동기화는 컴포넌트 안에서 한다. */}
             <FormTemplatesManager key={projectId} projectId={projectId} revision={revision} canEdit={canMutate} kinds={formKinds} />
@@ -654,12 +671,13 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
         </div>}
 
         {isAdmin && pc.ok && fieldStates && <div id="project-fields" className="scroll-mt-24 space-y-5">
-          <SectionCard searchText="fields.wbs_item fields.issue fields.weekly_row 추가 필드 custom fields" title={t('pages.projSettings.nav.fields')} icon={LayoutList}>
+          <SectionCard searchText="fields.wbs_item fields.issue fields.weekly_row 추가 필드 custom fields" title={t('pages.projSettings.nav.fields')} icon={LayoutList} help="project.custom-fields">
+            <HelpBox />
             {fieldModules[2] === 'on' && (() => {
               const columns = pick(pc.cfg, 'weekly.columns')
-              return <div className="mb-6 space-y-3"><h3 className="font-semibold">{t('settings.weekly.columns.label')}</h3>
+              return <HelpField topic="project.weekly-columns" className="mb-6 space-y-3"><div className="flex items-center gap-2"><h3 className="font-semibold">{t('settings.weekly.columns.label')}</h3><HelpButton /></div>
                 <WeeklyColumnsEditor key={`weekly-columns-${revision}`} projectId={projectId} value={columns.ok ? columns.value : null} revision={revision} canEdit={canMutate} />
-              </div>
+              </HelpField>
             })()}
             <CustomFieldsSettings key={`${projectId}-fields-${revision}`} projectId={projectId} states={fieldStates} revision={revision} canEdit={canMutate} />
           </SectionCard>
@@ -672,7 +690,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
           const key = 'workflow.issue_statuses' as const
           const st = pc.cfg.keys[key]
           const ok = st.status === 'set' || st.status === 'default'
-          return <SectionCard searchText={`${key} 이슈 상태 범주 업무 흐름 workflow status ${t('settings.workflow.issue_statuses.label')}`} title={t('settings.workflow.issue_statuses.label')} icon={LayoutList}>
+          return <SectionCard searchText={`${key} 이슈 상태 범주 업무 흐름 workflow status ${t('settings.workflow.issue_statuses.label')}`} title={t('settings.workflow.issue_statuses.label')} icon={LayoutList} help="project.issue-statuses">
             <p className="-mt-2 mb-4 text-xs leading-5 text-fg-secondary">{t('settings.workflow.issue_statuses.desc')}</p>
             <VocabEditor key={`${projectId}-${key}-${revision}`} projectId={projectId} vocabKey={key} revision={revision} canEdit={canMutate}
               value={ok ? (st.value as readonly VocabEntry[]) : null} invalid={!ok} />
@@ -687,16 +705,17 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
           return <SectionCard searchText={`workflow.wbs_stage_labels workflow.approval_steps workflow.approval_distinct_approvers workflow.predecessor_gate 승인 단계 선행 ${t('settings.workflow.wbsTitle')}`} title={t('settings.workflow.wbsTitle')} icon={LayoutList}>
             <p className="-mt-2 mb-4 text-xs leading-5 text-fg-secondary">{t('settings.workflow.wbsDesc')}</p>
             <div className="space-y-5">
-              <div className="space-y-2">
-                <p className="text-sm font-semibold text-fg">{t('settings.workflow.wbs_stage_labels.label')}</p>
+              <HelpField topic="project.stage-labels" className="space-y-2">
+                <div className="flex items-center gap-2"><p className="text-sm font-semibold text-fg">{t('settings.workflow.wbs_stage_labels.label')}</p><HelpButton /></div>
+                <HelpBox />
                 <StageLabelsEditor key={`labels-${revision}`} projectId={projectId} value={st('workflow.wbs_stage_labels')} revision={revision} canEdit={canMutate}
                   invalid={st('workflow.wbs_stage_labels') === null} />
-              </div>
-              <div className="space-y-2 border-t border-border pt-4">
-                <p className="text-sm font-semibold text-fg">{t('settings.workflow.approval_steps.label')}</p>
+              </HelpField>
+              <HelpField topic="project.approval-steps" className="space-y-2 border-t border-border pt-4">
+                <div className="flex items-center gap-2"><p className="text-sm font-semibold text-fg">{t('settings.workflow.approval_steps.label')}</p><HelpButton /></div>
                 <ApprovalStepsEditor key={`steps-${revision}`} projectId={projectId} steps={st('workflow.approval_steps')} distinct={st('workflow.approval_distinct_approvers')}
                   gate={st('workflow.predecessor_gate')} revision={revision} canEdit={canMutate} />
-              </div>
+              </HelpField>
             </div>
           </SectionCard>
         })()}
@@ -718,16 +737,17 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
         </p>
         {/* 개발 워크플로 크레딧(스펙 2026-09-15 §5.1) — 설정 조회 실패면 그리지 않는다(잘못된 초기값으로 저장하면 표를 덮는다). */}
         {credits && (
-          <div className="mt-4 space-y-1 border-t border-border pt-4">
-            <p className="text-sm font-semibold text-fg">{t('settings.creditsTitle')}</p>
+          <HelpField topic="project.stage-credits" className="mt-4 space-y-1 border-t border-border pt-4">
+            <div className="flex items-center gap-2"><p className="text-sm font-semibold text-fg">{t('settings.creditsTitle')}</p><HelpButton /></div>
             <p className="text-xs leading-5 text-fg-secondary">{t('settings.creditsDesc')}</p>
+            <HelpBox />
             {/* agents 가 꺼져도 크레딧 편집기는 남는다 — 다시 켤 때 쓸 값이다(스펙 §4.4, 정본 §3.3.1) */}
             {!agentsOn && <p className="text-xs leading-5 text-pending">{t('settings.agentsModuleOff')}</p>}
             {credits.ok
               ? <StageCreditSlider projectId={projectId} initial={credits.value} initialPolicy={creditPolicy?.ok ? creditPolicy.value : null} editable={canMutate} revision={revision} />
               : <ConfigLoadError error={credits.error} keyName={credits.key} kind={credits.kind}
                 isAdmin={canMutate} settingsHref={`/p/${projectId}/settings`} />}
-          </div>
+          </HelpField>
         )}
         </SectionCard>
       {/* ── 프로젝트 상태 관리 (시각 전용) ── */}

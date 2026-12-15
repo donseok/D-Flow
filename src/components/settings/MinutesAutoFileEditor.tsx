@@ -4,6 +4,7 @@
 // 이후 업로드부터 적용되고 이미 편철된 회의록은 옮기지 않는다. 저장 흐름은 추가 축 이름 편집기와 같다(useSettingsCommand).
 import { useState } from 'react'
 import { useLocale } from '@/components/providers/LocaleProvider'
+import { HelpBox, useHelpDescription } from './help/HelpTopic'
 import { useSettingsCommand } from './useSettingsCommand'
 
 const KEY = 'minutes.auto_file_by_path'
@@ -17,6 +18,7 @@ export function MinutesAutoFileEditor({ projectId, value, revision, canEdit, inv
   invalid?: boolean
 }) {
   const { t } = useLocale()
+  const describedBy = useHelpDescription()
   const [baseline, setBaseline] = useState(value ?? true)
   const [draft, setDraft] = useState(value ?? true)
   // 손상된 값은 그대로 두지 않는다 — 같은 값이어도 다시 저장해 고칠 수 있게 한다
@@ -28,10 +30,11 @@ export function MinutesAutoFileEditor({ projectId, value, revision, canEdit, inv
 
   return (
     <div data-minutes-auto-file className="space-y-2">
+      <HelpBox />
       {invalid && !repaired && <p role="alert" className="text-xs text-danger">{t('settings.minutes.auto_file_by_path.invalid')}</p>}
       <div className="flex items-center gap-2 rounded-(--radius-control) bg-surface-subtle p-2">
         <span className="min-w-0 flex-1 text-sm text-fg">{t('settings.minutes.auto_file_by_path.switch')}</span>
-        <button type="button" role="switch" aria-checked={draft} aria-label={t('settings.minutes.auto_file_by_path.label')} disabled={locked}
+        <button type="button" role="switch" aria-checked={draft} aria-label={t('settings.minutes.auto_file_by_path.label')} aria-describedby={describedBy} disabled={locked}
           onClick={() => { setDraft(!draft); cmd.clear() }}
           className={`shrink-0 rounded-full px-3 py-1 text-meta font-semibold ${draft ? 'bg-action text-action-fg' : 'bg-surface text-fg-secondary ring-1 ring-border'}`}>
           {t(draft ? 'settings.minutes.auto_file_by_path.on' : 'settings.minutes.auto_file_by_path.off')}

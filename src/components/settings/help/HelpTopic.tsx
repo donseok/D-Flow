@@ -24,6 +24,12 @@ export function HelpField({ topic, as: Tag = 'div', className = '', children, ..
   return <Tag {...rest as object} data-help-topic={topic} className={`${styles.topic} ${className}`}><HelpScope topic={topic}>{children}</HelpScope></Tag>
 }
 
+/** 이 설정의 설명을 가리키는 id — 입력이나 묶음의 aria-describedby 에 넣는다. 주제 밖(단독 렌더)이면 없다 */
+export function useHelpDescription(): string | undefined {
+  const scope = useContext(ScopeContext)
+  return scope ? helpBodyId(scope.topic) : undefined
+}
+
 function HelpMarker() {
   const scope = useContext(ScopeContext)
   const { active } = useContext(HelpPanelContext)

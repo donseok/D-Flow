@@ -12,6 +12,7 @@ import {
   COUNTS_AS, ISSUE_CATEGORIES, RESERVED_SOURCE, VOCAB_CODE_RE, VOCAB_COLORS, VOCAB_COLOR_CLASS, activeVocab, defaultVocab, parseVocab, vocabChangeError,
   vocabLabel, type VocabEntry, type VocabKey,
 } from '@/lib/settings/vocab'
+import { HelpBox } from './help/HelpTopic'
 import { useLocale } from '@/components/providers/LocaleProvider'
 
 /** 편집 행 — 저장 값의 모든 필드를 느슨하게 들고 있다가 저장 때 키의 모양으로 다시 짠다(순서 = sort·rank) */
@@ -175,6 +176,7 @@ export function VocabEditor({ projectId, vocabKey, value, invalid = false, revis
   const label = (code: string) => vocabLabel(vocabKey, rows as unknown as VocabEntry[], code, t)
 
   return <div className="space-y-3" data-vocab-editor={vocabKey}>
+    <HelpBox />
     {invalid && !repaired && <p role="alert" className="rounded-lg bg-danger-weak px-3 py-2 text-sm text-danger">{tr('settings.vocab.invalid')}</p>}
     {/* relative — 머리의 sr-only(절대 위치) 칸이 이 스크롤 상자를 빠져나가 문서 폭을 밀지 않게(390 실측) */}
     <div className="relative overflow-x-auto">

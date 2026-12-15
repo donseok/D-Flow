@@ -2,6 +2,7 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { getSettingsCommandOutcome, updateProjectSettings, type SettingsPatch, type SettingsCommandResult } from '@/app/actions/settings'
+import { HelpBox } from './help/HelpTopic'
 import { newUuid } from '@/lib/domain/uuid'
 import { activeIssueAreas, type IssueAreaRef } from '@/lib/domain/issueAreas'
 import { codeExample, parseIdPolicy, type IdPolicy } from '@/lib/issues/idPolicy'
@@ -61,6 +62,7 @@ export function IssuePolicyEditor({ projectId, policy, revision, areas, year, ca
   }
   function change<K extends keyof IdPolicy>(key: K, value: IdPolicy[K]) { setDraft(previous => ({ ...previous, [key]: value })); setError(''); setNotice('') }
   return <div className="space-y-4" data-issue-policy-editor>
+    <HelpBox />
     <div className="grid gap-3 sm:grid-cols-2">
       <label className="flex flex-col gap-1 text-xs text-fg-secondary">{labels.prefix}<input aria-label={labels.prefix} className="app-input" value={draft.prefix} disabled={!canEdit || pending || !!uncertainPatch} maxLength={8} onChange={e => change('prefix', e.target.value)} /></label>
       <label className="flex flex-col gap-1 text-xs text-fg-secondary">{labels.pattern}<input aria-label={labels.pattern} className="app-input" value={draft.pattern} disabled={!canEdit || pending || !!uncertainPatch} onChange={e => change('pattern', e.target.value)} /></label>

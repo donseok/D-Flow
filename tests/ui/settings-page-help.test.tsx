@@ -1,0 +1,77 @@
+// @vitest-environment jsdom
+// 설정 화면의 도움말 배선(스펙 2026-12-16) — 관리자가 보는 화면을 통째로 그려 주제가 빠짐없이, 한 번씩, 물음표·설명 자리와 함께 있는지 본다.
+// 편집기는 mock 하지 않는다(도움말 자리가 편집기 안에 있는 것이 많다). 데이터 조회만 막는다.
+import type { ReactElement, ReactNode } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { makeAdminActor } from '../fixtures/actor'
+import { makeProjectConfig } from '../helpers/projectConfigFixture'
+import { HELP_TOPICS, helpBodyId, type HelpTopicId } from '@/lib/settings/helpTopics'
+
+vi.mock('server-only', () => ({}))
+vi.mock('@/lib/teams/source', async () => (await import('../helpers/teams-source-mock')).teamsSourceMock())
+vi.mock('@/lib/data/projectSetup', () => ({ loadProjectSetupSteps: vi.fn(async () => null) }))
+vi.mock('@/lib/authz', () => ({ getActorForView: vi.fn(async () => makeAdminActor('p1')), getActorViewState: async () => ({ actor: makeAdminActor('p1'), degraded: false }) }))
+vi.mock('@/lib/authz/visibility', () => ({ getHiddenProjectIds: async () => new Set<string>() }))
+vi.mock('@/lib/data/wbs', () => ({ getComputedWbs: vi.fn(async () => ({ items: [], holidays: [] })) }))
+vi.mock('@/app/actions/project', () => ({ listProjects: vi.fn(async () => [{ id: 'p1', name: 'Acme', start_date: null, end_date: null }]), setBaseDate: vi.fn() }))
+vi.mock('@/app/actions/llmConfig', () => ({ getLlmConfig: vi.fn(async () => ({ error: 'x' })) }))
+vi.mock('@/app/actions/settings', () => ({ listSettingsHistory: vi.fn(async () => ({ ok: true, rows: [], nextBefore: null })) }))
+vi.mock('@/app/actions/settingsPreview', () => ({}))
+vi.mock('@/app/actions/projectTeams', () => ({}))
+vi.mock('@/app/actions/projectAreas', () => ({}))
+vi.mock('@/app/actions/vocab', () => ({}))
+vi.mock('@/app/actions/forms', () => ({}))
+vi.mock('@/app/actions/assistant', () => ({}))
+vi.mock('@/lib/settings/projectConfig', () => ({ getProjectConfig: vi.fn(async () => makeProjectConfig({ 'core.level_labels': ['P'] }, { projectId: 'p1', workspaceId: 'ws-1' })) }))
+vi.mock('@/lib/settings/workspaceConfig', () => ({ getWorkspaceConfig: vi.fn(async () => ({ keys: { 'modules.allowed': { status: 'set', value: ['agents'] } } })) }))
+vi.mock('@/lib/settings/workspaceLinks', () => ({ manageableWorkspaceLinks: vi.fn(async () => []) }))
+vi.mock('@/lib/ai/health', () => ({ assistantIndexStatus: vi.fn(async () => ({ freshness: 'disabled', indexed: 0 })) }))
+vi.mock('@/lib/supabase/server', () => {
+  const q: Record<string, unknown> = {}
+  for (const m of ['select', 'eq', 'in']) q[m] = () => q
+  q.order = async () => ({ data: [], error: null })
+  return { createServerClient: vi.fn(async () => ({ from: () => q })) }
+})
+vi.mock('next/navigation', () => ({ redirect: vi.fn(() => { throw new Error('NEXT_REDIRECT') }), useRouter: () => ({ refresh: vi.fn() }) }))
+vi.mock('next/link', () => ({ default: ({ children }: { children: ReactNode }) => children }))
+vi.mock('@/components/app/ProjectPageShell', () => ({ ProjectPageShell: ({ children }: { children: ReactNode }) => children }))
+
+import { getProjectConfig } from '@/lib/settings/projectConfig'
+import { ToastProvider } from '@/components/ui/Toast'
+import ProjectSettingsPage from '@/app/(app)/p/[projectId]/settings/page'
+
+const dom = (ui: ReactElement) => { const d = document.createElement('div'); d.innerHTML = renderToStaticMarkup(<ToastProvider>{ui}</ToastProvider>); return d }
+const idsOf = (scope: 'project' | 'workspace') => (Object.keys(HELP_TOPICS) as HelpTopicId[]).filter((id) => id.startsWith(`${scope}.`)).sort()
+/** 주제마다 하나씩 — 표식·물음표·설명 자리. 물음표와 설명은 그 주제의 것이어야 한다(안쪽 주제의 것을 세지 않는다) */
+function wired(root: HTMLElement) {
+  const own = (el: Element, sel: string) => [...el.querySelectorAll(sel)].filter((x) => x.closest('[data-help-topic]') === el)
+  return [...root.querySelectorAll<HTMLElement>('[data-help-topic]')].map((el) => {
+    const id = el.dataset.helpTopic as HelpTopicId
+    expect(own(el, '[data-help-button]'), `${id} 의 물음표`).toHaveLength(1)
+    expect(own(el, '[data-help-box]').map((b) => b.id), `${id} 의 설명 자리`).toEqual([helpBodyId(id)])
+    expect(own(el, 'h1 [data-help-button], h2 [data-help-button], h3 [data-help-button], label [data-help-button], legend [data-help-button]'), `${id} — 이름 요소 안의 단추`).toHaveLength(0)
+    return id
+  }).sort()
+}
+/** aria-describedby 가 도움말을 가리키면 그 요소가 있어야 한다 */
+function describedByResolves(root: HTMLElement) {
+  for (const el of root.querySelectorAll('[aria-describedby]'))
+    for (const id of el.getAttribute('aria-describedby')!.split(' ').filter((x) => x.startsWith('help-'))) expect(root.querySelector(`[id="${id}"]`), id).not.toBeNull()
+}
+
+beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => {}) })
+
+describe('프로젝트 설정', () => {
+  it('관리자 화면에 프로젝트 주제가 빠짐없이 한 번씩 있다', async () => {
+    const root = dom(await ProjectSettingsPage({ params: Promise.resolve({ projectId: 'p1' }) }) as ReactElement)
+    expect(wired(root)).toEqual(idsOf('project'))
+    describedByResolves(root)
+  })
+  it('설정 값이 손상돼 편집기 대신 안내가 나와도 설명 자리는 있다 — 옆 칸이 비지 않는다', async () => {
+    vi.mocked(getProjectConfig).mockResolvedValueOnce(makeProjectConfig({ 'core.level_labels': 5, 'issues.id_policy': 'bad', 'workflow.stage_credits': 'bad', 'views.default': 1 }, { projectId: 'p1', workspaceId: 'ws-1' }))
+    const root = dom(await ProjectSettingsPage({ params: Promise.resolve({ projectId: 'p1' }) }) as ReactElement)
+    expect(root.querySelector('[data-level-label]')).toBeNull()
+    expect(wired(root)).toEqual(idsOf('project'))
+  })
+})

@@ -12,6 +12,7 @@ import { LEVEL_LABEL_MAX_CHARS, LEVEL_LABELS_MAX } from '@/lib/domain/levelSetti
 import { ConfigStateNotice } from './ConfigStateNotice'
 import { ConflictCompare } from './ConflictCompare'
 import { SettingsSaveBar } from './SettingsSaveBar'
+import { HelpBox } from './help/HelpTopic'
 import { useLocale } from '@/components/providers/LocaleProvider'
 
 export function messageOf(r: SettingsCommandResult): string | null {
@@ -80,6 +81,7 @@ export function LevelSettingsManager({ projectId, levelLabels, revision }: {
 
   return (
     <div className="space-y-2">
+      <HelpBox />
       <ol className="space-y-1.5">
         {labels.map((label, i) => (
           <li key={i} className="flex items-center gap-2">

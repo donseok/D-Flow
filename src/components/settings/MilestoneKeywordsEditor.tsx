@@ -7,6 +7,7 @@ import { newUuid } from '@/lib/domain/uuid'
 import { ConflictCompare } from './ConflictCompare'
 import { SettingsSaveBar } from './SettingsSaveBar'
 import { ConfigStateNotice } from './ConfigStateNotice'
+import { HelpBox, HelpButton, useHelpDescription } from './help/HelpTopic'
 import { useLocale } from '@/components/providers/LocaleProvider'
 
 const lines = (text: string) => text.split(/\r?\n/).map(value => value.trim()).filter(Boolean)
@@ -16,6 +17,7 @@ export function MilestoneKeywordsEditor({ projectId, revision, initial, source, 
   projectId: string; revision: number; initial: string[]; source: string; invalidReason?: string;
 }) {
   const { t } = useLocale()
+  const describedBy = useHelpDescription()
   const router = useRouter()
   const [text, setText] = useState(() => display(initial))
   const [baseline, setBaseline] = useState(() => display(initial))
@@ -78,13 +80,14 @@ export function MilestoneKeywordsEditor({ projectId, revision, initial, source, 
 
   return <div className="space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <label htmlFor="milestone-keywords" className="text-sm font-semibold text-fg">{t('settings.core.milestone_keywords.label')}</label>
+      <span className="flex items-center gap-2"><label htmlFor="milestone-keywords" className="text-sm font-semibold text-fg">{t('settings.core.milestone_keywords.label')}</label><HelpButton /></span>
       <span className="text-xs text-fg-muted">{repair ? t('settings.notify.policy.corrupted') : source} {t('settings.appliesNowSuffix')}</span>
     </div>
     <p className="text-xs text-fg-secondary">{t('settings.milestoneKw.desc')}</p>
+    <HelpBox />
     {repair && <ConfigStateNotice kind="invalid" keyName="core.milestone_keywords" message={invalidReason}
       isAdmin settingsHref="#milestone-keywords" />}
-    <textarea id="milestone-keywords" className="app-textarea min-h-28 w-full text-sm" value={text}
+    <textarea id="milestone-keywords" className="app-textarea min-h-28 w-full text-sm" value={text} aria-describedby={describedBy}
       disabled={pending || !!uncertainPatch} onChange={event => { setText(event.target.value); setReviewing(false); setError(null); setFieldError(null); setNotice(null) }} placeholder={t('settings.milestoneKw.placeholder')} />
     {fieldError && <ConfigStateNotice kind="field" message={fieldError} />}
     <p className="text-meta text-fg-muted">{t('settings.milestoneKw.lowercase')}</p>

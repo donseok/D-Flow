@@ -4,6 +4,7 @@ import { ConfigStateNotice } from './ConfigStateNotice'
 import { SettingsSaveBar } from './SettingsSaveBar'
 import { useSettingItemCommand } from './useSettingItemCommand'
 import { DEFAULT_VIEWS, parseViewsDefault, type ViewsDefault, type WbsView } from '@/lib/wbs/view'
+import { HelpBox, useHelpDescription } from './help/HelpTopic'
 import { useLocale } from '@/components/providers/LocaleProvider'
 import type { DictKey } from '@/lib/i18n/dict'
 
@@ -26,6 +27,7 @@ export function ViewsDefaultEditor({ projectId, revision, initial, invalidReason
 }) {
   const { t } = useLocale()
   const c = useSettingItemCommand<ViewsDefault>({ scope: { projectId }, key: 'views.default', revision, initial, empty: DEFAULT_VIEWS, fromLatest })
+  const helpId = useHelpDescription()
   const errId = useId(), descBase = useId(), offId = useId()
   const refs = useRef<(HTMLButtonElement | null)[]>([])
   const blocked = (v: WbsView) => v === 'board' && !kanbanOn
@@ -42,8 +44,9 @@ export function ViewsDefaultEditor({ projectId, revision, initial, invalidReason
   }
   const boardWanted = c.draft.wbs === 'board' && !kanbanOn            // 저장값 보드 + 칸반 꺼짐 — 그대로는 저장하지 않는다(서버가 거부한다)
   return <div className="space-y-3">
+    <HelpBox />
     {invalidReason && c.needsRepair && <ConfigStateNotice kind="invalid" keyName="views.default" message={invalidReason} isAdmin settingsHref="#project-modules" />}
-    <div role="radiogroup" aria-labelledby={labelledBy} aria-label={labelledBy ? undefined : t('settings.views.default.label')} aria-invalid={c.fieldError ? true : undefined} aria-describedby={c.fieldError ? errId : undefined}
+    <div role="radiogroup" aria-labelledby={labelledBy} aria-label={labelledBy ? undefined : t('settings.views.default.label')} aria-invalid={c.fieldError ? true : undefined} aria-describedby={[c.fieldError ? errId : null, helpId].filter(Boolean).join(' ') || undefined}
       className="grid gap-2 sm:grid-cols-3">
       {OPTIONS.map((o, i) => {
         const on = c.draft.wbs === o.value

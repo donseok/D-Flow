@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { CalendarClock, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { useToast } from '@/components/ui/Toast'
 import { setBaseDate, addHoliday, removeHoliday } from '@/app/actions/project'
+import { HelpBox, HelpButton, HelpField } from './help/HelpTopic'
 import { useLocale } from '@/components/providers/LocaleProvider'
 import type { HolidayRow } from '@/lib/calendar/load'
 
@@ -46,13 +47,14 @@ export function ScheduleManager({
   return (
     <div className="space-y-6">
       {/* 공정율 기준일 */}
-      <div>
+      <HelpField topic="project.base-date">
         <div className="flex items-center gap-2 text-sm font-semibold text-fg">
-          <CalendarClock className="h-4 w-4 text-action" />{t('settings.baseDateHeading')}
+          <CalendarClock className="h-4 w-4 text-action" />{t('settings.baseDateHeading')}<HelpButton />
         </div>
         <p className="mt-1 text-xs leading-5 text-fg-secondary">
           {t('settings.baseDateDesc1')}<strong className="text-fg">{t('settings.baseDateDescStrong')}</strong>{t('settings.baseDateDesc2')}
         </p>
+        <HelpBox />
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <span className={`chip ${baseDate ? 'bg-pending-weak text-warning' : 'bg-action-soft text-action'}`}>
             {baseDate ? `${t('settings.manualFixed')} · ${baseDate}` : t('settings.autoTodayChip')}
@@ -67,14 +69,15 @@ export function ScheduleManager({
             </>
           )}
         </div>
-      </div>
+      </HelpField>
 
       {/* 날짜 예외 — 휴무·근무 */}
-      <div className="border-t border-border pt-5">
-        <div className="text-sm font-semibold text-fg">{t('settings.holidaysHeading')}</div>
+      <HelpField topic="project.date-exceptions" className="border-t border-border pt-5">
+        <div className="flex items-center gap-2 text-sm font-semibold text-fg">{t('settings.holidaysHeading')}<HelpButton /></div>
         <p className="mt-1 text-xs leading-5 text-fg-secondary">{t('settings.holidaysDesc')} {t('settings.holidaysTotalPrefix')}{sorted.length}{t('settings.holidaysTotalSuffix')}</p>
         <p className="mt-1 text-xs leading-5 text-fg-secondary">{t('settings.holidaysNoOverlay')}</p>
         <p className="mt-1 text-xs leading-5 text-fg-secondary">{t('settings.holidaysExportNote')}</p>
+        <HelpBox />
 
         {sorted.length > 0 ? (
           <ul className="mt-3 flex flex-wrap gap-2" aria-label={t('settings.holidaysHeading')}>
@@ -107,7 +110,7 @@ export function ScheduleManager({
             <button disabled={pending || !holDate} onClick={() => run(() => addHoliday(projectId, holDate, holName, holKind), t('settings.holidayAdded'), () => { setHolDate(''); setHolName('') })} className="btn btn-primary h-9 px-3 text-[13px]"><Plus className="h-3.5 w-3.5" />{t('common.add')}</button>
           </div>
         )}
-      </div>
+      </HelpField>
     </div>
   )
 }
