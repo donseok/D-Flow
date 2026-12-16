@@ -38,8 +38,10 @@ export function TimezoneSelect({ value, onChange, disabled, suggestion = null, d
         <input id="calendar-timezone" className="app-input w-full max-w-sm text-sm" value={value} disabled={disabled}
           placeholder={t('settings.tz.placeholder')} list="calendar-timezone-names" autoComplete="off" aria-describedby={describedBy}
           onChange={e => onChange(e.target.value)} />
+        {/* 제안 단추의 글자는 시간대 이름이 들어 길다(America/Argentina/Buenos_Aires 등) — 단추를 한 줄로 묶으면(.btn nowrap) 폰에서
+            카드 밖으로 나간다. 줄 폭을 넘지 않고 글자가 꺾이며 높이가 늘어난다(2026-12-17 반응형 점검) */}
         {suggestion && (
-          <button type="button" className="btn btn-ghost h-9 px-3 text-[13px]" disabled={disabled} onClick={() => onChange(suggestion.value)}>
+          <button type="button" className="btn btn-ghost h-auto min-h-9 max-w-full whitespace-normal break-words px-3 py-1.5 text-left text-[13px]" disabled={disabled} onClick={() => onChange(suggestion.value)}>
             {suggestion.label}
           </button>
         )}

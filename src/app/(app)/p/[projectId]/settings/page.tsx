@@ -140,7 +140,7 @@ function InfoRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-1 border-b border-border py-3.5 last:border-b-0 sm:flex-row sm:items-start sm:gap-4">
       <dt className="w-32 shrink-0 text-meta font-semibold text-fg-muted sm:pt-0.5">{label}</dt>
-      <dd className="min-w-0 flex-1 text-sm leading-6 text-fg">{children}</dd>
+      <dd className="min-w-0 flex-1 break-words text-sm leading-6 text-fg">{children}</dd>
     </div>
   )
 }
@@ -330,8 +330,12 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
       hero={<PageHeader title={t('pages.projSettings.title')}
         meta={`${project?.name ?? t('settings.projectFallback')} · ${scheduleLabel}`} />}
     >
-      {/* 준비 체크리스트 — 단계의 완료는 실제 상태(setupSteps). 설정을 못 읽었으면 그리지 않는다(아래 편집기 자리의 오류 상태가 알린다) */}
-      {actor && setupSteps && <ProjectSetupChecklist key={`${actor.userId}:${projectId}`} projectId={projectId} userId={actor.userId} steps={setupSteps} />}
+      {/* 준비 체크리스트 — 단계의 완료는 실제 상태(setupSteps). 설정을 못 읽었으면 그리지 않는다(아래 편집기 자리의 오류 상태가 알린다).
+          아래 설정 칸과 20px 띄우고, 폭은 설정 본문의 오른쪽 끝(목차 13rem + 간격 1.5rem + 본문 800px)까지만 — 넓은 화면에서 단추가 본문보다
+          수백 px 오른쪽에 떨어져 있었다(2026-12-17 반응형 점검) */}
+      {actor && setupSteps && <div className="mb-5 max-w-[calc(13rem+1.5rem+800px)]">
+        <ProjectSetupChecklist key={`${actor.userId}:${projectId}`} projectId={projectId} userId={actor.userId} steps={setupSteps} />
+      </div>}
       <SettingsShell items={[
         { id: 'project-general', label: t('pages.settingsNav.general') }, { id: 'project-modules', label: t('pages.projSettings.nav.modules') },
         ...(isAdmin ? [{ id: 'project-team', label: t('pages.projSettings.nav.team') }] : []),
@@ -364,7 +368,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
         >
         <HelpBox />
         {workspaceLink && (
-          <Link href={`/w/${encodeURIComponent(workspaceLink.slug)}/settings`} className="mb-4 inline-flex text-sm font-medium text-action hover:underline">
+          <Link href={`/w/${encodeURIComponent(workspaceLink.slug)}/settings`} className="mb-4 inline-flex min-h-6 items-center text-sm font-medium text-action hover:underline">
             {t('pages.projSettings.wsSettingsLink').replace('{name}', () => nameBeforeWorkspaceWord(workspaceLink.name))}
           </Link>
         )}
@@ -457,16 +461,18 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
           <ArrowUpRight className="h-4 w-4" />
         </Link>
 
-        <div className="mt-5 flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs leading-5 text-fg-secondary">{t('settings.exportDesc')}</p>
+        {/* 설명 | 단추 — 카드 자신의 폭으로 줄을 바꾼다(설명은 16rem 아래로 줄지 않고, 모자라면 단추가 다음 줄 오른쪽으로). 화면 폭 sm 으로
+            한 줄을 강제하면 좁은 본문(사이드바를 편 1024·AI 레일)에서 설명이 60~100px 칸에 아홉 줄로 쌓였다(2026-12-17 반응형 점검) */}
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+          <p className="min-w-[min(100%,16rem)] flex-1 text-xs leading-5 text-fg-secondary">{t('settings.exportDesc')}</p>
           <ExportExcelButton projectId={projectId} layout={exportLayout} />
         </div>
         {/* 저장된 엑셀 양식이 있을 때만 — 손상·깊이 부족으로 내보내기가 막힌 교착을 관리자가 푼다(Task 1b).
             설정 조회 실패면 그리지 않는다 — 있는지 모르는 양식을 비우라고 권하지 않는다. */}
         {hasProfile && (
-          <div className="mt-4 flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-xs leading-5 text-fg-secondary">{t('settings.clearExcelProfileDesc')}</p>
-            <ClearExcelProfileButton projectId={projectId} revision={revision} />
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+            <p className="min-w-[min(100%,16rem)] flex-1 text-xs leading-5 text-fg-secondary">{t('settings.clearExcelProfileDesc')}</p>
+            <span className="ml-auto max-w-full"><ClearExcelProfileButton projectId={projectId} revision={revision} /></span>
           </div>
         )}
         </SectionCard>

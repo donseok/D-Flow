@@ -201,7 +201,8 @@ export function StageCreditSlider({ projectId, initial, initialPolicy = null, ed
     <div data-stage-credits className="space-y-3 pt-2">
       <div data-credit-table="default" className="rounded-[10px] border border-border bg-surface">
         {/* ── 슬라이더 ── */}
-        <div className="relative touch-none select-none px-7 pb-[34px] pt-[50px]">
+        {/* touch-none 은 핸들에만 — 띠 전체에 두면 폰에서 띠 위에서 시작한 세로 밀기가 화면을 굴리지 않았다(2026-12-17 반응형 점검) */}
+        <div className="relative select-none px-7 pb-[34px] pt-[50px]">
           {/* 값 — 핸들 바로 위. 핸들과 형제로 두어야 숫자를 눌러도 드래그가 걸리지 않는다. */}
           <div className="pointer-events-none absolute left-7 right-7 top-2.5 h-[38px]">
             {CREDIT_KEYS.map(key => (
@@ -213,7 +214,7 @@ export function StageCreditSlider({ projectId, initial, initialPolicy = null, ed
                 </span>
                 {key === 'xx' ? (
                   <span data-credit-fixed="xx" title={t('settings.creditXxLocked')}
-                    className="w-[3.4em] text-center font-mono text-[15px] font-semibold tabular-nums text-fg-muted">
+                    className="w-[2.75em] text-center font-mono text-[15px] font-semibold tabular-nums text-fg-muted">
                     100
                   </span>
                 ) : (
@@ -228,7 +229,8 @@ export function StageCreditSlider({ projectId, initial, initialPolicy = null, ed
                     onChange={e => setDraft(d => ({ ...d, [key]: e.target.value }))}
                     onBlur={() => commitDraft(key)}
                     onKeyDown={e => { if (e.key === 'Enter') commitDraft(key) }}
-                    className={`w-[3.4em] border-0 border-b-[1.5px] border-transparent bg-transparent p-0 text-center font-mono text-[15px] font-semibold tabular-nums outline-none hover:border-border-input focus:border-action ${cursor === key ? 'text-critical' : 'text-fg'}`}
+                    // 폭 2.75em — 값은 두 자리(0~99)다. 3.4em 이면 폰의 좁은 트랙(약 190px)에서 이웃 칸과 13px 넘게 겹쳐 옆 칸이 눌렸다(2026-12-17 반응형 점검)
+                    className={`w-[2.75em] border-0 border-b-[1.5px] border-transparent bg-transparent p-0 text-center font-mono text-[15px] font-semibold tabular-nums outline-none hover:border-border-input focus:border-action ${cursor === key ? 'text-critical' : 'text-fg'}`}
                   />
                 )}
               </div>
@@ -277,14 +279,16 @@ export function StageCreditSlider({ projectId, initial, initialPolicy = null, ed
                   onPointerDown={startDrag(key)}
                   onKeyDown={onHandleKey(key)}
                   onFocus={() => setCursor(key)}
-                  className={`absolute top-1/2 touch-none border-2 shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-action ${isCursor ? '-ml-[7px] -mt-[7px] h-3.5 w-3.5 rotate-45 rounded-[2px] border-critical bg-critical' : `-ml-2 -mt-2 h-4 w-4 rounded-full bg-surface ${RING_CLS[key]}`} ${locked ? 'opacity-70' : 'cursor-grab active:cursor-grabbing'}`}
+                  // 누르는 자리는 보이는 핸들(16px)보다 넓게(40×40, 가로 가운데) — 위로는 넓히지 않고 핸들 위쪽에서 아래로만 편다
+                  // (위로 넓히면 바로 위 값 칸을 덮어 칸을 누를 수 없다). 아래 눈금은 pointer-events-none 이라 가리지 않는다(2026-12-17 반응형 점검)
+                  className={`absolute top-1/2 touch-none border-2 shadow-sm before:absolute before:left-1/2 before:top-1 before:-ml-5 before:size-10 before:content-[''] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-action ${isCursor ? '-ml-[7px] -mt-[7px] h-3.5 w-3.5 rotate-45 rounded-[2px] border-critical bg-critical' : `-ml-2 -mt-2 h-4 w-4 rounded-full bg-surface ${RING_CLS[key]}`} ${locked ? 'opacity-70' : 'cursor-grab active:cursor-grabbing'}`}
                   style={{ left: `${table[key]}%` }}
                 />
               )
             })}
           </div>
 
-          <div data-credit-scale className="absolute bottom-1 left-7 right-7 h-[30px]" aria-hidden>
+          <div data-credit-scale className="pointer-events-none absolute bottom-1 left-7 right-7 h-[30px]" aria-hidden>
             {SCALE_TICKS.map(v => (
               <span key={v} data-credit-tick={v} className="absolute top-0" style={{ left: `${v}%` }}>
                 <span className={`absolute -translate-x-[0.5px] w-px bg-border-input ${v % TICK_MAJOR === 0 ? 'h-2.5' : 'h-1.5'}`} />
@@ -432,7 +436,7 @@ export function StageCreditSlider({ projectId, initial, initialPolicy = null, ed
           <p key={key} className="text-fg-secondary">{key.toUpperCase()}: {baseline[key]}% → {table[key]}%</p>)}
         {policyChanged && <p className="text-fg-secondary">{t('settings.creditPolicyStep')} {basePolicy.step} → {policy.step} · {t('settings.creditPolicyGap')} {basePolicy.min_gap} → {policy.min_gap}</p>}
         <p className="text-fg-secondary">{t('settings.credits.reviewNote')}</p>
-        <button type="button" className="btn btn-secondary" onClick={() => setReviewing(false)}>{t('settings.credits.keepEditing')}</button>
+        <button type="button" className="btn btn-ghost" onClick={() => setReviewing(false)}>{t('settings.credits.keepEditing')}</button>
       </section>}
       {conflict && <ConflictCompare rows={[{ key: 'workflow.stage_credits', label: t('settings.workflow.stage_credits.label'),
         mine: CREDIT_KEYS.map(key => `${key.toUpperCase()} ${table[key]}`).join(' · '),

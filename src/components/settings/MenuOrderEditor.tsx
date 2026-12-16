@@ -116,15 +116,19 @@ export function MenuOrderEditor({ workspaceId, revision, initialMenu, invalidRea
       <div className="space-y-2">
         {displayOrder.filter(id => NAV_GROUP_OF[id] === group.id).map((id, index, siblings) => <div key={id} className="flex flex-wrap items-center gap-2 rounded-lg bg-surface-subtle p-2">
           <span className="min-w-24 text-sm text-fg">{t(nameKey(id))}</span>
-          <span className="text-meta text-fg-muted">{id}</span>
-          <input aria-label={t('settings.menu.nameOf').replace('{id}', t(nameKey(id)))} className="app-input ml-auto w-36 text-sm" maxLength={20}
-            placeholder={t(nameKey(id))} value={draft.labels[id] ?? ''} disabled={pending || !!uncertainPatch}
-            onChange={event => { const value = event.target.value; setDraft(current => {
-              const labels = { ...current.labels }; if (value) labels[id] = value; else delete labels[id]
-              return { ...current, labels }
-            }) }} />
-          <button type="button" className="btn btn-ghost" aria-label={t('settings.portalWidgets.up').replace('{id}', t(nameKey(id)))} disabled={pending || !!uncertainPatch || index === 0} onClick={() => move(id, -1)}>↑</button>
-          <button type="button" className="btn btn-ghost" aria-label={t('settings.portalWidgets.down').replace('{id}', t(nameKey(id)))} disabled={pending || !!uncertainPatch || index === siblings.length - 1} onClick={() => move(id, 1)}>↓</button>
+          <span className="min-w-0 break-all text-meta text-fg-muted">{id}</span>
+          {/* 이름 칸과 위·아래 단추는 한 묶음으로 줄을 바꾼다(2026-12-17 반응형 점검) — 따로 꺾이면 좁은 줄(폰·사이드바를 편 1024)에서
+              '아래로' 단추만 다음 줄 왼쪽에 홀로 떨어졌다. 묶음이 홀로 내려간 줄보다 넓으면 이름 칸이 줄어든다 */}
+          <span className="ml-auto flex min-w-0 items-center gap-2">
+            <input aria-label={t('settings.menu.nameOf').replace('{id}', t(nameKey(id)))} className="app-input w-36 min-w-0 shrink text-sm" maxLength={20}
+              placeholder={t(nameKey(id))} value={draft.labels[id] ?? ''} disabled={pending || !!uncertainPatch}
+              onChange={event => { const value = event.target.value; setDraft(current => {
+                const labels = { ...current.labels }; if (value) labels[id] = value; else delete labels[id]
+                return { ...current, labels }
+              }) }} />
+            <button type="button" className="btn btn-ghost shrink-0" aria-label={t('settings.portalWidgets.up').replace('{id}', t(nameKey(id)))} disabled={pending || !!uncertainPatch || index === 0} onClick={() => move(id, -1)}>↑</button>
+            <button type="button" className="btn btn-ghost shrink-0" aria-label={t('settings.portalWidgets.down').replace('{id}', t(nameKey(id)))} disabled={pending || !!uncertainPatch || index === siblings.length - 1} onClick={() => move(id, 1)}>↓</button>
+          </span>
         </div>)}
       </div>
     </section>)}

@@ -108,11 +108,12 @@ export function AttachmentPolicyEditor({ scope, policy, invalid = false, revisio
 
   return <div className="space-y-4" data-attachment-policy-editor>
     {invalid && !repaired && <p role="alert" className="rounded-lg bg-danger-weak px-3 py-2 text-sm text-danger">{t('settings.minAtt.invalid')}</p>}
+    {/* min-h-6 — 체크 상자·라디오의 누르는 자리는 감싼 label 전체다(손가락에 맞게 24px 이상, 2026-12-17 반응형 점검) */}
     <div className="flex flex-wrap gap-x-6 gap-y-2">
-      <label className="flex items-center gap-2 text-sm text-fg">
+      <label className="flex min-h-6 items-center gap-2 text-sm text-fg">
         <input type="checkbox" checked={draft.enabled} disabled={locked} onChange={e => change('enabled', e.target.checked)} />{t('settings.minAtt.enabled')}
       </label>
-      <label className="flex items-center gap-2 text-sm text-fg">
+      <label className="flex min-h-6 items-center gap-2 text-sm text-fg">
         <input type="checkbox" checked={draft.previewEnabled} disabled={locked} onChange={e => change('previewEnabled', e.target.checked)} />{t('settings.minAtt.preview')}
       </label>
     </div>
@@ -130,11 +131,11 @@ export function AttachmentPolicyEditor({ scope, policy, invalid = false, revisio
     <p className="text-xs text-fg-muted">
       {t('settings.minAtt.limits').replace('{max}', formatBytes(MINUTES_ATTACHMENT_MAX_BYTES)).replace('{count}', String(MINUTES_ATTACHMENTS_MAX_COUNT))}
     </p>
-    <fieldset className="space-y-2">
+    <fieldset className="min-w-0 space-y-2">
       <legend className="text-xs text-fg-secondary">{t('settings.minAtt.extMode')}</legend>
       <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-fg">
-        <label className="flex items-center gap-2"><input type="radio" name="min-att-ext" checked={draft.extMode === 'any'} disabled={locked} onChange={() => change('extMode', 'any')} />{t('settings.minAtt.extAny')}</label>
-        <label className="flex items-center gap-2"><input type="radio" name="min-att-ext" checked={draft.extMode === 'list'} disabled={locked} onChange={() => change('extMode', 'list')} />{t('settings.minAtt.extList')}</label>
+        <label className="flex min-h-6 items-center gap-2"><input type="radio" name="min-att-ext" checked={draft.extMode === 'any'} disabled={locked} onChange={() => change('extMode', 'any')} />{t('settings.minAtt.extAny')}</label>
+        <label className="flex min-h-6 items-center gap-2"><input type="radio" name="min-att-ext" checked={draft.extMode === 'list'} disabled={locked} onChange={() => change('extMode', 'list')} />{t('settings.minAtt.extList')}</label>
       </div>
       {draft.extMode === 'list' && <>
         <input className="app-input" aria-label={t('settings.minAtt.extList')} placeholder={t('settings.minAtt.extPlaceholder')} value={draft.extText} disabled={locked} onChange={e => change('extText', e.target.value)} />

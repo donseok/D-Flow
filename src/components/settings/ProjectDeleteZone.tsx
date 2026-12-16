@@ -142,7 +142,7 @@ export function ProjectDeleteZone({ projectId, projectName, workspaceSlug, summa
           </>
         }>
         <form onSubmit={submit} className="space-y-4" noValidate>
-          <p className="text-sm font-semibold text-fg" data-danger-target>{fill(t('settings.danger.target'), { name: quoted })}</p>
+          <p className="break-words text-sm font-semibold text-fg" data-danger-target>{fill(t('settings.danger.target'), { name: quoted })}</p>
           <p className="text-sm font-medium text-danger">{t('settings.danger.warn')}</p>
           <Field label={fill(t('settings.danger.confirmField'), { name: withObjectParticle(quoted) })}>
             {(c) => <input {...c} data-danger-name value={typed} onChange={(e) => { setTyped(e.target.value); setError(null) }}

@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -73,9 +75,17 @@ describe('SettingsShell — 개정 §5.9.3 모양(스펙 §6.4)', () => {
     unmount()
     expect(main.style.scrollPaddingBottom).toBe('')                 // 화면을 떠나면 main 에 남기지 않는다
   })
-  it('목차는 전역 바에 맞닿지 않게 도구 줄 높이 + 1rem 에 붙는다(UI-2b 이월)', () => {
+  it('목차는 전역 바에 맞닿지 않게 도구 줄 높이 + 1rem 에 붙는다(UI-2b 이월) — 두 칸 배치(껍데기 폭 54rem)에서만, 창보다 길면 안에서 스크롤', () => {
     const h = renderToStaticMarkup(<SettingsShell items={items}>{body}</SettingsShell>)
-    expect(h).toContain('lg:sticky lg:top-[calc(var(--frame-sticky-top)+1rem)]')
+    // 화면 폭(lg)으로 붙이면 껍데기가 좁아 한 칸 배치일 때(사이드바를 편 1024·AI 레일) 본문 위의 목차 카드가 통째로 붙었다(2026-12-17 반응형 점검)
+    expect(h).not.toContain('lg:sticky')
+    expect(h).toMatch(/<aside class="[^"]*toc[^"]*max-w-\[800px\]/)
+    const css = readFileSync(join(process.cwd(), 'src/components/settings/SettingsShell.module.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ')
+    const two = /@container settings \(min-width: 54rem\) \{(.*)\}\s*$/.exec(css)?.[1] ?? ''
+    expect(two).toMatch(/\.toc \{[^}]*position: sticky/)
+    expect(two).toMatch(/\.toc \{[^}]*top: calc\(var\(--frame-sticky-top\) \+ 1rem\)/)
+    expect(two).toMatch(/\.toc \{[^}]*max-height: calc\(100dvh - var\(--frame-sticky-top\) - 5rem\)[^}]*overflow-y: auto/)
+    expect(two).toMatch(/\.tocNav \{[^}]*flex-direction: column/)
   })
   it('서버 children이 그대로여도 동적으로 생긴 바를 관찰하고 제거 뒤 예약을 회수한다', async () => {
     function Form() {

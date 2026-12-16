@@ -65,8 +65,9 @@ export function ProjectSetupChecklist({ projectId, userId, steps, variant = 'pan
         className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-(--radius-panel) border border-border bg-surface shadow-(--shadow-card) px-4 py-2.5 text-sm">
         <span className="font-semibold text-fg">{t('setup.banner.label')}</span>
         <span className="tabular-nums text-fg-secondary">{fill(t('setup.progress'), { done: progress.done, total: progress.total })}</span>
+        {/* 배너의 주 동작(다음 단계로 가기)이다 — 글자 줄 높이(20px)만이면 손가락에 작아 누르는 줄을 24px 로 둔다(2026-12-17 반응형 점검) */}
         <a href={setupStepHref(projectId, progress.next)} data-setup-next
-          className="inline-flex min-w-0 items-center gap-1 font-semibold text-action underline underline-offset-2 hover:text-action-hover">
+          className="inline-flex min-h-6 min-w-0 items-center gap-1 font-semibold text-action underline underline-offset-2 hover:text-action-hover">
           <span className="truncate">{fill(t('setup.banner.next'), { step: title(progress.next) })}</span>
           <ChevronRight className="h-4 w-4 shrink-0" aria-hidden />
         </a>
@@ -107,7 +108,9 @@ export function ProjectSetupChecklist({ projectId, userId, steps, variant = 'pan
           return (
             <li key={step.id} data-setup-step={step.id} data-setup-state={view} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2.5">
               <Icon className={`h-4 w-4 shrink-0 ${tone}`} aria-hidden />
-              <div className="min-w-0 flex-1">
+              {/* 글 묶음은 12rem 을 바탕 폭으로 둔다 — 좁은 줄(320 폰)에서는 단추가 다음 줄 오른쪽으로 내려간다. 바탕 폭 0(flex-1)이면 단추가
+                  내려가지 않아 320 에서 제목·설명이 72~96px 칸에 대여섯 자씩 쌓였다(2026-12-17 반응형 점검) */}
+              <div className="min-w-0 flex-[1_1_12rem]">
                 <p className={`text-sm font-semibold ${view === 'done' || view === 'skipped' ? 'text-fg-secondary' : 'text-fg'}`}>
                   {title(step.id)}
                   <span className={`ml-2 text-xs font-medium ${tone}`}>{t(`setup.state.${view}` as DictKey)}</span>
@@ -116,7 +119,7 @@ export function ProjectSetupChecklist({ projectId, userId, steps, variant = 'pan
                   {view === 'unknown' ? t('setup.unknownHint') : t(`setup.step.${step.id}.desc` as DictKey)}
                 </p>
               </div>
-              <div className="flex shrink-0 items-center gap-1">
+              <div className="ml-auto flex shrink-0 items-center gap-1">
                 <a href={setupStepHref(projectId, step.id)} className="btn btn-ghost h-8 px-3 text-xs" aria-label={fill(t('setup.openLabel'), { step: title(step.id) })}>
                   {t('setup.open')}
                 </a>

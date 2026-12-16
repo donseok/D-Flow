@@ -27,7 +27,8 @@ export function ExportExcelButton({ projectId, layout }: { projectId: string; la
     }
   }
   return (
-    <span className="flex shrink-0 flex-wrap items-center gap-2">
+    // 줄어들 수 있게(min-w-0) — 부모 줄이 좁아 홀로 내려가면 표기와 단추가 이 안에서 줄을 바꾼다. 오른쪽에 붙는다(ml-auto, 2026-12-17 반응형 점검)
+    <span className="ml-auto flex min-w-0 max-w-full flex-wrap items-center gap-2">
       {layout && <span className="text-xs text-fg-secondary" data-export-layout={layout.kind}>{exportLayoutLabel(layout, t)}</span>}
       <button type="button" onClick={run} disabled={busy} className="btn btn-ghost shrink-0" aria-label={t('settings.exportAria')}>
         <Download className="h-4 w-4" /> {busy ? t('settings.exporting') : t('settings.exportExcel')}

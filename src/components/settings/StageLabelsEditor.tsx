@@ -32,7 +32,9 @@ export function StageLabelsEditor({ projectId, value, revision, canEdit, invalid
   return (
     <div data-stage-labels-editor className="space-y-3">
       {invalid && <p role="alert" className="text-xs text-danger">{t('settings.workflow.stageLabelsInvalid')}</p>}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+      {/* 칸 수는 편집기 자신의 폭으로 정한다(한 칸 최소 7rem) — 화면 폭 xl 로 다섯 칸을 켜면 AI 레일 옆 좁은 본문에서 칸이 79px 로 눌렸다(2026-12-17 반응형 점검).
+          폰 두 칸, 본문 폭이 넉넉하면 다섯 칸 */}
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))] gap-2">
         {STAGE_LABEL_SLOTS.map((k) => (
           <label key={k} className="flex flex-col gap-1 text-meta text-fg-secondary">
             {/* 칸의 이름은 그 단계의 기본 이름이다 — 내부 코드(as·ip·im·xx)는 에이전트 문서와 맞춰 볼 때만 필요해 옆에 작게 둔다(BUG-26) */}

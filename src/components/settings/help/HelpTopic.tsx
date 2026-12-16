@@ -78,7 +78,8 @@ function HelpContent({ topic, titled = false, children }: { topic: HelpTopicId; 
         <p className="text-sm leading-relaxed text-fg-secondary">{t(bodyKey)}</p>
       </div>
       {children}
-      <a href={helpHref(topic)} target="_blank" rel="noopener" className="inline-flex items-center gap-1 justify-self-start text-meta font-semibold text-action hover:underline">
+      {/* min-h-6 — 펼침 상자의 매뉴얼 고리는 폰에서 누르는 자리다(글자 한 줄 18px 이면 손가락에 작다, 2026-12-17 반응형 점검) */}
+      <a href={helpHref(topic)} target="_blank" rel="noopener" className="inline-flex min-h-6 items-center gap-1 justify-self-start text-meta font-semibold text-action hover:underline">
         {t('settings.help.ui.manual')}<ExternalLink aria-hidden className="size-3.5" /><span className="sr-only">{t('settings.help.ui.newTab')}</span>
       </a>
     </div>

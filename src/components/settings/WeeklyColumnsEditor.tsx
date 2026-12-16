@@ -26,19 +26,24 @@ export function WeeklyColumnsEditor({ projectId, value, revision, canEdit }: {
     <HelpBox><WeeklyColumnsPicture columns={draft} /></HelpBox>
     {value === null && <p role="alert" className="text-sm text-danger">{t('settings.weeklyColumns.invalid')}</p>}
     <ol className="space-y-2" aria-describedby={describedBy}>
+      {/* 이름 칸은 9rem 아래로 줄지 않는다 — 좁은 줄(폰)에서는 단추 묶음이 다음 줄로 내려간다. 예전에는 이름 칸이 남는 폭만 받아(min-w-0 flex-1)
+          320 에서 글자 한 자도 보이지 않았다(2026-12-17 반응형 점검). 위·아래·삭제는 한 묶음으로 같이 내려간다 */}
       {draft.map((c, i) => <li key={c.id} className="flex flex-wrap items-center gap-2 rounded border border-border p-2">
         <span className="text-sm text-fg-muted">{i + 1}.</span>
-        <input aria-label={t('settings.weeklyColumns.itemName').replace('{n}', String(i + 1))} className="app-input min-w-0 flex-1" maxLength={40} value={c.label} disabled={locked}
+        <input aria-label={t('settings.weeklyColumns.itemName').replace('{n}', String(i + 1))} className="app-input min-w-[min(100%,9rem)] flex-[1_1_9rem]" maxLength={40} value={c.label} disabled={locked}
           onChange={e => change(draft.map(v => v.id === c.id ? { ...v, label: e.target.value } : v))} />
-        <label className="flex items-center gap-1 text-sm"><input type="checkbox" checked={c.carryOver} disabled={locked}
+        <label className="flex min-h-6 items-center gap-1 text-sm"><input type="checkbox" checked={c.carryOver} disabled={locked}
           onChange={e => change(draft.map(v => v.id === c.id ? { ...v, carryOver: e.target.checked } : v))} />{t('settings.weeklyColumns.carry')}</label>
-        <button type="button" className="btn btn-ghost px-2" aria-label={t('settings.weeklyColumns.up').replace('{name}', c.label)} disabled={locked || i === 0} onClick={() => move(i, -1)}>↑</button>
-        <button type="button" className="btn btn-ghost px-2" aria-label={t('settings.weeklyColumns.down').replace('{name}', c.label)} disabled={locked || i === draft.length - 1} onClick={() => move(i, 1)}>↓</button>
-        <button type="button" className="btn btn-ghost px-2" aria-label={t('settings.weeklyColumns.removeLabel').replace('{name}', c.label)} disabled={locked || draft.length === 1} onClick={() => change(draft.filter(v => v.id !== c.id))}>{t('settings.weeklyColumns.remove')}</button>
+        <span className="ml-auto flex shrink-0 items-center gap-2">
+          <button type="button" className="btn btn-ghost px-2" aria-label={t('settings.weeklyColumns.up').replace('{name}', c.label)} disabled={locked || i === 0} onClick={() => move(i, -1)}>↑</button>
+          <button type="button" className="btn btn-ghost px-2" aria-label={t('settings.weeklyColumns.down').replace('{name}', c.label)} disabled={locked || i === draft.length - 1} onClick={() => move(i, 1)}>↓</button>
+          <button type="button" className="btn btn-ghost px-2" aria-label={t('settings.weeklyColumns.removeLabel').replace('{name}', c.label)} disabled={locked || draft.length === 1} onClick={() => change(draft.filter(v => v.id !== c.id))}>{t('settings.weeklyColumns.remove')}</button>
+        </span>
       </li>)}
     </ol>
-    <div className="flex gap-2">
-      <button type="button" className="btn btn-secondary" disabled={locked || draft.length >= WEEKLY_COLUMNS_MAX}
+    {/* 보조 단추는 btn-ghost — 옛 btn-secondary 는 정의가 없어 테두리 없는 글자였다. 단추 글자는 한 줄이라 좁으면 줄을 바꾼다 */}
+    <div className="flex flex-wrap gap-2">
+      <button type="button" className="btn btn-ghost" disabled={locked || draft.length >= WEEKLY_COLUMNS_MAX}
         onClick={() => change([...draft, { id: `item_${newUuid().replaceAll('-', '').slice(0, 24)}`, label: '', carryOver: true }])}>{t('settings.weeklyColumns.add')}</button>
       {canEdit && <button type="button" className="btn btn-primary" disabled={cmd.pending || (!cmd.uncertain && (!parsed.ok || JSON.stringify(draft) === baseline))}
         onClick={() => cmd.save({ 'weekly.columns': parsed.ok ? parsed.value : draft })}>{cmd.uncertain ? t('settings.weeklyColumns.retry') : t('settings.weeklyColumns.save')}</button>}

@@ -25,12 +25,27 @@ export function TeamColorPicker({ team, disabled, onPick }: {
 
   const close = (returnFocus: boolean) => { setOpen(false); setPos(null); if (returnFocus) buttonRef.current?.focus() }
 
+  // 자리 — 단추 아래, 아래가 모자라면 위(가로 폰처럼 낮은 화면에서 둘째 줄이 화면 밖으로 잘렸다). 창 크기·스크롤(main 세로·표 가로)이
+  // 바뀌면 다시 잰다 — 연 순간 한 번만 재면 표를 옆으로 밀거나 창을 줄였을 때 목록이 단추와 떨어져 남았다(2026-12-17 반응형 점검).
+  // 단추가 화면 밖으로 밀려나면 닫는다
   useLayoutEffect(() => {
-    if (!open || !buttonRef.current) return
-    const r = buttonRef.current.getBoundingClientRect()
-    // 좁은 화면에서 오른쪽으로 넘치지 않게 왼쪽 자리를 당긴다(목록 폭 = 44px × 4 + 안쪽 여백)
-    const width = 44 * 4 + 16
-    setPos({ position: 'fixed', top: r.bottom + 6, left: Math.max(8, Math.min(r.left, window.innerWidth - width - 8)), width })
+    if (!open) return
+    const place = () => {
+      const button = buttonRef.current
+      if (!button) return
+      const r = button.getBoundingClientRect()
+      if (r.bottom < 0 || r.top > window.innerHeight) { setOpen(false); setPos(null); return }
+      // 좁은 화면에서 오른쪽으로 넘치지 않게 왼쪽 자리를 당긴다(목록 = 44px 칸 4×2 + 안쪽 여백·테두리)
+      const width = 44 * 4 + 16
+      const height = 44 * 2 + 16 + 2
+      const below = r.bottom + 6
+      const top = below + height > window.innerHeight - 8 && r.top - 6 - height >= 8 ? r.top - 6 - height : below
+      setPos({ position: 'fixed', top, left: Math.max(8, Math.min(r.left, window.innerWidth - width - 8)), width })
+    }
+    place()
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true) }
   }, [open])
 
   useEffect(() => {
@@ -44,12 +59,14 @@ export function TeamColorPicker({ team, disabled, onPick }: {
     return () => document.removeEventListener('mousedown', onDown)
   }, [open])
 
-  // 열리면 지금 색(없으면 첫 견본)으로 포커스를 옮긴다 — 포털은 문서 끝이라 탭 순서가 단추 뒤에 이어지지 않는다
+  // 열리면 지금 색(없으면 첫 견본)으로 포커스를 옮긴다 — 포털은 문서 끝이라 탭 순서가 단추 뒤에 이어지지 않는다.
+  // 처음 자리를 잡았을 때 한 번만(스크롤로 자리를 다시 잡을 때마다 옮기면 화살표로 고르던 포커스를 빼앗는다). 포커스가 화면을 굴리지 않게 preventScroll
+  const placed = pos !== null
   useEffect(() => {
-    if (!open || !pos) return
+    if (!open || !placed) return
     const el = popRef.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]') ?? popRef.current?.querySelector<HTMLButtonElement>('button')
-    el?.focus()
-  }, [open, pos])
+    el?.focus({ preventScroll: true })
+  }, [open, placed])
 
   return (
     <>

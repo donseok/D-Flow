@@ -18,6 +18,8 @@ import { useLocale } from '@/components/providers/LocaleProvider'
 
 /** 편집 행 — 저장 값의 모든 필드를 느슨하게 들고 있다가 저장 때 키의 모양으로 다시 짠다(순서 = sort·rank) */
 type Row = Record<string, unknown> & { code: string; label: string; active: boolean; isNew?: boolean }
+/** 표 칸의 체크 상자를 감싸는 누르는 자리(32px) — 상자의 이름은 상자 자신의 aria-label 이다 */
+const CHECK_HIT = 'inline-flex size-8 cursor-pointer items-center justify-center align-middle'
 
 const hasField = (key: VocabKey, field: 'short' | 'color' | 'counts_as' | 'category' | 'selectable' | 'announce_default') => {
   switch (field) {
@@ -213,24 +215,27 @@ export function VocabEditor({ projectId, vocabKey, value, invalid = false, revis
               {hasField(vocabKey, 'color') && <td className="px-2 py-1.5">
                 <span className="inline-flex items-center gap-1.5">
                   <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${VOCAB_COLOR_CLASS[color].dot}`} aria-hidden />
-                  <select className="app-input h-8" aria-label={`${tr('settings.vocab.color')} ${r.code}`} value={color} disabled={locked} onChange={e => change(i, { color: e.target.value })}>
+                  {/* 고르기 칸의 바닥 폭(min-w) — 표가 최소 폭(560)에 닿으면 app-input 의 w-full 칸이 먼저 눌려 색·집계 분류가 글자 없는
+                      26~45px 막대가 됐다(2026-12-17 반응형 점검). 바닥 폭이 있으면 표가 넓어지고 상자 안에서 옆으로 민다 */}
+                  <select className="app-input h-8 min-w-[5.5rem]" aria-label={`${tr('settings.vocab.color')} ${r.code}`} value={color} disabled={locked} onChange={e => change(i, { color: e.target.value })}>
                     {VOCAB_COLORS.map(c => <option key={c} value={c}>{tr(`settings.vocab.color.${c}`)}</option>)}
                   </select>
                 </span>
               </td>}
               {hasField(vocabKey, 'counts_as') && <td className="px-2 py-1.5">
-                <select className="app-input h-8" aria-label={`${tr('settings.vocab.countsAs')} ${r.code}`} value={String(r.counts_as ?? 'work')} disabled={locked} onChange={e => change(i, { counts_as: e.target.value })}>
+                <select className="app-input h-8 min-w-[5.5rem]" aria-label={`${tr('settings.vocab.countsAs')} ${r.code}`} value={String(r.counts_as ?? 'work')} disabled={locked} onChange={e => change(i, { counts_as: e.target.value })}>
                   {COUNTS_AS.map(c => <option key={c} value={c}>{tr(`settings.vocab.countsAs.${c}`)}</option>)}
                 </select>
               </td>}
               {hasField(vocabKey, 'category') && <td className="px-2 py-1.5">
-                <select className="app-input h-8" aria-label={`${tr('settings.vocab.category')} ${r.code}`} value={String(r.category ?? 'open')} disabled={locked} onChange={e => change(i, { category: e.target.value })}>
+                <select className="app-input h-8 min-w-[5.5rem]" aria-label={`${tr('settings.vocab.category')} ${r.code}`} value={String(r.category ?? 'open')} disabled={locked} onChange={e => change(i, { category: e.target.value })}>
                   {ISSUE_CATEGORIES.map(c => <option key={c} value={c}>{tr(`issue.status.${c}`)}</option>)}
                 </select>
               </td>}
-              {hasField(vocabKey, 'selectable') && <td className="px-2 py-1.5 text-center"><input type="checkbox" aria-label={`${tr('settings.vocab.selectable')} ${r.code}`} checked={r.selectable !== false} disabled={locked} onChange={e => change(i, { selectable: e.target.checked })} /></td>}
-              {hasField(vocabKey, 'announce_default') && <td className="px-2 py-1.5 text-center"><input type="checkbox" aria-label={`${tr('settings.vocab.announce')} ${r.code}`} checked={r.announce_default === true} disabled={locked} onChange={e => change(i, { announce_default: e.target.checked })} /></td>}
-              <td className="px-2 py-1.5 text-center"><input type="checkbox" aria-label={`${tr('settings.vocab.active')} ${r.code}`} checked={r.active} disabled={locked || fixed} title={fixed ? tr('settings.vocab.fixed') : undefined} onChange={e => change(i, { active: e.target.checked })} /></td>
+              {/* 칸 안의 체크 상자(13px)는 손가락에 작다 — 보이는 모양은 그대로 두고 감싼 label(32px)로 누르는 자리만 넓힌다(이름은 상자의 aria-label, 2026-12-17 반응형 점검) */}
+              {hasField(vocabKey, 'selectable') && <td className="px-2 py-1.5 text-center"><label className={CHECK_HIT}><input type="checkbox" aria-label={`${tr('settings.vocab.selectable')} ${r.code}`} checked={r.selectable !== false} disabled={locked} onChange={e => change(i, { selectable: e.target.checked })} /></label></td>}
+              {hasField(vocabKey, 'announce_default') && <td className="px-2 py-1.5 text-center"><label className={CHECK_HIT}><input type="checkbox" aria-label={`${tr('settings.vocab.announce')} ${r.code}`} checked={r.announce_default === true} disabled={locked} onChange={e => change(i, { announce_default: e.target.checked })} /></label></td>}
+              <td className="px-2 py-1.5 text-center"><label className={CHECK_HIT}><input type="checkbox" aria-label={`${tr('settings.vocab.active')} ${r.code}`} checked={r.active} disabled={locked || fixed} title={fixed ? tr('settings.vocab.fixed') : undefined} onChange={e => change(i, { active: e.target.checked })} /></label></td>
               <td className="px-2 py-1.5 text-right">
                 <button type="button" className="btn btn-ghost h-7 w-7 p-0 text-danger" aria-label={`${tr('settings.vocab.remove')} ${r.code}`}
                   title={fixed ? tr('settings.vocab.fixed') : !canDelete ? tr('settings.vocab.causeNoDelete') : undefined}

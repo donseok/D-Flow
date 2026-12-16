@@ -5,6 +5,7 @@ import { useLocale } from '@/components/providers/LocaleProvider'
 import { HelpPanelContext } from './help/HelpTopic'
 import { useActiveHelpTopic } from './help/useActiveHelpTopic'
 import helpStyles from './help/help.module.css'
+import shellStyles from './SettingsShell.module.css'
 
 export interface SettingsNavItem { id: string; label: string }
 
@@ -13,7 +14,10 @@ export interface SettingsNavItem { id: string; label: string }
  * 저장 바 높이만큼 본문 아래 여백과 입력의 스크롤 여백을 예약한다(마지막 입력·오류가 바에 가리지 않게 — W19).
  * 초점 스크롤은 크로미움이 요소의 scroll-margin 을 따르지 않아(UI-2b BB4 실측) 감싼 main 의 scroll-padding-bottom 도 같은 값으로 맞춘다.
  * 도움말 칸은 본문 800 을 지키고도 자리가 남을 때만 셋째 열로 보인다(help/help.module.css — 폭은 바깥 컨테이너가 잰다).
- * 목차는 lg 이상에서 붙되 전역 바에 맞닿지 않게 1rem 띄운다(UI-2b 이월). 범주·섹션 저장·검증은 각 편집기(C)의 것이고 여기서 바꾸지 않는다.
+ * 목차 | 본문 두 칸과 목차 붙이기는 화면 폭(lg)이 아니라 껍데기 폭(54rem)으로 정한다 — 사이드바를 편 1024·AI 레일이 붙은 1440 에서
+ * 본문이 500px 안팎으로 줄어 편집기의 넓은 배치가 눌렸다(2026-12-17 반응형 점검, help/help.module.css·SettingsShell.module.css).
+ * 붙은 목차는 전역 바에 맞닿지 않게 1rem 띄우고(UI-2b 이월) 창보다 길면 그 안에서 스크롤한다. 한 칸 배치의 목차는 본문과 같은 최대 폭 800.
+ * 범주·섹션 저장·검증은 각 편집기(C)의 것이고 여기서 바꾸지 않는다.
  */
 export function SettingsShell({ items, children }: { items: SettingsNavItem[]; children: ReactNode }) {
   const { t } = useLocale()
@@ -99,12 +103,12 @@ export function SettingsShell({ items, children }: { items: SettingsNavItem[]; c
     return () => { mo.disconnect(); ro.disconnect(); if (main) main.style.scrollPaddingBottom = previousPadding }
   }, [children])
 
-  return <HelpPanelContext.Provider value={help}><div ref={root} style={{ '--settings-save-bar-h': '0px' } as CSSProperties} className={helpStyles.shell}><div className={`${helpStyles.grid} grid items-start gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]`}>
-    <aside className="space-y-3 rounded-(--radius-panel) border border-border bg-surface shadow-(--shadow-card) p-4 lg:sticky lg:top-[calc(var(--frame-sticky-top)+1rem)]" aria-label={t('settings.shell.toc')}>
+  return <HelpPanelContext.Provider value={help}><div ref={root} style={{ '--settings-save-bar-h': '0px' } as CSSProperties} className={helpStyles.shell}><div className={`${helpStyles.grid} grid items-start gap-6`}>
+    <aside className={`${shellStyles.toc} max-w-[800px] space-y-3 rounded-(--radius-panel) border border-border bg-surface shadow-(--shadow-card) p-4`} aria-label={t('settings.shell.toc')}>
       <label htmlFor="settings-search" className="block text-meta font-semibold text-fg">{t('settings.shell.search')}</label>
       <input id="settings-search" type="search" className="app-input w-full text-sm" value={query}
         onChange={event => setQuery(event.target.value)} placeholder={t('settings.shell.searchPh')} />
-      <nav aria-label={t('settings.shell.categories')} className="flex flex-wrap gap-1 lg:flex-col">
+      <nav aria-label={t('settings.shell.categories')} className={`${shellStyles.tocNav} flex flex-wrap gap-1`}>
         {items.map(item => <a key={item.id} href={`#${item.id}`} aria-current={active === item.id ? 'location' : undefined}
           onClick={() => { setActive(item.id); const el = document.getElementById(item.id); if (el) showFirstIn(el) }}
           className={`rounded-(--radius-control) px-3 py-2 text-sm ${active === item.id ? 'bg-action-soft font-semibold text-action-hover' : 'text-fg-secondary hover:bg-surface-hover hover:text-fg'}`}>

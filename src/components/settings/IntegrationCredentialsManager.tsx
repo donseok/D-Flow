@@ -28,6 +28,9 @@ interface TeamOption {
   name: string
 }
 
+/** 필터 탭 한 칸 — 줄어들지 않는 한 줄 글자(탭 줄이 좁으면 줄 안에서 옆으로 민다). 폰에서는 좌우 여백을 줄인다 */
+const TAB = 'inline-flex h-(--control-h) shrink-0 items-center whitespace-nowrap border-b-2 px-3 font-medium transition sm:px-4'
+
 const EXPIRES_OPTIONS: readonly { value: number; label: DictKey }[] = [
   { value: 30, label: 'settings.cred.expires.d30' },
   { value: 90, label: 'settings.cred.expires.d90' },
@@ -222,7 +225,7 @@ export function IntegrationCredentialsManager({
     <div className="space-y-6">
       {/* 헤더 및 발급 버튼 */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
+        <div className="min-w-0">
           <h2 className="text-lg font-semibold tracking-tight text-fg flex items-center gap-2">
             <KeyRound className="h-5 w-5 text-action" />
             {t('settings.cred.title')}
@@ -241,12 +244,13 @@ export function IntegrationCredentialsManager({
         </button>
       </div>
 
-      {/* 필터 탭 */}
-      <div className="flex border-b border-border text-sm">
+      {/* 필터 탭 — 글자는 한 줄로 두고 모자라면 이 줄 안에서 옆으로 민다(2026-12-17 반응형 점검). 줄어들게 두면 320~375 폰에서
+          '회의록 연동 (0)' 이 두 줄로 꺾여 높이가 고정된 탭 밖으로 넘쳤다 */}
+      <div className="flex overflow-x-auto border-b border-border text-sm">
         <button
           type="button"
           onClick={() => setFilterKind('all')}
-          className={`inline-flex h-(--control-h) items-center border-b-2 px-4 font-medium transition ${
+          className={`${TAB} ${
             filterKind === 'all'
               ? 'border-action text-action'
               : 'border-transparent text-fg-secondary hover:text-fg'
@@ -257,7 +261,7 @@ export function IntegrationCredentialsManager({
         <button
           type="button"
           onClick={() => setFilterKind('minutes_api')}
-          className={`inline-flex h-(--control-h) items-center border-b-2 px-4 font-medium transition ${
+          className={`${TAB} ${
             filterKind === 'minutes_api'
               ? 'border-action text-action'
               : 'border-transparent text-fg-secondary hover:text-fg'
@@ -268,7 +272,7 @@ export function IntegrationCredentialsManager({
         <button
           type="button"
           onClick={() => setFilterKind('agent_runner')}
-          className={`inline-flex h-(--control-h) items-center border-b-2 px-4 font-medium transition ${
+          className={`${TAB} ${
             filterKind === 'agent_runner'
               ? 'border-action text-action'
               : 'border-transparent text-fg-secondary hover:text-fg'
@@ -295,8 +299,10 @@ export function IntegrationCredentialsManager({
         />
       ) : (
         <div className="overflow-hidden rounded-(--radius-panel) border border-border bg-surface shadow-(--shadow-card)">
+          {/* 표는 좁은 화면에서 이 상자 안에서 옆으로 민다 — 바닥 폭(min-w)이 없으면 칸이 눌려 종류 표·상태 알약·회수 단추가
+              한 글자씩 세로로 꺾였다(2026-12-17 반응형 점검). 표·알약·날짜는 한 줄(whitespace-nowrap) */}
           <div className="overflow-x-auto">
-            <table className="data-table w-full text-left text-sm">
+            <table className="data-table w-full min-w-[48rem] text-left text-sm">
               <thead>
                 <tr>
                   <th scope="col" className="px-4 py-3">{t('settings.cred.colKindName')}</th>
@@ -317,29 +323,31 @@ export function IntegrationCredentialsManager({
                       <td className="px-4 py-3.5">
                         <div className="flex flex-col gap-0.5">
                           <div className="flex items-center gap-1.5">
-                            <span className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-medium ${
+                            <span className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-md px-1.5 py-0.5 text-xs font-medium ${
                               c.kind === 'minutes_api'
                                 ? 'bg-action-soft text-action'
                                 : 'bg-neutral-weak text-neutral'
                             }`}>
                               {c.kind === 'minutes_api' ? t('settings.cred.kindMinutes') : t('nav.projectAgents')}
                             </span>
-                            <span className="font-semibold text-fg">{c.name}</span>
+                            <span className="min-w-0 break-words font-semibold text-fg">{c.name}</span>
                           </div>
-                          <span className="text-xs text-fg-secondary">
+                          <span className="whitespace-nowrap text-xs text-fg-secondary">
                             {t('settings.cred.issuedOn').replace('{v}', String(c.created_at ? c.created_at.slice(0, 10) : ''))}
                           </span>
                         </div>
                       </td>
 
                       <td className="px-4 py-3.5 font-mono text-xs text-fg-secondary">
-                        <div className="inline-flex items-center gap-1.5 rounded bg-surface-subtle px-2 py-1">
+                        <div className="inline-flex items-center gap-1 whitespace-nowrap rounded bg-surface-subtle py-0.5 pl-2 pr-0.5">
                           <span>{c.token_prefix}...</span>
+                          {/* 아이콘(12px)은 그대로, 누르는 자리만 24px — 손가락에 맞게. 이름은 title(마우스) 말고 aria-label 로도 */}
                           <button
                             type="button"
                             onClick={() => copyToken(c.token_prefix)}
-                            className="text-fg-secondary hover:text-fg"
+                            className="inline-flex size-6 shrink-0 items-center justify-center rounded text-fg-secondary hover:bg-surface-hover hover:text-fg"
                             title={t('settings.cred.copyPrefix')}
+                            aria-label={t('settings.cred.copyPrefix')}
                           >
                             <Copy className="h-3 w-3" />
                           </button>
@@ -378,13 +386,13 @@ export function IntegrationCredentialsManager({
                       </td>
 
                       <td className="px-4 py-3.5">
-                        <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${status.color}`}>
+                        <span className={`inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-semibold ${status.color}`}>
                           {status.label}
                         </span>
                       </td>
 
                       <td className="px-4 py-3.5 text-xs text-fg-secondary">
-                        <div className="flex flex-col">
+                        <div className="flex flex-col whitespace-nowrap">
                           <span>{t('settings.cred.used')} {c.last_used_at ? c.last_used_at.slice(0, 16).replace('T', ' ') : t('settings.cred.unused')}</span>
                           <span>{t('settings.cred.expiresOn').replace('{v}', String(c.expires_at ? c.expires_at.slice(0, 10) : ''))}</span>
                         </div>
@@ -395,7 +403,7 @@ export function IntegrationCredentialsManager({
                           <button
                             type="button"
                             onClick={() => setRevokingCred(c)}
-                            className="inline-flex items-center gap-1 rounded px-2.5 py-1 text-xs font-medium text-danger transition hover:bg-danger-weak"
+                            className="inline-flex min-h-7 items-center gap-1 whitespace-nowrap rounded px-2.5 py-1 text-xs font-medium text-danger transition hover:bg-danger-weak"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                             {t('settings.cred.revoke')}
@@ -448,8 +456,9 @@ export function IntegrationCredentialsManager({
             {/* 허용 프로젝트 범위 */}
             <div>
               <label className="block text-sm font-medium text-fg">{t('settings.cred.scopeTitle')}</label>
+              {/* min-h-6 — 라디오의 누르는 자리는 감싼 label 전체다(손가락에 맞게 24px 이상) */}
               <div className="mt-2 space-y-2">
-                <label className="flex items-center gap-2 text-sm">
+                <label className="flex min-h-6 items-center gap-2 text-sm">
                   <input
                     type="radio"
                     name="project-scope"
@@ -459,7 +468,7 @@ export function IntegrationCredentialsManager({
                   />
                   <span>{t('settings.cred.scopeAll')}</span>
                 </label>
-                <label className="flex items-center gap-2 text-sm">
+                <label className="flex min-h-6 items-center gap-2 text-sm">
                   <input
                     type="radio"
                     name="project-scope"
@@ -492,7 +501,8 @@ export function IntegrationCredentialsManager({
               )}
             </div>
 
-            {/* 기본 프로젝트 선택 */}
+            {/* 기본 프로젝트 선택 — 고르기 칸은 app-input(설정의 다른 고르기 칸과 같다). 옛 app-select 는 정의가 없어
+                테두리 없는 21px 글자로 보였고 손가락으로 누르기도 어려웠다(2026-12-17 반응형 점검) */}
             <div>
               <label htmlFor="default-project" className="block text-sm font-medium text-fg">
                 {t('settings.cred.defaultProjectLabel')}
@@ -501,7 +511,7 @@ export function IntegrationCredentialsManager({
                 id="default-project"
                 value={defaultProjectId}
                 onChange={e => setDefaultProjectId(e.target.value)}
-                className="app-select mt-1 block w-full"
+                className="app-input mt-1 block w-full"
               >
                 <option value="">{t('settings.cred.defaultProjectNone')}</option>
                 {(allProjects ? projects : projects.filter(p => selectedProjects.includes(p.id))).map(p => (
@@ -524,7 +534,7 @@ export function IntegrationCredentialsManager({
                 id="default-team"
                 value={defaultTeamId}
                 onChange={e => setDefaultTeamId(e.target.value)}
-                className="app-select mt-1 block w-full"
+                className="app-input mt-1 block w-full"
               >
                 <option value="">{t('settings.cred.notSet')}</option>
                 {teams.map(t => (
@@ -540,12 +550,12 @@ export function IntegrationCredentialsManager({
 
             {/* 팀 코드 매핑 */}
             <div>
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-x-2">
                 <label className="block text-sm font-medium text-fg">{t('settings.cred.teamMapLabel')}</label>
                 <button
                   type="button"
                   onClick={handleAddMapping}
-                  className="text-xs text-action font-medium hover:underline flex items-center gap-1"
+                  className="flex min-h-6 items-center gap-1 whitespace-nowrap text-xs font-medium text-action hover:underline"
                 >
                   <Plus className="h-3 w-3" /> {t('settings.cred.addMapping')}
                 </button>
@@ -557,19 +567,21 @@ export function IntegrationCredentialsManager({
               {teamMappings.length > 0 && (
                 <div className="mt-2 space-y-2">
                   {teamMappings.map((m, idx) => (
+                    // 입력·고르기 칸은 줄어들 수 있어야 한다(min-w-0) — 글 칸의 기본 최소 폭(약 20자)이 폰의 대화상자 본문보다 넓어
+                    // '매핑 추가' 뒤 줄이 상자 밖으로 나가 삭제 단추가 가려졌다(2026-12-17 반응형 점검)
                     <div key={idx} className="flex items-center gap-2">
                       <input
                         type="text"
                         value={m.code}
                         onChange={e => handleUpdateMapping(idx, 'code', e.target.value)}
                         placeholder={t('settings.cred.externalCodePh')}
-                        className="flex-1 rounded-md border border-border-input bg-surface px-2.5 py-1.5 text-xs focus:border-border-focus focus:outline-none focus:ring-1 focus:ring-border-focus"
+                        className="min-w-0 flex-1 rounded-md border border-border-input bg-surface px-2.5 py-1.5 text-xs focus:border-border-focus focus:outline-none focus:ring-1 focus:ring-border-focus"
                       />
-                      <span className="text-fg-secondary text-xs">→</span>
+                      <span className="shrink-0 text-xs text-fg-secondary">→</span>
                       <select
                         value={m.teamId}
                         onChange={e => handleUpdateMapping(idx, 'teamId', e.target.value)}
-                        className="flex-1 rounded-md border border-border-input bg-surface px-2.5 py-1.5 text-xs focus:border-border-focus focus:outline-none focus:ring-1 focus:ring-border-focus"
+                        className="min-w-0 flex-1 rounded-md border border-border-input bg-surface px-2.5 py-1.5 text-xs focus:border-border-focus focus:outline-none focus:ring-1 focus:ring-border-focus"
                       >
                         {teams.map(t => (
                           <option key={t.id} value={t.id}>
@@ -580,8 +592,9 @@ export function IntegrationCredentialsManager({
                       <button
                         type="button"
                         onClick={() => handleRemoveMapping(idx)}
-                        className="p-1 text-fg-secondary hover:text-danger"
+                        className="inline-flex size-7 shrink-0 items-center justify-center rounded text-fg-secondary hover:bg-danger-weak hover:text-danger"
                         title={t('common.delete')}
+                        aria-label={t('common.delete')}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -600,7 +613,7 @@ export function IntegrationCredentialsManager({
                 id="token-expires"
                 value={expiresDays}
                 onChange={e => setExpiresDays(Number(e.target.value))}
-                className="app-select mt-1 block w-full"
+                className="app-input mt-1 block w-full"
               >
                 {EXPIRES_OPTIONS.map(opt => (
                   <option key={opt.value} value={opt.value}>
@@ -610,13 +623,13 @@ export function IntegrationCredentialsManager({
               </select>
             </div>
 
-            {/* 제출 버튼 */}
-            <div className="mt-6 flex justify-end gap-2 pt-2 border-t border-border">
+            {/* 제출 버튼 — 단추 글자는 한 줄이라 좁으면 줄을 바꾼다. 보조 단추는 btn-ghost(옛 btn-secondary 는 정의가 없어 테두리 없는 글자였다) */}
+            <div className="mt-6 flex flex-wrap justify-end gap-2 pt-2 border-t border-border">
               <button
                 type="button"
                 onClick={() => setIssueOpen(false)}
                 disabled={issuing}
-                className="btn btn-secondary"
+                className="btn btn-ghost"
               >
                 {t('common.cancel')}
               </button>
@@ -653,17 +666,18 @@ export function IntegrationCredentialsManager({
 
             <div>
               <span className="block text-xs font-semibold text-fg-secondary">{t('settings.cred.tokenName')}</span>
-              <span className="text-sm font-medium text-fg">{issuedResult.name}</span>
+              <span className="break-words text-sm font-medium text-fg">{issuedResult.name}</span>
             </div>
 
             <div>
               <span className="block text-xs font-semibold text-fg-secondary mb-1">{t('settings.cred.bearer')}</span>
+              {/* 복사 단추는 칸 위에 떠 있다 — 단추 폭('복사됨' 약 67px)만큼 오른쪽을 비워 끝의 토큰 글자가 단추 밑에 숨지 않게(옛 pr-12 는 48px) */}
               <div className="relative">
                 <input
                   type="text"
                   readOnly
                   value={issuedResult.token}
-                  className="w-full rounded-md border border-border-input bg-surface-subtle font-mono text-xs px-3 py-2 pr-12 text-fg select-all"
+                  className="w-full rounded-md border border-border-input bg-surface-subtle font-mono text-xs px-3 py-2 pr-20 text-fg select-all"
                   onClick={e => (e.target as HTMLInputElement).select()}
                 />
                 <button
@@ -677,7 +691,7 @@ export function IntegrationCredentialsManager({
               </div>
             </div>
 
-            <div className="mt-6 flex justify-end pt-2 border-t border-border">
+            <div className="mt-6 flex flex-wrap justify-end pt-2 border-t border-border">
               <button
                 type="button"
                 onClick={() => setIssuedResult(null)}
@@ -700,20 +714,21 @@ export function IntegrationCredentialsManager({
           <div className="space-y-4 py-2">
             <div className="rounded-lg bg-danger-weak p-3.5 text-sm text-danger border border-danger/20 flex gap-2.5">
               <AlertTriangle className="h-5 w-5 shrink-0 text-danger" />
-              <div>
+              <div className="min-w-0">
                 <p className="font-semibold">{t('settings.cred.revokeAsk')}</p>
-                <p className="text-xs mt-1">
+                <p className="mt-1 break-words text-xs">
                   {t('settings.cred.revokeDesc').replace('{name}', String(revokingCred.name)).replace('{token_prefix}', String(revokingCred.token_prefix))}
                 </p>
               </div>
             </div>
 
-            <div className="mt-6 flex justify-end gap-2 pt-2 border-t border-border">
+            {/* 회수 확정은 위험 단추 모양(buttonStyles 의 danger 와 같은 채움) — 옛 btn-secondary·btn-danger 는 정의가 없어 두 단추가 맨 글자였다 */}
+            <div className="mt-6 flex flex-wrap justify-end gap-2 pt-2 border-t border-border">
               <button
                 type="button"
                 onClick={() => setRevokingCred(null)}
                 disabled={revoking}
-                className="btn btn-secondary"
+                className="btn btn-ghost"
               >
                 {t('common.cancel')}
               </button>
@@ -721,7 +736,7 @@ export function IntegrationCredentialsManager({
                 type="button"
                 onClick={confirmRevoke}
                 disabled={revoking}
-                className="btn btn-danger"
+                className="btn bg-danger text-danger-fg hover:opacity-90"
               >
                 {revoking ? t('settings.cred.revoking') : t('settings.cred.revokeGo')}
               </button>

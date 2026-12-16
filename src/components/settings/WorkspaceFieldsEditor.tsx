@@ -152,8 +152,11 @@ export function WorkspaceFieldsEditor({ workspaceId, revision, fields }: {
       {field.error && !repaired.includes(field.key) && <ConfigStateNotice kind="invalid" keyName={field.key}
         message={field.error} isAdmin settingsHref={`#workspace-${field.key}`} />}
       {field.kind === 'boolean' ?
-        <input id={`workspace-${field.key}`} type="checkbox" aria-describedby={helpBodyId(HELP[field.key])} checked={draft[field.key] === true}
-          disabled={pending || !!uncertainPatch} onChange={e => edit(field.key, e.target.checked)} /> :
+        // 이름(위 label)과 떨어진 체크 상자 하나는 13px 이라 손가락에 작다 — 보이는 모양은 그대로 두고 감싼 label 로 누르는 자리만 28px 로 넓힌다(2026-12-17 반응형 점검)
+        <label className="-m-1.5 inline-flex size-7 cursor-pointer items-center justify-center">
+          <input id={`workspace-${field.key}`} type="checkbox" aria-describedby={helpBodyId(HELP[field.key])} checked={draft[field.key] === true}
+            disabled={pending || !!uncertainPatch} onChange={e => edit(field.key, e.target.checked)} />
+        </label> :
         field.kind === 'domains' ?
           <textarea id={`workspace-${field.key}`} aria-describedby={helpBodyId(HELP[field.key])} className="app-textarea min-h-24 w-full text-sm" value={String(draft[field.key])}
             disabled={pending || !!uncertainPatch} onChange={e => edit(field.key, e.target.value)} placeholder={t('settings.wsFields.domainsPh')} /> :

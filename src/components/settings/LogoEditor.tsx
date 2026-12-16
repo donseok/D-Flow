@@ -147,7 +147,8 @@ export function LogoEditor({ workspaceId, revision, initialLogo, invalidReason }
     </div>
     {conflict && <div role="alert" className="space-y-2 rounded-xl border border-pending/30 bg-pending-weak p-4 text-sm">
       <strong>{t('settings.logo.conflict')}</strong>
-      {SHOWN_SLOTS.map(slot => <p key={slot}>{t(LABEL[slot])} {t('settings.logo.mine')} {draft[slot] ?? t('common.none')} {t('settings.logo.latest')} {conflict.logo?.[slot] ?? t('common.none')}</p>)}
+      {/* 저장 경로는 끊을 곳 없는 긴 글자다 — 위 칸의 경로 줄처럼 아무 곳에서나 꺾는다(폰에서 알림 상자 밖으로 나가지 않게, 2026-12-17 반응형 점검) */}
+      {SHOWN_SLOTS.map(slot => <p key={slot} className="break-all">{t(LABEL[slot])} {t('settings.logo.mine')} {draft[slot] ?? t('common.none')} {t('settings.logo.latest')} {conflict.logo?.[slot] ?? t('common.none')}</p>)}
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn btn-ghost" onClick={() => { setBaseline(conflict.logo ?? EMPTY); setBaseRevision(conflict.revision); setNeedsRepair(conflict.logo === null); setConflict(null) }}>{t('settings.conflict.reapplyMine')}</button>
         {conflict.logo && <button type="button" className="btn btn-ghost" onClick={() => { setDraft(conflict.logo!); setBaseline(conflict.logo!); setBaseRevision(conflict.revision); setNeedsRepair(false); setConflict(null) }}>{t('settings.conflict.useLatest')}</button>}

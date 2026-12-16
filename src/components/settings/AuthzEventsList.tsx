@@ -41,7 +41,7 @@ export function AuthzEventsList({ workspaceId, initial, timeZone }: {
     {rows.length > 0 && <ol className="divide-y divide-border">
       {rows.map(row => <li key={row.id} className="space-y-1 py-3 first:pt-0">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <strong className="text-sm text-fg">{row.targetName}{row.projectName ? ` · ${row.projectName}` : ''}</strong>
+          <strong className="min-w-0 break-words text-sm text-fg">{row.targetName}{row.projectName ? ` · ${row.projectName}` : ''}</strong>
           <span className="text-xs text-fg-secondary">{formatDate(row.createdAt, timeZone, t)}</span>
         </div>
         <p className="text-sm text-fg">{row.kindLabel} · {row.summary}</p>

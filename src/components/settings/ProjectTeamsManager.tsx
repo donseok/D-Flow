@@ -37,6 +37,8 @@ const INHERITANCE_WARNING: DictKey =
 /** '공용 팀 전환으로 시작'의 확인 문구 — 전환 RPC 의 실제 결과(SP4 D54·T14) */
 const CONVERT_WARNING: DictKey =
   'settings.projTeams.convertWarning'
+/** 좁은 줄에서 글자가 꺾이는 단추 — 높이는 조작 높이 이상으로 늘어나고 줄 폭을 넘지 않는다 */
+const WRAP_BTN = 'h-auto min-h-(--control-h) max-w-full whitespace-normal py-1.5 text-left'
 
 type PendingAction = { type: 'add'; name: string; code: string | null } | { type: 'copy' }
 
@@ -133,22 +135,24 @@ export function ProjectTeamsManager({ projectId, teams, inherited, hasGlobalTeam
   if (inherited) {
     return (
       <section className="card overflow-hidden">
-        <div className="p-5 sm:p-6">
+        {/* 설정 카드 안의 카드라 폰에서는 안쪽 여백을 줄인다(p-3) — 카드 속 카드 속 상자면 320 에서 160px 남짓만 남았다(2026-12-17 반응형 점검) */}
+        <div className="p-3 sm:p-6">
           {error && (
             <p role="alert" className="mb-3 rounded-lg bg-danger-weak px-3 py-2 text-sm text-danger">{error}</p>
           )}
-          <div className="panel-soft flex flex-col gap-4 p-5">
+          <div className="panel-soft flex flex-col gap-4 p-3 sm:p-5">
             <p className="text-sm leading-6 text-fg">
               {tr('settings.projTeams.inheriting')}
             </p>
+            {/* 카드 속 카드라 320 폰에서 이 줄은 160px 남짓이다 — 한 줄로 묶인 단추(.btn nowrap)가 넘치지 않게 글자가 꺾이고 단추가 높아진다(2026-12-17 반응형 점검) */}
             <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={() => setConfirming({ type: 'copy' })} className="btn btn-primary"
+              <button type="button" onClick={() => setConfirming({ type: 'copy' })} className={`btn btn-primary ${WRAP_BTN}`}
                 disabled={pending || !hasGlobalTeams}
                 title={hasGlobalTeams ? undefined : tr('settings.projTeams.noShared')}>
-                <Copy className="h-4 w-4" />{tr('settings.projTeams.startConvert')}
+                <Copy className="h-4 w-4 shrink-0" />{tr('settings.projTeams.startConvert')}
               </button>
-              <button type="button" onClick={() => setShowAddInput(true)} className="btn btn-ghost" disabled={pending || showAddInput}>
-                <Plus className="h-4 w-4" />{tr('settings.projTeams.startEmpty')}
+              <button type="button" onClick={() => setShowAddInput(true)} className={`btn btn-ghost ${WRAP_BTN}`} disabled={pending || showAddInput}>
+                <Plus className="h-4 w-4 shrink-0" />{tr('settings.projTeams.startEmpty')}
               </button>
             </div>
             {/* 공용 팀도 없으면 이 프로젝트에는 팀이 하나도 없다 — 상속할 것이 없다는 사실과 첫 팀을 만드는 길을 알린다 */}
@@ -169,7 +173,7 @@ export function ProjectTeamsManager({ projectId, teams, inherited, hasGlobalTeam
 
   return (
     <section className="card overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-3 py-4 sm:px-6">
         <div>
           <h2 className="text-base font-semibold text-fg">{tr('settings.projTeams.listTitle')}</h2>
           <p className="text-sm text-fg-secondary">
@@ -179,12 +183,14 @@ export function ProjectTeamsManager({ projectId, teams, inherited, hasGlobalTeam
         <TeamAddForm value={draft} onChange={setDraft} onSubmit={submitAdd} pending={pending} />
       </div>
 
-      <div className="p-5 sm:p-6">
+      <div className="p-3 sm:p-6">
         {error && (
           <p role="alert" className="mb-3 rounded-lg bg-danger-weak px-3 py-2 text-sm text-danger">{error}</p>
         )}
+        {/* 표는 이 상자 안에서 옆으로 민다(폰). 바닥 폭은 640 — 글자가 한 줄(whitespace-nowrap)이라 눌리지 않고, 760 이면 데스크톱 본문의
+            표 상자(최대 약 700px)보다 넓어 1920 에서도 늘 옆으로 밀어야 했다(2026-12-17 반응형 점검) */}
         <div className="overflow-x-auto">
-          <table className="data-table w-full min-w-[760px] whitespace-nowrap text-sm">
+          <table className="data-table w-full min-w-[640px] whitespace-nowrap text-sm">
             <thead>
               <tr>
                 <th className="py-2 pr-3">{tr('settings.vocab.order')}</th>

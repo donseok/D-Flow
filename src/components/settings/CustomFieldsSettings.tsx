@@ -31,6 +31,8 @@ export function CustomFieldsSettings({ projectId, states, revision, canEdit }: {
 }
 
 type BulkCommand = { kind: 'backfill'; input: FieldCommandInput & { value: FieldValue } } | { kind: 'purge'; input: FieldCommandInput & { expectedCount: number } }
+/** 필드 순서 화살표 — 보이는 글자는 그대로, 누르는 칸만 28px(손가락에 맞게) */
+const ARROW = 'inline-flex size-7 items-center justify-center rounded text-xs text-fg-secondary hover:bg-surface-hover'
 function FieldManager({ projectId, entity, initial, initialError, revision, canEdit, onBusy }: {
   projectId: string; entity: FieldEntity; initial: readonly FieldDef[] | null; initialError?: string
   revision: number; canEdit: boolean; onBusy: (busy: boolean) => void
@@ -160,9 +162,10 @@ function FieldManager({ projectId, entity, initial, initialError, revision, canE
       <div className="space-y-2">
         <ol className="space-y-2">{draft.map((d, i) => <li key={i} className="rounded-lg border border-border p-2" draggable={!locked}
           onDragStart={() => { drag.current = i }} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); if (drag.current !== null) move(drag.current, i); drag.current = null }}>
-          <button type="button" className="w-full text-left text-sm text-fg" aria-current={selected === i ? 'true' : undefined} disabled={pending || !!uncertain || !!bulk}
+          <button type="button" className="min-h-6 w-full text-left text-sm text-fg" aria-current={selected === i ? 'true' : undefined} disabled={pending || !!uncertain || !!bulk}
             onClick={() => { setSelected(i); setPurgeOpen(false); setPurgeCount('') }}>{d.label || d.key}{!d.active ? tl('settings.fields.inactive') : ''}</button>
-          <div className="mt-1 flex gap-2"><button type="button" className="text-xs text-fg-secondary" aria-label={`${d.label} ${tl('settings.fields.up')}`} disabled={locked || i === 0} onClick={() => move(i, i - 1)}>↑</button><button type="button" className="text-xs text-fg-secondary" aria-label={`${d.label} ${tl('settings.fields.down')}`} disabled={locked || i === draft.length - 1} onClick={() => move(i, i + 1)}>↓</button></div>
+          {/* 위·아래 화살표는 28px 칸 — 글자 크기(9×16px)였을 때 폰에서 누르기 어려웠고, 끌어 옮기기는 터치에서 시작되지 않아 순서를 바꿀 길이 없었다(2026-12-17 반응형 점검) */}
+          <div className="mt-1 flex gap-1"><button type="button" className={ARROW} aria-label={`${d.label} ${tl('settings.fields.up')}`} disabled={locked || i === 0} onClick={() => move(i, i - 1)}>↑</button><button type="button" className={ARROW} aria-label={`${d.label} ${tl('settings.fields.down')}`} disabled={locked || i === draft.length - 1} onClick={() => move(i, i + 1)}>↓</button></div>
         </li>)}</ol>
         <button type="button" className="btn" disabled={locked || draft.length >= 60} onClick={add}>{tl('settings.fields.addField')}</button>
       </div>
@@ -175,18 +178,18 @@ function FieldManager({ projectId, entity, initial, initialError, revision, canE
         </div>
         <label className="flex flex-col gap-1 text-xs text-fg-secondary">{tl('home.fieldDesc')}<textarea className="app-input" value={field.description} disabled={locked} onChange={e => change({ description: e.target.value })} /></label>
         <div className="flex flex-wrap gap-4 text-sm text-fg">
-          {(['active', 'show_in_list', 'searchable', ...(entity === 'weekly_row' ? ['carry_over'] as const : [])] as const).map(k => <label key={k} className="flex items-center gap-2"><input type="checkbox" checked={!!field[k]} disabled={locked} onChange={e => change({ [k]: e.target.checked })} />{({ active: tl('settings.forms.active'), show_in_list: tl('settings.fields.showInList'), searchable: tl('settings.fields.searchable'), carry_over: tl('settings.fields.carryForward') })[k]}</label>)}
-          <label className="flex items-center gap-2"><input type="checkbox" checked={field.required} disabled={locked || selectionRequiredBlocked} onChange={e => change({ required: e.target.checked })} />{tl('account.notif.required')}</label>
+          {(['active', 'show_in_list', 'searchable', ...(entity === 'weekly_row' ? ['carry_over'] as const : [])] as const).map(k => <label key={k} className="flex min-h-6 items-center gap-2"><input type="checkbox" checked={!!field[k]} disabled={locked} onChange={e => change({ [k]: e.target.checked })} />{({ active: tl('settings.forms.active'), show_in_list: tl('settings.fields.showInList'), searchable: tl('settings.fields.searchable'), carry_over: tl('settings.fields.carryForward') })[k]}</label>)}
+          <label className="flex min-h-6 items-center gap-2"><input type="checkbox" checked={field.required} disabled={locked || selectionRequiredBlocked} onChange={e => change({ required: e.target.checked })} />{tl('account.notif.required')}</label>
         </div>
         {(field.type === 'text' || field.type === 'multiline') && num(tl('settings.fields.maximumLength'), 'maxLength', field.limits?.maxLength)}
         {field.type === 'number' && <div className="grid gap-3 sm:grid-cols-2">{num(tl('settings.fields.minimum'), 'min', field.limits?.min)}{num(tl('settings.fields.maximum'), 'max', field.limits?.max)}{num(tl('settings.fields.decimals04'), 'decimals', field.limits?.decimals)}{txt(tl('settings.fields.unit'), field.limits?.unit ?? '', v => changeLimit('unit', v || undefined))}</div>}
         {field.type === 'multiselect' && num(tl('settings.fields.maximumSelections'), 'maxItems', field.limits?.maxItems)}
-        {(field.type === 'select' || field.type === 'multiselect') && <fieldset disabled={locked} className="space-y-2"><legend className="mb-2 text-sm font-semibold text-fg">{tl('settings.fields.options')}</legend>
+        {(field.type === 'select' || field.type === 'multiselect') && <fieldset disabled={locked} className="min-w-0 space-y-2"><legend className="mb-2 text-sm font-semibold text-fg">{tl('settings.fields.options')}</legend>
           {(field.options ?? []).map((o, i) => <div key={i} className="grid gap-2 rounded-lg border border-border p-3 sm:grid-cols-2">
             {txt(tl('agentHub.col.code'), o.code, code => change({ options: field.options!.map((x, n) => n === i ? { ...x, code } : x) }), locked || !!stored?.options?.some(x => x.code === o.code))}
             {txt(tl('settings.fields.optionLabel'), o.label, label => change({ options: field.options!.map((x, n) => n === i ? { ...x, label } : x) }))}
             <label className="flex flex-col gap-1 text-xs text-fg-secondary">{tl('settings.fields.color')}<select aria-label={tl('settings.fields.color')} className="app-input" value={o.color ?? ''} onChange={e => change({ options: field.options!.map((x, n) => { if (n !== i) return x; const next = { ...x }; if (!e.target.value) delete next.color; else next.color = e.target.value as VocabColor; return next }) })}><option value="">{tl('settings.fields.default')}</option>{VOCAB_COLORS.map(c => <option key={c} value={c}>{({ done: tl('settings.vocab.color.done'), brand: tl('settings.vocab.color.brand'), progress: tl('settings.vocab.color.progress'), delayed: tl('settings.vocab.color.delayed'), accent: tl('pages.uiStates.accent.purple'), pending: tl('pages.uiStates.accent.orange'), neutral: tl('settings.vocab.color.neutral') })[c]}</option>)}</select></label>
-            <label className="flex items-center gap-2 text-sm text-fg"><input type="checkbox" checked={o.active} onChange={e => change({ options: field.options!.map((x, n) => n === i ? { ...x, active: e.target.checked } : x) })} />{tl('settings.fields.activeOption')}</label>
+            <label className="flex min-h-6 items-center gap-2 text-sm text-fg"><input type="checkbox" checked={o.active} onChange={e => change({ options: field.options!.map((x, n) => n === i ? { ...x, active: e.target.checked } : x) })} />{tl('settings.fields.activeOption')}</label>
             <div className="flex gap-3"><button type="button" className="btn" disabled={i === 0} aria-label={`${o.label} ${tl('settings.fields.optionUp')}`} onClick={() => { const options = [...field.options!]; [options[i - 1], options[i]] = [options[i], options[i - 1]]; change({ options: options.map((x, n) => ({ ...x, sort: n })) }) }}>↑</button>
               <button type="button" className="btn" onClick={() => change({ options: field.options!.filter((_, n) => n !== i) })}>{tl('settings.fields.removeOption')}</button></div>
           </div>)}

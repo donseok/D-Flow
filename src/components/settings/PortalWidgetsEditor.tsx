@@ -42,13 +42,16 @@ export function PortalWidgetsEditor({ workspaceId, revision, initial, invalidRea
       {rows.map((w, i) => {
         const def = portalWidgetDef(w.id)
         return <li key={w.id} data-portal-widget-row={w.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-(--radius-control) bg-surface-subtle p-2">
-          {/* 이름·설명은 줄어들고, 조작은 한 묶음(좁은 화면에서는 다음 줄로 내려간다) */}
+          {/* 이름·설명은 줄어들고, 조작은 한 묶음(좁은 화면에서는 다음 줄로 내려간다).
+              조작 묶음은 줄어들 수 있어야 한다(min-w-0) — shrink-0 이면 홀로 내려간 줄에서도 제 폭(약 310px)을 고집해 320~360 폰에서
+              위·아래 단추가 카드 밖으로 나가고 화면 전체가 옆으로 밀렸다(2026-12-17 반응형 점검). 줄어들면 묶음 안의 flex-wrap 이 단추를 다음 줄로 내린다 */}
           <span className="min-w-0 flex-1 basis-56">
             <span className="block text-sm text-fg">{label(w.id)}</span>
             <span className="block text-meta text-fg-secondary">{t(def.descKey)}{def.module ? ` ${t('settings.portalWidgets.moduleNote').replace('{module}', () => t(MODULE_LABEL_KEY[def.module!]))}` : ''}</span>
           </span>
-          <span className="flex shrink-0 flex-wrap items-center gap-2">
-            <label className={`flex items-center gap-1.5 text-meta ${w.enabled ? 'text-fg' : 'text-fg-muted'}`}>
+          <span className="flex min-w-0 flex-wrap items-center gap-2">
+            {/* min-h-6 — 체크 상자의 누르는 자리는 감싼 label 전체다. 글자 한 줄(18px)이면 손가락에 작다 */}
+            <label className={`flex min-h-6 items-center gap-1.5 text-meta ${w.enabled ? 'text-fg' : 'text-fg-muted'}`}>
               <input type="checkbox" checked={w.inDefault} disabled={off || !w.enabled} aria-label={fill('settings.portalWidgets.inDefaultAria', w.id)}
                 onChange={(e) => patch(w.id, { inDefault: e.target.checked })} />
               {t('settings.portalWidgets.inDefault')}

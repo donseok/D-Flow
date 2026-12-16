@@ -45,9 +45,10 @@ export default async function WorkspaceIntegrationsPage({
           title={t('pages.integrations.title')}
           meta={
             <span className="inline-flex flex-wrap items-center gap-2">
+              {/* min-h-6 — 설정으로 돌아가는 유일한 길이라 손가락에 맞는 높이(24px)를 준다(2026-12-17 반응형 점검) */}
               <Link
                 href={wsHref(access.slug, 'settings')}
-                className="inline-flex items-center gap-1 hover:text-fg transition-colors"
+                className="inline-flex min-h-6 items-center gap-1 hover:text-fg transition-colors"
               >
                 <ChevronLeft className="size-3.5" />
                 {t('pages.integrations.back')}

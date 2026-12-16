@@ -26,7 +26,8 @@ export function WeekStartEditor({ value, onChange, disabled, scheduled = null, c
     <div className="space-y-2">
       <div id="calendar-week-start" role="radiogroup" aria-label={t('settings.weekStart.label')} aria-describedby={describedBy} className="flex flex-wrap gap-4">
         {WEEK_START_DAYS.map(day => (
-          <label key={day} className="flex items-center gap-1.5 text-sm text-fg">
+          // min-h-6 — 라디오의 누르는 자리는 감싼 label 전체다(2026-12-17 반응형 점검)
+          <label key={day} className="flex min-h-6 items-center gap-1.5 text-sm text-fg">
             <input type="radio" name="calendar-week-start" value={day} checked={value === day} disabled={disabled}
               onChange={() => onChange(day)} />
             {t(WEEK_DAY_LABEL[day])}

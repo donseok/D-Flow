@@ -127,7 +127,8 @@ export function ModuleToggleEditor({ projectId, revision, initialEnabled, invali
       <strong>{t('settings.moduleToggle.conflict')}</strong>
       <p>{t('settings.modules.mine')} {selected.map(label).join(', ') || t('common.none')}</p>
       <p>{t('settings.modules.latest')} {conflict.enabled === null ? t('settings.modules.corruptedRepair') : conflict.enabled.map(label).join(', ') || t('common.none')}</p>
-      <div className="flex gap-2">
+      {/* 단추 글자는 한 줄 — 좁으면 단추가 다음 줄로(2026-12-17 반응형 점검) */}
+      <div className="flex flex-wrap gap-2">
         <button type="button" className="btn btn-ghost" onClick={() => { setBaseline(conflict.enabled ?? []); setNeedsRepair(conflict.enabled === null); setBaseRevision(conflict.revision); setConflict(null) }}>{t('settings.modules.reviewMine')}</button>
         {conflict.enabled !== null && <button type="button" className="btn btn-ghost" onClick={() => { setSelected(conflict.enabled!); setBaseline(conflict.enabled!); setNeedsRepair(false); setBaseRevision(conflict.revision); setConflict(null) }}>{t('settings.conflict.useLatest')}</button>}
       </div>

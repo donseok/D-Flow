@@ -49,7 +49,8 @@ export function SettingsHistoryList({ scope, initial, timeZone }: {
         </div>
         <p className="text-xs text-fg-secondary">{row.changedByName} · {SOURCE[row.source] ? t(SOURCE[row.source]) : row.source}{row.copiedFrom ? t('settings.history.copiedFrom').replace('{copiedFrom}', String(row.copiedFrom)) : ''}</p>
         <details className="rounded-lg bg-surface-subtle p-3 text-xs">
-          <summary className="cursor-pointer font-medium text-fg">{t('settings.history.beforeAfter')}</summary>
+          {/* 누르는 줄은 24px — 글자 줄(16px)만이면 손가락에 작다. 바깥 여백(-my-1)으로 보이는 자리는 그대로 둔다(2026-12-17 반응형 점검) */}
+          <summary className="-my-1 cursor-pointer py-1 font-medium text-fg">{t('settings.history.beforeAfter')}</summary>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <div><span className="text-fg-muted">{t('settings.history.before')}</span><pre className="mt-1 max-h-36 overflow-auto whitespace-pre-wrap break-all text-fg">{formatValue(row.oldValue, t)}</pre></div>
             <div><span className="text-fg-muted">{t('settings.history.after')}</span><pre className="mt-1 max-h-36 overflow-auto whitespace-pre-wrap break-all text-fg">{formatValue(row.newValue, t)}</pre></div>

@@ -462,7 +462,8 @@ export const settingsUiKo = {
   'settings.cred.loading': '자격증명 목록을 불러오는 중...',
   'settings.cred.emptyTitle': '등록된 연동 자격증명이 없습니다',
   'settings.cred.emptyAgents': '에이전트 토큰은 사용자가 내 계정(/account) 페이지에서 직접 발급합니다.',
-  'settings.cred.emptyMinutes': '우측 상단의 발급 버튼을 눌러 새 회의록 연동 토큰을 생성하세요.',
+  // 발급 단추는 폰에서는 설명 아래(위쪽), 넓은 화면에서는 오른쪽 위 — 자리를 '위'로만 말한다(2026-12-17 반응형 점검)
+  'settings.cred.emptyMinutes': '위의 발급 버튼을 눌러 새 회의록 연동 토큰을 생성하세요.',
   'settings.cred.colKindName': '종류 / 이름',
   'settings.cred.colPrefix': '접두사 (Prefix)',
   'settings.cred.colScopeOwner': '허용 범위 / 소유자',

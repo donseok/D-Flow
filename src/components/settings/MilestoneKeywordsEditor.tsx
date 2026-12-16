@@ -94,10 +94,11 @@ export function MilestoneKeywordsEditor({ projectId, revision, initial, source, 
     <p className="text-meta text-fg-muted">{t('settings.milestoneKw.lowercase')}</p>
     {reviewing && !conflict && !uncertainPatch && <section aria-label={t('settings.review.title')} className="space-y-2 rounded-lg border border-border bg-surface-subtle p-3 text-sm">
       <h3 className="font-semibold text-fg">{t('settings.review.title')}</h3>
-      <p className="text-fg-secondary">{t('settings.milestoneKw.current')} {lines(baseline).join(', ') || t('common.none')}</p>
-      <p className="text-fg-secondary">{t('settings.milestoneKw.next')} {lines(text).join(', ') || t('common.none')}</p>
+      <p className="break-words text-fg-secondary">{t('settings.milestoneKw.current')} {lines(baseline).join(', ') || t('common.none')}</p>
+      <p className="break-words text-fg-secondary">{t('settings.milestoneKw.next')} {lines(text).join(', ') || t('common.none')}</p>
       <p className="text-fg-secondary">{t('settings.milestoneKw.reviewNote')}</p>
-      <button type="button" className="btn btn-secondary" onClick={() => setReviewing(false)}>{t('settings.credits.keepEditing')}</button>
+      {/* 보조 단추는 btn-ghost — 옛 btn-secondary 는 정의가 없어 테두리 없는 글자였다 */}
+      <button type="button" className="btn btn-ghost" onClick={() => setReviewing(false)}>{t('settings.credits.keepEditing')}</button>
     </section>}
     {conflict && <ConflictCompare rows={[{ key: 'keywords', label: t('settings.core.milestone_keywords.label'),
       mine: lines(text).join(', '), latest: conflict.latest?.join(', ') ?? t('settings.notify.policy.corrupted'),

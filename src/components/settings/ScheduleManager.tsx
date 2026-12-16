@@ -82,13 +82,14 @@ export function ScheduleManager({
         {sorted.length > 0 ? (
           <ul className="mt-3 flex flex-wrap gap-2" aria-label={t('settings.holidaysHeading')}>
             {sorted.map(h => (
-              <li key={h.date} data-holiday={h.date} className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-subtle py-1 pl-2.5 pr-1.5 text-xs tabular-nums text-fg">
-                <span className={`chip ${h.kind === 'work' ? 'bg-action-soft text-action' : 'bg-weekend text-fg-secondary'}`}>
+              // 조각은 줄 폭을 넘지 않는다(max-w-full) — 긴 이름은 조각 안에서 꺾인다. 지우기 단추는 24px(손가락에 맞게, 옛 20px)(2026-12-17 반응형 점검)
+              <li key={h.date} data-holiday={h.date} className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-border bg-surface-subtle py-1 pl-2.5 pr-1.5 text-xs tabular-nums text-fg">
+                <span className={`chip shrink-0 whitespace-nowrap ${h.kind === 'work' ? 'bg-action-soft text-action' : 'bg-weekend text-fg-secondary'}`}>
                   {h.kind === 'work' ? t('settings.holidayKindWork') : t('settings.holidayKindOff')}
                 </span>
-                {h.date}{h.name ? ` · ${h.name}` : ''}
+                <span className="min-w-0 break-words">{h.date}{h.name ? ` · ${h.name}` : ''}</span>
                 {canEdit && (
-                  <button disabled={pending} onClick={() => run(() => removeHoliday(projectId, h.date), t('settings.holidayRemoved'))} className="flex h-5 w-5 items-center justify-center rounded text-fg-muted transition hover:bg-danger-weak hover:text-danger" aria-label={`${t('settings.holidayRemoveAria')}: ${h.date}`}><Trash2 className="h-3 w-3" /></button>
+                  <button disabled={pending} onClick={() => run(() => removeHoliday(projectId, h.date), t('settings.holidayRemoved'))} className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-muted transition hover:bg-danger-weak hover:text-danger" aria-label={`${t('settings.holidayRemoveAria')}: ${h.date}`}><Trash2 className="h-3 w-3" /></button>
                 )}
               </li>
             ))}

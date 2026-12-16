@@ -228,7 +228,7 @@ function MailSettingsForm({ workspaceId, initial, timeZone = null }: EditorProps
 
       <div role="radiogroup" aria-label={t('mailSettings.preset.label')} className="flex flex-wrap gap-4">
         {(['gmail', 'custom'] as const).map(p => (
-          <label key={p} className="flex items-center gap-1.5 text-sm text-fg">
+          <label key={p} className="flex min-h-6 items-center gap-1.5 text-sm text-fg">
             <input type="radio" name="smtp-preset" value={p} checked={preset === p} disabled={busy}
               onChange={() => choosePreset(p)} />
             {t(p === 'gmail' ? 'mailSettings.preset.gmail' : 'mailSettings.preset.custom')}
@@ -260,7 +260,8 @@ function MailSettingsForm({ workspaceId, initial, timeZone = null }: EditorProps
                 value={host} onChange={(e) => { setHost(e.target.value); clearMessages() }}
                 placeholder="smtp.example.com" disabled={busy} />
             </Row>
-            <div className="grid grid-cols-2 gap-3">
+            {/* 포트(네 자리)는 좁게, 보안 연결은 넓게 — 반반이면 폰과 좁은 본문에서 'STARTTLS' 가 'STARTT' 로 잘렸다(2026-12-17 반응형 점검) */}
+            <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3">
               <Row htmlFor="smtp-port" label={t('mailSettings.custom.port')}>
                 <select id="smtp-port" name="smtp-port" className="app-input w-full" value={port}
                   onChange={(e) => choosePort(e.target.value)} disabled={busy}>

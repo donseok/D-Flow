@@ -199,7 +199,8 @@ export function FormTemplatesManager({ projectId, revision, canEdit, kinds }: {
         : <ul className="divide-y divide-border text-sm">
           {state.templates.map((row) => <li key={row.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
             <span className="font-medium text-fg">v{row.version}</span>
-            <span className="min-w-0 flex-1 truncate text-fg-secondary" title={row.fileName}>{row.fileName} · {formatBytes(row.sizeBytes)}</span>
+            {/* 파일 이름은 10rem 을 바탕 폭으로 둔다 — 좁은 줄에서는 표지·단추가 다음 줄로 간다. 바탕 폭 0 이면 320 에서 이름이 두세 자로 잘렸다(2026-12-17 반응형 점검) */}
+            <span className="min-w-0 flex-[1_1_10rem] truncate text-fg-secondary" title={row.fileName}>{row.fileName} · {formatBytes(row.sizeBytes)}</span>
             {row.errors > 0 && <span className="text-xs text-danger">{t('settings.forms.scanErrors').replace('{errors}', String(row.errors))}</span>}
             {row.warnings > 0 && <span className="text-xs text-fg-secondary">{t('settings.forms.warnings').replace('{warnings}', String(row.warnings))}</span>}
             {row.active && <span className="rounded bg-success-weak px-1.5 py-0.5 text-xs text-success">{t('settings.forms.active')}</span>}
@@ -211,7 +212,7 @@ export function FormTemplatesManager({ projectId, revision, canEdit, kinds }: {
       {unmapped?.kind === state.kind && <div className="space-y-2 rounded-lg bg-danger-weak p-3" role="group" aria-label={t('settings.forms.unmapped')}>
         <p className="text-xs text-danger">{t('settings.forms.mapHint')}</p>
         {unmapped.tokens.map((token) => <label key={token} className="flex flex-col gap-1 text-xs text-fg-secondary">
-          <code>{token}</code>
+          <code className="break-all">{token}</code>
           <input className="app-input" aria-label={t('settings.forms.pathOf').replace('{token}', String(token))} disabled={locked || !state.setting}
             value={paths[`${state.kind}:${token}`] ?? ''}
             onChange={(e) => setPaths((p) => ({ ...p, [`${state.kind}:${token}`]: e.target.value }))} />
@@ -222,7 +223,9 @@ export function FormTemplatesManager({ projectId, revision, canEdit, kinds }: {
       </div>}
       <label className="flex flex-col gap-1 text-xs text-fg-secondary">
         {t('settings.forms.uploadNew').replace('{kind}', String(FORM_FORMAT[state.kind]))}
+        {/* 파일 고르기 단추를 로고 편집기와 같은 모양으로 — 꾸밈 없는 기본 칸은 16px 높이라 손가락에 작았고, 폭이 칸 밖으로 나갈 수 있었다(2026-12-17 반응형 점검) */}
         <input type="file" accept={`.${FORM_FORMAT[state.kind]}`} disabled={locked} aria-label={t('settings.forms.fileOf').replace('{label}', String(state.label))}
+          className="block w-full min-w-0 max-w-full text-xs text-fg-secondary file:mr-2 file:rounded-lg file:border file:border-border file:bg-surface-subtle file:px-2 file:py-1 file:text-xs"
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) upload(state.kind, f) }} />
       </label>
     </section>)}

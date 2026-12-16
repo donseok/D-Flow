@@ -112,15 +112,16 @@ export function ProjectAreasManager({ projectId, kind, areas, teamOptions }: {
   }
 
   return (
+    // 설정 카드 안의 카드라 폰에서는 안쪽 여백을 줄인다(px-3) — 카드 속 카드 속 폼이면 320 에서 입력 칸이 160px 남짓만 남았다(2026-12-17 반응형 점검)
     <section className="card overflow-hidden" data-area-editor={kind}>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-3 py-4 sm:px-6">
         <p className="text-sm font-semibold text-fg">{tr('settings.areas.count').replace('{label}', String(label)).replace('{n}', String(rows.length))}</p>
         <button type="button" onClick={startNew} className="btn btn-primary" disabled={pending}>
           <Plus className="h-4 w-4" />{text.new}
         </button>
       </div>
 
-      <div className="p-5 sm:p-6">
+      <div className="p-3 sm:p-6">
         {rows.length === 0 ? (
           <p className="text-sm text-fg-muted">{tr('settings.areas.emptyLead').replace('{label}', withSubjectParticle(String(label))).replace('{empty}', String(text.empty))}</p>
         ) : (
@@ -170,11 +171,13 @@ export function ProjectAreasManager({ projectId, kind, areas, teamOptions }: {
         )}
 
         {draft && (
-          <form className="panel-soft mt-4 space-y-4 p-5" onSubmit={e => { e.preventDefault(); save() }}>
+          <form className="panel-soft mt-4 space-y-4 p-3 sm:p-5" onSubmit={e => { e.preventDefault(); save() }}>
             <p className="text-sm font-semibold text-fg">{draft.id ? `${label} ${text.edit}` : tr('settings.areas.newOf').replace('{label}', String(label))}</p>
             {error && <p role="alert" className="rounded-lg bg-danger-weak px-3 py-2 text-sm text-danger">{error}</p>}
-            <div className="grid gap-3 sm:grid-cols-[10rem_1fr_6rem]">
-              <label className="flex flex-col gap-1 text-xs text-fg-secondary">
+            {/* 코드·이름·순서는 폼 자신의 폭으로 줄을 바꾼다(2026-12-17 반응형 점검) — 화면 폭 sm 으로 세 칸을 켜면 카드 속 카드라 좁은 본문
+                (사이드바를 편 1024·AI 레일 옆)에서 이름 칸이 55~95px 로 눌렸다. 이름 칸은 12rem 아래로 줄지 않고, 모자라면 다음 줄로 간다 */}
+            <div className="flex flex-wrap gap-3">
+              <label className="flex w-40 max-w-full flex-col gap-1 text-xs text-fg-secondary">
                 {text.code}{issueArea ? tr('settings.areas.codeRule') : ''}
                 <input className={`app-input ${draft.id ? 'bg-surface-subtle text-fg-secondary' : ''}`} value={draft.code} readOnly={!!draft.id} aria-readonly={!!draft.id}
                   data-area-code
@@ -182,27 +185,31 @@ export function ProjectAreasManager({ projectId, kind, areas, teamOptions }: {
                   title={draft.id ? tr('settings.areas.codeLocked') : issueArea ? tr('settings.areas.codeIssueHint') : tr('settings.areas.codeAutoHint')}
                   onChange={e => setDraft({ ...draft, code: e.target.value, codeTouched: true })} disabled={pending} />
               </label>
-              <label className="flex flex-col gap-1 text-xs text-fg-secondary">
+              <label className="flex min-w-[min(100%,12rem)] flex-1 flex-col gap-1 text-xs text-fg-secondary">
                 {text.name}
                 <input className="app-input" value={draft.name} data-area-name
                   onChange={e => setName(e.target.value)} disabled={pending} />
               </label>
-              <label className="flex flex-col gap-1 text-xs text-fg-secondary">
+              <label className="flex w-24 flex-col gap-1 text-xs text-fg-secondary">
                 {text.order}
                 <input className="app-input" type="number" min={0} step={1} value={draft.sortOrder} data-area-order
                   onChange={e => setDraft({ ...draft, sortOrder: e.target.value })} disabled={pending} />
               </label>
             </div>
-            <fieldset className="space-y-2">
+            {/* min-w-0 — fieldset 의 기본 최소 폭은 내용 폭(min-content)이라 팀 알약들이 폼보다 넓게 밀어 카드(overflow-hidden)가
+                고르기 칸을 잘랐다(320 폰, 2026-12-17 반응형 점검) */}
+            <fieldset className="min-w-0 space-y-2">
               <legend className="text-xs text-fg-secondary">{text.teams}</legend>
               {formTeams.length === 0 ? (
                 <p className="text-xs text-fg-muted">{tr('settings.areas.noTeams')}</p>
               ) : (
                 <div className="flex flex-wrap gap-2">
                   {formTeams.map(t => (
-                    <label key={t.id} className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-border px-2 py-1 text-xs ${t.active ? 'text-fg' : 'text-fg-muted'}`}>
-                      <span className="max-w-[12rem] truncate" title={teamText(t)}>{teamText(t)}</span>
-                      <select className="app-input h-7 py-0 text-xs" value={draft.teams[t.id] ?? ''} data-area-team={t.code}
+                    // 고르기 칸은 제 글자 폭(w-auto) — app-input 의 w-full 이면 줄어드는 알약 안에서 칸이 폭을 다 가져가 팀 이름이 자리가 남는데도
+                    // 말줄임으로 잘렸다. 알약은 폼 폭을 넘지 않고(max-w-full) 이름만 줄어든다(2026-12-17 반응형 점검)
+                    <label key={t.id} className={`flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-lg border border-border px-2 py-1 text-xs ${t.active ? 'text-fg' : 'text-fg-muted'}`}>
+                      <span className="min-w-0 max-w-[12rem] truncate" title={teamText(t)}>{teamText(t)}</span>
+                      <select className="app-input h-7 w-auto shrink-0 py-0 text-xs" value={draft.teams[t.id] ?? ''} data-area-team={t.code}
                         aria-label={tr('settings.areas.teamRole').replace('{t}', String(nameOf(t)))}
                         onChange={e => setTeam(t.id, e.target.value as AreaTeamKind | '')} disabled={pending}>
                         <option value="">—</option>
@@ -214,7 +221,7 @@ export function ProjectAreasManager({ projectId, kind, areas, teamOptions }: {
                 </div>
               )}
             </fieldset>
-            <label className="flex items-center gap-2 text-sm text-fg">
+            <label className="flex min-h-6 items-center gap-2 text-sm text-fg">
               <input type="checkbox" checked={draft.active} data-area-active
                 onChange={e => setDraft({ ...draft, active: e.target.checked })} disabled={pending} />
               {tr('settings.forms.active')}

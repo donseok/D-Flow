@@ -44,7 +44,7 @@ export function NotifyPolicyEditor({ workspaceId, revision, initial, invalidReas
     {CATEGORIES.map((category) => {
       const types = TYPES.filter((type) => NOTIFICATION_CATALOG[type].category === category)
       if (types.length === 0) return null
-      return <fieldset key={category}>
+      return <fieldset key={category} className="min-w-0">
         <legend className="mb-2 text-meta font-semibold text-fg-secondary">{t(`account.notif.category.${category}`)}</legend>
         <ul className="space-y-1">
           {types.map((type) => {

@@ -1,5 +1,7 @@
 // 사용자 테스트 "화면·설정 UX" 묶음 — 설정 화면 쪽 회귀(BUG-06·21·26·28·29·32·추가 A).
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -152,12 +154,16 @@ describe('[BUG-26·28] 상태·승인·모듈 편집기 — 내부 코드 대신
     expect(labels).toEqual(['미착수', '할당됨as', '작업 중ip', '검수 대기im', '완료xx'])
     expect(host.querySelector<HTMLInputElement>('[data-stage-label="ip"]')!.getAttribute('aria-label')).toBe('작업 중 단계의 표시 이름')
   })
-  it('승인 단계 — 코드 칸에 머리("코드(내부 식별자)")가 붙고, 버튼 줄은 줄지 않는다(한 줄 배치는 xl 부터)', async () => {
+  it('승인 단계 — 코드 칸에 머리("코드(내부 식별자)")가 붙고, 버튼 줄은 줄지 않는다(한 줄 배치는 편집기 자신의 폭 42rem 부터 — 화면 폭이 아니다)', async () => {
     await render(<ApprovalStepsEditor projectId="p1" steps={null} distinct={null} gate={null} revision={1} canEdit />)
     expect(host.textContent).toContain('코드(내부 식별자)')
     const row = host.querySelector('[data-approval-step]')!
-    expect(row.className).toContain('xl:grid-cols-')
-    expect(row.className).not.toContain('sm:grid-cols-')
+    // 화면 폭 브레이크포인트(sm·xl)는 목차·AI 레일 옆의 좁은 본문에서도 다섯 칸을 켜 이름 칸이 눌렸다(2026-12-17 반응형 점검)
+    expect(row.className).toContain('stepRow')
+    expect(row.className).not.toMatch(/\b(?:sm|md|lg|xl|2xl):grid-cols-/)
+    const css = readFileSync(join(process.cwd(), 'src/components/settings/ApprovalStepsEditor.module.css'), 'utf8')
+    expect(css).toMatch(/@container approval-steps \(min-width: 42rem\)/)
+    expect(css).toMatch(/\.stepsHead, \.stepRow \{ grid-template-columns: 2rem 8rem minmax\(0, 1fr\) 11rem 8\.5rem; \}/)
     const buttons = button('삭제', row).parentElement!
     expect(buttons.className).toContain('whitespace-nowrap'); expect(buttons.className).toContain('shrink-0')
   })

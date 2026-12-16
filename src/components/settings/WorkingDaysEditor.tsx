@@ -26,7 +26,8 @@ export function WorkingDaysEditor({ value, onChange, disabled, describedBy }: {
     <div className="space-y-2">
       <div id="calendar-working-days" role="group" aria-label={t('settings.calendar.working_days.label')} aria-describedby={describedBy} className="flex flex-wrap gap-3">
         {ISO_ORDER.map(iso => (
-          <label key={iso} className="flex items-center gap-1 text-sm text-fg">
+          // min-h-6 — 체크 상자의 누르는 자리는 감싼 label 전체다(글자 한 줄 20px 이면 손가락에 작다, 2026-12-17 반응형 점검)
+          <label key={iso} className="flex min-h-6 items-center gap-1 text-sm text-fg">
             <input type="checkbox" name="calendar-working-day" value={iso} checked={value.includes(iso)} disabled={disabled}
               onChange={() => toggle(iso)} />
             {t(ISO_LABEL[iso])}

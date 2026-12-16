@@ -1,0 +1,16 @@
+/* 설정 껍데기의 목차(2026-12-17 반응형 점검) — 두 칸 배치(목차 | 본문)에서만 목차가 본문 옆에 붙는다.
+   두 칸을 고르는 경계는 help/help.module.css 의 .grid 와 같은 껍데기 폭 54rem 이다(화면 폭 lg 가 아니라 껍데기의 폭 —
+   사이드바를 편 1024·AI 레일이 붙은 1440 에서도 맞다). 한 칸 배치에서는 목차가 본문 위의 알약 줄이라 붙지도 묶이지도 않는다.
+   붙은 목차는 창 높이를 넘지 않게 묶고 그 안에서 스크롤한다 — 범주 12개(약 588px)가 1366×768 노트북의 남은 높이보다 길어
+   맨 아래 범주('기록'·'위험 구역')가 화면 밖에 붙은 채 닿을 수 없었다. 5rem = 전역 바 48px + 위 띄움 1rem + 아래 1rem 남짓.
+   경계 값을 바꾸면 help.module.css 의 두 칸 경계도 같이 바꾼다(tests/css/settings-help-layout.test.ts 가 둘을 맞춰 본다).
+   이 파일은 @layer 밖이라 Tailwind 유틸을 이긴다. display 는 바꾸지 않는다. */
+@container settings (min-width: 54rem) {
+  .toc {
+    position: sticky;
+    top: calc(var(--frame-sticky-top) + 1rem);
+    max-height: calc(100dvh - var(--frame-sticky-top) - 5rem);
+    overflow-y: auto;
+  }
+  .tocNav { flex-direction: column; flex-wrap: nowrap; }
+}

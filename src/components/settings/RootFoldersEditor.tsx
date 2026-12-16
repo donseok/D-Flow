@@ -62,7 +62,8 @@ export function RootFoldersEditor({ workspaceId, value, invalid = false, revisio
     {!broken && current?.mode === 'custom' && <div>
       <p className="text-xs text-fg-secondary">{t('settings.rootFolders.names')}</p>
       <ul className="mt-1 flex flex-wrap gap-1.5">
-        {current.names.map(n => <li key={n} className="rounded-md bg-surface-subtle px-2 py-0.5 text-xs text-fg">{n}</li>)}
+        {/* 폴더 이름은 사람이 지은 글자라 끊을 곳 없이 길 수 있다 — 조각이 줄 폭을 넘지 않고 안에서 꺾인다(2026-12-17 반응형 점검) */}
+        {current.names.map(n => <li key={n} className="max-w-full break-words rounded-md bg-surface-subtle px-2 py-0.5 text-xs text-fg">{n}</li>)}
       </ul>
     </div>}
     {!isTeams && (canEdit

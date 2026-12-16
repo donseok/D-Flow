@@ -89,7 +89,8 @@ export function ProjectInfoEditButton({
             <span className="mb-1.5 block text-xs font-semibold text-fg-secondary">{t('settings.description')}</span>
             <textarea value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} rows={3} className="app-textarea" placeholder={t('settings.descriptionPlaceholder')} />
           </label>
-          <div className="grid grid-cols-2 gap-3">
+          {/* 두 날짜 칸은 한 칸이 9rem 이상일 때만 나란히 — 반반으로 고정하면 320~360 폰의 대화상자에서 날짜가 '2026. 09.' 까지만 보였다(2026-12-17 반응형 점검) */}
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-3">
             <label className="block"><span className="mb-1.5 block text-xs font-semibold text-fg-secondary">{t('settings.startDate')}</span><input type="date" value={form.start_date} onChange={e => setForm({ ...form, start_date: e.target.value })} className="app-input px-2 text-xs" /></label>
             <label className="block"><span className="mb-1.5 block text-xs font-semibold text-fg-secondary">{t('settings.endDate')}</span><input type="date" value={form.end_date} min={form.start_date || undefined} onChange={e => setForm({ ...form, end_date: e.target.value })} className="app-input px-2 text-xs" /></label>
           </div>
