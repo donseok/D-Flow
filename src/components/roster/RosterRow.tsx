@@ -41,10 +41,12 @@ function NameCell({ member, children }: { member: RosterMember; children?: React
 
 function EffectiveRoleCell({ member, effective }: { member: RosterMember; effective: EffectiveRoleView }) {
   const { t: tr } = useLocale()
+  // '워크스페이스 관리자에서 상속' 알약은 역할 글 아래 제 줄에 한 줄로(flex w-fit whitespace-nowrap) — 글 옆에 두면 표가 이 열을 최소 폭(56px)으로
+  // 줄여 알약이 두 글자씩 일곱 줄로 쌓였다. 모자란 폭은 표의 가로 스크롤이 받는다(2026-12-17 반응형 점검)
   return <td data-effective-role={member.id} className="py-2.5 pr-3 text-xs text-fg-secondary">
     {effective.kind === 'unknown' ? tr('roster.effective.unknown') : effective.kind === 'external' ? tr(accessRoleLabelKey(member.accessRole))
       : <>{({ admin: tr('roster.effective.admin'), member: tr('roster.effective.member'), viewer: tr('roster.effective.viewer') })[effective.role]}
-        {effective.inherited && <span className="ml-1 chip text-fg-secondary">{tr('roster.inherited')}</span>}</>}
+        {effective.inherited && <span className="chip mt-1 flex w-fit whitespace-nowrap text-fg-secondary">{tr('roster.inherited')}</span>}</>}
   </td>
 }
 
@@ -139,9 +141,11 @@ export function RosterEditRow({ projectId, member, effective = { kind: 'unknown'
         data-roster-row={member.id}
         className={`border-b border-border/60 align-top ${draft.active ? '' : 'opacity-60'} ${highlighted ? 'bg-action-soft/40' : ''}`}
       >
+        {/* 입력칸 폭은 터치 기기에서 넓힌다(pointer-coarse:w-*) — 터치 기기는 입력 글자가 16px 로 커져(globals.css) 이름·라벨이 대여섯 자만
+            보였다. 표는 가로로 스크롤한다(2026-12-17 반응형 점검) */}
         <td className="py-2 pr-3">
           <NameCell member={member}>
-            <input className="app-input h-8 w-28 text-xs" aria-label={tr('roster.aria.name').replace('{who}', () => String(who))} value={draft.name}
+            <input className="app-input h-8 w-28 text-xs pointer-coarse:w-36" aria-label={tr('roster.aria.name').replace('{who}', () => String(who))} value={draft.name}
               disabled={pending} onChange={e => set('name', e.target.value)} />
           </NameCell>
         </td>
@@ -151,11 +155,11 @@ export function RosterEditRow({ projectId, member, effective = { kind: 'unknown'
             onChange={ids => set('teamIds', ids)} />
         </td>
         <td className="py-2 pr-3">
-          <input className="app-input h-8 w-24 text-xs" aria-label={tr('roster.aria.roleLabel').replace('{who}', () => String(who))} placeholder={tr('roster.rolePlaceholder')} value={draft.roleLabel}
+          <input className="app-input h-8 w-24 text-xs pointer-coarse:w-32" aria-label={tr('roster.aria.roleLabel').replace('{who}', () => String(who))} placeholder={tr('roster.rolePlaceholder')} value={draft.roleLabel}
             disabled={pending} onChange={e => set('roleLabel', e.target.value)} />
         </td>
         <td className="py-2 pr-3">
-          <input className="app-input h-8 w-24 text-xs" aria-label={tr('roster.aria.title').replace('{who}', () => String(who))} placeholder={tr('roster.col.title')} value={draft.title}
+          <input className="app-input h-8 w-24 text-xs pointer-coarse:w-32" aria-label={tr('roster.aria.title').replace('{who}', () => String(who))} placeholder={tr('roster.col.title')} value={draft.title}
             disabled={pending} onChange={e => set('title', e.target.value)} />
         </td>
         <td className="py-2 pr-3">
@@ -173,7 +177,8 @@ export function RosterEditRow({ projectId, member, effective = { kind: 'unknown'
         </td>
         <EffectiveRoleCell member={member} effective={effective} />
         <td className="py-2 pr-3">
-          <label className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-fg-secondary">
+          {/* 줄 높이(h-8)만큼 누름 자리 — 글 한 줄(16px)만 눌렸다(2026-12-17 반응형 점검) */}
+          <label className="inline-flex min-h-8 items-center gap-1.5 whitespace-nowrap text-xs text-fg-secondary">
             <input type="checkbox" aria-label={tr('roster.aria.active').replace('{who}', () => String(who))} checked={draft.active} disabled={pending}
               onChange={e => set('active', e.target.checked)} />
             {tr('roster.active')}

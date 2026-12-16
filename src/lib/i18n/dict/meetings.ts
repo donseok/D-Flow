@@ -20,6 +20,8 @@ export const meetingsKo = {
   'meet.onlyMine': '내 것만',
   'meet.allProjects': '전체 프로젝트',
   'meet.moreSuffix': '건 더',
+  // 좁은 달력(폰)의 날짜 칸 점 요약 — 이름·풍선 글(앞에 날짜가 붙는다). 누르면 그날 회의 목록이 열린다
+  'meet.dayCount': '회의 {n}건',
   'meet.allDay': '종일',
   'meet.recurring': '반복',
   'meet.cancelled': '취소됨',

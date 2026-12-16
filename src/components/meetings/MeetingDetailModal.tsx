@@ -129,15 +129,17 @@ export function MeetingDetailModal({
 
           {(error || loadError) && (
             <p role="alert" className="flex items-center gap-1.5 rounded-lg bg-danger-weak px-3 py-2 text-xs font-medium text-danger">
-              <AlertTriangle className="h-4 w-4 shrink-0" />{error || loadError?.msg || t('meet.detail.loadFailed')}
+              <AlertTriangle className="h-4 w-4 shrink-0" /><span className="min-w-0 [overflow-wrap:anywhere]">{error || loadError?.msg || t('meet.detail.loadFailed')}</span>
             </p>
           )}
-          <div className="flex items-center gap-2 text-fg"><CalendarDays className="h-4 w-4 text-fg-muted" />{fmtDate(occurrence.occurrenceDate)}
-            {occurrence.isRecurring && <span className="inline-flex items-center gap-1 text-meta text-fg-muted"><Repeat className="h-3 w-3" />{t('meet.recurring')}</span>}
+          {/* 아이콘은 줄지 않고(shrink-0), 글은 끊을 곳 없는 화상회의 주소·긴 이름도 줄바꿈한다 — 긴 장소 주소가 아이콘을 점으로 누르고
+              상자 밖으로 밀어 본문이 옆으로 스크롤됐다(2026-12-17 반응형 점검) */}
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-fg"><CalendarDays className="h-4 w-4 shrink-0 text-fg-muted" />{fmtDate(occurrence.occurrenceDate)}
+            {occurrence.isRecurring && <span className="inline-flex items-center gap-1 text-meta text-fg-muted"><Repeat className="h-3 w-3 shrink-0" />{t('meet.recurring')}</span>}
           </div>
-          <div className="flex items-center gap-2 text-fg"><Clock4 className="h-4 w-4 text-fg-muted" /><span className="tabular-nums">{timeLabel}</span></div>
-          {occurrence.location && <div className="flex items-center gap-2 text-fg"><MapPin className="h-4 w-4 text-fg-muted" />{occurrence.location}</div>}
-          {detail?.meeting.createdByName && <div className="flex items-center gap-2 text-fg-secondary"><User className="h-4 w-4 text-fg-muted" />{t('meet.detail.createdBy')}: {detail.meeting.createdByName}</div>}
+          <div className="flex items-center gap-2 text-fg"><Clock4 className="h-4 w-4 shrink-0 text-fg-muted" /><span className="tabular-nums">{timeLabel}</span></div>
+          {occurrence.location && <div className="flex items-start gap-2 text-fg"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-fg-muted" /><span className="min-w-0 [overflow-wrap:anywhere]">{occurrence.location}</span></div>}
+          {detail?.meeting.createdByName && <div className="flex items-start gap-2 text-fg-secondary"><User className="mt-0.5 h-4 w-4 shrink-0 text-fg-muted" /><span className="min-w-0 [overflow-wrap:anywhere]">{t('meet.detail.createdBy')}: {detail.meeting.createdByName}</span></div>}
 
           <div>
             <div className="mb-1.5 text-xs font-semibold text-fg-secondary">{t('meet.detail.attendees')}</div>
@@ -145,8 +147,9 @@ export function MeetingDetailModal({
               : (detail?.attendees.length ?? 0) === 0 ? <div className="text-xs text-fg-muted">{t('meet.detail.noAttendees')}</div>
               : (
                 <div className="flex flex-wrap gap-1.5">
+                  {/* 이름·팀이 긴 참석자 칩은 대화상자 폭 안에서 줄바꿈한다(max-w-full — 2026-12-17 반응형 점검) */}
                   {detail!.attendees.map(a => (
-                    <span key={a.id} className="chip bg-surface-subtle text-fg">{a.name}{a.teamCodes.length ? ` · ${a.teamCodes.map(teamLabelOf).join(', ')}` : ''}</span>
+                    <span key={a.id} className="chip max-w-full bg-surface-subtle text-fg [overflow-wrap:anywhere]">{a.name}{a.teamCodes.length ? ` · ${a.teamCodes.map(teamLabelOf).join(', ')}` : ''}</span>
                   ))}
                 </div>
               )}

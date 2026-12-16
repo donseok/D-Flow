@@ -155,19 +155,21 @@ export function MeetingsView({
 
   return (
     <div className="space-y-4">
-      {/* 툴바 (스크롤 시 상단 고정) */}
-      <div data-frame-filters className="sticky z-10 -mx-1 flex flex-col gap-3 bg-canvas/95 px-1 pb-3 pt-1 backdrop-blur-sm lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex items-center gap-2">
-          <button onClick={() => shift(-1)} className="chrome-icon" aria-label={t('meet.prevMonth')}><ChevronLeft className="h-4 w-4" /></button>
+      {/* 툴바 (스크롤 시 상단 고정) — 달 이동과 조작 묶음은 남는 폭으로 한 줄·두 줄을 고른다. 화면 폭(lg)으로 고르면 오른쪽 레일이 붙거나
+          사이드바가 열린 좁은 본문에서도 한 줄을 강요해 둥근 단추가 눌렸고, 1023px 이하에서는 한 줄에 들어가도 늘 두 줄이었다(2026-12-17 반응형 점검) */}
+      <div data-frame-filters className="sticky z-10 -mx-1 flex flex-wrap items-center justify-between gap-3 bg-canvas/95 px-1 pb-3 pt-1 backdrop-blur-sm">
+        <div className="flex shrink-0 items-center gap-2">
+          <button onClick={() => shift(-1)} className="chrome-icon shrink-0" aria-label={t('meet.prevMonth')}><ChevronLeft className="h-4 w-4" /></button>
           <div className="min-w-[116px] text-center text-base font-bold tabular-nums text-fg">
             {formatYearMonth(year, month0)}
           </div>
-          <button onClick={() => shift(1)} className="chrome-icon" aria-label={t('meet.nextMonth')}><ChevronRight className="h-4 w-4" /></button>
+          <button onClick={() => shift(1)} className="chrome-icon shrink-0" aria-label={t('meet.nextMonth')}><ChevronRight className="h-4 w-4" /></button>
           <button onClick={() => { setYear(initY); setMonth0((initM || 1) - 1) }} className="btn btn-ghost h-10">{t('meet.today')}</button>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {minutesHref && (
-            <Link href={minutesHref} className="px-2 text-meta font-semibold text-action hover:underline">{t('meet.projectMinutes')}</Link>
+            // 글 한 줄(18px)짜리 링크라 터치로 누르기 어려웠다 — 옆 단추들과 같은 높이의 누름 자리를 준다(2026-12-17 반응형 점검)
+            <Link href={minutesHref} className="inline-flex min-h-8 items-center px-2 text-meta font-semibold text-action hover:underline">{t('meet.projectMinutes')}</Link>
           )}
           <SegmentedTabs<ViewKey>
             tabs={[{ key: 'calendar', label: t('meet.view.calendar'), icon: CalendarDays }, { key: 'list', label: t('meet.view.list'), icon: List }]}

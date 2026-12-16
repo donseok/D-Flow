@@ -19,6 +19,11 @@ import { describeNotifyResult, type NotifyOutcome } from '@/lib/mail/outcome'
 // `import type` 을 유지한다 — 값으로 바꾸면 메일 본문 렌더러 전체가 클라이언트 번들에 실린다.
 import type { InviteKind } from '@/lib/mail/meetingInvite'
 
+/** 두 칸 짝(날짜·유형, 시작·종료, 반복·반복 종료일) — 좁은 폰(384px 미만)에서는 한 칸씩 쌓는다. 두 칸이면 날짜 칸이 113px 이라
+ *  터치 기기의 16px 글자로 날짜 값과 달력 아이콘이 잘렸다(2026-12-17 반응형 점검). 대화상자는 body 포털이라 384px 미만에서는 폭이 곧 화면 폭이다 —
+ *  화면 폭 기준이 대화상자 폭 기준과 같다 */
+const FIELD_PAIR = 'grid grid-cols-1 gap-3 min-[24rem]:grid-cols-2'
+
 type FormState = {
   title: string; meetingDate: string; allDay: boolean; startTime: string; endTime: string
   location: string; category: MeetingCategory; recurrence: MeetingRecurrence
@@ -248,6 +253,7 @@ export function MeetingFormModal({
       title={initial ? t('meet.editMeeting') : t('meet.addMeeting')}
       // 검증 오류·발송 결과는 저장 버튼 바로 위에 고정한다 — 긴 폼의 맨 아래에 두면 스크롤 밖이라 저장을 눌러도 반응이 없는 것처럼 보였다(2026-10-11 사용자 테스트).
       // 잠금 대상(fieldset) 밖이라 disabled:opacity-60 으로 흐려지지 않는다.
+      // 글은 끊을 곳 없는 긴 이메일 주소도 줄바꿈한다 — 잘못된 주소를 알리는 끝부분이 대화상자 밖으로 잘렸다(2026-12-17 반응형 점검)
       notice={outcome?.kind === 'panel' ? (
         <p role="alert" className={`flex items-start gap-1.5 rounded-lg px-3 py-2 text-xs font-medium ${
           outcome.tone === 'error' ? 'bg-danger-weak text-danger' : 'bg-pending-weak text-warning'
@@ -255,11 +261,11 @@ export function MeetingFormModal({
           {outcome.tone === 'error'
             ? <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             : <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />}
-          {outcome.message}
+          <span className="min-w-0 [overflow-wrap:anywhere]">{outcome.message}</span>
         </p>
       ) : err ? (
         <p role="alert" className="flex items-center gap-1.5 rounded-lg bg-danger-weak px-3 py-2 text-xs font-medium text-danger">
-          <AlertTriangle className="h-4 w-4 shrink-0" />{err}
+          <AlertTriangle className="h-4 w-4 shrink-0" /><span className="min-w-0 [overflow-wrap:anywhere]">{err}</span>
         </p>
       ) : undefined}
       footer={
@@ -282,7 +288,7 @@ export function MeetingFormModal({
             <input value={form.title} onChange={e => set('title', e.target.value)} maxLength={200} placeholder={t('meet.form.titlePlaceholder')} className="app-input" />
           </label>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className={FIELD_PAIR}>
             <label className="block">
               <span className="mb-1.5 block text-xs font-semibold text-fg-secondary">{t('meet.form.date')}</span>
               <input type="date" value={form.meetingDate} onChange={e => set('meetingDate', e.target.value)} className="app-input px-2 text-xs" />
@@ -299,12 +305,13 @@ export function MeetingFormModal({
             </label>
           </div>
 
-          <div className="flex items-center gap-2">
+          {/* 체크 상자와 글을 한 label 로 감싸 줄 전체(최소 24px)를 누름 자리로 — 16px 상자만 눌렸다(2026-12-17 반응형 점검) */}
+          <label htmlFor="allday" className="flex min-h-6 w-fit items-center gap-2 text-xs font-semibold text-fg-secondary">
             <input id="allday" type="checkbox" checked={form.allDay} onChange={e => set('allDay', e.target.checked)} className="h-4 w-4 accent-[var(--color-action)]" />
-            <label htmlFor="allday" className="text-xs font-semibold text-fg-secondary">{t('meet.form.allDay')}</label>
-          </div>
+            {t('meet.form.allDay')}
+          </label>
           {!form.allDay && (
-            <div className="grid grid-cols-2 gap-3">
+            <div className={FIELD_PAIR}>
               <label className="block">
                 <span className="mb-1.5 block text-xs font-semibold text-fg-secondary">{t('meet.form.start')}</span>
                 <input type="time" value={form.startTime} onChange={e => set('startTime', e.target.value)} className="app-input px-2 text-xs" />
@@ -321,7 +328,7 @@ export function MeetingFormModal({
             <input value={form.location} onChange={e => set('location', e.target.value)} placeholder={t('meet.form.locationPlaceholder')} className="app-input" />
           </label>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className={FIELD_PAIR}>
             <label className="block">
               <span className="mb-1.5 block text-xs font-semibold text-fg-secondary">{t('meet.form.recurrence')}</span>
               <select value={form.recurrence} onChange={e => set('recurrence', e.target.value as MeetingRecurrence)} className="app-input">
@@ -348,7 +355,7 @@ export function MeetingFormModal({
           </div>
 
           <div>
-            <label className="flex items-center gap-2">
+            <label className="flex min-h-6 items-center gap-2">
               <input
                 id="notify-attendees"
                 type="checkbox"
@@ -392,7 +399,7 @@ export function MeetingFormModal({
               메일 블록 밖에 둔다: 메일 수신자 설정이 아니라 별개의 부가 동작이다. */}
           {canAnnounce && (
             <div>
-              <label className="flex items-center gap-2">
+              <label className="flex min-h-6 items-center gap-2">
                 <input
                   id="announce-meeting"
                   type="checkbox"

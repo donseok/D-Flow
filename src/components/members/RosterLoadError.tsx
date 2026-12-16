@@ -9,7 +9,8 @@ import { useLocale } from '@/components/providers/LocaleProvider'
 export function RosterLoadError({ error }: { error: string }) {
   const { t } = useLocale()
   return (
-    <p role="alert" data-roster-load-error className="rounded-lg bg-danger-weak px-3 py-2 text-sm text-danger">
+    // 사유 문구(DB 오류 원문)에 끊을 곳 없는 긴 토큰이 들어도 상자 안에서 줄바꿈한다(2026-12-17 반응형 점검)
+    <p role="alert" data-roster-load-error className="rounded-lg bg-danger-weak px-3 py-2 text-sm text-danger [overflow-wrap:anywhere]">
       {error}{t('members.rosterLoadError')}
     </p>
   )

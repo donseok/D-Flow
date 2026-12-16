@@ -29,10 +29,15 @@ import { upsertAttendance, removeAttendance } from '@/app/actions/attendance'
 import { useBotPageContext } from '@/components/chat/BotPageContextProvider'
 import { useMonthFit, visibleChips } from '@/components/calendar/useMonthFit'
 import { RestDayMark } from '@/components/calendar/RestDayMark'
+import grid from '@/components/calendar/monthGrid.module.css'
 import { formatYearMonth } from '@/lib/i18n/format'
 
 type ViewKey = 'calendar' | 'list'
 const ISO_DAY_RE = /^\d{4}-\d{2}-\d{2}$/
+/** 좁은 격자의 점 요약에 그릴 점 수 — 넘으면 점 둘 + '+N'(회의 달력과 같다) */
+const SUMMARY_DOTS = 3
+/** 두 칸 짝(날짜·유형) — 좁은 폰(384px 미만)에서는 한 칸씩 쌓는다(MeetingFormModal 의 FIELD_PAIR 와 같은 까닭, 2026-12-17 반응형 점검) */
+const FIELD_PAIR = 'grid grid-cols-1 gap-3 min-[24rem]:grid-cols-2'
 
 interface BotDeepLinkFilter {
   from: string | null
@@ -147,7 +152,7 @@ export function AttendanceView({
   const columns = useMemo(() => weekdayColumns(firstDay), [firstDay])
   // 그 달의 주만 그린다(4~6줄) — 줄 높이는 화면 높이를 주 수로 나눠 스크롤 없이 한 달이 한 화면에 든다
   const matrix = useMemo(() => monthWeeks(year, month0, firstDay), [year, month0, firstDay])
-  const fit = useMonthFit(view === 'calendar' ? matrix.length : 0, 4)
+  const fit = useMonthFit(view === 'calendar' ? matrix.length : 0, 4, filtered.length)
   const ym = `${year}-${String(month0 + 1).padStart(2, '0')}`
   const monthEnd = `${ym}-${String(new Date(Date.UTC(year, month0 + 1, 0)).getUTCDate()).padStart(2, '0')}`
   useBotPageContext({
@@ -172,7 +177,9 @@ export function AttendanceView({
     [filtered, memberMap],
   )
 
-  // 셀·팝오버가 공유하는 근태 칩 — canEdit일 때만 클릭/키보드로 수정 진입
+  // 셀·팝오버가 공유하는 근태 칩 — canEdit일 때만 클릭/키보드로 수정 진입.
+  // 유형 약칭(grid.aside)·점(grid.itemDot)은 중간 폭 격자에서 빠지고 이름에 자리를 준다(칩 바탕색 + 범례가 유형을 말한다). min-w-0·overflow-hidden — 칸 밖으로 넘치지 않게.
+  // 터치 기기는 칩을 26px 로(pointer-coarse:py-1)(2026-12-17 반응형 점검)
   function renderRecChip(r: AttendanceRecord, onOpen?: () => void) {
     const meta = vocabColor(types, r.type)
     const mem = memberMap.get(r.memberId)
@@ -180,18 +187,24 @@ export function AttendanceView({
     return (
       <div
         key={r.id}
+        data-cal-item
         onClick={open}
         role={canEdit ? 'button' : undefined}
         tabIndex={canEdit ? 0 : undefined}
         onKeyDown={open ? e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open() } } : undefined}
-        className={`flex items-center gap-1 rounded-md px-1.5 py-0.5 text-meta font-medium ${meta.chip} ${canEdit ? 'cursor-pointer hover:ring-1 hover:ring-border-focus focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus' : ''}`}
+        className={`${grid.item} flex min-w-0 items-center gap-1 overflow-hidden rounded-md px-1.5 py-0.5 text-meta font-medium pointer-coarse:py-1 ${meta.chip} ${canEdit ? 'cursor-pointer hover:ring-1 hover:ring-border-focus focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus' : ''}`}
         title={`${mem?.name ?? '?'} · ${typeLabel(r.type)}${r.note ? ` · ${r.note}` : ''}${canEdit ? ` · ${t('att.clickToEdit')}` : ''}`}
       >
-        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${meta.dot}`} />
+        <span className={`${grid.itemDot} h-1.5 w-1.5 shrink-0 rounded-full ${meta.dot}`} />
         <span className="truncate">{mem?.name ?? '?'}</span>
-        <span className="ml-auto shrink-0 opacity-75">{typeShort(r.type)}</span>
+        <span className={`${grid.aside} ml-auto shrink-0 opacity-75`}>{typeShort(r.type)}</span>
       </div>
     )
+  }
+  /** 그날 목록(팝오버)을 연다 — 기준 사각형은 누른 것(더보기 단추) 또는 그 칸(점 요약) */
+  const openDay = (date: string, el: HTMLElement) => {
+    const r = el.getBoundingClientRect()
+    setMore({ date, rect: { top: r.top, bottom: r.bottom, left: r.left } })
   }
 
   function shift(delta: number) {
@@ -272,21 +285,27 @@ export function AttendanceView({
     <div className="space-y-4">
       {/* 툴바 + 범례 (스크롤 시 상단 고정) */}
       <div data-frame-filters className="sticky z-10 -mx-1 space-y-3 bg-canvas/95 px-1 pb-3 pt-1 backdrop-blur-sm">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-center gap-2">
-            <button onClick={() => shift(-1)} className="chrome-icon" aria-label={t('att.prevMonth')}><ChevronLeft className="h-4 w-4" /></button>
+        {/* 달 이동과 조작 묶음은 남는 폭으로 한 줄·두 줄을 고른다 — 화면 폭(lg)으로 고르면 오른쪽 레일·사이드바가 붙은 좁은 본문에서도
+            한 줄을 강요해 단추가 눌렸고, 1023px 이하에서는 한 줄에 들어가도 늘 두 줄이었다(2026-12-17 반응형 점검) */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex shrink-0 items-center gap-2">
+            <button onClick={() => shift(-1)} className="chrome-icon shrink-0" aria-label={t('att.prevMonth')}><ChevronLeft className="h-4 w-4" /></button>
             <div className="min-w-[116px] text-center text-base font-bold tabular-nums text-fg">
               {formatYearMonth(year, month0)}
             </div>
-            <button onClick={() => shift(1)} className="chrome-icon" aria-label={t('att.nextMonth')}><ChevronRight className="h-4 w-4" /></button>
+            <button onClick={() => shift(1)} className="chrome-icon shrink-0" aria-label={t('att.nextMonth')}><ChevronRight className="h-4 w-4" /></button>
             <button onClick={goToday} className="btn btn-ghost h-10">{t('att.today')}</button>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          {/* min-w-0 — 줄을 바꿔 혼자 놓일 때 줄 폭까지 줄어들 수 있게(최소 폭이 내용 폭이면 줄 밖으로 나간다) */}
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <MemberPickerViewToggle value={memberPickerView} onChange={setMemberPickerView} compact />
+            {/* max-w-[14rem] — 네이티브 select 의 제 폭은 가장 긴 선택지 폭이다. 외부 인력 이름(회사명 포함)이 길면 494px 로 벌어져 폰에서 화면이
+                옆으로 밀렸고 넓은 화면에서도 도구 줄이 두 줄로 꺾였다. 정해진 폭으로 묶는다 — % 상한은 최소 폭 계산에 끼지 않아 소용없었다.
+                고른 값의 글자는 select 가 스스로 자른다(2026-12-17 반응형 점검) */}
             <select
               value={memberFilter}
               onChange={e => setMemberFilter(e.target.value)}
-              className="app-input h-10 w-auto min-w-[140px]"
+              className="app-input h-10 w-auto min-w-[140px] max-w-[14rem]"
               aria-label={t('att.memberFilter')}
             >
               <option value="all">{t('att.allMembers')}</option>
@@ -340,7 +359,8 @@ export function AttendanceView({
 
       {view === 'calendar' ? (
         <div className="card overflow-hidden p-0">
-          <div ref={fit.gridRef} data-cal-grid data-weeks={matrix.length} className="grid grid-cols-7 gap-px bg-border">
+          {/* 격자의 폭 단계(넓음·중간·좁음)는 monthGrid.module.css 가 격자 자신의 폭으로 정한다 — 회의 달력과 같다(2026-12-17 반응형 점검) */}
+          <div ref={fit.gridRef} data-cal-grid data-weeks={matrix.length} className={`${grid.grid} grid grid-cols-7 gap-px bg-border`}>
             {columns.map(c => (
               <div key={c.key} data-cal-head data-working={calendar.workingDays.has(c.iso)} className={`bg-surface-subtle py-2 text-center text-meta ${calendar.workingDays.has(c.iso) ? 'font-semibold text-fg' : 'font-normal text-fg-muted'}`}>{t(`att.weekday.${c.key}` as DictKey)}</div>
             ))}
@@ -352,9 +372,12 @@ export function AttendanceView({
               // 쉬는 날 = 근무 요일 + 날짜 예외에서만(한국 특일 오버레이 없음 — 사용자 결정 5), 이름은 holidays.name
               const info = calendarDayInfo(cell, calendar, holidayNames)
               const shown = visibleChips(dayRecs.length, fit.rowsPerCell)
+              const dots = dayRecs.length > SUMMARY_DOTS ? SUMMARY_DOTS - 1 : dayRecs.length
+              const summary = `${fmtDate(cell)} · ${t('att.dayCount').replace('{n}', String(dayRecs.length))}`
+              // 맞춘 줄 높이는 최소 높이로만 준다(자르지 않는다) — 날짜 줄이 꺾이는 좁은 칸에서 칩이 칸 아래로 잘렸다(MeetingCalendar 와 같다)
               return (
-                <div key={cell} data-date={cell} style={fit.rowHeight === null ? undefined : { height: fit.rowHeight }}
-                  className={`p-1.5 ${fit.rowHeight === null ? 'min-h-[96px]' : 'overflow-hidden'} ${info.working ? 'bg-surface' : 'bg-weekend'} ${inMonth ? '' : 'opacity-40'}`}>
+                <div key={cell} data-date={cell} style={fit.rowHeight === null ? undefined : { minHeight: fit.rowHeight }}
+                  className={`${grid.cell} p-1.5 ${fit.rowHeight === null ? 'min-h-[96px]' : ''} ${info.working ? 'bg-surface' : 'bg-weekend'} ${inMonth ? '' : 'opacity-40'}`}>
                   {/* 좁은 화면(sm 미만)은 이름이 날짜 아래 한 줄을 통째로 쓰고 줄바꿈, sm 이상은 날짜 옆 한 줄 말줄임(title 로 전체) */}
                   <div className="flex flex-wrap items-center justify-between gap-x-1 px-0.5 sm:flex-nowrap">
                     <span className={`inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full px-1 text-xs font-semibold tabular-nums ${isToday ? 'bg-action text-action-fg' : info.working ? 'text-fg' : 'text-fg-secondary'}`}>
@@ -367,20 +390,36 @@ export function AttendanceView({
                     )}
                     {!info.working && <RestDayMark named={!!info.name} mark={t('att.restMark')} label={t('att.restDay')} />}
                   </div>
-                  <div className="mt-1 space-y-1">
+                  <div className={`${grid.items} mt-1 space-y-1`}>
                     {dayRecs.slice(0, shown).map(r => renderRecChip(r))}
                     {dayRecs.length > shown && (
                       <button
-                        onClick={e => {
-                          const r = e.currentTarget.getBoundingClientRect()
-                          setMore({ date: cell, rect: { top: r.top, bottom: r.bottom, left: r.left } })
-                        }}
-                        className="w-full rounded-md px-1 py-0.5 text-left text-meta font-medium text-fg-muted transition hover:bg-surface-subtle hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+                        type="button"
+                        data-cal-item
+                        onClick={e => openDay(cell, e.currentTarget)}
+                        className="w-full truncate rounded-md px-1 py-0.5 text-left text-meta font-medium text-fg-muted transition pointer-coarse:py-1 hover:bg-surface-subtle hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
                       >
                         +{dayRecs.length - shown}{t('att.moreSuffix')}
                       </button>
                     )}
                   </div>
+                  {/* 좁은 격자(폰) 전용 점 요약(유형 색) — 칸 전체가 누름 자리이고 그날 목록이 열린다. 보이고 숨는 것은 monthGrid.module.css */}
+                  {dayRecs.length > 0 && (
+                    <button
+                      type="button"
+                      data-cal-item
+                      data-cal-summary
+                      onClick={e => openDay(cell, e.currentTarget.closest<HTMLElement>('[data-date]') ?? e.currentTarget)}
+                      title={summary}
+                      aria-label={summary}
+                      className={`${grid.summary} mt-1 min-h-6 w-full flex-wrap items-center gap-[3px] rounded-md text-meta font-semibold tabular-nums text-fg-secondary`}
+                    >
+                      {dayRecs.slice(0, dots).map(r => (
+                        <span key={r.id} aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${vocabColor(types, r.type).dot}`} />
+                      ))}
+                      {dots < dayRecs.length && <span aria-hidden="true">+{dayRecs.length - dots}</span>}
+                    </button>
+                  )}
                 </div>
               )
             })}
@@ -428,14 +467,20 @@ export function AttendanceView({
                         <div className="font-medium text-fg">{mem?.name ?? t('att.unknown')}</div>
                         {mem?.title && <div className="text-xs text-fg-muted">{mem.title}</div>}
                       </td>
-                      <td className="max-w-[12rem] truncate px-4 py-3 text-fg-secondary" title={mem?.teams[0]?.code ? teamLabelOf(mem.teams[0].code) : undefined}>{mem?.teams[0]?.code ? teamLabelOf(mem.teams[0].code) : '-'}</td>
+                      {/* 표 칸(td)의 max-width 는 표 배치가 따르지 않는다 — 말줄임 폭은 안쪽 span 이 쥔다. 긴 팀 이름이 열을 벌려 비고 열이
+                          39px 로 눌려 한 줄에 두세 글자씩 쌓였다(2026-12-17 반응형 점검) */}
+                      <td className="px-4 py-3 text-fg-secondary" title={mem?.teams[0]?.code ? teamLabelOf(mem.teams[0].code) : undefined}>
+                        <span className="block max-w-[12rem] truncate">{mem?.teams[0]?.code ? teamLabelOf(mem.teams[0].code) : '-'}</span>
+                      </td>
                       <td className="px-4 py-3">
                         <span className={`chip whitespace-nowrap ${meta.chip}`}>
                           <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} />
                           {typeLabel(r.type)}
                         </span>
                       </td>
-                      <td className="max-w-[24rem] px-4 py-3 text-fg-secondary"><span className="line-clamp-2 [overflow-wrap:anywhere]" title={r.note ?? undefined}>{r.note || '-'}</span></td>
+                      {/* 비고는 최소 10rem — 끊을 곳 아무 데나(anywhere) 줄바꿈하는 글은 표가 그 열을 한 글자 폭까지 줄일 수 있어 최소 폭을 쥔다.
+                          모자란 폭은 표의 가로 스크롤(overflow-x-auto)이 받는다 */}
+                      <td className="max-w-[24rem] px-4 py-3 text-fg-secondary"><span className="line-clamp-2 min-w-[10rem] [overflow-wrap:anywhere]" title={r.note ?? undefined}>{r.note || '-'}</span></td>
                     </tr>
                   )
                 })}
@@ -487,7 +532,7 @@ export function AttendanceView({
               />
             </select>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className={FIELD_PAIR}>
             <label className="block">
               <span className="mb-1.5 block text-xs font-semibold text-fg-secondary">{t('att.form.date')}</span>
               <input

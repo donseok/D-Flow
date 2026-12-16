@@ -126,10 +126,12 @@ export function TeamMultiSelect({ options, value, onChange, label, disabled = fa
   return (
     // 키·포커스 이벤트는 포털이어도 React 트리로 버블링돼 이 div 가 받는다.
     <div ref={rootRef} className="relative" onKeyDown={onKeyDown} onBlur={onBlur}>
+      {/* 팀 칩은 한 줄씩(안쪽 truncate) 놓고 칩이 여럿이면 다음 줄로 — 단추는 칩 줄 수만큼 자란다(h-auto min-h-8). 높이를 32px 로 묶어 두면
+          좁은 열에서 칩이 음절 단위로 꺾여 단추 위아래 옆 행으로 넘쳤다(2026-12-17 반응형 점검) */}
       <button
         ref={buttonRef}
         type="button"
-        className="app-input flex h-8 min-w-[7rem] items-center gap-1 text-left text-xs"
+        className="app-input flex h-auto min-h-8 min-w-[7rem] max-w-full items-center gap-1 py-1 text-left text-xs"
         aria-label={label}
         aria-expanded={open}
         aria-haspopup="true"
@@ -137,11 +139,14 @@ export function TeamMultiSelect({ options, value, onChange, label, disabled = fa
         onClick={() => { if (open) close(false); else setOpen(true) }}
       >
         <span className="flex min-w-0 flex-1 flex-wrap gap-1">
-          {value.length === 0 ? <span className="text-fg-muted">{tr('roster.team.none')}</span> : value.map((id, i) => (
-            <span key={id} className={`chip bg-surface-subtle ${i === 0 ? 'font-semibold text-fg' : 'text-fg-secondary'}`}>
-              {codeOf.has(id) ? teamLabelOf(codeOf.get(id)!) : '?'}
-            </span>
-          ))}
+          {value.length === 0 ? <span className="text-fg-muted">{tr('roster.team.none')}</span> : value.map((id, i) => {
+            const name = codeOf.has(id) ? teamLabelOf(codeOf.get(id)!) : '?'
+            return (
+              <span key={id} title={name} className={`chip max-w-full bg-surface-subtle ${i === 0 ? 'font-semibold text-fg' : 'text-fg-secondary'}`}>
+                <span className="truncate">{name}</span>
+              </span>
+            )
+          })}
         </span>
         <ChevronDown aria-hidden className="h-3.5 w-3.5 shrink-0 text-fg-muted" />
       </button>
@@ -154,14 +159,15 @@ export function TeamMultiSelect({ options, value, onChange, label, disabled = fa
             <ul className="max-h-56 space-y-0.5 overflow-y-auto">
               {options.map(o => {
                 const checked = value.includes(o.id)
+                // 터치 기기에서는 두 label(팀 체크·대표 라디오)의 누름 자리를 32px 로(pointer-coarse:min-h-8) — 글 한 줄(16px)만 눌렸다(2026-12-17 반응형 점검)
                 return (
                   <li key={o.id} className="flex items-center justify-between gap-2 rounded-md px-1 py-1 text-xs">
-                    <label className="flex min-w-0 flex-1 items-center gap-2">
+                    <label className="flex min-w-0 flex-1 items-center gap-2 pointer-coarse:min-h-8">
                       <input type="checkbox" checked={checked} data-team-check={o.code}
                         onChange={() => onChange(toggleTeam(value, o.id))} />
                       <span className="truncate text-fg" title={teamLabelOf(o.code)}>{teamLabelOf(o.code)}</span>
                     </label>
-                    <label className="flex shrink-0 items-center gap-1 text-fg-muted" title={tr('roster.team.primary')}>
+                    <label className="flex shrink-0 items-center gap-1 text-fg-muted pointer-coarse:min-h-8" title={tr('roster.team.primary')}>
                       <input type="radio" name={`${label}-primary`} checked={value[0] === o.id} data-team-primary={o.code}
                         aria-label={tr('roster.team.primaryOf').replace('{team}', () => String(teamLabelOf(o.code)))}
                         onChange={() => onChange(setPrimaryTeam(value, o.id))} />

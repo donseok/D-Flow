@@ -21,6 +21,10 @@ import { todayIn, ymdIn } from '@/lib/domain/calendar'
 
 type CategoryFilter = 'all' | AnnouncementCategory
 
+/** 두 칸 짝(분류·고정, 게시 시작·종료) — 좁은 폰(384px 미만)에서는 한 칸씩 쌓는다. 두 칸이면 날짜 칸이 113px 이라 터치 기기의 16px 글자로
+ *  날짜 값과 달력 아이콘이 잘렸다(2026-12-17 반응형 점검). 대화상자는 body 포털이라 384px 미만에서는 폭이 곧 화면 폭이다 */
+const FIELD_PAIR = 'grid grid-cols-1 gap-3 min-[24rem]:grid-cols-2'
+
 /** 'YYYY-MM-DD' — 그 프로젝트 tz 의 날짜(앱 날짜 표기 관례) */
 function fmtDate(iso: string, timeZone: string): string {
   return ymdIn(timeZone, new Date(iso))
@@ -436,7 +440,8 @@ export function AnnouncementFormModal({
       notice={error ? (
         <div role="alert" className="flex items-center gap-2 rounded-xl border border-danger/40 bg-danger-weak px-3 py-2.5 text-xs font-medium text-danger">
           <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-          {error}
+          {/* 서버 오류 문구에 끊을 곳 없는 긴 토큰이 들어도 대화상자 안에서 줄바꿈한다(2026-12-17 반응형 점검) */}
+          <span className="min-w-0 [overflow-wrap:anywhere]">{error}</span>
         </div>
       ) : undefined}
       footer={
@@ -463,7 +468,7 @@ export function AnnouncementFormModal({
           />
         </label>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className={FIELD_PAIR}>
           <label className="block">
             <span className="mb-1.5 block text-xs font-semibold text-fg-secondary">{t('ann.form.category')}</span>
             <select
@@ -498,7 +503,7 @@ export function AnnouncementFormModal({
             <CalendarRange className="h-3.5 w-3.5" />
             {t('ann.form.period')}
           </span>
-          <div className="grid grid-cols-2 gap-3">
+          <div className={FIELD_PAIR}>
             <label className="block">
               <span className="mb-1 block text-meta font-medium text-fg-muted">{t('ann.form.publishFrom')} *</span>
               <input
@@ -526,7 +531,8 @@ export function AnnouncementFormModal({
         {/* 마일스톤 표시 — 체크 시 날짜 입력이 열린다(기본값 = 게시 종료일: 행사 공지는 대개 행사일까지 게시한다).
             표시 토글은 JSX 조건부 렌더 — 상태 변형 display 유틸은 안전망에 진다. */}
         <div>
-          <label className="flex items-center gap-2">
+          {/* 줄 전체(최소 24px)가 누름 자리 — 글 한 줄(20px)만 눌렸다(2026-12-17 반응형 점검) */}
+          <label className="flex min-h-6 w-fit items-center gap-2">
             <input
               type="checkbox"
               checked={showMilestone}

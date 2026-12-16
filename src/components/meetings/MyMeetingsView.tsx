@@ -208,16 +208,19 @@ export function MyMeetingsView({
 
   return (
     <div className="space-y-4">
-      {/* 툴바 (스크롤 시 상단 고정) */}
-      <div data-frame-filters className="sticky z-10 -mx-1 flex flex-col gap-3 bg-canvas/95 px-1 pb-3 pt-1 backdrop-blur-sm lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex items-center gap-2">
-          <button onClick={() => shift(-1)} className="chrome-icon" aria-label={t('meet.prevMonth')}><ChevronLeft className="h-4 w-4" /></button>
-          <div ref={monthLabelRef} tabIndex={-1} className="min-w-[116px] text-center text-base font-bold tabular-nums text-fg">
+      {/* 툴바 (스크롤 시 상단 고정) — 달 이동과 조작 묶음은 남는 폭으로 한 줄·두 줄을 고른다(화면 폭 lg 로 고르지 않는다 — MeetingsView 와 같은 까닭,
+          2026-12-17 반응형 점검) */}
+      <div data-frame-filters className="sticky z-10 -mx-1 flex flex-wrap items-center justify-between gap-3 bg-canvas/95 px-1 pb-3 pt-1 backdrop-blur-sm">
+        <div className="flex shrink-0 items-center gap-2">
+          <button onClick={() => shift(-1)} className="chrome-icon shrink-0" aria-label={t('meet.prevMonth')}><ChevronLeft className="h-4 w-4" /></button>
+          {/* 읽는 중 표시(…)는 달 표기 칸 안에 띄운다 — 줄에 한 칸을 더 차지하면 320px 폰에서 달을 옮길 때마다 '오늘'이 두 줄로 꺾이고
+              둥근 단추가 눌렸다가 돌아왔다(2026-12-17 반응형 점검) */}
+          <div ref={monthLabelRef} tabIndex={-1} className="relative min-w-[116px] text-center text-base font-bold tabular-nums text-fg">
             {formatYearMonth(year, month0)}
+            {pending && <span className="absolute right-0 top-1/2 -translate-y-1/2 text-xs font-normal text-fg-muted">…</span>}
           </div>
-          <button onClick={() => shift(1)} className="chrome-icon" aria-label={t('meet.nextMonth')}><ChevronRight className="h-4 w-4" /></button>
+          <button onClick={() => shift(1)} className="chrome-icon shrink-0" aria-label={t('meet.nextMonth')}><ChevronRight className="h-4 w-4" /></button>
           <button onClick={() => { setYear(initY); setMonth0((initM || 1) - 1) }} className="btn btn-ghost h-10">{t('meet.today')}</button>
-          {pending && <span className="text-xs text-fg-muted">…</span>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <SegmentedTabs<'mine' | 'all'>
@@ -237,11 +240,12 @@ export function MyMeetingsView({
 
       {showProjectChips && (
         <div className="-mt-1 overflow-x-auto">
+          {/* 칩 높이 min-h-7 — 알약(18px)만으로는 터치 누름 자리가 작았다(2026-12-17 반응형 점검) */}
           <div className="flex items-center gap-1.5 pb-1">
             <button
               onClick={() => setProjectFilter(null)}
               aria-pressed={activeProjectFilter === null}
-              className={`chip cursor-pointer whitespace-nowrap border transition ${activeProjectFilter === null ? 'border-action bg-action-soft text-action' : 'border-border bg-surface text-fg-secondary hover:text-fg'}`}
+              className={`chip min-h-7 shrink-0 cursor-pointer whitespace-nowrap border transition ${activeProjectFilter === null ? 'border-action bg-action-soft text-action' : 'border-border bg-surface text-fg-secondary hover:text-fg'}`}
             >
               {t('meet.allProjects')}
             </button>
@@ -250,9 +254,9 @@ export function MyMeetingsView({
                 key={p.projectId}
                 onClick={() => setProjectFilter(p.projectId)}
                 aria-pressed={activeProjectFilter === p.projectId}
-                className={`chip cursor-pointer whitespace-nowrap border transition ${activeProjectFilter === p.projectId ? 'border-action bg-action-soft text-action' : 'border-border bg-surface text-fg-secondary hover:text-fg'}`}
+                className={`chip min-h-7 shrink-0 cursor-pointer whitespace-nowrap border transition ${activeProjectFilter === p.projectId ? 'border-action bg-action-soft text-action' : 'border-border bg-surface text-fg-secondary hover:text-fg'}`}
               >
-                <span className={`inline-block size-2 rounded-full ${projectColorClass(allProjectIds, p.projectId)}`} />
+                <span className={`inline-block size-2 shrink-0 rounded-full ${projectColorClass(allProjectIds, p.projectId)}`} />
                 {p.projectName}
               </button>
             ))}

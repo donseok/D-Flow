@@ -17,6 +17,8 @@ export const attendanceKo = {
   'att.clickToEdit': '클릭하여 수정',
   // '+N건' 조합용 접미사 — JSX에서 {n} 뒤에 붙인다.
   'att.moreSuffix': '건',
+  // 좁은 달력(폰)의 날짜 칸 점 요약 — 이름·풍선 글(앞에 날짜가 붙는다). 누르면 그날 근태 목록이 열린다
+  'att.dayCount': '근태 {n}건',
   'att.loadFailed': '근태 기록을 불러오지 못했습니다',
   'att.empty.title': '근태 기록이 없습니다',
   'att.empty.all': '아직 등록된 근태가 없습니다.',

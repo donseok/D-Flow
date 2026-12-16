@@ -150,9 +150,11 @@ export function ProjectMemberMultiPicker({
           onChange={() => toggle(member.id)}
           className="h-4 w-4 accent-[var(--color-action)]"
         />
+        {/* 폭이 모자라면 팀 이름이 먼저 줄어든다(shrink-[100] — 줄어드는 몫이 이름의 백 배), 이름은 팀이 다 줄어든 뒤에야 말줄임한다.
+            팀 이름이 shrink-0 이라 좁은 폰에서 사람 이름이 한두 글자나 '…'로 눌리고 팀 이름만 온전히 남았다(2026-12-17 반응형 점검) */}
         <span className="flex min-w-0 flex-1 items-center gap-1.5">
-          <span className="truncate text-sm text-fg">{member.name}</span>
-          {member.teams[0]?.code && <span className="max-w-[8rem] shrink-0 truncate text-meta text-fg-muted" title={teamLabelOf(member.teams[0].code)}>· {teamLabelOf(member.teams[0].code)}</span>}
+          <span className="min-w-0 truncate text-sm text-fg">{member.name}</span>
+          {member.teams[0]?.code && <span className="min-w-0 max-w-[8rem] shrink-[100] truncate text-meta text-fg-muted" title={teamLabelOf(member.teams[0].code)}>· {teamLabelOf(member.teams[0].code)}</span>}
           {badge && (
             <span className="shrink-0 rounded-full bg-surface-subtle px-1.5 py-0.5 text-meta font-medium text-fg-muted">
               {badge}
@@ -175,11 +177,12 @@ export function ProjectMemberMultiPicker({
     <div className="rounded-xl border border-border bg-surface">
       <div className="flex items-center gap-2 border-b border-border px-3 py-2">
         <Search className="h-4 w-4 shrink-0 text-fg-muted" />
+        {/* 터치 기기에서는 검색 칸을 32px 로 — 글 한 줄 높이(23px)만으로는 누르기 어려웠다(2026-12-17 반응형 점검). 마우스 화면은 그대로 */}
         <input
           value={query}
           onChange={event => setQuery(event.target.value)}
           placeholder={searchPlaceholder}
-          className="w-full bg-transparent text-sm text-fg outline-none placeholder:text-fg-muted"
+          className="w-full min-w-0 bg-transparent text-sm text-fg outline-none placeholder:text-fg-muted pointer-coarse:min-h-8"
         />
         <span className="shrink-0 text-meta font-medium text-fg-muted">
           {selected.length}{selectedSuffix}

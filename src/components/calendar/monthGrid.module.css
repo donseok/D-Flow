@@ -1,0 +1,61 @@
+/* 월 달력 격자(회의·근태)의 폭 단계 — 화면 폭이 아니라 격자 자신의 폭으로 고른다. 오른쪽 레일이 붙거나 사이드바가 열리면
+   같은 화면 폭에서도 격자가 좁아진다(2026-12-17 반응형 점검).
+   - 넓음(50rem 초과 — 칸 약 113px 이상): 종전 그대로. 칩에 점·시각·제목(근태는 점·이름·유형 약칭)
+   - 중간(50rem 이하 — 칸 약 73~113px): 시각(근태는 유형 약칭)·범주 점을 빼고 제목(이름)에 자리를 준다. 두면 제목이 한두 글자만 남았다
+   - 좁음(32.5rem 이하 — 칸 약 73px 미만, 세로로 든 폰): 칸에 칩 대신 점 요약 하나. 칸 어디를 눌러도 그날 목록(DayPopover)이 열린다.
+     칩으로 두면 모든 항목이 시각 앞 두세 글자만 보이는 색 조각이었고, 시각 글자가 옆 날짜 칸으로 넘어갔다
+   표시 전환(display)은 이 파일의 클래스만 한다 — 같은 요소에 Tailwind display 유틸을 달지 않는다(CLAUDE.md 「반응형 안전망」:
+   레이어 밖 안전망·이 파일과 레이어 안 유틸이 섞이면 어느 쪽이 이기는지 읽기 어렵다). 이 파일은 레이어 밖이라 칸의 p-1.5·min-h 유틸을 이긴다.
+   팝오버(DayPopover)는 격자 밖(카드 안의 형제)에 그려져 이 규칙을 받지 않는다 — 목록 안 칩은 늘 시각·제목을 다 보인다. */
+
+.grid {
+  container: month-grid / inline-size;
+}
+
+/* 점 요약 — 좁은 격자에서만 보인다 */
+.summary {
+  display: none;
+}
+
+/* 중간 — 칸·칩 여백을 줄이고(6px → 4px), 시각(유형 약칭)과 범주 점을 뺀다. 범주는 칩 바탕색이 이미 말한다(점은 같은 색의 겹말).
+   프로젝트 점(내 회의 — 여러 프로젝트)은 남긴다 */
+@container month-grid (max-width: 50rem) {
+  .cell {
+    padding: 0.25rem;
+  }
+  .item {
+    padding-inline: 0.25rem;
+  }
+  .aside,
+  .itemDot {
+    display: none;
+  }
+}
+
+@container month-grid (max-width: 32.5rem) {
+  /* 맞추지 못한 달(낮은 폰)의 줄 높이는 칩 네 줄 몫(104px) 대신 점 한 줄 몫 */
+  .cell {
+    position: relative;
+    min-height: 4rem;
+  }
+  .items {
+    display: none;
+  }
+  .summary {
+    display: flex;
+  }
+  /* 누름 자리는 칸 전체 — 단추의 ::before 가 칸(.cell 이 relative)을 덮는다. 점 몇 개짜리 단추만 누르게 두면 폰에서 맞히기 어렵다 */
+  .summary::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 0.375rem;
+  }
+  .summary:focus-visible {
+    outline: none;
+  }
+  .summary:focus-visible::before {
+    outline: 2px solid var(--color-border-focus);
+    outline-offset: -2px;
+  }
+}

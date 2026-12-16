@@ -250,10 +250,11 @@ export function ProjectInviteManager({ projectId, rows, loadError, teamOptions, 
             <strong className="font-semibold text-fg">{t('settings.invite.linkOnce')}</strong>{' '}
             {t('settings.invite.linkCopyNow')}
           </p>
-          <div className="flex items-center gap-2">
+          {/* 폭이 모자라면 복사·닫기 단추가 다음 줄로 — 한 줄에 묶으면 폰에서 링크 칸이 60px 남짓으로 눌려 주소를 확인할 수 없었다(2026-12-17 반응형 점검) */}
+          <div className="flex flex-wrap items-center gap-2">
             <input
               readOnly
-              className="app-input h-8 min-w-0 flex-1 font-mono text-xs"
+              className="app-input h-8 min-w-[12rem] flex-1 font-mono text-xs"
               value={issued.url}
               aria-label={t('settings.invite.linkTitle')}
               onFocus={(e) => e.currentTarget.select()}
