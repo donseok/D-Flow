@@ -1,7 +1,50 @@
 # 반응형 다지기 — 계획과 진행 기록
 
-> 브랜치 `ui/responsive-hardening`. 이 문서는 무엇을 왜 어떻게 하는지와 지금 어디까지 왔는지를 함께 적는다 —
-> 다른 PC 에서 이어 갈 때 이 파일 하나로 시작할 수 있게 한다. 끝나면 「진행 상황」을 결과로 바꾸고 남은 일만 남긴다.
+> 본 작업은 끝나 운영에 나갔다(2026-12-17 06:22, `main` = `c742d083`, 운영 스모크·CI 통과). 이 문서는 무엇을 왜 어떻게 했는지와
+> 남은 일을 함께 적는다 — 다른 PC 에서 이어 갈 때 이 파일 하나로 시작할 수 있게 한다. 남은 일은 바로 아래 「다음 작업」.
+
+## 다음 작업 (다른 PC 에서 이어서)
+
+### 시작하기
+
+```bash
+git switch main && git pull                      # c742d083 이후. ui/responsive-hardening 은 main 에 ff 머지됐다(지워도 된다)
+npm install                                      # pre-push 훅 연결도 여기서
+npm run db:start && npm run env:local            # 로컬 스택 — 그 PC 에 계정이 없으면 npm run dev:bootstrap
+AUDIT_EMAIL=<로컬 계정> node scripts/seed-layout-stress.mjs     # 시험 프로젝트(멱등). 끝 줄 JSON 의 projectId·minuteId·wikiTopicId 를 적어 둔다
+NEXT_PUBLIC_APP_URL=http://localhost:3101 npm run dev -- -p 3101   # 점검 도구의 기본 주소
+AUDIT_EMAIL=<로컬 계정> AUDIT_PASSWORD=<비밀번호> npm run audit:responsive -- \
+  --project <projectId> --minute <minuteId> --topic <wikiTopicId> \
+  --states scripts/responsive-audit.states.json --only <화면 id> --widths 320,390,768,1440 --out <폴더>
+#   창 크기 바꾸기는 --mode resize. 전부 재기는 --only·--widths 를 빼고 --concurrency 3(이 PC 에서 약 12분)
+```
+
+비밀번호는 명령줄 대신 파일(`set -a; . <파일>; set +a`)로 넘기면 셸 기록에 남지 않는다. 화면 UI 를 고치면 브랜치(`ui/<주제>`)로 하고
+커밋에 `Preview-checked: local …` 트레일러를 단다(CLAUDE.md 「브랜치」).
+
+### 할 일 — 위에서부터
+
+1. [ ] **실제 폰에서 보기**(iOS·안드로이드) — 헤드리스 크롬으로 흉내만 냈다. 특히 iOS 날짜 입력 폭, 화상 키보드가 뜬 대화상자(새 회의·공지 작성·근태 등록),
+       회의록 문단 길게 눌러 고르기(선택 풍선), 폰 달력의 점 요약 → 칸 누르기, 작업 계획 이름 열 손잡이 끌기. 이상하면 화면·기기·방향을 적는다.
+2. [ ] **known-good 표시** — 운영 화면을 보고 괜찮으면 `SMOKE_URL=https://d-flow-eight.vercel.app npm run mark:good`. 한 번도 돌려 본 적 없는
+       스크립트라(`scripts/mark-good.mjs`) 먼저 읽고 돌린다.
+3. [ ] **결정 → 반영**(아래 「남기는 것 › 결정이 필요한 것」) — 사용자가 정하면 고친다:
+   - 버그로 "펼침"이 저장된 계정의 사이드바 저장값 정리(운영 데이터 일괄 수정이라 정리 스크립트·확인 절차가 필요)
+   - 가장 작은 폰(320×568)에서 회의록 보기 머리를 고정할지(지금 36%)
+   - 설정 저장 줄을 낮은 화면(30rem 이하)에서 풀지 — 고친다면 `SettingsSaveBar.tsx`
+   - 설정 도움말 패널을 아주 낮은 창에서 스크롤하게 할지(`settings-help-layout.test.ts` 가 막고 있다)
+   - 관리 화면 잠긴 행 사유를 폰에서도 보이게(문구·디자인)
+   - 전역 바의 늦은 이동(AI 단추가 붙으며 검색 칸이 약 42px 이동)을 자리 예약으로 막을지
+4. [ ] **회의록 Mermaid 그림 눌러 크게 보기** — 폰에서 그림 글자가 3~6px. 공용 `MarkdownView` 에서 그림을 누르면 `Modal`(lg)에 원래 크기로,
+       본문은 `overflow-auto`. 결정 없이 할 수 있는 개선 중 효과가 가장 크다.
+5. [ ] **못 잰 두 화면을 재게 하기** — 시험 데이터에 공유 토큰·초대 토큰을 더해(`seed-layout-stress.mjs`, 로컬 전용) 점검 도구의
+       `share-minute`·`invite` 대상을 잰다. 지금은 코드로만 확인했다.
+6. [ ] **작은 손질(선택)**
+   - 작업 계획 머리의 단계 단추(1~5) 터치 20×24 — 남은 유일한 점검 경고. 머리 폭을 늘리거나 단추를 메뉴로 묶을지 정해야 한다
+   - 설정 단계 크레딧 슬라이더: 320 에서 기본값 입력 상자가 약 3px 겹친다(360 부터는 괜찮다)
+   - `tests/css/settings-classes.test.ts` 에 정의 없는 클래스(`app-select`·`btn-secondary`·`btn-danger`)가 설정 화면에 다시 들어오지 않게 막는 검사
+   - 공용 Button 에 "꺼진 이유는 화면 낭독기에만" 선택지 — 즐겨찾기 20개 한도 문구가 별마다 되풀이된다(드문 상태)
+7. [ ] **새 화면을 만들 때** — 점검 도구의 `TARGETS`(scripts/responsive-audit.mjs)와 상태 목록에 더하고, 커밋 전에 그 화면만 재 본다.
 
 ## 요청
 
