@@ -201,7 +201,8 @@ function Panel({ samples }: { samples: AccentSample[] }) {
                 <div className="flex flex-wrap items-center gap-2">
                   <Button variant="primary">주 동작</Button>
                   <span className="rounded-full bg-action px-2 py-0.5 text-xs font-bold text-action-fg">3</span>
-                  <a href="#" className="text-sm text-action underline">링크</a>
+                  {/* 누르는 자리 24px — 글 높이(20px)만 눌렸다(2026-12-17 반응형 점검). 보이는 모양은 그대로다 */}
+                  <a href="#" className="inline-flex min-h-6 items-center text-sm text-action underline">링크</a>
                   <span className="rounded bg-action-soft px-2 py-0.5 text-xs text-fg">선택</span>
                 </div>
               ) : (

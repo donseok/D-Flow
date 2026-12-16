@@ -87,8 +87,10 @@ export function TeamsManager({ teams, workspaceId }: {
         {teams.length === 0 ? (
           <EmptyState icon={Users} title={tr('settings.teams.emptyTitle')} description={tr('settings.teams.emptyDescCommon')} />
         ) : (
+        // 고정 최소 폭(760px)은 뺐다 — 표가 한 줄(nowrap)이라 눌릴 일이 없고, 작은 단추(.btn-sm)가 정의된 뒤로 내용이 그보다 좁아
+        // 1024(사이드바 열림)에서 칸이 남는데도 옆으로 밀렸다. 모자랄 때만 감싼 상자가 옆으로 민다(2026-12-17 반응형 점검)
         <div className="overflow-x-auto">
-          <table className="data-table w-full min-w-[760px] whitespace-nowrap text-sm">
+          <table className="data-table w-full whitespace-nowrap text-sm">
             <thead>
               <tr>
                 <th className="py-2 pr-3">{tr('wsTeams.colOrder')}</th>
@@ -123,7 +125,9 @@ export function TeamsManager({ teams, workspaceId }: {
                         return r
                       })} />
                   </td>
-                  <td className="py-2.5 pr-3">
+                  {/* 이름 칸만 줄바꿈을 연다(whitespace-normal) — 표 전체의 nowrap 을 물려받아 이름 고치기의 서버 오류 문구가 한 줄로 옆으로
+                      길게 나가 폰에서는 옆으로 밀어야 읽혔다. 이름 글자는 제 칸에서 말줄임(truncate)이라 그대로다(2026-12-17 반응형 점검) */}
+                  <td className="whitespace-normal py-2.5 pr-3">
                     <TeamNameCell team={t} disabled={pending}
                       onRename={async (name) => {
                         const r = await updateTeam(t.id, { name })

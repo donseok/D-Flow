@@ -1,0 +1,40 @@
+/* src/components/account/MyTokensSection.module.css — 내 계정의 토큰 카드 배치. 상태 변형 display 유틸을 쓰지 않는다(안전망).
+   왜 컨테이너 규칙인가: 예전 배치는 화면 폭(lg, 1024px)에서 표와 발급 폼을 반반으로 나눴다. 그 폭에서 카드는 사이드바·오른쪽 레일 옆이라
+   700~1100px 이고, 일곱 칸 표(한 줄로 약 860px)가 그 절반에 눌려 이름이 두 글자씩 꺾이고 옆으로 밀렸다(2026-12-17 반응형 점검).
+   이제 카드가 제 폭을 재고, 왼쪽 칸에 든 것(표인가 빈 안내인가)이 들어갈 만큼 넓을 때만 두 칸이 된다 */
+
+/* 카드가 제 폭을 안다 — 카드는 세로 목록 안이라 폭이 밖에서 정해진다(내용으로 정해지는 자리가 아니다).
+   카드 안의 겹침창(폐기 확인)은 body 로 나가는 포털이라 이 컨테이너가 고정 위치의 기준이 되지 않는다 */
+.tokens {
+  container: tokens / inline-size;
+}
+
+/* 한 칸(왼쪽 칸의 내용 위, 발급 폼 아래)이 기본 */
+.tokensBody {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* 쌓였을 때 폼은 읽기 좋은 폭까지만 — 카드 전체 폭으로 늘면 입력칸이 1000px 을 넘었다 */
+.issueForm {
+  max-width: 40rem;
+}
+
+/* 표가 없을 때(불러오는 중·빈 안내) — 빈 안내와 폼이 나란히 들어가는 폭부터 두 칸. 예전 lg 배치와 같은 모양이다 */
+@container tokens (min-width: 44rem) {
+  .tokensBody:not(.withTable) {
+    grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem);
+  }
+  .tokensBody:not(.withTable) .issueForm {
+    max-width: none;
+  }
+}
+
+/* 표가 있을 때 — 표(한 줄로 약 54rem)가 옆으로 밀리지 않고도 폼(26rem)이 옆에 들어가는 폭부터 두 칸(실측: 표 864px + 간격·여백·폼 ≈ 84rem) */
+@container tokens (min-width: 84rem) {
+  .tokensBody {
+    grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem);
+  }
+  .issueForm {
+    max-width: none;
+  }
+}

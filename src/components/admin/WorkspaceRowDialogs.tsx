@@ -121,7 +121,8 @@ export function DeleteWorkspaceDialog({ workspace, onClose, onDeleted }: {
         </>
       }>
       <form onSubmit={submit} className="space-y-4" noValidate>
-        <p className="text-sm font-semibold text-fg" data-delete-target>
+        {/* 이름·주소는 끊을 곳 없는 한 낱말일 수 있다 — 줄 끝에서 끊어 대화상자 본문이 옆으로 밀리지 않게(break-words, 2026-12-17 반응형 점검) */}
+        <p className="break-words text-sm font-semibold text-fg" data-delete-target>
           {fill(t('platform.ws.deleteTarget'), { name: workspace.name, slug: workspace.slug })}
         </p>
         <p className="text-sm font-medium text-danger">{t('platform.ws.deleteWarn')}</p>
@@ -191,7 +192,7 @@ export function ArchiveWorkspaceDialog({ workspace, onClose, onArchived }: {
         </>
       }>
       <form onSubmit={submit} className="space-y-4" noValidate>
-        <p className="text-sm font-semibold text-fg" data-archive-target>
+        <p className="break-words text-sm font-semibold text-fg" data-archive-target>
           {fill(t('platform.ws.deleteTarget'), { name: workspace.name, slug: workspace.slug })}
         </p>
         <p className="text-sm leading-6 text-fg">{t('platform.ws.archiveEffect')}</p>
@@ -200,7 +201,7 @@ export function ArchiveWorkspaceDialog({ workspace, onClose, onArchived }: {
           {(c) => <input {...c} data-archive-slug value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={63}
             autoComplete="off" autoCapitalize="none" spellCheck={false} />}
         </Field>
-        <Field label={t('platform.ws.archiveReasonField')} description={t('platform.ws.archiveReasonHint')}>
+        <Field multiline label={t('platform.ws.archiveReasonField')} description={t('platform.ws.archiveReasonHint')}>
           {(c) => <textarea {...c} data-archive-reason rows={3} value={reason} onChange={(e) => setReason(e.target.value)}
             maxLength={WORKSPACE_ARCHIVE_REASON_MAX} />}
         </Field>
@@ -245,12 +246,12 @@ export function RestoreWorkspaceDialog({ workspace, onClose, onRestored }: {
         </>
       }>
       <div className="space-y-3">
-        <p className="text-sm font-semibold text-fg" data-restore-target>
+        <p className="break-words text-sm font-semibold text-fg" data-restore-target>
           {fill(t('platform.ws.deleteTarget'), { name: workspace.name, slug: workspace.slug })}
         </p>
         <p className="text-sm leading-6 text-fg-secondary">{t('platform.ws.restoreEffect')}</p>
         {workspace.archiveReason && (
-          <p className="text-sm leading-6 text-fg-secondary" data-restore-reason>{fill(t('platform.ws.archiveReasonNote'), { reason: workspace.archiveReason })}</p>
+          <p className="break-words text-sm leading-6 text-fg-secondary" data-restore-reason>{fill(t('platform.ws.archiveReasonNote'), { reason: workspace.archiveReason })}</p>
         )}
         {error && <p role="alert" className="text-sm font-medium text-danger">{error}</p>}
       </div>

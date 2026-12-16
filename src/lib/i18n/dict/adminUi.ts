@@ -57,7 +57,8 @@ export const adminUiKo = {
   'account.pat.title': '개인 액세스 토큰(PAT)',
   'account.pat.loadFailed': '토큰 목록을 불러오지 못했습니다: ',
   'account.pat.empty': '발급된 토큰이 없습니다',
-  'account.pat.emptyDesc': '오른쪽 폼으로 새 토큰을 발급하세요.',
+  // 폼의 자리는 카드 폭에 따라 오른쪽이거나 아래다(2026-12-17 반응형 점검) — 자리 대신 폼 이름으로 가리킨다
+  'account.pat.emptyDesc': '「새 토큰 발급」 폼에서 새 토큰을 발급하세요.',
   'account.pat.colName': '이름',
   'account.pat.scopes': '스코프',
   'account.pat.colProjects': '프로젝트',

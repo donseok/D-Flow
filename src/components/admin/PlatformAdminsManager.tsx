@@ -34,8 +34,10 @@ export function PlatformAdminsManager({ rows, currentUserId, accountsHref, timeZ
         <h2 className="text-sm font-semibold text-fg">{t('platformAdmins.listTitle').replace('{n}', String(rows.length))}</h2>
         <button onClick={() => setAdding(true)} className="btn btn-primary"><UserPlus className="h-4 w-4" />{t('platformAdmins.add')}</button>
       </div>
+      {/* 표는 칸을 꺾지 않고 제 폭대로 선다 — 고정 최소 폭(720px)이 내용(약 550px)보다 커서 1024 에서도 칸이 남는데 옆으로 밀렸다.
+          모자랄 때만 감싼 상자가 옆으로 민다(2026-12-17 반응형 점검) */}
       <div className="overflow-x-auto p-5 sm:p-6">
-        <table className="data-table w-full min-w-[720px] text-sm">
+        <table className="data-table w-full whitespace-nowrap text-sm">
           <thead>
             <tr>
               <th className="py-2 pr-3">{t('platformAdmins.colName')}</th>

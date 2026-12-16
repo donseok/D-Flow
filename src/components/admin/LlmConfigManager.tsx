@@ -172,7 +172,8 @@ export function LlmConfigManager({ initial, active }: { initial: LlmConfigInitia
       </dl>
 
       <div className="space-y-5 p-5 sm:p-6">
-        <fieldset className="space-y-2.5">
+        {/* min-w-0 — fieldset 의 기본 최소 폭은 내용 폭이라, 아래 Base URL 같은 긴 한 낱말이 들면 카드보다 넓어져 오른쪽이 잘렸다(2026-12-17 반응형 점검) */}
+        <fieldset className="min-w-0 space-y-2.5">
           <legend className="mb-2 text-xs font-semibold text-fg-secondary">{t('llm.activeTitle')}</legend>
           {MODES.map((m) => {
             const active = mode === m.value
@@ -217,7 +218,7 @@ export function LlmConfigManager({ initial, active }: { initial: LlmConfigInitia
                       </select>
                     </label>
                     {mode === 'profile' && selected && (
-                      <p className="mt-1.5 text-meta leading-4 text-fg-muted">
+                      <p className="mt-1.5 break-words text-meta leading-4 text-fg-muted">
                         {selected.provider} · {selected.base_url || t('llm.defaultEndpoint')} · {selected.has_token ? t('llm.keyMasked').replace('{mask}', () => String(selected.auth_token_masked)) : t('llm.noKey')}
                       </p>
                     )}
@@ -228,9 +229,10 @@ export function LlmConfigManager({ initial, active }: { initial: LlmConfigInitia
           })}
         </fieldset>
 
-        {error && <p role="alert" className="text-sm font-medium text-danger">{error}</p>}
+        {/* 서버 문구에는 끊을 곳 없는 주소(연결 실패한 엔드포인트 등)가 들 수 있다 — 줄 끝에서 끊는다(2026-12-17 반응형 점검) */}
+        {error && <p role="alert" className="break-words text-sm font-medium text-danger">{error}</p>}
         {testResult && (
-          <p role="status" className={`text-sm leading-6 ${testResult.ok ? 'text-success' : 'text-danger'}`}>
+          <p role="status" className={`break-words text-sm leading-6 ${testResult.ok ? 'text-success' : 'text-danger'}`}>
             {testResult.ok ? t('llm.testOk') : t('llm.testFailed').replace('{message}', () => testResult.message ?? t('chat.cmd.unknownError'))}
           </p>
         )}

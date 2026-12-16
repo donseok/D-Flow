@@ -259,7 +259,8 @@ export function LlmProfilesModal({
                       <span className="chip bg-surface-subtle text-fg-secondary">{presetLabel(p.preset_id, t)}</span>
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-secondary">
-                      <span className="font-mono">{p.model}</span>
+                      {/* 모델 이름은 끊을 곳 없는 긴 한 낱말일 수 있다 — 폰 폭 대화상자에서 줄 밖으로 나가지 않게 끊는다(2026-12-17 반응형 점검) */}
+                      <span className="min-w-0 font-mono wrap-anywhere">{p.model}</span>
                       <span className="inline-flex items-center gap-1">
                         <KeyRound className="h-3 w-3" />
                         {p.has_token ? <code className="font-mono">{p.auth_token_masked}</code> : <span className="text-fg-muted">{t('llm.profile.noKey')}</span>}
@@ -288,7 +289,7 @@ export function LlmProfilesModal({
 
       {view === 'delete' && (
         <div className="space-y-3">
-          <p className="text-sm leading-6 text-fg-secondary">
+          <p className="break-words text-sm leading-6 text-fg-secondary">
             <b className="text-fg">&apos;{target?.name}&apos;</b>{t('llm.profile.deleteConfirm')}
           </p>
           {error && <p ref={errorRef} role="alert" className="text-sm font-medium text-danger">{error}</p>}
@@ -368,13 +369,14 @@ export function LlmProfilesModal({
               <PlugZap className="h-4 w-4" />{t('llm.test')}
             </button>
             {testResult && (
-              <p role="status" className={`min-w-0 flex-1 text-xs leading-5 ${testResult.ok ? 'text-success' : 'text-danger'}`}>
+              // 실패 문구에는 끊을 곳 없는 주소가 들 수 있다 — 줄 끝에서 끊는다(2026-12-17 반응형 점검)
+              <p role="status" className={`min-w-0 flex-1 break-words text-xs leading-5 ${testResult.ok ? 'text-success' : 'text-danger'}`}>
                 {testResult.ok ? t('llm.testOk') : t('llm.testFailed').replace('{message}', () => testResult.message ?? t('chat.cmd.unknownError'))}
               </p>
             )}
           </div>
 
-          {error && <p ref={errorRef} role="alert" className="text-sm font-medium text-danger">{error}</p>}
+          {error && <p ref={errorRef} role="alert" className="break-words text-sm font-medium text-danger">{error}</p>}
         </div>
       )}
     </Modal>

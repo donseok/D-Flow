@@ -16,6 +16,7 @@ import {
 import { useLocale } from '@/components/providers/LocaleProvider'
 import { StatusMessage } from '@/components/ui/StatusMessage'
 import { buttonClass } from '@/components/ui/buttonStyles'
+import { TOUCH_TARGET } from '@/components/ui/touchTarget'
 import type { DictKey } from '@/lib/i18n/dict'
 import { ACCOUNT_ROLES, type AccountRole } from '@/lib/domain/accounts'
 import { isValidEmail } from '@/lib/domain/validate'
@@ -73,10 +74,13 @@ export function AccountsManager({ accounts, projectId, workspaceId, projects, ca
         <div>
           <h2 className="text-sm font-semibold text-fg">{t('wsAccounts.count').replace('{n}', String(accounts.length))}</h2>
         </div>
-        <div className="flex items-center gap-2">
+        {/* 도구 묶음은 줄을 넘긴다 — 한 줄에 묶어 두어 폰에서 긴 프로젝트 이름의 고르개가 두 단추를 카드 밖으로 밀어내 「계정 추가」를
+            누를 수 없었다(2026-12-17 반응형 점검). 고르개는 20rem(넓은 화면은 40rem)까지만 넓어지고(긴 이름은 칸 안에서 잘린다) 좁으면 한 줄을 다 쓴다.
+            min(100%, …) 라 오른쪽 레일이 붙어 카드가 좁아져도 묶음 밖으로 나가지 않는다 */}
+        <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
           {projects.length > 1 && (
             <select
-              className="app-input h-9 w-auto text-xs"
+              className="app-input h-9 w-auto min-w-0 max-w-[min(100%,20rem)] grow text-xs xl:max-w-[min(100%,40rem)]"
               value={projectId ?? ''}
               onChange={(e) => router.push(scope?.workspace
                 ? wsHref(scope.workspace.slug, 'admin/accounts', { project: e.target.value })
@@ -107,8 +111,10 @@ export function AccountsManager({ accounts, projectId, workspaceId, projects, ca
             action={<button onClick={() => setAddOpen(true)} className="btn btn-primary"><UserPlus className="h-4 w-4" />{t('wsAccounts.add')}</button>}
           />
         ) : (
+          // 표는 칸을 꺾지 않고(whitespace-nowrap — 공용 팀 표와 같다) 제 폭대로 서며, 모자란 폭은 감싼 상자가 옆으로 민다.
+          // 고정 최소 폭(880px)에서 칸을 꺾으면 이름이 '홍길/동'으로, 단추 글이 두 줄로 눌렸다(2026-12-17 반응형 점검)
           <div className="overflow-x-auto">
-            <table className="data-table w-full min-w-[880px] text-sm">
+            <table className="data-table w-full whitespace-nowrap text-sm">
               <thead>
                 <tr>
                   <th className="py-2 pr-3">{t('wsAccounts.colEmail')}</th>
@@ -130,8 +136,9 @@ export function AccountsManager({ accounts, projectId, workspaceId, projects, ca
                     </td>
                     {projectId !== null && (
                       <td className="py-2.5 pr-3">
-                        {/* 프로젝트 권한은 명단 행의 권한이다(0003) — 팀·역할과 한 행이라 명단 화면에서만 바꾼다. */}
-                        <Link href={`/p/${projectId}/members`} title={t('wsAccounts.changeOnRoster')} data-access-role className={`chip ${
+                        {/* 프로젝트 권한은 명단 행의 권한이다(0003) — 팀·역할과 한 행이라 명단 화면에서만 바꾼다.
+                            알약 자체가 조작 요소라 누르는 자리를 44px 로 넓힌다(TOUCH_TARGET — 보이는 높이는 16px, 줄은 44px 이상이라 이웃과 겹치지 않는다. 2026-12-17 반응형 점검) */}
+                        <Link href={`/p/${projectId}/members`} title={t('wsAccounts.changeOnRoster')} data-access-role className={`chip ${TOUCH_TARGET} ${
                           accountRole(a) === 'admin' ? 'bg-action-soft text-action'
                             : accountRole(a) === 'member' ? 'bg-progress-weak text-progress'
                               : 'bg-surface-subtle text-fg-muted'
@@ -148,8 +155,10 @@ export function AccountsManager({ accounts, projectId, workspaceId, projects, ca
                     )}
                     <td className="py-2.5 pr-3 text-fg-muted">{a.createdAt.slice(0, 10)}</td>
                     <td className="py-2.5 pr-3">
-                      {/* 안 되는 행은 버튼을 숨기지 않고 잠근다 — 왜 안 되는지(사유 툴팁)가 "버튼이 없다"보다 낫다. 서버 액션이 다시 판정한다 */}
-                      <div className="flex items-center justify-end gap-1.5">
+                      {/* 안 되는 행은 버튼을 숨기지 않고 잠근다 — 왜 안 되는지(사유 툴팁)가 "버튼이 없다"보다 낫다. 서버 액션이 다시 판정한다.
+                          두 단추는 칸이 모자라면 두 줄로 쌓인다(flex-wrap) — 한 줄을 고집하면 표가 약 1000px 이 되어 1280(사이드바 열림)에서도
+                          '워크스페이스에서 제거'가 표 상자 밖으로 반쯤 밀렸다(2026-12-17 반응형 점검) */}
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
                         <button
                           data-reset-password
                           onClick={() => setResetting(a)}
@@ -201,7 +210,7 @@ function WorkspaceRoleCell({ account, workspaceId }: { account: AccountRow; work
   return (
     <button
       data-ws-role-toggle
-      className={`chip ${current === 'admin' ? 'bg-action-soft text-action' : 'bg-surface-subtle text-fg-secondary'} disabled:opacity-50`}
+      className={`chip ${TOUCH_TARGET} ${current === 'admin' ? 'bg-action-soft text-action' : 'bg-surface-subtle text-fg-secondary'} disabled:opacity-50`}
       disabled={pending}
       title={t('wsAccounts.role.changeTo').replace('{role}', () => t(WS_ROLE_LABEL_KEY[next]))}
       onClick={() => startTransition(async () => {
@@ -237,7 +246,7 @@ function PlatformAdminCell({ account, isSelf }: { account: AccountRow; isSelf: b
     <>
     <button
       data-platform-admin-toggle
-      className={`chip ${account.isPlatformAdmin ? 'bg-success-weak text-success' : 'bg-surface-subtle text-fg-muted'} disabled:opacity-50`}
+      className={`chip ${TOUCH_TARGET} ${account.isPlatformAdmin ? 'bg-success-weak text-success' : 'bg-surface-subtle text-fg-muted'} disabled:opacity-50`}
       disabled={pending || selfLocked}
       title={selfLocked ? t(SELF_PLATFORM_HINT_KEY) : account.isPlatformAdmin ? t('wsAccounts.platform.unset') : t('wsAccounts.platform.set')}
       onClick={() => setConfirming(true)}
@@ -470,19 +479,24 @@ function BulkAddModal({ open, onClose, projectId, workspaceId }: {
         {results && (
           <div>
             <div className="mb-2 text-sm font-semibold text-fg">{t('wsAccounts.bulk.resultOk')}{okCount}{t('wsAccounts.bulk.resultFail')}{failCount}</div>
+            {/* 실패 사유는 이메일 아래 둘째 줄에 둔다 — 넷째 칸이던 때는 폰 폭에서 그 칸이 40px 로 눌려 사유가 한두 자씩 세로로 쌓였다.
+                이메일(또는 못 읽은 줄 원문)과 사유 속 'admin·member·viewer' 같은 긴 낱말은 끊을 곳이 없어 상자 끝에서 끊는다(wrap-anywhere — 표 칸의
+                최소 폭 계산에도 끼어 표가 상자보다 넓어지지 않는다). 줄 번호·결과 알약은 꺾지 않는다(2026-12-17 반응형 점검) */}
             <div className="max-h-52 overflow-y-auto rounded-xl border border-border">
               <table className="w-full text-xs">
                 <tbody>
                   {results.map((r, i) => (
-                    <tr key={i} className="border-b border-border/60 last:border-0">
-                      <td className="px-3 py-1.5 text-fg-muted">{t('wsAccounts.bulk.lineNo').replace('{n}', String(r.lineNo))}</td>
-                      <td className="px-3 py-1.5 text-fg">{r.email}</td>
-                      <td className="px-3 py-1.5">
+                    <tr key={i} data-bulk-result-row className="border-b border-border/60 align-top last:border-0">
+                      <td className="whitespace-nowrap px-3 py-1.5 text-fg-muted">{t('wsAccounts.bulk.lineNo').replace('{n}', String(r.lineNo))}</td>
+                      <td className="w-full px-3 py-1.5 wrap-anywhere">
+                        <span className="block text-fg">{r.email}</span>
+                        {r.error && <span data-bulk-result-error className="mt-0.5 block text-fg-secondary">{r.error}</span>}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-1.5 text-right">
                         {r.ok
                           ? <span className="chip bg-success-weak text-success">{t('wsAccounts.bulk.ok')}</span>
                           : <span className="chip bg-danger-weak text-danger" title={r.error}>{t('wsAccounts.bulk.fail')}</span>}
                       </td>
-                      <td className="px-3 py-1.5 text-fg-secondary">{r.error ?? ''}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -549,7 +563,8 @@ function ResetPasswordModal({ account, workspaceId, onClose }: { account: Accoun
       <div className="space-y-4">
         {done ? (
           <>
-            <p className="text-sm text-fg-secondary"><b className="text-fg">{account?.email}</b>{t('wsAccounts.resetDoneBody')}<b className="text-fg">{t('wsAccounts.resetOnce')}</b></p>
+            {/* 이메일은 끊을 곳 없는 한 낱말이라 긴 주소가 대화상자 본문을 옆으로 밀었다 — 줄 끝에서 끊는다(break-words, 2026-12-17 반응형 점검) */}
+            <p className="break-words text-sm text-fg-secondary"><b className="text-fg">{account?.email}</b>{t('wsAccounts.resetDoneBody')}<b className="text-fg">{t('wsAccounts.resetOnce')}</b></p>
             <div className="flex items-center gap-2 rounded-xl border border-border bg-surface-subtle px-3.5 py-3">
               <code className="min-w-0 flex-1 truncate font-mono text-sm text-fg">{done}</code>
               <button type="button" onClick={copy} className="btn btn-ghost btn-sm shrink-0">
@@ -559,7 +574,7 @@ function ResetPasswordModal({ account, workspaceId, onClose }: { account: Accoun
           </>
         ) : (
           <>
-            <p className="text-sm text-fg-secondary"><b className="text-fg">{account?.email}</b>{t('wsAccounts.resetBody')}</p>
+            <p className="break-words text-sm text-fg-secondary"><b className="text-fg">{account?.email}</b>{t('wsAccounts.resetBody')}</p>
             <Field label={t('wsAccounts.field.tempPw')}>
               <div className="flex gap-2">
                 <input className="app-input" value={password} onChange={(e) => setPassword(e.target.value)} />
@@ -642,7 +657,8 @@ function RemoveMemberModal({ account, workspaceId, onClose }: { account: Account
       }
     >
       <div className="space-y-4">
-        <p className="text-sm text-fg-secondary">{fill(t('wsAccounts.remove.body'), { email: account?.email ?? '' })}</p>
+        {/* 문장 속 이메일이 길면 줄 끝에서 끊는다 — 끊지 않으면 대화상자 본문이 옆으로 밀렸다(2026-12-17 반응형 점검) */}
+        <p className="break-words text-sm text-fg-secondary">{fill(t('wsAccounts.remove.body'), { email: account?.email ?? '' })}</p>
         {preview ? (
           <div data-remove-preview className="rounded-xl border border-border bg-surface-subtle px-3.5 py-3">
             <p className="text-xs font-semibold text-fg-secondary">{t('wsAccounts.remove.previewTitle')}</p>

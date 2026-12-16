@@ -10,6 +10,7 @@ import type { DictKey } from '@/lib/i18n/dict'
 import {
   createAgentToken, listMyAgentTokens, revokeAgentToken,
 } from '@/app/actions/agentTokens'
+import css from './MyTokensSection.module.css'
 
 type TokenRow = {
   id: string; name: string; token_prefix: string; scopes: string[]
@@ -127,14 +128,16 @@ export function MyTokensSection({ projects, workspaces = [], currentWorkspaceId,
   const candidates = projects.filter(p => p.workspace_id === workspaceId)
 
   return (
-    <div className="card w-full min-w-0 max-w-full overflow-hidden">
+    <div className={`card w-full min-w-0 max-w-full overflow-hidden ${css.tokens}`}>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4 sm:px-6">
         <div>
           <h2 className="text-sm font-semibold text-fg">{t('account.pat.title')}</h2>
         </div>
       </div>
 
-      <div className="grid w-full min-w-0 max-w-full grid-cols-1 gap-6 p-5 sm:p-6 lg:grid-cols-[1.1fr_1fr]">
+      {/* 표와 발급 폼의 나란히 놓기는 카드 폭이 정한다(MyTokensSection.module.css — 화면 폭 lg 로 나누면 1024~1536 에서 표가 반쪽에 눌렸다).
+          표가 있으면 표가 한 줄로 설 만큼 넓을 때만, 없으면(불러오는 중·빈 안내) 예전처럼 일찍 나란히 놓는다 */}
+      <div className={`grid w-full min-w-0 max-w-full gap-6 p-5 sm:p-6 ${css.tokensBody} ${!loading && tokens.length > 0 ? css.withTable : ''}`}>
         <div className="w-full min-w-0 max-w-full">
           {loadError && <p role="alert" className="mb-3 text-sm font-medium text-danger">{t('account.pat.loadFailed')}{loadError}</p>}
           {loading ? (
@@ -142,8 +145,10 @@ export function MyTokensSection({ projects, workspaces = [], currentWorkspaceId,
           ) : tokens.length === 0 ? (
             <EmptyState icon={KeyRound} title={t('account.pat.empty')} description={t('account.pat.emptyDesc')} />
           ) : (
+            // 표는 칸을 꺾지 않고 제 폭대로 서며(이름은 8rem, 프로젝트는 12rem 아래로 눌리지 않게 낱말 단위로 꺾는다) 모자란 폭은 감싼 상자가 옆으로 민다.
+            // 고정 최소 폭(560px)에서 칸을 꺾으면 이름이 두 글자씩, 날짜가 하이픈에서, '폐기'가 한 글자씩 꺾였다(2026-12-17 반응형 점검)
             <div className="w-full min-w-0 max-w-full overflow-x-auto">
-              <table className="data-table w-full min-w-[560px] text-sm">
+              <table className="data-table w-full whitespace-nowrap text-sm">
                 <thead>
                   <tr>
                     <th className="py-2 pr-3">{t('account.pat.colName')}</th>
@@ -161,10 +166,10 @@ export function MyTokensSection({ projects, workspaces = [], currentWorkspaceId,
                     const isExpired = Date.parse(tk.expires_at) <= Date.now()
                     return (
                       <tr key={tk.id} className="border-b border-border/60">
-                        <td className="py-2.5 pr-3 font-medium text-fg">{tk.name}</td>
+                        <td className="min-w-[8rem] whitespace-normal break-keep py-2.5 pr-3 font-medium text-fg wrap-anywhere">{tk.name}</td>
                         <td className="py-2.5 pr-3 font-mono text-xs text-fg-secondary">{tk.token_prefix}</td>
                         <td className="py-2.5 pr-3 text-fg-secondary">{tk.scopes.join(', ')}</td>
-                        <td className="py-2.5 pr-3 text-fg-secondary">{projectName(tk)}</td>
+                        <td className="min-w-[12rem] whitespace-normal break-keep py-2.5 pr-3 text-fg-secondary">{projectName(tk)}</td>
                         <td className="py-2.5 pr-3 text-fg-muted">{tk.expires_at.slice(0, 10)}</td>
                         <td className="py-2.5 pr-3 text-fg-muted">{tk.last_seen_at ? tk.last_seen_at.slice(0, 10) : '—'}</td>
                         <td className="py-2.5 pr-3 text-right">
@@ -187,7 +192,7 @@ export function MyTokensSection({ projects, workspaces = [], currentWorkspaceId,
           )}
         </div>
 
-        <div className="w-full min-w-0 max-w-full rounded-2xl border border-border bg-surface-subtle p-4">
+        <div className={`w-full min-w-0 max-w-full rounded-2xl border border-border bg-surface-subtle p-4 ${css.issueForm}`}>
           <h3 className="text-sm font-semibold text-fg">{t('account.pat.issueTitle')}</h3>
           <div className="mt-3 space-y-3">
             <label className="block">
@@ -207,12 +212,13 @@ export function MyTokensSection({ projects, workspaces = [], currentWorkspaceId,
             ) : <p className="text-sm text-fg-secondary">{t('account.pat.workspacePrefix')}{workspaces[0]?.name ?? t('account.pat.noWorkspace')}</p>}
             <fieldset className="min-w-0 space-y-2" disabled={issuing || workspaceError}>
               <legend className="text-xs font-semibold text-fg-secondary">{t('account.pat.allowedProjects')}</legend>
-              <label className="flex items-center gap-2 text-sm text-fg">
+              {/* 터치 기기에서는 체크 상자 줄의 누르는 자리를 32px 로(pointer-coarse:min-h-8) — 글 한 줄(20px)만 눌렸다(2026-12-17 반응형 점검) */}
+              <label className="flex items-center gap-2 text-sm text-fg pointer-coarse:min-h-8">
                 <input type="checkbox" checked={allProjects} onChange={e => setAllProjects(e.target.checked)} />
                 {t('account.pat.allInWorkspace')}
               </label>
               {!allProjects && candidates.map(p => (
-                <label key={p.id} className="flex items-center gap-2 text-sm text-fg">
+                <label key={p.id} className="flex items-center gap-2 text-sm text-fg pointer-coarse:min-h-8">
                   <input type="checkbox" checked={selectedProjects.includes(p.id)} onChange={e => setSelectedProjects(prev => e.target.checked ? [...prev, p.id] : prev.filter(id => id !== p.id))} />
                   <span className="min-w-0 break-words">{p.name}</span>
                 </label>
@@ -272,7 +278,7 @@ export function MyTokensSection({ projects, workspaces = [], currentWorkspaceId,
           </>
         }
       >
-        <p className="text-sm text-fg-secondary">
+        <p className="break-words text-sm text-fg-secondary">
           <b className="text-fg">{revoking?.name}</b>{t('account.pat.revokeBody')}
         </p>
       </Modal>
