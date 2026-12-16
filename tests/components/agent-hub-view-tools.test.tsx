@@ -230,6 +230,69 @@ describe('위임 표 — 작업 계획과 같은 보기 도구', () => {
   })
 })
 
+describe('위임 표 — 좁은 상자의 동결 예산(2026-12-17 반응형 점검)', () => {
+  // jsdom 은 폭을 재지 못한다 — 표 상자의 clientWidth 만 흉내 내 예산(상자 폭의 55%) 판정을 잠근다
+  const boxWidth = (w: number) => Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+    configurable: true, get(this: HTMLElement) { return this.hasAttribute('data-hub-box') ? w : 0 },
+  })
+  afterEach(() => { delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth })
+  const render = (over: Partial<Parameters<typeof TableHarness>[0]> = {}) =>
+    act(() => root.render(<TableHarness rows={ROWS} projectId="p1" isAdmin filter="all" onFilter={() => {}} nowMs={NOW} onHub={() => {}} onChanged={() => {}} {...over} />))
+  // CSS 모듈 클래스는 시험 환경에서 `_freeze_<해시>` 꼴이다
+  const hasMod = (el: Element, name: string) => el.className.split(' ').some(c => c === name || c.startsWith(`_${name}_`))
+  const frozen = () => [...host.querySelectorAll('thead th')].filter(th => hasMod(th, 'freeze')).map(th => th.textContent)
+  const edge = () => [...host.querySelectorAll('thead th')].filter(th => hasMod(th, 'edge')).map(th => th.textContent)
+  const colW = (key: string) => $(`col[data-col="${key}"]`)!.style.width
+  const freezeBtn = () => [...host.querySelectorAll<HTMLButtonElement>('[data-hub-toolbar] button')].find(b => b.textContent === '작업 열까지 고정')!
+
+  it('휴대폰(상자 360px) — 위임·코드만 붙고, 작업 열까지 고정은 쉬며 그 사유를 단추가 말한다', () => {
+    localStorage.setItem('dflow-hub-view', JSON.stringify({ freeze: 2 }))
+    boxWidth(360)
+    render({ initialOutline: true })
+    expect(frozen()).toEqual(['위임', '코드'])        // 번호(84)는 예산 198px 에 들지 못해 함께 스크롤한다
+    expect(edge()).toEqual(['코드'])
+    expect(colW('name')).toBe('296px')                 // 풀린 작업 열은 제 폭 그대로
+    expect(freezeBtn().getAttribute('aria-pressed')).toBe('true')
+    expect(freezeBtn().title).toContain('좁아')
+    expect($('[data-hub-box]')!.style.getPropertyValue('--l-code')).toBe('44px')
+  })
+
+  it('아주 좁은 상자(280px) — 위임 열만 남고 경계 그림자도 그 열로 옮긴다', () => {
+    boxWidth(280)
+    render()
+    expect(frozen()).toEqual(['위임'])
+    expect(edge()).toEqual(['위임'])
+  })
+
+  it('태블릿(상자 760px) — 작업 열은 남은 예산까지 줄여 붙이고, 저장한 폭은 넓어지면 돌아온다', () => {
+    localStorage.setItem('dflow-hub-view', JSON.stringify({ freeze: 2 }))
+    boxWidth(760)
+    render({ initialOutline: true })
+    expect(frozen()).toEqual(['위임', '번호', '코드', '작업'])
+    expect(colW('name')).toBe('164px')                 // 예산 418 − (위임 44 + 번호 84 + 코드 126)
+    expect($('[data-hub-box]')!.style.getPropertyValue('--l-name')).toBe('254px')
+    expect(freezeBtn().title).not.toContain('좁아')
+    expect(localStorage.getItem('dflow-hub-colw')).toBeNull()
+  })
+
+  it('넓은 상자(1200px) — 종전과 같다', () => {
+    localStorage.setItem('dflow-hub-view', JSON.stringify({ freeze: 2 }))
+    boxWidth(1200)
+    render()
+    expect(frozen()).toEqual(['위임', '코드', '작업'])
+    expect(colW('name')).toBe('296px')
+  })
+
+  it('펼침 행(지시문 편집)은 보이는 폭에 붙는 안쪽 상자에 담기고, 입력칸은 여러 줄 칸이다', async () => {
+    boxWidth(360)
+    render()
+    await click('[data-hub-row="d3"] [data-hub-prompt-edit]')
+    const ta = $('[data-hub-row-extra="d3"] [data-hub-extra-body] textarea')!
+    expect(ta.className.split(' ')).toContain('app-textarea')
+    expect(ta.className.split(' ')).not.toContain('app-input')
+  })
+})
+
 describe('위임·승인 화면 — 돋보기와 전체 화면', () => {
   const citem = (id: string, parentId: string | null, children: ComputedItem[] = [], over: Partial<ComputedItem> = {}): ComputedItem => ({
     id, parentId, code: id.toUpperCase(), sortOrder: 0, name: `작업 ${id}`, biz: null, deliverable: null, plannedStart: '2026-12-01', plannedEnd: '2026-12-11',

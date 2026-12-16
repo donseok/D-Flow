@@ -49,12 +49,13 @@ export function CopyText({ label, text, stable = false }: { label: string; text:
   )
 }
 
+// 이 파일의 글자 단추·링크에 붙은 pointer-coarse:py-1 — 글 한 줄(16px)만 눌리던 것을 터치 기기에서 24px 로(2026-12-17 반응형 점검)
 function Artifacts({ data }: { data: OfficeEvidence }) {
   const { t } = useLocale()
   if (!data.branch && !data.head && !data.links.length && !data.checks.length) return null
   return (
     <details className="mt-1 text-meta [overflow-wrap:anywhere]">
-      <summary className="cursor-pointer font-medium text-action">{t('agents.journal.artifacts')}</summary>
+      <summary className="cursor-pointer font-medium text-action pointer-coarse:py-1">{t('agents.journal.artifacts')}</summary>
       <p className="my-1 text-fg-muted">{t('agents.journal.submitted')}</p>
       {(data.branch || data.head) && <p className="font-mono">{[data.branch, data.head].filter(Boolean).join(' · ')}</p>}
       {data.checks.map((c, i) => <p key={i}>{c.name} · {c.status}</p>)}
@@ -119,7 +120,7 @@ function Reports({ seat, timeZone }: { seat: Seat; timeZone: string }) {
   if (!result.ok) return (
     <p role="alert">
       {result.error}{' '}
-      <button type="button" className="cursor-pointer font-semibold text-action" onClick={() => { setResult(null); setAttempt(n => n + 1) }}>{t('agents.journal.retry')}</button>
+      <button type="button" className="cursor-pointer font-semibold text-action pointer-coarse:py-1" onClick={() => { setResult(null); setAttempt(n => n + 1) }}>{t('agents.journal.retry')}</button>
     </p>
   )
   return (
@@ -188,7 +189,7 @@ function HandoffList({ seat, timeZone }: { seat: Seat; timeZone: string }) {
   if (!result.ok) return (
     <p role="alert">
       {result.error}{' '}
-      <button type="button" className="cursor-pointer font-semibold text-action" onClick={() => { setResult(null); setAttempt(n => n + 1) }}>{t('agents.journal.retry')}</button>
+      <button type="button" className="cursor-pointer font-semibold text-action pointer-coarse:py-1" onClick={() => { setResult(null); setAttempt(n => n + 1) }}>{t('agents.journal.retry')}</button>
     </p>
   )
   if (!result.items.length) return <p>{t('agents.handoff.empty')}</p>
@@ -199,7 +200,7 @@ function HandoffList({ seat, timeZone }: { seat: Seat; timeZone: string }) {
         {result.items.map(card => (
           <li key={card.ref} className="rounded-lg border border-border bg-surface p-2">
             <div className="flex flex-wrap items-baseline justify-between gap-1 text-meta tabular-nums">
-              <Link href={wbsHref(seat.projectId, card.itemId)} className="font-semibold text-action hover:underline">
+              <Link href={wbsHref(seat.projectId, card.itemId)} className="font-semibold text-action hover:underline pointer-coarse:py-1">
                 {card.code} {card.name} ↗
               </Link>
               <span className="text-fg-muted">

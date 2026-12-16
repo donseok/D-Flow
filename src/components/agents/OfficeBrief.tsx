@@ -52,7 +52,8 @@ function sectionsFor(brief: Brief, timeZone: string, t: Translate): { heading: s
 function BriefSection({ heading, lines, onSelect }: { heading: string; lines: Line[]; onSelect: (id: string) => void }) {
   const { t } = useLocale()
   const [limit, setLimit] = useState(4)
-  const action = 'block cursor-pointer text-left font-medium break-keep text-action hover:underline'
+  // pointer-coarse:py-1 — 글 한 줄(16px)만 눌리던 글자 단추를 터치 기기에서 24px 로(2026-12-17 반응형 점검). 마우스 기기 모양은 그대로다
+  const action = 'block cursor-pointer text-left font-medium break-keep text-action hover:underline pointer-coarse:py-1'
   return (
     <section className="min-w-0 rounded-xl bg-surface-subtle p-3 text-xs text-fg-secondary">
       <h3 className="mb-1 font-bold text-fg">{heading} · {lines.length}</h3>
@@ -67,7 +68,7 @@ function BriefSection({ heading, lines, onSelect }: { heading: string; lines: Li
           </li>
         ))}
       </ul>
-      {lines.length > limit && <button type="button" className="mt-1 cursor-pointer font-semibold text-action" onClick={() => setLimit(n => n + 20)}>{fill(t('agents.brief.more'), { n: lines.length - limit })}</button>}
+      {lines.length > limit && <button type="button" className="mt-1 cursor-pointer font-semibold text-action pointer-coarse:py-1" onClick={() => setLimit(n => n + 20)}>{fill(t('agents.brief.more'), { n: lines.length - limit })}</button>}
     </section>
   )
 }

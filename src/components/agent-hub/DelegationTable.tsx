@@ -15,7 +15,7 @@
 //
 // 보기 도구(2026-12-16): 번호·열 숨김·돋보기·완료 숨김·글자 크기·전체 화면은 작업 계획과 같은 부품·같은 저장 값을 쓴다.
 // 저장 대기 표시는 도구 줄이 아니라 표 아래에 둔다 — 체크할 때마다 도구 줄이 접히면 표가 밀려 다음 체크가 엉뚱한 줄에 떨어진다.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronRight, Hash, ListChecks, Maximize2, Minimize2, Pencil } from 'lucide-react'
 import type { AgentHub, HubRow } from '@/lib/domain/agentHub'
 import { hideDoneRows } from '@/lib/domain/hubRows'
@@ -135,6 +135,12 @@ const COL_MIN = Object.fromEntries(COLS.map(c => [c.key, c.min])) as Record<ColK
 const STAGE_KEY: Readonly<Record<(typeof STAGE_CODES)[number], DictKey>> = { as: 'wbs.stageAs', ip: 'wbs.stageIp', im: 'wbs.stageIm', xx: 'wbs.stageXx' }
 const COL_W_KEY = 'dflow-hub-colw'
 const VIEW_KEY = 'dflow-hub-view'
+/**
+ * 동결 예산 — 왼쪽에 붙는 열(위임·번호·코드·작업)이 표 상자 폭에서 차지할 수 있는 최대 비율. 작업 계획(WbsGanttSheet)과 같은 값이다.
+ * 휴대폰에서 위임+코드(170px)·번호(+84)·작업(+296)이 상자를 거의 다 덮어 단계·상태·조정 열이 30~100px 틈으로만 보였다
+ * (2026-12-17 반응형 점검). 예산에 들지 못하는 열은 동결을 풀어 함께 스크롤한다 — 위임 열은 늘 남는다(이 화면의 주 조작).
+ */
+const FROZEN_MAX_RATIO = 0.55
 
 const cls = (...xs: (string | false | null | undefined)[]) => xs.filter(Boolean).join(' ')
 
@@ -163,9 +169,11 @@ function ParentCheckbox({ state, count, onClick }: { state: 'all' | 'some' | 'no
   // 네이티브 체크박스를 그대로 쓴다 — indeterminate 3상태를 직접 그리지 않으려는 것이고,
   // 날것으로 보이던 원인은 형태가 아니라 파란 기본색이라 accent-color 만 바꾼다.
   return (
-    <input ref={ref} type="checkbox" data-hub-parent-toggle checked={state === 'all'}
-      aria-label={fill(t('agentHub.parent.aria'), { n: count })} title={fill(t('agentHub.parent.title'), { n: count })}
-      onChange={onClick} className="h-[15px] w-[15px] accent-action" />
+    <label className={s.checkHit}>
+      <input ref={ref} type="checkbox" data-hub-parent-toggle checked={state === 'all'}
+        aria-label={fill(t('agentHub.parent.aria'), { n: count })} title={fill(t('agentHub.parent.title'), { n: count })}
+        onChange={onClick} className="h-[15px] w-[15px] accent-action" />
+    </label>
   )
 }
 
@@ -452,6 +460,23 @@ export function DelegationTable({
   // 가로로 밀려 있는 동안에만 고정 구역 오른쪽에 경계 그림자 — 속성만 바꿔 다시 그리지 않는다.
   const boxRef = useRef<HTMLDivElement>(null)
   const onScroll = () => { const el = boxRef.current; if (el) el.dataset.shift = el.scrollLeft > 0 ? '1' : '0' }
+  // 표 상자 폭 — 동결 예산(FROZEN_MAX_RATIO)의 재료. 창 크기·사이드바·상세 패널·전체 화면이 바뀌면 상자 폭이 바뀌므로
+  // 한 번 재고 끝내지 않고 따라간다(2026-12-17 반응형 점검 — 작업 계획과 같은 방식). 칠하기 전에 재서 좁은 화면의 첫 그림에 넓은 동결이
+  // 비치지 않게 하고, 8px 단위로 내려 적어 창을 끄는 동안 수백 행을 픽셀마다 다시 그리지 않는다. 재기 전(0)은 예산 없음 = 종전 동결이다
+  const [boxW, setBoxW] = useState(0)
+  useLayoutEffect(() => {
+    const el = boxRef.current
+    if (!el) return
+    const read = () => setBoxW(Math.min(2400, Math.floor(el.clientWidth / 8) * 8))
+    read()
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', read)
+      return () => window.removeEventListener('resize', read)
+    }
+    const ro = new ResizeObserver(read)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
 
   const toggleLeaf = (r: HubRow) => {
     setRowErr(m => mapWith(m, r.itemId, null)); setRowWarn(m => mapWith(m, r.itemId, null))
@@ -644,10 +669,24 @@ export function DelegationTable({
   const toggleOutline = () => { const next = !outline; setOutline(next); queueUiPref({ wbsOutline: next }) }
   const toggleHideDone = () => { const next = !hideDone; setHideDone(next); queueUiPref({ wbsHideDone: next }) }
 
-  // 고정 열 판정 — 마지막 고정 열에만 경계 그림자를 붙인다.
-  const lastFrozen: ColKey = freeze === 2 ? 'name' : 'code'
+  // 고정 열 판정 — 동결 예산 안에서 위임 → 코드 → 작업(작업 열까지 고정일 때) → 번호 순으로 붙인다(2026-12-17 반응형 점검).
+  // 작업 열은 최소 폭까지 줄여서라도 붙인다 — 무엇의 줄인지 알려 주는 열이라 번호보다 먼저다(작업 계획의 작업명 열과 같은 규칙).
+  // 넓은 화면(상자 약 1000px 이상)은 예산이 넉넉해 종전과 같다. 마지막 고정 열에만 경계 그림자를 붙인다.
+  const budget = boxW > 0 ? Math.floor(boxW * FROZEN_MAX_RATIO) : Infinity
+  let frozenUsed = shownW('check')
+  const codeFrozen = frozenUsed + shownW('code') <= budget
+  if (codeFrozen) frozenUsed += shownW('code')
+  /** 작업 열이 예산에 드는가 — 「작업 열까지 고정」을 켜도 좁은 상자에서는 붙지 않는다(단추 툴팁이 그 사유를 말한다) */
+  const nameFits = codeFrozen && frozenUsed + COL_MIN.name <= budget
+  const nameFrozen = freeze === 2 && nameFits
+  const outlineFrozen = outline && codeFrozen && frozenUsed + (nameFrozen ? COL_MIN.name : 0) + shownW('outline') <= budget
+  if (outlineFrozen) frozenUsed += shownW('outline')
+  /** 붙인 작업 열은 남은 예산까지만 — 저장한 폭은 그대로 두고 그리는 폭만 줄인다(넓어지면 돌아온다) */
+  const colWidth = (key: ColKey) => (key === 'name' && nameFrozen ? Math.min(shownW('name'), budget - frozenUsed) : shownW(key))
+  const isFrozen = (key: ColKey) => key === 'check' || (key === 'code' && codeFrozen) || (key === 'outline' && outlineFrozen) || (key === 'name' && nameFrozen)
+  const lastFrozen: ColKey = nameFrozen ? 'name' : codeFrozen ? 'code' : 'check'
   const colCls = (key: ColKey) => {
-    const frozen = key === 'check' || key === 'outline' || key === 'code' || (freeze === 2 && key === 'name')
+    const frozen = isFrozen(key)
     return cls(
       frozen && s.freeze,
       key === 'check' && s.cCheck, key === 'outline' && s.cOutline, key === 'code' && s.cCode, key === 'name' && s.cName,
@@ -655,18 +694,18 @@ export function DelegationTable({
     )
   }
   const cols = COLS.filter(c => (c.key === 'outline' ? outline : !(colsHidden && HIDEABLE.has(c.key))))
-  const totalW = cols.reduce((a, c) => a + shownW(c.key), 0)
-  // 좌측 고정 열의 left 오프셋 — 폭이 바뀔 때마다 여기서 다시 계산한다.
-  const codeLeft = shownW('check') + (outline ? shownW('outline') : 0)
+  const totalW = cols.reduce((a, c) => a + colWidth(c.key), 0)
+  // 좌측 고정 열의 left 오프셋 — 붙인 열만 더한다. 풀린 번호 열은 가로 스크롤을 따라 위임 열 밑으로 지나간다.
+  const codeLeft = shownW('check') + (outlineFrozen ? shownW('outline') : 0)
   const boxVars = {
     ...hubFontScaleVariables(font.scale),
-    '--l-outline': `${shownW('check')}px`, '--l-code': `${codeLeft}px`, '--l-name': `${codeLeft + shownW('code')}px`,
+    '--l-outline': `${shownW('check')}px`, '--l-code': `${codeLeft}px`, '--l-name': `${codeLeft + (codeFrozen ? shownW('code') : 0)}px`,
   } as React.CSSProperties
   let leafSeq = 0
 
   return (
     <section aria-label={t('agentHub.table.aria')} className="flex flex-1 flex-col">
-      <div data-hub-toolbar className="card mb-2 flex shrink-0 flex-wrap items-center justify-between gap-2 p-2 sm:mb-2.5 sm:p-2.5">
+      <div data-hub-toolbar className={cls('card mb-2 flex shrink-0 flex-wrap items-center justify-between gap-2 p-2 sm:mb-2.5 sm:p-2.5', s.toolbar)}>
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex items-center gap-0.5 rounded-(--radius-control) bg-surface-subtle p-0.5" role="group" aria-label={t('agents.scope.aria')}>{seg('mine', t('agentHub.filter.mine'))}{seg('all', t('agents.scope.all'))}</div>
           {tool(onlyWait, `${t('agentHub.onlyWait')}${waitCount ? ` ${waitCount}` : ''}`, t('agentHub.onlyWaitTitle'), () => setOnlyWait(v => !v), { 'data-hub-only-wait': '' })}
@@ -688,7 +727,7 @@ export function DelegationTable({
         </div>
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           {tool(dense, t('agentHub.dense'), t('agentHub.denseTitle'), () => { const v = !dense; setDense(v); saveView({ freeze, dense: v }) })}
-          {tool(freeze === 2, t('agentHub.freezeName'), t('agentHub.freezeNameTitle'), () => { const v = freeze === 2 ? 1 : 2; setFreeze(v); saveView({ freeze: v, dense }) })}
+          {tool(freeze === 2, t('agentHub.freezeName'), t(nameFits ? 'agentHub.freezeNameTitle' : 'agentHub.freezeNameNarrowTitle'), () => { const v = freeze === 2 ? 1 : 2; setFreeze(v); saveView({ freeze: v, dense }) })}
           {tool(false, t('agentHub.resetWidths'), t('agentHub.resetWidthsTitle'), resetAll)}
           {online && online.length > 0 && (
             <div data-hub-presence className="hidden items-center sm:flex">
@@ -702,7 +741,7 @@ export function DelegationTable({
       <div ref={boxRef} data-hub-box data-shift="0" onScroll={onScroll} style={boxVars} className={cls('card', s.box)}>
         <table className={cls(s.table, dense && s.dense)} style={{ minWidth: `${totalW}px` }}>
           <colgroup>
-            {cols.map(c => <col key={c.key} data-col={c.key} style={{ width: `${shownW(c.key)}px` }} />)}
+            {cols.map(c => <col key={c.key} data-col={c.key} style={{ width: `${colWidth(c.key)}px` }} />)}
             <col data-col="slack" />
           </colgroup>
           <thead>
@@ -758,9 +797,11 @@ export function DelegationTable({
                     <span aria-hidden data-l1-band={bandIdx % L1_BAND.length} className="pointer-events-none absolute inset-y-0 left-0 w-2.5" style={{ backgroundColor: bandColor }} />
                     {r.order?.state === 'WAIT' && <span aria-hidden className="pointer-events-none absolute inset-y-0 left-2.5 w-1 bg-action" />}
                     {r.isLeaf
-                      ? <input type="checkbox" data-hub-toggle checked={checked} disabled={!r.canToggle}
-                          title={!r.canToggle ? t('agentHub.toggle.denied') : checked ? t('agentHub.toggle.offTitle') : t('agentHub.toggle.onTitle')} aria-label={fill(t('agentHub.toggle.aria'), { code: r.code })}
-                          onChange={() => toggleLeaf(r)} className="h-[15px] w-[15px] accent-action" />
+                      ? <label className={s.checkHit}>
+                          <input type="checkbox" data-hub-toggle checked={checked} disabled={!r.canToggle}
+                            title={!r.canToggle ? t('agentHub.toggle.denied') : checked ? t('agentHub.toggle.offTitle') : t('agentHub.toggle.onTitle')} aria-label={fill(t('agentHub.toggle.aria'), { code: r.code })}
+                            onChange={() => toggleLeaf(r)} className="h-[15px] w-[15px] accent-action" />
+                        </label>
                       : (leaves.get(r.itemId)?.length ?? 0) > 0
                         ? <ParentCheckbox count={leaves.get(r.itemId)!.length} state={parentState(r)} onClick={() => toggleParent(r)} />
                         : null}
@@ -787,8 +828,9 @@ export function DelegationTable({
                         <span aria-hidden data-toggle-spacer className="mr-1 w-6 shrink-0" />
                       )}
                       {onSelect
+                        // 이름 단추는 줄 높이(24px)를 가진다 — 글 한 줄(16px)만 눌리던 것을 손가락 크기로(2026-12-17 반응형 점검). 줄 가운데라 보이는 모양은 같다
                         ? <button type="button" data-hub-open={r.itemId} onClick={() => onSelect(r.itemId)}
-                            title={r.name} className={cls(s.trunc, 'min-w-0 text-left hover:text-action hover:underline', nameWeight)}>{r.name}</button>
+                            title={r.name} className={cls(s.trunc, 'min-w-0 text-left leading-6 hover:text-action hover:underline', nameWeight)}>{r.name}</button>
                         : <span className={cls(s.trunc, 'min-w-0', nameWeight)} title={r.name}>{r.name}</span>}
                       {canEditPrompt && (
                         <button type="button" data-hub-prompt-edit aria-label={fill(t('agentHub.prompt.editAria'), { code: r.code })} disabled={isBusy}
@@ -836,7 +878,9 @@ export function DelegationTable({
                             title={r.stageLocked
                               ? t('agentHub.stage.lockedTitle')
                               : t('agentHub.stage.title')}
-                            onChange={e => changeStage(r, e.target.value)} className={cls('app-input w-auto min-w-[76px] shrink-0 px-2 py-0 text-meta', dense ? 'h-6' : 'h-7')}>
+                            /* 단계 select 는 칸이 모자라면 줄어든다(min-w 76px 까지) — 터치 기기에서 글자가 16px 로 커지면 select 가 넓어져
+                               오른쪽 상태 칩 끝이 잘렸다. 칩은 shrink-0 으로 남긴다(2026-12-17 반응형 점검) */
+                            onChange={e => changeStage(r, e.target.value)} className={cls('app-input w-auto min-w-[76px] px-2 py-0 text-meta', dense ? 'h-6' : 'h-7')}>
                             <option value="">{stageName(null, stageDefault(null))}</option>
                             {STAGE_CODES.map(c => <option key={c} value={c}>{stageName(c, stageDefault(c))}</option>)}
                           </select>
@@ -856,7 +900,7 @@ export function DelegationTable({
                           <button type="button" data-hub-depends data-wait-reason={r.waitReason.kind}
                             aria-expanded={showReason} title={r.waitReason.text}
                             onClick={() => setReasonOpen(v => v === r.itemId ? null : r.itemId)}
-                            className={`chip whitespace-nowrap ${REASON_TONE[r.waitReason.kind]}`}>{r.waitReason.label}</button>
+                            className={`chip whitespace-nowrap pointer-coarse:min-h-6 ${REASON_TONE[r.waitReason.kind]}`}>{r.waitReason.label}</button>
                         )}
                       </td>
                       <td className={cls(colCls('agent'), s.clip)}>
@@ -892,6 +936,8 @@ export function DelegationTable({
                   <tr key={`${r.itemId}-x`} data-hub-row-extra={r.itemId} style={rowStyle}
                     className={cls(s.extra, isL1End && s.l1End, isL2End && s.l2End)}>
                     <td colSpan={cols.length + 1}>
+                      {/* 보이는 폭에 붙는 안쪽 상자 — 칸은 표 전체 폭이라 그대로 쓰면 입력칸·문장이 상자 밖으로 뻗는다(.extraBody) */}
+                      <div data-hub-extra-body className={s.extraBody}>
                       <span aria-hidden className="pointer-events-none absolute inset-y-0 left-0 w-2.5" style={{ backgroundColor: bandColor }} />
                       {showReason && r.waitReason && (
                         <p data-hub-reason-text className="mb-1 text-meta leading-relaxed text-fg-secondary">{r.waitReason.text}</p>
@@ -908,8 +954,9 @@ export function DelegationTable({
                               {t('agentHub.prompt.remoteChanged')}
                             </p>
                           )}
-                          <textarea value={draft} onChange={e => setDraft(e.target.value)} rows={3} className="app-input w-full text-xs" placeholder={t('agentHub.prompt.placeholder')} />
-                          <div className="flex gap-2">
+                          {/* app-textarea — app-input 의 고정 높이(36px)가 rows 를 이겨 여러 줄 칸이 한 줄 남짓으로 보였다(2026-12-17 반응형 점검) */}
+                          <textarea value={draft} onChange={e => setDraft(e.target.value)} rows={3} className="app-textarea text-xs" placeholder={t('agentHub.prompt.placeholder')} />
+                          <div className="flex flex-wrap gap-2">
                             <button type="button" data-hub-prompt-save disabled={isBusy} onClick={() => { void savePrompt(r) }} className="btn btn-primary h-7 px-2 text-xs">{t('common.save')}</button>
                             <button type="button" onClick={() => { setEditing(null); setPromptBase(null) }} className="btn btn-ghost h-7 px-2 text-xs">{t('common.cancel')}</button>
                           </div>
@@ -922,8 +969,8 @@ export function DelegationTable({
                               {fill(t('agentHub.peer.editingNotice'), { names: editingPeers.map(p => p.name).join(', ') })}
                             </p>
                           )}
-                          <textarea value={noteDraft} onChange={e => setNoteDraft(e.target.value)} rows={2} className="app-input w-full text-xs" placeholder={t(NOTE_PLACEHOLDER_KEY[noteOpen.kind])} />
-                          <div className="flex gap-2">
+                          <textarea value={noteDraft} onChange={e => setNoteDraft(e.target.value)} rows={2} className="app-textarea text-xs" placeholder={t(NOTE_PLACEHOLDER_KEY[noteOpen.kind])} />
+                          <div className="flex flex-wrap gap-2">
                             <button type="button" data-hub-note-confirm disabled={isBusy || noteDraft.trim() === ''}
                               onClick={() => {
                                 const note = noteDraft.trim()
@@ -939,7 +986,7 @@ export function DelegationTable({
                       {confirmOpen && (
                         <div data-hub-confirm={confirmOpen.kind} className="flex flex-col gap-1">
                           <p className="text-meta leading-relaxed text-fg-secondary">{fill(t('agents.op.confirmAsk'), { label: t(OP_LABEL_KEY[confirmOpen.kind]), title: t(OP_TITLE_KEY[confirmOpen.kind]) })}</p>
-                          <div className="flex gap-2">
+                          <div className="flex flex-wrap gap-2">
                             <button type="button" data-hub-confirm-go disabled={isBusy}
                               onClick={() => { void runOp(r, { kind: confirmOpen.kind, orderId: confirmOpen.orderId }) }}
                               className="btn btn-primary h-7 px-2 text-xs">{fill(t('agents.op.confirmGo'), { label: t(OP_LABEL_KEY[confirmOpen.kind]) })}</button>
@@ -947,8 +994,9 @@ export function DelegationTable({
                           </div>
                         </div>
                       )}
-                      {err && <span data-hub-error className="block text-meta text-warning">{err}</span>}
-                      {warn && <span data-hub-warning className="block text-meta text-pending">{warn}</span>}
+                      {err && <span data-hub-error className="block text-meta text-warning [overflow-wrap:anywhere]">{err}</span>}
+                      {warn && <span data-hub-warning className="block text-meta text-pending [overflow-wrap:anywhere]">{warn}</span>}
+                      </div>
                     </td>
                   </tr>
                 ) : null,

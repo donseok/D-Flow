@@ -54,7 +54,7 @@ export function OfficeWeek({ projectId, day, scope }: { projectId: string; day: 
   }
   return (
     <details data-week-draft className="mb-3 border-t border-border pt-2 text-xs text-fg-secondary">
-      <summary className="cursor-pointer font-semibold text-action">{t('agents.week.title')}</summary>
+      <summary className="cursor-pointer font-semibold text-action pointer-coarse:py-1">{t('agents.week.title')}</summary>
       <p className="my-2">{t('agents.week.hint')}</p>
       <div className="flex flex-wrap items-center gap-2">
         <label>{t('agents.week.day')} <input type="date" disabled={busy} className="rounded-lg border border-border bg-surface p-1"

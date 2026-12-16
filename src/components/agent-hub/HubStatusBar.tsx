@@ -35,16 +35,18 @@ export function HubStatusBar({ projectId, workspaceId, timeZone, registered, ena
       : { cls: 'bg-pending-weak text-warning', label: t('agentHub.status.off'), icon: PauseCircle }
   const Icon = badge.icon
   return (
-    <section aria-label={t('agentHub.status.aria')} className="flex flex-wrap items-center gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className={`chip ${badge.cls}`}><Icon className="mr-1 h-3.5 w-3.5" aria-hidden />{badge.label}</span>
-        {isAdmin && !registered && <span className="text-meta text-fg-muted">{t('agentHub.status.firstDelegation')}</span>}
-        {isAdmin && <Link href={`/p/${projectId}/settings#project-modules`} className="text-xs font-medium text-action underline-offset-2 hover:underline">{t('agentHub.status.settingsLink')}</Link>}
+    // 두 묶음 모두 줄을 바꾼다 — 감시 중 문구(에이전트 id 가 이어 붙는다)가 길면 「내 PC 연결」 단추·「내 토큰」 링크가 눌려 두세 줄로
+    // 접혔다(2026-12-17 반응형 점검). 문구가 줄을 바꾸고 단추·링크는 제 폭을 지킨다. 두 링크는 터치 기기에서 누르는 높이를 24px 로(pointer-coarse:py-1)
+    <section aria-label={t('agentHub.status.aria')} className="flex min-w-0 max-w-full flex-wrap items-center gap-3">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <span className={`chip shrink-0 ${badge.cls}`}><Icon className="mr-1 h-3.5 w-3.5" aria-hidden />{badge.label}</span>
+        {isAdmin && !registered && <span className="min-w-0 text-meta text-fg-muted">{t('agentHub.status.firstDelegation')}</span>}
+        {isAdmin && <Link href={`/p/${projectId}/settings#project-modules`} className="text-xs font-medium text-action underline-offset-2 hover:underline pointer-coarse:py-1">{t('agentHub.status.settingsLink')}</Link>}
       </div>
-      <div className="flex items-center gap-3 text-meta text-fg-secondary">
-        <span title={watchLabel(watchers, t)}>{watchers.length ? fill(t('agents.watch.on'), { list: watchLabel(watchers, t) }) : t('agents.watch.none')}</span>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-meta text-fg-secondary">
+        <span className="min-w-0 [overflow-wrap:anywhere]" title={watchLabel(watchers, t)}>{watchers.length ? fill(t('agents.watch.on'), { list: watchLabel(watchers, t) }) : t('agents.watch.none')}</span>
         <ConnectPcPanel projectId={projectId} workspaceId={workspaceId} timeZone={timeZone} />
-        <Link href="/account" className="text-action underline-offset-2 hover:underline">{t('agentHub.status.myToken')}</Link>
+        <Link href="/account" className="shrink-0 whitespace-nowrap text-action underline-offset-2 hover:underline pointer-coarse:py-1">{t('agentHub.status.myToken')}</Link>
       </div>
     </section>
   )

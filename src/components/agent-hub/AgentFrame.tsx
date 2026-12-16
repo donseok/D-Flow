@@ -26,8 +26,10 @@ export function AgentHero({ nav, projectName, title, lede, tiles, aside }: {
   const { t } = useLocale()
   const barTiles = tiles.filter(x => x.bar !== false && x.value > 0)
   const total = barTiles.reduce((n, x) => n + x.value, 0)
+  // 컴팩트 뷰포트는 하이드레이션 전 첫 그림(서버 HTML 은 데스크톱)에도 이 카드를 그리지 않는다 — 휴대폰 폭에서 타일 다섯이 28px 칸에 눌려
+  // 숫자·이름이 넘친 채 비쳤다가 PageHeader 로 바뀌었다(2026-12-17 반응형 점검). PageHeader 의 컴팩트 숨김과 같은 임의 미디어 한 클래스다
   return (
-    <header data-agent-hero className="hero-card grid items-center gap-4 px-4 py-3 [grid-template-columns:minmax(0,1fr)_min(53%,520px)]">
+    <header data-agent-hero className="hero-card grid items-center gap-4 px-4 py-3 [grid-template-columns:minmax(0,1fr)_min(53%,520px)] [@media(max-width:1279px),(max-height:799px)]:hidden">
       <div className="relative z-10 min-w-0">
         {nav}
         <div className="flex items-baseline gap-3">

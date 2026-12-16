@@ -29,7 +29,7 @@ export function ConnectPcPanel({ projectId, workspaceId, timeZone }: { projectId
   const [open, setOpen] = useState(false)
   return (
     <>
-      <button type="button" data-connect-open onClick={() => setOpen(true)} className="btn btn-ghost h-8 gap-1.5 px-2.5 text-xs">
+      <button type="button" data-connect-open onClick={() => setOpen(true)} className="btn btn-ghost h-8 shrink-0 gap-1.5 px-2.5 text-xs">
         <Laptop className="h-3.5 w-3.5" aria-hidden />{t('agentHub.connect.open')}
       </button>
       <Modal open={open} onClose={() => setOpen(false)} title={t('agentHub.connect.title')} size="lg">
@@ -149,7 +149,8 @@ function PanelBody({ projectId, workspaceId, timeZone }: { projectId: string; wo
       </section>
 
       <details data-connect-manual className="rounded-xl border border-border px-3.5 py-2.5">
-        <summary className="cursor-pointer text-xs font-semibold text-fg-secondary">{t('agentHub.connect.manual')}</summary>
+        {/* 터치 기기에서는 누르는 높이를 24px 로(pointer-coarse:py-1) — 글 한 줄(16px)만 눌렸다(2026-12-17 반응형 점검) */}
+        <summary className="cursor-pointer text-xs font-semibold text-fg-secondary pointer-coarse:py-1">{t('agentHub.connect.manual')}</summary>
         {origin !== null && (
           <dl className="mt-3 space-y-3 text-xs">
             <div>

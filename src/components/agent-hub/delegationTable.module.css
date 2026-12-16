@@ -14,15 +14,29 @@
   overscroll-behavior-x: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--color-border-input) var(--color-surface-subtle);
+  /* 펼침 행(.extraBody)이 보이는 폭(100cqw)만 쓰게 상자 폭을 잰다(2026-12-17 반응형 점검). 상자 안에는 position: fixed 로 뜨는 것이 없다 —
+     돋보기 카드는 상자 밖(data-hub-column)에 그린다. 폭은 부모 열(stretch)이 정하므로 내용에 따라 접히지 않는다 */
+  container-type: inline-size;
 }
-/* 아주 낮은 창(globals.css 의 560px 규칙)은 문서째 스크롤한다 — 표도 제 높이로 편다 */
-@media (max-height: 560px) { .box { flex-basis: auto; } }
+/* 아주 낮은 창(globals.css 의 560px 규칙)은 문서째 스크롤한다 — 표도 제 높이로 편다.
+   다만 상자 높이에 상한을 둔다 — 상한이 없으면 290줄 표가 통째로 펴져 머리글이 표와 함께 밀려 올라가고, 가로 스크롤 막대가 표 맨 끝에
+   가서 보이지 않았다(2026-12-17 반응형 점검). 상한 안에서는 상자가 다시 세로로 스크롤돼 머리글이 붙어 있다 */
+@media (max-height: 560px) { .box { flex-basis: auto; max-height: 85dvh; } }
 .box::-webkit-scrollbar { width: 11px; height: 11px; }
 .box::-webkit-scrollbar-track { background: var(--color-surface-subtle); }
 .box::-webkit-scrollbar-thumb {
   background: var(--color-border-input);
   border: 2px solid var(--color-surface-subtle);
   border-radius: 6px;
+}
+
+/* 보기 도구 줄 — 그림 단추의 글자 이름(data-btn-label)은 폭 1600px 이상 화면에서만 붙는데(useRoomyViewport), 상세 패널·AI 패널이
+   본문 옆에 서면 도구 줄이 700~900px 로 좁아져 이름 때문에 줄이 하나 더 감겼다(2026-12-17 반응형 점검). 도구 줄 제 폭이 이름까지 한 줄에
+   담을 만큼이 아니면 이름을 접는다 — 단추의 title 이 이름을 대신한다. 한 줄에 드는 폭은 약 1050px(1920 실측: 왼쪽 묶음 736 + 오른쪽 306,
+   접속자 아바타가 늘면 오른쪽이 넓어진다)이라 1100px 에서 자른다. 도구 줄 안에는 position: fixed 로 뜨는 것이 없다 */
+.toolbar { container: hubtools / inline-size; }
+@container hubtools (max-width: 1099px) {
+  .toolbar [data-btn-label] { display: none; }
 }
 
 /* 열 너비는 <colgroup> 의 px 만 바꾼다 — 셀 마크업은 건드리지 않는다. */
@@ -143,10 +157,32 @@
 .extra td {
   position: relative;
   height: auto;
-  padding: 8px 12px 10px 36px;
+  padding: 0;
   background: var(--color-surface-subtle);
   border-right: 0;
 }
+/* 펼침 행의 칸은 표 전체 폭(1216px 안팎)이라 입력칸·문장이 보이는 상자 밖까지 뻗었다 — 휴대폰·태블릿에서 쓰던 글과 오류 문장을
+   옆으로 밀어야 읽혔다. 안쪽 상자를 보이는 폭(상자의 100cqw)으로 잡고 왼쪽에 붙여, 표를 옆으로 밀어도 펼침 내용은 제자리에 남는다
+   (2026-12-17 반응형 점검 — 완료 숨김 빈 상태의 sticky left-0 w-full 과 같은 생각). 1단계 색 띠도 이 상자에 붙는다 */
+.extraBody {
+  position: sticky;
+  left: 0;
+  box-sizing: border-box;
+  width: 100cqw;
+  max-width: 100%;
+  padding: 8px 12px 10px 36px;
+}
+
+/* 위임 체크의 누르는 자리 — 15px 체크 상자 대신 칸 전체(44×40)를 누른다. 칸의 안쪽 여백을 그대로 옮겨 상자 위치는 같다(2026-12-17 반응형 점검) */
+.checkHit {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px 0 14px;
+}
+.checkHit:has(input:not(:disabled)) { cursor: pointer; }
 
 /* table-layout: fixed 는 내용이 열보다 길면 삐져나온다 — 셀 안쪽에서 잘라낸다. */
 .trunc {
@@ -179,4 +215,9 @@
 .rsz:active {
   background: color-mix(in srgb, var(--color-action) 65%, transparent);
   outline: none;
+}
+/* 터치 기기 — 6px 손잡이는 손가락에 잡히지 않는다. 머리글 칸 안쪽 오른쪽 24px 을 손잡이로 쓴다(칸 밖으로 내밀면 뒤 칸에 덮인다).
+   더블클릭 한 열 초기화는 마우스 전용이라 도구 줄의 「열 너비 초기화」가 터치의 길이다(2026-12-17 반응형 점검) */
+@media (pointer: coarse) {
+  .rsz { right: 0; width: 24px; }
 }

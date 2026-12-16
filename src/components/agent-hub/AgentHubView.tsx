@@ -236,9 +236,11 @@ export function AgentHubView({ initial, wbs, me = null, timeZone, showTimeZone =
       <span aria-hidden className="h-4 w-px bg-border" />
       <HubStatusBar projectId={hub.projectId} workspaceId={wbs.actorView?.workspaceId ?? null} timeZone={timeZone} registered={hub.registered} enabled={hub.enabled}
         watchers={hub.watchers} isAdmin={hub.viewer.isAdmin} />
-      <div className="ml-auto flex items-center gap-2 text-xs text-fg-secondary">
-        <span data-hub-stamp className={`tabular-nums ${error ? 'text-warning' : 'text-fg-muted'}`}>{stamp}</span>
-        <button type="button" data-hub-refresh className="btn btn-ghost h-8 gap-1.5 px-2.5 text-xs" onClick={() => { void refresh() }}>
+      {/* 갱신 실패 문구는 길다(오류 메시지가 붙는다) — 문구가 줄을 바꾸고 새로고침 단추는 제 폭을 지킨다. 실패한 바로 그때 단추가
+          한 글자씩 세로로 눌렸다(2026-12-17 반응형 점검) */}
+      <div className="ml-auto flex min-w-0 max-w-full items-center justify-end gap-2 text-xs text-fg-secondary">
+        <span data-hub-stamp className={`min-w-0 tabular-nums [overflow-wrap:anywhere] ${error ? 'text-warning' : 'text-fg-muted'}`}>{stamp}</span>
+        <button type="button" data-hub-refresh className="btn btn-ghost h-8 shrink-0 gap-1.5 px-2.5 text-xs" onClick={() => { void refresh() }}>
           <RefreshCw className="h-3.5 w-3.5" aria-hidden />
           {t('agentHub.refresh')}
         </button>
@@ -305,6 +307,9 @@ export function AgentHubView({ initial, wbs, me = null, timeZone, showTimeZone =
             unresolvedRefs={wbs.unresolvedDepends[selectedItem.id] ?? EMPTY_REFS}
           />
         )}
+        {/* 돋보기 카드는 화면 아래에 붙어 있다(휴대폰에서 화면의 40% 남짓) — 표 상자 안의 여백만으로는 상자 자체가 카드 밑에 깔렸다.
+            열 끝에도 같은 여백을 두어 표와 승인 대기를 카드 위로 밀어 올릴 수 있게 한다(2026-12-17 반응형 점검) */}
+        {lens.enabled && <div aria-hidden data-lens-clearance className="h-96 shrink-0 lg:h-52" />}
         <ProgressLensOverlay lens={lens} itemById={itemById} numbers={numbers} schedules={schedules} levelLabels={wbs.levelLabels ?? []} />
       </div>
       {/* 전체 화면 안의 상세 패널·AI 자리 — 작업 계획과 같은 규약(RightRail 의 useRailHost 가 찾는다) */}

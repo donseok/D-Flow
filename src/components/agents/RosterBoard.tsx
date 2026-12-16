@@ -3,7 +3,7 @@
 // 고른 자리의 프로필을 오른쪽에 보인다(2026-09-18 시안 v2, 사용자 결정으로 스튜디오 탭 안의 보기가 됐다).
 // 데이터는 스튜디오가 30초마다 읽는 좌석표 그대로를 agentRoster 로 다시 묶는다 — 폴링·범위(내 작업/전체)는 스튜디오 몫.
 // 일지는 좌석이 가리키는 주문 단위로 펼칠 때만 조회한다.
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type React from 'react'
 import Link from 'next/link'
 import { CopyText, OfficeHandoffs, OfficeJournal } from './OfficeJournal'
@@ -20,6 +20,7 @@ import { awayBubble, awayReason, leadChatter } from '@/lib/domain/officeChatter'
 import { ChatBubble, seatSpeech, useOfficeChatter } from './SeatSpeech'
 import { OwnerTag, ownerLabel, teamOwnerLabel, watcherOwnerLabel, type OwnerLabel } from './OwnerTag'
 import { fill, phaseLabel, STEP_KEY, wbsHref, type Translate } from './labelKeys'
+import css from './seatmap.module.css'
 
 type Tone = { label: DictKey; color: string }
 const TONE: Record<string, Tone> = {
@@ -102,21 +103,31 @@ export function RosterBoard({ roster, nowMs, timeZone, onBrief }: {
     ?? allDesks.find(x => x.d.seat?.state === 'BLOCKED')
     ?? allDesks.find(x => x.d.kind === 'member' || x.d.kind === 'external')
     ?? allDesks[0] ?? null
+  // 좁은 보드(.roster 컨테이너 876px 미만)는 프로필이 PC 목록 아래로 내려간다 — 자리를 눌러도 테두리만 바뀌고 프로필은 화면 밖이었다.
+  // 내려가 있을 때만 고른 자리의 프로필을 화면 안으로 데려온다(2026-12-17 반응형 점검). 나란히 놓인 넓은 보드에서는 움직이지 않는다
+  const listRef = useRef<HTMLDivElement>(null)
+  const profileRef = useRef<HTMLElement>(null)
+  const pick = (key: string) => {
+    setSelected(key)
+    const list = listRef.current, profile = profileRef.current
+    if (!list || !profile || profile.offsetTop <= list.offsetTop + 8) return
+    requestAnimationFrame(() => profile.scrollIntoView({ block: 'nearest' }))
+  }
   return (
-    <div data-roster-board className="flex flex-wrap items-start gap-4">
-      <div className="flex min-w-0 flex-[1_1_520px] flex-col gap-4">
+    <div data-roster-board className={`${css.roster} flex flex-wrap items-start gap-4`}>
+      <div ref={listRef} className="flex min-w-0 flex-[1_1_520px] flex-col gap-4">
         {roster.hosts.length === 0 && (
           <p className="rounded-2xl border border-dashed border-border bg-surface px-5 py-8 text-center text-sm text-fg-secondary">
             {t('agents.roster.empty')}
           </p>
         )}
         {roster.hosts.map(h => (
-          <HostCard key={h.key} host={h} nowMs={nowMs} timeZone={timeZone} selectedKey={current?.d.key ?? null} onSelect={setSelected} />
+          <HostCard key={h.key} host={h} nowMs={nowMs} timeZone={timeZone} selectedKey={current?.d.key ?? null} onSelect={pick} />
         ))}
       </div>
       {/* 프로필 안을 누르면(일지·인수인계 펼치기, 질문, 복사) 그 자리를 고른 것으로 친다 — 아무것도 고르지 않은 기본 프로필은
           폴링 때마다 결정 대기 자리를 다시 고르므로, 읽던 일지가 다른 자리로 바뀌며 닫힌다. */}
-      {current && <Profile onPin={() => setSelected(current.d.key)} onBrief={onBrief} desk={current.d} host={current.h} nowMs={nowMs} timeZone={timeZone} />}
+      {current && <Profile asideRef={profileRef} onPin={() => setSelected(current.d.key)} onBrief={onBrief} desk={current.d} host={current.h} nowMs={nowMs} timeZone={timeZone} />}
     </div>
   )
 }
@@ -144,12 +155,12 @@ function HostCard({ host, nowMs, timeZone, selectedKey, onSelect }: {
   return (
     <section data-roster-host={host.key} data-owner={teamOwner.kind} className={`rounded-3xl border p-4 ${skin}`}>
       <header className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2 className={`font-mono text-base font-bold ${host.mine ? 'text-action' : 'text-fg'}`}>{host.label}</h2>
+        <h2 className={`min-w-0 font-mono text-base font-bold [overflow-wrap:anywhere] ${host.mine ? 'text-action' : 'text-fg'}`}>{host.label}</h2>
         <OwnerTag owner={teamOwner} />
         <span className="text-xs text-fg-muted">{sub}</span>
         {host.slots !== null && <span className="ml-auto text-xs font-semibold tabular-nums text-fg-secondary">{fill(t('agents.roster.seats'), { busy, slots: host.slots })}</span>}
       </header>
-      <ul className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(172px,1fr))]">
+      <ul className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(min(172px,100%),1fr))]">
         {host.desks.map(d => <Desk key={d.key} desk={d} host={host} nowMs={nowMs} timeZone={timeZone} selected={d.key === selectedKey} onSelect={onSelect} />)}
       </ul>
     </section>
@@ -178,7 +189,9 @@ function Desk({ desk, host, nowMs, timeZone, selected, onSelect }: {
           style={{ background: `linear-gradient(180deg, color-mix(in srgb, ${tone.color} 16%, var(--color-surface)), var(--color-surface))`, '--sm-cell-w': '102px', '--sm-cell-h': '93px' } as React.CSSProperties}>
           <span className="flex h-[58px] w-full items-end justify-center px-2">{topBubble(desk, host, nowMs, chatter, timeZone)}</span>
           <span className={desk.kind === 'empty' ? 'opacity-60' : ''}><Sprite character={look.character} anim={look.anim} seed={desk.raw ?? desk.key} /></span>
-          <span className="flex h-[26px] items-end justify-center"><Nameplate desk={desk} /></span>
+          {/* w-full px-2 — 가운데 맞춤 세로 줄(items-center) 안이라 폭을 주지 않으면 이 칸이 명찰 폭으로 줄어, 명찰의 max-w-full 이 책상 폭을
+              잡지 못하고 긴 모델 이름 명찰이 책상 양옆에서 잘렸다(2026-12-17 반응형 점검) */}
+          <span className="flex h-[26px] w-full items-end justify-center px-2"><Nameplate desk={desk} /></span>
         </span>
         <span className={`flex flex-col gap-1 px-3 pb-3 pt-2 ${mine ? 'bg-action-soft' : ''}`}>
           <span className="flex items-center gap-2">
@@ -259,10 +272,12 @@ function Nameplate({ desk, size = 'sm' }: { desk: RosterDesk; size?: 'sm' | 'lg'
   return (
     <span data-nameplate={b.vendor} data-tier={b.tier ?? undefined} data-model-source={plan ? 'plan' : 'run'}
       title={`${head} · ${desk.seat?.model ?? ''}${b.tier ? ` · ${fill(t('agents.model.tier'), { tier: b.tier, name: t(TIER_NAME_KEY[b.tier]) })}` : ''}`}
-      className={`${pos} z-[1] inline-flex items-center gap-1.5 whitespace-nowrap rounded-full py-1 pl-1 pr-2 font-bold ${text} ${plan ? 'border border-dashed border-[#8A8F99] bg-[#15191fb3] text-[#d9d3cb]' : 'bg-[#15191f] text-[#f4efe7]'}`}
+      className={`${pos} z-[1] inline-flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-full py-1 pl-1 pr-2 font-bold ${text} ${plan ? 'border border-dashed border-[#8A8F99] bg-[#15191fb3] text-[#d9d3cb]' : 'bg-[#15191f] text-[#f4efe7]'}`}
       style={{ boxShadow: shadow }}>
-      <span aria-hidden className={`grid h-[18px] w-[18px] place-items-center rounded-full text-meta leading-none text-white ${plan ? 'opacity-70' : ''}`} style={{ background: b.color }}>{b.mark}</span>
-      <span className="font-mono tracking-tight">{b.label}</span>
+      <span aria-hidden className={`grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full text-meta leading-none text-white ${plan ? 'opacity-70' : ''}`} style={{ background: b.color }}>{b.mark}</span>
+      {/* 모델 이름은 명찰 폭 안에서 말줄임 — 다른 회사 모델은 id 그대로(gpt-5.1-codex-max 등)라 길어서, 작은 폰의 프로필 카드·172px 책상 밖으로
+          명찰이 삐져나왔다(2026-12-17 반응형 점검). 전문은 명찰의 title 에 있다 */}
+      <span className="min-w-0 truncate font-mono tracking-tight">{b.label}</span>
       {b.tier && <TierPips tier={b.tier} color={plan ? '#b7bfba' : ring!.edge} />}
       {plan && <span className="rounded-full bg-white/10 px-1.5 py-px text-meta font-semibold text-[#b7bfba]">{t('agents.model.planChip')}</span>}
       {size === 'sm' && <i aria-hidden className={`absolute -top-[5px] left-1/2 -z-[1] h-2.5 w-2.5 -translate-x-1/2 rotate-45 ${plan ? 'bg-[#15191fb3]' : 'bg-[#15191f]'}`} />}
@@ -322,7 +337,7 @@ function SignalGauge({ at, nowMs, lead }: { at: string | null; nowMs: number; le
   )
 }
 
-function Profile({ desk, host, nowMs, timeZone, onBrief, onPin }: { onPin: () => void; onBrief?: () => void; desk: RosterDesk; host: RosterHost; nowMs: number; timeZone: string }) {
+function Profile({ desk, host, nowMs, timeZone, onBrief, onPin, asideRef }: { onPin: () => void; onBrief?: () => void; desk: RosterDesk; host: RosterHost; nowMs: number; timeZone: string; asideRef?: RefObject<HTMLElement | null> }) {
   const chatter = useOfficeChatter()
   const { t } = useLocale()
   const tone = deskTone(desk)
@@ -331,7 +346,8 @@ function Profile({ desk, host, nowMs, timeZone, onBrief, onPin }: { onPin: () =>
   const seat = desk.seat
   const owner = deskOwner(desk, t)
   return (
-    <aside data-roster-profile onClickCapture={onPin} className="sticky top-(--frame-sticky-top) flex min-w-0 flex-[0_1_340px] flex-col gap-4 rounded-3xl border border-border bg-surface p-5 shadow-sm">
+    // css.rosterProfile — 보드 폭이 좁으면 줄 전체·붙박이 해제, 넓으면 보이는 높이로 자르고 안에서 스크롤(seatmap.module.css)
+    <aside ref={asideRef} data-roster-profile onClickCapture={onPin} className={`${css.rosterProfile} sticky top-(--frame-sticky-top) flex min-w-0 flex-[0_1_340px] flex-col gap-4 rounded-3xl border border-border bg-surface p-5 shadow-sm`}>
       <div className="flex items-center gap-4">
         <span className="grid shrink-0 place-items-center rounded-2xl"
           style={{ background: `color-mix(in srgb, ${tone.color} 16%, var(--color-surface))`, '--sm-cell-w': '102px', '--sm-cell-h': '93px' } as React.CSSProperties}>
@@ -367,7 +383,7 @@ function Profile({ desk, host, nowMs, timeZone, onBrief, onPin }: { onPin: () =>
           <p className="text-meta text-fg-muted">{seat.heartbeatPhase
             ? fill(t('agents.roster.progressStep'), { pct: seat.progress, step: phaseLabel(seat.heartbeatPhase, t) })
             : fill(t('agents.roster.progress'), { pct: seat.progress })}</p>
-          <Link className="self-start text-xs font-semibold text-action hover:underline" href={wbsHref(seat.projectId, seat.itemId)}>{t('agents.detail.openWbs')} →</Link>
+          <Link className="self-start text-xs font-semibold text-action hover:underline pointer-coarse:py-1" href={wbsHref(seat.projectId, seat.itemId)}>{t('agents.detail.openWbs')} →</Link>
         </section>
       )}
       {seat?.state === 'BLOCKED' && (
@@ -381,7 +397,7 @@ function Profile({ desk, host, nowMs, timeZone, onBrief, onPin }: { onPin: () =>
       {desk.kind === 'lead' && desk.watcher && (
         <section className="flex flex-col gap-1 text-sm text-fg-secondary">
           <h3 className="text-meta font-bold text-fg-muted">{t('agents.roster.watch')}</h3>
-          {onBrief && <button type="button" onClick={onBrief} className="cursor-pointer self-start text-xs font-semibold text-action hover:underline">{t('agents.brief.open')} ↑</button>}
+          {onBrief && <button type="button" onClick={onBrief} className="cursor-pointer self-start text-xs font-semibold text-action hover:underline pointer-coarse:py-1">{t('agents.brief.open')} ↑</button>}
           <p>{(() => {
             const seats = fill(t('agents.roster.seats'), { busy: desk.watcher.busy ?? 0, slots: desk.watcher.slots ?? '—' })
             return desk.watcher.untilLabel ? fill(t('agents.roster.until'), { what: seats, until: desk.watcher.untilLabel }) : seats

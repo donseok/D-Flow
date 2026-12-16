@@ -99,9 +99,10 @@ function QueueCard({ q, projectId, isAdmin, onHub, onChanged, timeZone, showTime
   return (
     <li data-queue-card={q.orderId} className="rounded-(--radius-control) border border-border bg-surface p-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
+        {/* 끊을 곳 없는 긴 이름·주소·에이전트 id 는 아무 데서나 줄을 바꾼다 — 카드 목록이 옆으로 밀리지 않게(2026-12-17 반응형 점검) */}
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <span className="font-mono text-meta text-fg-secondary">{q.code}</span>
-          <span className="text-sm font-semibold text-fg">{q.name}</span>
+          <span className="min-w-0 text-sm font-semibold text-fg [overflow-wrap:anywhere]">{q.name}</span>
           {peers && peers.length > 0 && (
             <span data-queue-peers={q.orderId} className="inline-flex shrink-0 items-center gap-1">
               {peers.slice(0, HUB_ROW_PEERS_MAX).map(peer => (
@@ -116,7 +117,7 @@ function QueueCard({ q, projectId, isAdmin, onHub, onChanged, timeZone, showTime
             </span>
           )}
         </div>
-        <span className="text-meta text-fg-muted">{q.agent} · {when(q.reportedAt, timeZone)}{showTimeZone ? ` (${timeZone})` : ''} · {q.percent}%</span>
+        <span className="min-w-0 text-meta text-fg-muted [overflow-wrap:anywhere]">{q.agent} · {when(q.reportedAt, timeZone)}{showTimeZone ? ` (${timeZone})` : ''} · {q.percent}%</span>
       </div>
       {/* SP5b W1 — 승인 단계가 둘 이상이면 지금 기다리는 단계를 보인다("1/2 · 내부 검토") */}
       {q.approval && q.approval.total >= 2 && (
@@ -127,7 +128,7 @@ function QueueCard({ q, projectId, isAdmin, onHub, onChanged, timeZone, showTime
       )}
       {q.summary && <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere] text-xs text-fg">{q.summary}</p>}
       {q.links.length > 0 && (
-        <ul className="mt-1 flex flex-wrap gap-2 text-meta">
+        <ul className="mt-1 flex min-w-0 flex-wrap gap-2 text-meta [overflow-wrap:anywhere]">
           {q.links.map((l, i) => <li key={i}><a href={l.url} target="_blank" rel="noreferrer" className="text-action underline-offset-2 hover:underline">{l.label ?? l.url}</a></li>)}
         </ul>
       )}
@@ -136,7 +137,7 @@ function QueueCard({ q, projectId, isAdmin, onHub, onChanged, timeZone, showTime
         // (2026-09-14 §11, 2026-09-15 트랙 B). 담당자는 자기 완료 보고를 스스로 물릴 수 있다 — 분리 원칙은
         // 승인에만 걸린다(자기 완료를 자기가 승인 못 함, AUTH-07a).
         <div className="mt-2 flex flex-col gap-2">
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {q.canApprove && (
               <button type="button" data-queue-approve disabled={busy} title={t(OP_TITLE_KEY.approve)}
                 onClick={() => { void run({ kind: 'approve', orderId: q.orderId, expectedReportId: q.reportId, ...(q.approval ? { expectedStep: q.approval.step } : {}) }) }} className="btn btn-primary h-8 px-3 text-xs">{t(OP_LABEL_KEY.approve)}</button>
@@ -149,7 +150,8 @@ function QueueCard({ q, projectId, isAdmin, onHub, onChanged, timeZone, showTime
           )}
           {rejecting && (
             <div className="flex flex-col gap-1">
-              <textarea value={note} onChange={e => setNote(e.target.value)} rows={2} placeholder={t(NOTE_PLACEHOLDER_KEY.reject)} className="app-input w-full text-xs" />
+              {/* app-textarea — app-input 의 고정 높이(36px)가 rows 를 이겨 두 줄 칸이 한 줄 남짓으로 보였다(2026-12-17 반응형 점검) */}
+              <textarea value={note} onChange={e => setNote(e.target.value)} rows={2} placeholder={t(NOTE_PLACEHOLDER_KEY.reject)} className="app-textarea text-xs" />
               <div>
                 <button type="button" data-queue-reject disabled={busy || note.trim() === ''}
                   onClick={() => { void run({ kind: 'reject', orderId: q.orderId, note: note.trim(), expectedReportId: q.reportId }) }} className="btn btn-ghost h-8 px-3 text-xs">{fill(t('agents.op.confirmGo'), { label: t(OP_LABEL_KEY.reject) })}</button>

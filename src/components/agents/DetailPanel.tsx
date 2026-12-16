@@ -124,6 +124,11 @@ export function DetailPanel({ seat, timeZone, floorName = '', zoneLabel = '', no
             )
           })}
       </div>
+      {/* 누를 수 없는 결재의 사유 — 잠긴 단추의 툴팁(title)은 터치 기기에서 볼 수 없어 왜 잠겼는지 알 길이 없었다(2026-12-17 반응형 점검).
+          같은 사유는 한 번만 적는다 */}
+      {[...new Set(ops.filter(o => !o.allowed).map(o => opWhyText(o.spec.kind, o.why, t)))].map(why => (
+        <p key={why} className={css.opWhy} data-op-why="">{why}</p>
+      ))}
       {/* 확인이 필요한 op(중단) — 사유 입력과 같은 자리에서 한 번 더 묻는다. 브라우저 confirm() 은 쓰지 않는다. */}
       {draft && draftSpec?.needsConfirm && (
         <div className={css.noteBox} data-confirm="" data-op-confirm-box={draft.kind}>

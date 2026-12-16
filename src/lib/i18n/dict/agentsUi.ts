@@ -345,6 +345,7 @@ export const agentsUiKo = {
   'agentHub.denseTitle': '행 높이를 줄입니다',
   'agentHub.freezeName': '작업 열까지 고정',
   'agentHub.freezeNameTitle': '가로로 밀어도 위임·코드·작업 열이 왼쪽에 남습니다',
+  'agentHub.freezeNameNarrowTitle': '표가 좁아 지금은 작업 열을 고정하지 않습니다 — 고정 열이 표를 거의 덮지 않게 합니다. 넓어지면 다시 고정합니다',
   // 보기 도구 — 그림·이름은 작업 계획과 같은 문구(wbs.*)를 쓰고, 이 화면에서 뜻이 다른 것만 여기 둔다
   'agentHub.hideCols': '담당자·사유·에이전트 숨기기',
   'agentHub.showCols': '담당자·사유·에이전트 펼치기',
