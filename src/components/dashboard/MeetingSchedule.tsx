@@ -51,8 +51,9 @@ export async function MeetingSchedule({ projectId, meetings, exceptions, today, 
     <SectionCard title={tr('dash.meet.title')} icon={CalendarDays}
       actions={
         <div className="flex items-center gap-3">
+          {/* 누르는 자리 24px — 글줄 높이만이면 손가락으로 맞히기 어렵다(2026-12-17 반응형 점검, 아래 '전체 보기'도) */}
           {minutesHref && (
-            <Link href={minutesHref} className="text-meta font-semibold text-action hover:underline">{tr('meet.projectMinutes')}</Link>
+            <Link href={minutesHref} className="inline-flex min-h-6 items-center text-meta font-semibold text-action hover:underline">{tr('meet.projectMinutes')}</Link>
           )}
           <CountBadge n={s.total} unit={tr('dash.unitCount')} />
         </div>
@@ -65,7 +66,7 @@ export async function MeetingSchedule({ projectId, meetings, exceptions, today, 
           <MeetingScheduleList rows={rows} extras={extras} today={today} currentUserId={currentUserId} canManage={canManage}
             categories={{ [projectId]: [...categories] }} />
         )}
-        <Link href={`/p/${projectId}/meetings`} className="inline-flex items-center gap-1 text-[12px] font-medium text-action hover:underline">
+        <Link href={`/p/${projectId}/meetings`} className="inline-flex min-h-6 items-center gap-1 text-[12px] font-medium text-action hover:underline">
           {tr('dash.viewAll')} <ArrowRight className="h-3.5 w-3.5" />
         </Link>
       </div>

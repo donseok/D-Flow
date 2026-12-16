@@ -1,0 +1,81 @@
+/* 대시보드 카드 격자 — 뷰포트(lg:)가 아니라 대시보드 자신의 폭을 따른다(2026-12-17 반응형 점검).
+   ① lg: 아래에는 열 정의가 없어 암묵 auto 열이 카드의 최소 내용 폭(말줄임 제목·날짜를 한 줄로 늘어놓은 폭)까지 늘어났다 —
+      휴대폰에서 실행 큐 두 카드가 774px 로 그려져 본문이 470px 옆으로 넘쳤다. 열은 언제나 minmax(0, …) 다.
+   ② 오른쪽 레일(400px)이 붙으면 본문이 720px 안팎까지 좁아지는데 lg: 는 뷰포트 기준이라 두 열이 그대로 켜져 카드가 눌렸다.
+      두 열은 대시보드 폭이 52rem(832px — 1024px 창에서 사이드바를 접은 폭보다 좁다) 이상일 때만 켠다.
+   대시보드의 겹침창(회의 상세·보고서 모달)은 body 로 포털되므로 container 의 포함 블록에 갇히지 않는다. */
+.board {
+  container-type: inline-size;
+}
+
+.pair,
+.pairMain {
+  display: grid;
+  gap: 1.25rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@container (min-width: 52rem) {
+  .pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* 진척현황(S-Curve) 2 : SPI 1 */
+  .pairMain {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+}
+
+/* 선 그래프(진척 S-Curve · 이슈 추이) — 그림은 viewBox 640 단위라 휴대폰 카드(250~400px)에서 눈금·날짜 글자가 3~5px 로 줄어든다.
+   좁은 카드에서만 그림 안 글자를 viewBox 단위로 키운다(화면에서 6~10px). 배치 여백(PL·PR)은 그대로라 끝 글자가 조금 넘칠 수 있어
+   그때만 그림 밖(카드 안쪽 여백)으로 보이게 한다. 크기는 글자끼리 겹치지 않는 상한으로 골랐다 — 이슈 추이는 아래 날짜 넷이
+   글자 17 단위부터 겹친다(첫 날짜는 왼쪽 정렬, 둘째는 x≈176 가운데 정렬). */
+.chartBox {
+  container-type: inline-size;
+}
+
+@container (max-width: 29.99rem) {
+  .sCurve,
+  .issueTrend {
+    overflow: visible;
+  }
+
+  .sCurve text {
+    font-size: 14px;
+  }
+
+  .issueTrend text {
+    font-size: 13px;
+  }
+}
+
+@container (max-width: 19.99rem) {
+  .sCurve text {
+    font-size: 17px;
+  }
+
+  .issueTrend text {
+    font-size: 15px;
+  }
+}
+
+/* 마일스톤 타임라인 — 그림은 viewBox 960 단위라 카드 폭에 비례해 줄어든다. 36rem 아래(휴대폰·600px 창)에서는 이름이 2~6px 로
+   그려져 읽을 수 없어 같은 내용을 목록(msList)으로 보인다. 둘 다 서버가 그리고 어느 쪽을 보일지만 카드 폭이 정한다.
+   표시 전환은 이 모듈 클래스만 쓴다 — 같은 요소에 Tailwind 반응형 display 유틸을 두지 않는다(globals.css 안전망). */
+.msBox {
+  container-type: inline-size;
+}
+
+.msList {
+  display: none;
+}
+
+@container (max-width: 35.99rem) {
+  .msSvg {
+    display: none;
+  }
+
+  .msList {
+    display: block;
+  }
+}

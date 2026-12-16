@@ -186,11 +186,12 @@ export function IssueAttachments({ issueId, editable, pending, onPendingChange, 
           {saved.map(a => (
             <li key={a.id} className="flex items-center gap-2 rounded-lg border border-border bg-surface-subtle/60 px-2.5 py-2">
               <FileText className="h-3.5 w-3.5 shrink-0 text-fg-muted" />
+              {/* 파일 이름·지우기 단추는 누르는 자리 24px(min-h-6·h-6 w-6) — 글줄 높이만이면 손가락으로 맞히기 어렵다(2026-12-17 반응형 점검) */}
               <button
                 type="button"
                 onClick={() => void openAttachment(a.id)}
                 disabled={opening === a.id}
-                className="min-w-0 flex-1 truncate text-left text-[13px] text-action hover:underline"
+                className="-my-0.5 min-h-6 min-w-0 flex-1 truncate text-left text-[13px] text-action hover:underline"
                 title={a.fileName}
               >
                 {a.fileName}
@@ -203,7 +204,7 @@ export function IssueAttachments({ issueId, editable, pending, onPendingChange, 
                   disabled={busy}
                   aria-label={t('issue.attach.remove')}
                   title={t('issue.attach.remove')}
-                  className="shrink-0 rounded p-1 text-fg-muted hover:text-danger"
+                  className="-my-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-muted hover:text-danger"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -224,7 +225,7 @@ export function IssueAttachments({ issueId, editable, pending, onPendingChange, 
                 disabled={disabled}
                 aria-label={t('issue.attach.remove')}
                 title={t('issue.attach.remove')}
-                className="shrink-0 rounded p-1 text-fg-muted hover:text-danger"
+                className="-my-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-muted hover:text-danger"
               >
                 <X className="h-3.5 w-3.5" />
               </button>

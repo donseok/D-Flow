@@ -5,10 +5,14 @@ import { SectionCard } from '@/components/ui/SectionCard'
 import { fmtDate } from '@/components/wbs/shared'
 import { t} from '@/lib/i18n/dict'
 import { CountBadge, MiniEmpty } from './bits'
+import styles from './dashboard.module.css'
 
 const MS_TONE: Record<MilestoneStatus, string> = { done: 'fill-success', overdue: 'fill-danger', upcoming: 'fill-action' }
 // 공지 점(0091)은 같은 톤의 테두리만 — WBS 점(채움)과 한눈에 갈린다.
 const MS_RING: Record<MilestoneStatus, string> = { done: 'stroke-success', overdue: 'stroke-danger', upcoming: 'stroke-action' }
+// 좁은 카드의 목록(아래 msList)에서 쓰는 같은 색 — 채움 점·테두리 점
+const MS_DOT: Record<MilestoneStatus, string> = { done: 'bg-success', overdue: 'bg-danger', upcoming: 'bg-action' }
+const MS_DOT_RING: Record<MilestoneStatus, string> = { done: 'border-success', overdue: 'border-danger', upcoming: 'border-action' }
 const W = 960, PL = 24, PR = 24
 const FS_NAME = 10, FS_SUB = 9, LH = 12
 const MAX_LINE_W = 150, MAX_LINES = 3
@@ -93,12 +97,42 @@ export async function MilestoneTimeline({ points, startDate, endDate, today }: {
   const BASE = TOP + (maxAbove ? 36 + LH * (maxAbove - 1) : 20)
   const H = BASE + (maxBelow ? 45 + LH * (maxBelow - 1) : 20)
   const todayLabelX = todayIn ? clampX(x(today), textWidth(fmtDate(today), FS_SUB) / 2) : 0
+  // 좁은 카드의 목록에서 '오늘' 줄이 들어갈 자리 — 오늘 뒤의 첫 마일스톤 앞(모두 지났으면 끝)
+  const todayAt = todayIn ? (() => { const i = points.findIndex(p => p.date > today); return i === -1 ? points.length : i })() : -1
+  const todayRow = (
+    <li key="today" className="flex items-center gap-2 py-1 text-meta font-semibold text-danger">
+      <span aria-hidden className="h-0 flex-1 border-t border-dashed border-danger/60" />
+      {tr('dash.ms.today')} {fmtDate(today)}
+      <span aria-hidden className="h-0 flex-1 border-t border-dashed border-danger/60" />
+    </li>
+  )
 
   return (
     <SectionCard title={tr('dash.ms.title')} icon={Flag}
       actions={<CountBadge n={points.length} unit={tr('dash.unitCount')} />}
     >
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={tr('dash.ms.title')}>
+      {/* 좁은 카드(휴대폰 등)에서는 viewBox 960 의 그림이 1/4 로 줄어 이름이 2~3px 로 그려진다 — 그때는 같은 내용(이름·날짜·상태·오늘)을
+          목록으로 보인다. 어느 쪽을 보일지는 카드 폭이 정한다(dashboard.module.css msBox — 2026-12-17 반응형 점검) */}
+      <div className={styles.msBox}>
+      <ol className={`${styles.msList} divide-y divide-border/70`} aria-label={tr('dash.ms.title')}>
+        {points.flatMap((p, i) => {
+          const row = (
+            <li key={p.id} className="flex items-start gap-2.5 py-2">
+              <span aria-hidden className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${p.kind === 'announcement' ? `border-2 bg-surface ${MS_DOT_RING[p.status]}` : MS_DOT[p.status]}`} />
+              <div className="min-w-0 flex-1">
+                <div className="break-words text-sm font-medium text-fg">
+                  {p.name}
+                  {p.kind === 'announcement' && <span className="ml-1.5 text-meta font-normal text-fg-muted">{tr('dash.ms.announcement')}</span>}
+                </div>
+                <div className={`mt-0.5 text-meta tabular-nums ${p.status === 'overdue' ? 'text-danger' : 'text-fg-muted'}`}>{subs[i]}</div>
+              </div>
+            </li>
+          )
+          return i === todayAt ? [todayRow, row] : [row]
+        })}
+        {todayAt === points.length && todayRow}
+      </ol>
+      <svg viewBox={`0 0 ${W} ${H}`} className={`${styles.msSvg} h-auto w-full`} role="img" aria-label={tr('dash.ms.title')}>
         <line x1={PL} x2={W - PR} y1={BASE} y2={BASE} className="stroke-border" strokeWidth={2} />
         {points.map((p, i) => {
           const lines = wrapped[i]
@@ -139,6 +173,7 @@ export async function MilestoneTimeline({ points, startDate, endDate, today }: {
           </g>
         )}
       </svg>
+      </div>
     </SectionCard>
   )
 }

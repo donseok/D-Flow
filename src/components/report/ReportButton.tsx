@@ -47,7 +47,8 @@ export function ReportButton({
         onClick={() => setOpen(true)}
         className={
           variant === 'surface'
-            ? 'inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-surface px-4 text-sm font-semibold text-fg transition hover:bg-surface-subtle'
+            // 줄바꿈 없이 한 줄 — 좁은 머리에서 눌려 '주간보/고서 요/약'처럼 쌓이고 h-10 밖으로 넘쳤다(2026-12-17 반응형 점검). 자리는 부모가 줄을 바꿔 낸다
+            ? 'inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border border-border bg-surface px-4 text-sm font-semibold text-fg transition hover:bg-surface-subtle'
             // 'hero' — 히어로가 밝은 표면이 된 뒤(D13·E8)의 주 동작 버튼. 옛 흰 반투명(어두운 히어로 전제)은 흰 위에서 사라진다
             : 'btn btn-primary'
         }

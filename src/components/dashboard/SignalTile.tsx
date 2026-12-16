@@ -14,9 +14,11 @@ export function SignalTile({ label, value, sub, signal, statusText }: {
   const Icon = m.icon
   return (
     <div className={`rounded-2xl border border-border border-t-2 ${m.borderTop} bg-surface-subtle/50 px-4 py-3.5`}>
-      <div className="flex items-center justify-between gap-2">
+      {/* 타일이 좁으면(사이드바를 편 1024px 창·레일 옆) 상태 글이 이름 아래 줄로 내려간다 — 한 줄에 두면 둘 다 눌려
+          '다음 마일/스톤'·'판단/보류'처럼 갈라졌다(2026-12-17 반응형 점검) */}
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <span className="text-meta font-medium text-fg-secondary">{label}</span>
-        <span className={`inline-flex items-center gap-1 text-meta font-semibold ${m.text}`}>
+        <span className={`inline-flex items-center gap-1 whitespace-nowrap text-meta font-semibold ${m.text}`}>
           <Icon className="h-3.5 w-3.5" aria-hidden />{statusText}
         </span>
       </div>

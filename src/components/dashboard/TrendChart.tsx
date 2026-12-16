@@ -5,6 +5,7 @@ import { SectionCard } from '@/components/ui/SectionCard'
 import { fmtDate } from '@/components/wbs/shared'
 import { t} from '@/lib/i18n/dict'
 import { MiniEmpty } from './bits'
+import styles from './dashboard.module.css'
 
 const W = 640, H = 240, PL = 34, PR = 12, PT = 12, PB = 26
 
@@ -40,8 +41,9 @@ export async function TrendChart({ model, today, historyFailed = false }: {
 
   return (
     <SectionCard title={tr('dash.trend.title')} icon={TrendingUp} actions={legend}>
-      <div className="space-y-3">
-        <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={tr('dash.trend.title')}>
+      {/* 좁은 카드에서는 그림 안 글자를 키운다(dashboard.module.css sCurve — 휴대폰에서 눈금이 3~4px 로 줄던 것, 2026-12-17 반응형 점검) */}
+      <div className={`${styles.chartBox} space-y-3`}>
+        <svg viewBox={`0 0 ${W} ${H}`} className={`${styles.sCurve} h-auto w-full`} role="img" aria-label={tr('dash.trend.title')}>
           {[0, 25, 50, 75, 100].map(g => (
             <g key={g}>
               <line x1={PL} x2={W - PR} y1={y(g)} y2={y(g)} className="stroke-border" strokeWidth={1} />

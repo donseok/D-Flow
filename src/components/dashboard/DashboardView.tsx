@@ -26,6 +26,7 @@ import { TeamProgress } from './TeamProgress'
 import { IssueStatusCard } from './IssueStatusCard'
 import { IssueTrendCard } from './IssueTrendCard'
 import { IssueQueueCard } from './IssueQueueCard'
+import styles from './dashboard.module.css'
 import type { IssueStatusDef, MeetingCategoryDef, SeverityDef } from '@/lib/settings/vocab'
 
 /** 경영진·관리자 대시보드 — 읽기 순서(2026-08-28 재배치): 어디까지 왔나(요약·마일스톤·S-Curve·팀별)
@@ -150,7 +151,8 @@ export async function DashboardView({
   const issuesError = <LoadErrorNotice message={tr('common.loadFailed.issues')} />
 
   return (
-    <div className="space-y-5">
+    // 카드 격자의 열 수는 이 상자의 폭을 따른다(dashboard.module.css — 2026-12-17 반응형 점검: 레일이 붙어 본문이 좁아져도 두 열이 눌리지 않게)
+    <div className={`${styles.board} space-y-5`}>
       {/* 게시중 공지 1건 — WBS 없이도 보인다(경영진 요약에서 분리). */}
       {modules.announcements && (announcements === null
         ? <LoadErrorNotice message={tr('common.loadFailed.announcements')} />
@@ -178,9 +180,9 @@ export async function DashboardView({
 
       {wbs && (
         <>
-          {/* C. 진척현황 — S-Curve + SPI/velocity. lg부터 2열 — xl(1280px) 기준이면 배율 확대
-              노트북에서 세로로 쌓여 페이지 스크롤이 길어진다(사용자 요청 2026-07-19). */}
-          <div className="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          {/* C. 진척현황 — S-Curve + SPI/velocity. 노트북 폭부터 2열 — xl(1280px) 기준이면 배율 확대
+              노트북에서 세로로 쌓여 페이지 스크롤이 길어진다(사용자 요청 2026-07-19). 열 수는 대시보드 폭 기준(pairMain). */}
+          <div className={styles.pairMain}>
             <TrendChart model={wbs.trend} today={today} historyFailed={historyFailed} />
             <SpiPanel model={wbs.trend} variance={wbs.variance} historyFailed={historyFailed} />
           </div>
@@ -204,7 +206,7 @@ export async function DashboardView({
       {modules.issues && (issues === null ? issuesError : issues.length === 0 ? (
         <IssueStatusCard areas={issueAreas} issues={issues} projectId={projectId} today={realToday} timeZone={cal.timezone} severities={issueSeverities} statuses={issueStatuses} />
       ) : (
-        <div className="grid gap-5 lg:grid-cols-2">
+        <div className={styles.pair}>
           <IssueStatusCard areas={issueAreas} issues={issues} projectId={projectId} today={realToday} timeZone={cal.timezone} severities={issueSeverities} statuses={issueStatuses} />
           <IssueTrendCard issues={issues} today={realToday} weekStart={cal.weekStart} timeZone={cal.timezone} />
         </div>
@@ -216,7 +218,7 @@ export async function DashboardView({
           WBS 가 없으면 이슈 큐가 전체 폭이다. 이슈 조회 실패 사유는 실행 큐 옆 자리를 채울 때만 여기 둔다 —
           WBS 가 없으면 바로 위 이슈 섹션(E)의 사유와 나란히 겹쳐 재시도 버튼·스크린리더 알림이 두 번이 된다. */}
       {(wbs || (modules.issues && issues !== null)) && (
-        <div className={wbs && modules.issues ? 'grid gap-5 lg:grid-cols-2' : undefined}>
+        <div className={wbs && modules.issues ? styles.pair : undefined}>
           {wbs && <RiskWorklist items={items} projectId={projectId} today={today} thresholds={thresholds} />}
           {modules.issues && (issues === null ? issuesError
             : <IssueQueueCard issues={issues} projectId={projectId} today={realToday} severities={issueSeverities} dueSoonDays={thresholds?.dueSoonDays} />)}

@@ -41,6 +41,21 @@ export function IssueBoard({
   // 같은 카드의 재진입(더블클릭)을 막는다 — 두 번째 요청이 낡은 기준 상태로 나가 충돌로 읽히지 않게
   const inFlight = useRef<Set<string>>(new Set())
   const triggerRefs = useRef<Map<string, HTMLButtonElement>>(new Map())
+  // '좌우로 밀어 보기' 안내는 열이 실제로 상자 밖으로 넘칠 때만 — 열 수·창 폭 어림(4열 이상 + xl 미만)으로 정하면 1280~1535px 의 4열(넘친다)에서
+  // 숨고 휴대폰의 3열(넘친다)에서도 숨었다. 상자 크기가 바뀌면(창 크기 조절·사이드바) 다시 잰다(2026-12-17 반응형 점검).
+  // 첫 렌더(서버)는 옛 어림을 그대로 써서 수화 불일치가 없다
+  const boardRef = useRef<HTMLDivElement>(null)
+  const [overflowing, setOverflowing] = useState(columns.length > 3)
+  useEffect(() => {
+    const el = boardRef.current
+    if (!el) return
+    const check = () => setOverflowing(el.scrollWidth > el.clientWidth + 1)
+    check()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(check)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [columns.length])
 
   useEffect(() => {
     if (!menuFor) return
@@ -81,9 +96,9 @@ export function IssueBoard({
 
   return (
     <>
-    {/* 열이 넷 이상이면 노트북 폭에서 오른쪽 열이 화면 밖이다 — 잘린 것이 아니라 밀어서 본다는 것을 알린다(DF-023) */}
-    {columns.length > 3 && <p data-issue-board-scroll-hint className="mb-2 text-meta text-fg-secondary xl:hidden">{t('issue.board.scrollHint')}</p>}
-    <div data-issue-board className="flex items-start gap-4 overflow-x-auto pb-2">
+    {/* 열이 상자보다 넓으면 오른쪽 열이 화면 밖이다 — 잘린 것이 아니라 밀어서 본다는 것을 알린다(DF-023 — 넘침은 위 boardRef 가 잰다) */}
+    {overflowing && <p data-issue-board-scroll-hint className="mb-2 text-meta text-fg-secondary">{t('issue.board.scrollHint')}</p>}
+    <div ref={boardRef} data-issue-board className="flex items-start gap-4 overflow-x-auto pb-2">
       {columns.map(col => {
         const limit = shown[col.code] ?? ISSUE_BOARD_PAGE
         const rest = col.cards.length - limit
@@ -94,7 +109,9 @@ export function IssueBoard({
             data-issue-column={col.code}
             data-column-kind={col.kind}
             aria-label={vocabLabel('workflow.issue_statuses', statuses, col.code, t)}
-            className="card flex w-[290px] min-w-[290px] flex-col border-border/70 bg-surface/90 p-3"
+            // 열 폭 290px — 상자가 그보다 좁으면(휴대폰) 85% 로 줄여 다음 열 머리가 오른쪽에 비친다(밀어서 볼 열이 있다는 표시).
+            // 290px 고정이면 320px 화면에서 첫 열이 상자(288px)보다 넓어 끝이 잘리고 다음 열은 보이지 않았다(2026-12-17 반응형 점검)
+            className="card flex w-[min(290px,85%)] shrink-0 flex-col border-border/70 bg-surface/90 p-3"
           >
             <header className="flex flex-col gap-1 px-1 pb-3">
               <div className="flex items-center justify-between gap-2">
@@ -201,7 +218,8 @@ export function IssueBoard({
                           type="button"
                           aria-label={t('issue.board.dismiss')}
                           onClick={() => setFailed(f => { const next = { ...f }; delete next[issue.id]; return next })}
-                          className="shrink-0 rounded p-0.5 text-fg-secondary hover:bg-surface-hover"
+                          // 누르는 자리 24px(아이콘 14px + 여백) — 2026-12-17 반응형 점검
+                          className="-my-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-secondary hover:bg-surface-hover"
                         >
                           <X className="h-3.5 w-3.5" aria-hidden />
                         </button>

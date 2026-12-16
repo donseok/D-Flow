@@ -157,7 +157,8 @@ export function ReportModal({
       <button type="button" onClick={onClose} className="no-print btn btn-ghost">
         {t('common.close')}
       </button>
-      <label className={`no-print flex items-center gap-1.5 text-xs ${aiStatus === 'fresh' ? 'text-fg-secondary' : 'text-fg-muted'}`}
+      {/* 누르는 자리는 라벨 전체 — 글줄 높이(16px)만이면 손가락으로 맞히기 어려워 24px 를 지킨다(2026-12-17 반응형 점검) */}
+      <label className={`no-print flex min-h-6 items-center gap-1.5 text-xs ${aiStatus === 'fresh' ? 'text-fg-secondary' : 'text-fg-muted'}`}
         title={aiStatus === 'fresh' ? t('reportUi.ai.includeHintFresh') : t('reportUi.ai.includeHintStale')}>
         <input type="checkbox" checked={withAi} disabled={aiStatus !== 'fresh'}
           onChange={e => setAiChecked(e.target.checked)} className="h-3.5 w-3.5 accent-(--color-action)" />
@@ -199,9 +200,10 @@ export function ReportModal({
     <Modal open={open} onClose={onClose} title={t('reportUi.title')} size="lg" footer={footer}>
       <div className="print-area space-y-6">
         {/* ── 보고서 헤더 ── */}
-        <header className="card overflow-hidden p-6">
+        {/* 휴대폰 모달은 본문이 300px 안팎이다 — 긴 프로젝트 이름이 24px 로 대여섯 줄을 차지해 한 단계 작게(2026-12-17 반응형 점검) */}
+        <header className="card overflow-hidden p-5 sm:p-6">
           <div className="eyebrow">{t('reportUi.title')}</div>
-          <h2 className="mt-2 text-2xl font-bold tracking-tight text-fg">{meta.projectName}</h2>
+          <h2 className="mt-2 break-words text-xl font-bold tracking-tight text-fg sm:text-2xl">{meta.projectName}</h2>
           {meta.description && (
             <p className="mt-2 max-w-2xl text-sm leading-6 text-fg-secondary">{meta.description}</p>
           )}
@@ -249,7 +251,11 @@ export function ReportModal({
           {phases.length === 0 ? (
             <p className="text-sm text-fg-secondary">{t('reportUi.phase.empty').replace('{label}', () => topLabel)}</p>
           ) : (
-            <table className="w-full text-sm">
+            // 휴대폰 모달(카드 안 폭 ~200px)에서는 다섯 열이 들어가지 않는다 — 표 상자 안에서 옆으로 민다(모달 본문은 넘치지 않는다).
+            // 이름 칸이 말줄임으로 0 이 되고 상태 칩이 한 자씩 쌓이던 것(2026-12-17 반응형 점검). 모달 폭(lg)에서는 스크롤이 생기지 않는다.
+            // 스크롤 상자는 키보드로도 밀 수 있게 초점을 받는다(이슈 목록 표와 같은 꼴)
+            <div className="-mx-1 overflow-x-auto px-1" tabIndex={0} role="region" aria-label={t('reportUi.phase.title').replace('{label}', () => topLabel)}>
+            <table className="w-full min-w-[26rem] text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-meta leading-4 text-fg-muted">
                   <th className="py-2 pr-3 font-semibold">{topLabel}</th>
@@ -271,13 +277,14 @@ export function ReportModal({
                       {p.variance > 0 ? '+' : ''}
                       {p.variance}%p
                     </td>
-                    <td className="py-2.5 pl-3 text-right">
+                    <td className="whitespace-nowrap py-2.5 pl-3 text-right">
                       <StatusPill status={p.status} />
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            </div>
           )}
         </SectionCard>
 
@@ -286,7 +293,9 @@ export function ReportModal({
           {delayed.length === 0 ? (
             <p className="text-sm text-fg-secondary">{t('reportUi.delayed.empty')}</p>
           ) : (
-            <table className="w-full text-sm">
+            // 위 단계 표와 같다 — 좁으면 표 상자 안에서 옆으로 민다(2026-12-17 반응형 점검)
+            <div className="-mx-1 overflow-x-auto px-1" tabIndex={0} role="region" aria-label={t('reportUi.delayed.title')}>
+            <table className="w-full min-w-[26rem] text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-meta leading-4 text-fg-muted">
                   <th className="py-2 pr-3 font-semibold">{t('reportUi.col.task')}</th>
@@ -304,31 +313,37 @@ export function ReportModal({
                     <td className="px-3 py-2.5">
                       <OwnerBadges owners={l.owners} />
                     </td>
-                    <td className="px-3 py-2.5 text-right tabular-nums text-danger">{fmtDate(l.plannedEnd)}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-danger">{fmtDate(l.plannedEnd)}</td>
                     <td className="py-2.5 pl-3 text-right font-semibold tabular-nums text-fg">{l.actualPct}%</td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            </div>
           )}
         </SectionCard>
 
         {/* ── 팀별 진척현황 ── */}
         <SectionCard title={t('reportUi.team.title')} icon={Users}>
+          {/* 좁은 모달(휴대폰)에서는 막대와 % 묶음이 이름·작업 수 아래 줄로 내려간다 — 한 줄에 두면 고정 폭 셋이 막대를 0 으로 밀고
+              % 가 카드 밖으로 나갔다. 막대와 % 는 한 묶음(10rem 아래로 줄지 않는다 — 대시보드 팀별 진척과 같은 꼴, 2026-12-17 반응형 점검) */}
           <div className="space-y-4">
             {teams.map(s => (
-              <div key={s.team} className="flex items-center gap-3">
-                <span className="flex w-24 shrink-0 items-center gap-2 text-sm font-semibold text-fg sm:w-36" title={teamLabelOf(s.team)}>
+              <div key={s.team} className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                {/* 이름 칸 — 640px 이상은 고정 폭(줄 사이 정렬), 그 아래에서는 줄의 남는 폭을 받아 긴 팀 이름이 덜 잘린다 */}
+                <span className="flex min-w-0 shrink-0 grow basis-24 items-center gap-2 text-sm font-semibold text-fg sm:grow-0 sm:basis-36" title={teamLabelOf(s.team)}>
                   <span className={`h-2 w-2 shrink-0 rounded-full ${slotOf(s.team).bar}`} />
                   <span className="truncate">{teamLabelOf(s.team)}</span>
                 </span>
                 <span className="w-20 shrink-0 text-xs text-fg-muted">{t('reportUi.team.count').replace('{n}', String(s.count))}</span>
-                <div className="min-w-0 flex-1">
-                  <ProgressBar value={s.pct ?? 0} tone={slotOf(s.team).bar} />
+                <div className="flex min-w-0 flex-1 basis-40 items-center gap-3">
+                  <div className="min-w-0 flex-1">
+                    <ProgressBar value={s.pct ?? 0} tone={slotOf(s.team).bar} />
+                  </div>
+                  <span className="w-14 shrink-0 text-right text-sm font-semibold tabular-nums text-fg">
+                    {s.pct == null ? '-' : `${s.pct}%`}
+                  </span>
                 </div>
-                <span className="w-14 shrink-0 text-right text-sm font-semibold tabular-nums text-fg">
-                  {s.pct == null ? '-' : `${s.pct}%`}
-                </span>
               </div>
             ))}
           </div>

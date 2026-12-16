@@ -58,15 +58,19 @@ export function RiskWorklist({ items, projectId, today, thresholds = DEFAULT_DAS
             const meta = ROW_META[kind]
             const detail = kind === 'overdue' ? `${overdue}${tr('dash.overdueSuffix')}` : kind === 'behind' ? tr('dash.risk.behind').replace('{n}', String(Math.round(gap))) : null
             const aria = kind === 'dueSoon' ? tr('dash.risk.ariaDueSoon').replace('{dday}', ddayText(dday, tr)).replace('{name}', () => item.name) : `${item.name}, ${detail}`
+            // 좁은 카드에서는 사유·날짜 묶음이 제목 아래 줄 오른쪽으로 내려간다 — 한 줄에 두면 고정 폭 둘이 제목을 몇 글자로 밀었다
+            // (제목은 10rem 아래로 줄지 않는다. 2026-12-17 반응형 점검)
             return (
               <Link key={item.id} href={`/p/${projectId}/wbs?focus=${item.id}`} aria-label={aria}
-                className={`flex items-center gap-3 rounded-lg px-1 py-2.5 hover:bg-surface-subtle`}>
+                className={`flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-1 py-2.5 hover:bg-surface-subtle`}>
                 <CalendarClock className={`h-4 w-4 shrink-0 ${meta.icon}`} />
-                <span className="min-w-0 flex-1 truncate text-sm font-medium text-fg">{item.name}</span>
-                {kind === 'dueSoon'
-                  ? <span className="chip shrink-0 bg-warning/10 font-semibold text-warning">{ddayText(dday, tr)}</span>
-                  : <span className="shrink-0 text-xs text-fg-secondary">{detail}</span>}
-                {realDueDate(item.plannedEnd) && <span className="shrink-0 text-xs text-fg-muted">{fmtDate(item.plannedEnd)}</span>}
+                <span className="min-w-0 flex-1 basis-40 truncate text-sm font-medium text-fg">{item.name}</span>
+                <span className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-1">
+                  {kind === 'dueSoon'
+                    ? <span className="chip shrink-0 whitespace-nowrap bg-warning/10 font-semibold text-warning">{ddayText(dday, tr)}</span>
+                    : <span className="shrink-0 whitespace-nowrap text-xs text-fg-secondary">{detail}</span>}
+                  {realDueDate(item.plannedEnd) && <span className="shrink-0 text-xs text-fg-muted">{fmtDate(item.plannedEnd)}</span>}
+                </span>
               </Link>
             )
           })}

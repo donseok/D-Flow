@@ -294,7 +294,7 @@ export function IssuesView({
             aria-label={t('issue.col.status')}
             value={statusCodeFilter}
             onChange={event => { setStatusCodeFilter(event.target.value); setPage(1) }}
-            className="app-input h-9 w-full min-w-[140px] text-xs sm:w-auto"
+            className="app-input h-9 w-full min-w-[140px] max-w-full text-xs sm:w-auto"
           >
             <option value="all">{t('issue.status.codeFilterAll')}</option>
             {orderedVocab(statusDefs).filter(d => statusFilter === 'all' || d.category === statusFilter).map(d => (
@@ -313,7 +313,8 @@ export function IssuesView({
           aria-label={t('issue.filter.area')}
           value={areaFilter}
           onChange={event => { setAreaFilter(event.target.value as IssueAreaFilter); setPage(1) }}
-          className="app-input h-9 w-full min-w-[180px] text-xs sm:w-auto"
+          // sm 이상은 가장 긴 선택지 폭(w-auto)이다 — 긴 영역 이름이 도구 줄보다 넓어지지 않게 상한을 둔다(2026-12-17 반응형 점검)
+          className="app-input h-9 w-full min-w-[180px] max-w-full text-xs sm:w-auto"
         >
           <option value="all">{t('issue.filter.areaAll')}</option>
           {areas.filter(area => area.active || issues.some(i => i.areaId === area.id)).map(area => (
@@ -460,7 +461,13 @@ export function IssuesView({
                   <th className="px-2.5 py-2.5">
                     {/* 선택 칸은 첫 열 안에 둔다 — 열을 더하면 colgroup 폭을 다시 나눠야 한다(위 주석) */}
                     <span className="flex items-center gap-2">
-                      {canEdit && <input type="checkbox" className="h-4 w-4 shrink-0" checked={pageAllSelected} onChange={togglePage} aria-label={t('issue.bulk.selectPage')} data-testid="issue-select-page" />}
+                      {/* 체크 상자(16px)를 감싼 라벨이 누르는 자리 24px 를 만든다 — 표는 768px 부터 보여 터치 태블릿·가로 폰도 이 상자를 누른다
+                          (음수 여백으로 자리는 그대로, 2026-12-17 반응형 점검). 행 단추와 같은 꼴 */}
+                      {canEdit && (
+                        <label className="-m-1 inline-flex shrink-0 cursor-pointer p-1">
+                          <input type="checkbox" className="h-4 w-4 shrink-0" checked={pageAllSelected} onChange={togglePage} aria-label={t('issue.bulk.selectPage')} data-testid="issue-select-page" />
+                        </label>
+                      )}
                       {t('issue.col.no')}
                     </span>
                   </th>
@@ -496,17 +503,20 @@ export function IssuesView({
                       <td className="whitespace-normal break-all px-2.5 py-2.5 tabular-nums">
                         <span className="flex items-start gap-2">
                           {canEdit && (
-                            <input
-                              type="checkbox"
-                              className="mt-0.5 h-4 w-4 shrink-0"
-                              checked={selectedIds.has(issue.id)}
-                              onChange={() => toggleSelected(issue.id)}
-                              // 행 클릭·Enter(상세 열기)로 번지지 않게 한다
-                              onClick={e => e.stopPropagation()}
-                              onKeyDown={e => e.stopPropagation()}
-                              aria-label={t('issue.bulk.select').replace('{code}', issue.code)}
-                              data-testid="issue-select"
-                            />
+                            // 라벨이 누르는 자리 24px — 라벨 여백을 눌러도 행 클릭(상세 열기)으로 번지지 않게 라벨에서도 멈춘다
+                            <label className="-m-1 inline-flex shrink-0 cursor-pointer p-1" onClick={e => e.stopPropagation()}>
+                              <input
+                                type="checkbox"
+                                className="mt-0.5 h-4 w-4 shrink-0"
+                                checked={selectedIds.has(issue.id)}
+                                onChange={() => toggleSelected(issue.id)}
+                                // 행 클릭·Enter(상세 열기)로 번지지 않게 한다
+                                onClick={e => e.stopPropagation()}
+                                onKeyDown={e => e.stopPropagation()}
+                                aria-label={t('issue.bulk.select').replace('{code}', issue.code)}
+                                data-testid="issue-select"
+                              />
+                            </label>
                           )}
                           <span className="font-semibold text-fg">{issue.code}</span>
                         </span>
@@ -524,7 +534,8 @@ export function IssuesView({
                         )}
                       </td>
                       <td className="whitespace-normal break-words px-2.5 py-2.5 font-medium leading-5 text-fg" title={issue.title}>
-                        <button type="button" className="max-w-full break-words text-left hover:text-action"
+                        {/* 한 줄 제목도 누르는 자리 24px(py-0.5, 음수 여백으로 행 높이는 그대로 — 2026-12-17 반응형 점검) */}
+                        <button type="button" className="-my-0.5 max-w-full break-words py-0.5 text-left hover:text-action"
                           onClick={e => { e.stopPropagation(); openDetail(issue.id) }}>{issue.title}</button>
                         {/* 첨부 배지는 제목 셀 안에 둔다(열 추가는 colgroup 폭 재배분이 따른다 — 위 주석).
                             셀에 이미 title 이 걸려 있어 배지에 자체 title 을 준다.

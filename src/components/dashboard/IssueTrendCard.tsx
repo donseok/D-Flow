@@ -5,6 +5,7 @@ import { SectionCard } from '@/components/ui/SectionCard'
 import { fmtDate } from '@/components/wbs/shared'
 import { t} from '@/lib/i18n/dict'
 import { MiniEmpty } from './bits'
+import styles from './dashboard.module.css'
 
 // S-Curve 와 같은 자체 SVG(의존성 0). 우측 여백(PR)은 끝점 라벨('미해결 999' · 영문 'Backlog 999') 자리.
 // H 는 옆 이슈 현황 카드 높이에 맞춰 키운 값(2026-08-28 '차트를 키워 채운다') — 타일·표 대신 차트가 카드를 채운다.
@@ -84,8 +85,9 @@ export function IssueTrendCard({ issues, today, weekStart, timeZone }: {
     <SectionCard title={tr('dash.issues.trendTitle')} icon={TrendingUp}
       className="flex flex-col [&>div:last-child]:flex-1">
       <div className="flex h-full flex-col gap-3">
-        <div className="my-auto">
-        <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={aria}>
+        {/* 좁은 카드에서는 그림 안 글자를 키운다(dashboard.module.css issueTrend — 휴대폰에서 눈금이 4px 로 줄던 것, 2026-12-17 반응형 점검) */}
+        <div className={`${styles.chartBox} my-auto`}>
+        <svg viewBox={`0 0 ${W} ${H}`} className={`${styles.issueTrend} h-auto w-full`} role="img" aria-label={aria}>
           <defs>
             {/* 그라데이션 stop 색은 CSS 속성으로 줘야 토큰(var)이 풀린다 — 속성값의 var() 는 브라우저마다 다르다 */}
             <linearGradient id={WASH_ID} x1="0" y1="0" x2="0" y2="1">

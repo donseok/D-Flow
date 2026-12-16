@@ -87,7 +87,8 @@ export function IssueStatusCard({ issues, projectId, today, timeZone, areas, sev
   const actions = (
     <>
       <span className="chip bg-surface-subtle text-fg-muted">{tr('dash.issues.totalPrefix')}{kpi.total}{unit}</span>
-      <Link href={`/p/${projectId}/issues`} className="text-xs font-semibold text-action hover:underline">
+      {/* 누르는 자리 24px — 글줄 높이(16px)만이면 손가락으로 맞히기 어렵다(2026-12-17 반응형 점검) */}
+      <Link href={`/p/${projectId}/issues`} className="inline-flex min-h-6 items-center text-xs font-semibold text-action hover:underline">
         {tr('dash.issues.open')} →
       </Link>
     </>
@@ -139,7 +140,7 @@ export function IssueStatusCard({ issues, projectId, today, timeZone, areas, sev
 
         {/* Mega 업무영역별 — 미니 링 타일(8영역 코드순 고정 + 미분류는 있을 때만). 이슈 없는 영역은 흐리게. */}
         <div>
-          <div className="mb-2 flex justify-between text-meta text-fg-muted">
+          <div className="mb-2 flex flex-wrap justify-between gap-x-3 text-meta text-fg-muted">
             <span>{tr('dash.issues.byAreaRate')}</span><span>{tr('dash.issues.ringHint')}</span>
           </div>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-2">

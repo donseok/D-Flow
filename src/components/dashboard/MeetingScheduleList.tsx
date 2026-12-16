@@ -53,13 +53,15 @@ export function MeetingScheduleList({ rows, extras, today, currentUserId = null,
               <div className="min-w-0 flex-1 md:grid md:grid-cols-[minmax(0,5fr)_minmax(0,4fr)_minmax(0,6fr)] md:items-center md:gap-x-4">
                 <div className="min-w-0">
                   <div className="truncate text-[13px] font-medium text-fg" title={o.title}>{o.title}</div>
-                  <div className="mt-0.5 flex items-center gap-2 text-meta text-fg-secondary">
+                  {/* 시각은 한 줄을 지키고, 칸이 좁으면(휴대폰) 장소가 다음 줄로 내려간다 — 한 줄에 두면 '09:00–/10:00'처럼 시각이 갈라지고
+                      장소는 두어 글자로 잘렸다(2026-12-17 반응형 점검) */}
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-meta text-fg-secondary">
                     {o.startTime && (
-                      <span className="tabular-nums">
+                      <span className="shrink-0 whitespace-nowrap tabular-nums">
                         {o.startTime.slice(0, 5)}{o.endTime ? `–${o.endTime.slice(0, 5)}` : ''}
                       </span>
                     )}
-                    {o.location && <span className="truncate">{o.location}</span>}
+                    {o.location && <span className="min-w-0 flex-1 basis-16 truncate">{o.location}</span>}
                   </div>
                 </div>
                 <div className="mt-1 flex min-w-0 items-center gap-1.5 text-meta md:mt-0"

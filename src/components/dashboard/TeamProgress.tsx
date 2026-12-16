@@ -31,19 +31,24 @@ export function TeamProgress({ items, teams, teamSettingsHref = null }: {
           action={teamSettingsHref ? <Link href={teamSettingsHref} className="btn btn-primary">{t('dash.teamProgress.emptyAction')}</Link> : undefined} />
       ) : (
       <div className="space-y-4">
+        {/* 좁은 카드(휴대폰)에서는 막대와 % 묶음이 이름·작업 수 아래 줄로 내려간다 — 한 줄에 두면 고정 폭 셋(96+80+56px)이 막대를 0 으로 밀고
+            % 가 카드 밖으로 나갔다. 막대와 % 는 한 묶음(10rem 아래로 줄지 않는다)이라 % 만 따로 떨어지지 않는다(2026-12-17 반응형 점검) */}
         {rows.map(s => (
-          <div key={s.team} data-team-progress={s.team} className="flex items-center gap-3">
-            <span className="flex w-24 shrink-0 items-center gap-2 text-sm font-semibold text-fg sm:w-36" title={labelOf(s.team)}>
+          <div key={s.team} data-team-progress={s.team} className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            {/* 이름 칸 — 640px 이상은 고정 폭(줄 사이 정렬), 그 아래에서는 줄의 남는 폭을 받아 긴 팀 이름이 덜 잘린다(터치에는 title 이 없다) */}
+            <span className="flex min-w-0 shrink-0 grow basis-24 items-center gap-2 text-sm font-semibold text-fg sm:grow-0 sm:basis-36" title={labelOf(s.team)}>
               <span className={`h-2 w-2 shrink-0 rounded-full ${teamSlotFor(s.team, teams).bar}`} />
               <span className="truncate">{labelOf(s.team)}</span>
             </span>
             <span className="w-20 shrink-0 text-xs text-fg-muted">{t('dash.teamProgress.taskCount').replace('{n}', String(s.count))}</span>
-            <div className="min-w-0 flex-1">
-              <ProgressBar value={s.pct ?? 0} tone={teamSlotFor(s.team, teams).bar} label={t('dash.teamProgress.barLabel').replace('{pct}', String(s.pct ?? 0)).replace('{team}', () => labelOf(s.team))} />
+            <div className="flex min-w-0 flex-1 basis-40 items-center gap-3">
+              <div className="min-w-0 flex-1">
+                <ProgressBar value={s.pct ?? 0} tone={teamSlotFor(s.team, teams).bar} label={t('dash.teamProgress.barLabel').replace('{pct}', String(s.pct ?? 0)).replace('{team}', () => labelOf(s.team))} />
+              </div>
+              <span className="w-14 shrink-0 text-right text-sm font-semibold tabular-nums text-fg">
+                {s.pct == null ? '-' : `${s.pct}%`}
+              </span>
             </div>
-            <span className="w-14 shrink-0 text-right text-sm font-semibold tabular-nums text-fg">
-              {s.pct == null ? '-' : `${s.pct}%`}
-            </span>
           </div>
         ))}
       </div>

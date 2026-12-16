@@ -153,10 +153,11 @@ export function IssueUpdates({ issueId, canWrite, currentUserId, isProjectAdmin,
           <MessageSquare className="h-3.5 w-3.5" aria-hidden /> {t('issue.update.section')}
         </div>
         {archivedCount > 0 && (
+          // 글자 단추도 누르는 자리 24px(min-h-6) — 아래 '더 보기'·아이콘 단추도 같다(2026-12-17 반응형 점검)
           <button
             type="button"
             onClick={() => setShowArchived(v => !v)}
-            className="text-meta font-medium text-fg-muted hover:text-fg"
+            className="inline-flex min-h-6 items-center text-meta font-medium text-fg-muted hover:text-fg"
           >
             {(showArchived ? t('issue.update.hideArchived') : t('issue.update.showArchived'))
               .replace('{n}', String(archivedCount))}
@@ -178,7 +179,7 @@ export function IssueUpdates({ issueId, canWrite, currentUserId, isProjectAdmin,
             <button
               type="button"
               onClick={() => setExpanded(true)}
-              className="text-meta font-medium text-action hover:underline"
+              className="inline-flex min-h-6 items-center text-meta font-medium text-action hover:underline"
             >
               {t('issue.update.more').replace('{n}', String(hiddenCount))}
             </button>
@@ -214,7 +215,7 @@ export function IssueUpdates({ issueId, canWrite, currentUserId, isProjectAdmin,
                           type="button" disabled={busy}
                           onClick={() => run(() => archiveIssueUpdate(issueId, u.id))}
                           aria-label={t('issue.update.archive')} title={t('issue.update.archive')}
-                          className="rounded p-0.5 text-fg-muted hover:text-danger"
+                          className="inline-flex h-6 w-6 items-center justify-center rounded text-fg-muted hover:text-danger"
                         >
                           <CircleSlash className="h-3.5 w-3.5" aria-hidden />
                         </button>
@@ -224,7 +225,7 @@ export function IssueUpdates({ issueId, canWrite, currentUserId, isProjectAdmin,
                           type="button" disabled={busy}
                           onClick={() => run(() => unarchiveIssueUpdate(issueId, u.id))}
                           aria-label={t('issue.update.unarchive')} title={t('issue.update.unarchive')}
-                          className="rounded p-0.5 text-fg-muted hover:text-fg"
+                          className="inline-flex h-6 w-6 items-center justify-center rounded text-fg-muted hover:text-fg"
                         >
                           <RotateCcw className="h-3.5 w-3.5" aria-hidden />
                         </button>
@@ -236,7 +237,7 @@ export function IssueUpdates({ issueId, canWrite, currentUserId, isProjectAdmin,
                             if (confirmPurge(t('issue.update.purgeConfirm'))) void run(() => purgeIssueUpdate(issueId, u.id))
                           }}
                           aria-label={t('issue.update.purge')} title={t('issue.update.purge')}
-                          className="rounded p-0.5 text-fg-muted hover:text-danger"
+                          className="inline-flex h-6 w-6 items-center justify-center rounded text-fg-muted hover:text-danger"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden />
                         </button>

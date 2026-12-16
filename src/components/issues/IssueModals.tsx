@@ -302,8 +302,9 @@ export function IssueDetailModal({
       title={issue?.title ?? ''}
       size="lg"
       footer={
-        <div className="flex w-full items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+        // 좁으면(320px) 진행 저장이 다음 줄로 내려간다 — 한 줄에 두면 세 단추(한 줄 글자)가 모달 폭을 넘어 오른쪽 끝이 잘렸다(2026-12-17 반응형 점검)
+        <div className="flex w-full flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {canEdit && (
               <>
                 <button onClick={onEdit} className="btn btn-ghost text-xs">
@@ -376,7 +377,8 @@ export function IssueDetailModal({
             {showAnalysisRows && <div className="mb-3 text-meta font-semibold text-fg-muted">
               {t('issue.analysis.fieldsTitle')}
             </div>}
-            <dl className="grid gap-x-4 gap-y-3 text-sm sm:grid-cols-2">
+            {/* 자유 입력 칸(담당 부서·Major 이름 등)의 띄어쓰기 없는 긴 값이 열을 밀어 모달 폭을 넘지 않게 어디서든 줄을 바꾼다(2026-12-17 반응형 점검) */}
+            <dl className="grid gap-x-4 gap-y-3 text-sm [overflow-wrap:anywhere] sm:grid-cols-2">
               <div>
                 <dt className="text-meta font-semibold text-fg-muted">{t('issue.analysis.area')}</dt>
                 <dd className="mt-0.5 text-fg">{analysisMegaLabel}</dd>
@@ -428,7 +430,8 @@ export function IssueDetailModal({
                   <div key={source.id} className="rounded-2xl border border-border bg-surface-subtle p-3">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <FileText className="h-3.5 w-3.5 text-action" aria-hidden />
-                      <span className="text-sm font-semibold text-fg">{source.minuteTitle}</span>
+                      {/* 긴 회의록 제목(띄어쓰기 없는 영문·파일명 꼴)이 카드 폭을 밀지 않게 줄을 바꾼다(2026-12-17 반응형 점검) */}
+                      <span className="min-w-0 text-sm font-semibold text-fg [overflow-wrap:anywhere]">{source.minuteTitle}</span>
                       <span className="text-xs tabular-nums text-fg-muted">{source.minuteDate}</span>
                       <span className="chip bg-surface text-neutral">
                         {t('issue.source.version').replace('{n}', String(source.minuteVersionNo))}
@@ -975,7 +978,8 @@ export function IssueFormModal({
             <FieldError show={errorField === 'area'} message={error} />
           </div>}
           <AiRecommendedHint show={matchesAiDraft(draft?.areaId, areaId)} text={t('issue.analysis.areaRecommended').replace('{code}', areas.find(a => a.id === draft?.areaId)?.code ?? '')} />
-          {(context?.rules.analysis === 'optional' || (context?.rules.analysis === 'required' && isEdit && !initial?.majorId)) && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={analysisEnabled} onChange={e => setAnalysisEnabled(e.target.checked)} />{t('issue.analysis.enableFields')}</label>}
+          {/* 누르는 자리는 라벨 전체 — 글줄 높이(16px)만이면 손가락으로 맞히기 어려워 24px 를 지킨다(2026-12-17 반응형 점검) */}
+          {(context?.rules.analysis === 'optional' || (context?.rules.analysis === 'required' && isEdit && !initial?.majorId)) && <label className="flex min-h-6 items-center gap-2 text-xs"><input type="checkbox" checked={analysisEnabled} onChange={e => setAnalysisEnabled(e.target.checked)} />{t('issue.analysis.enableFields')}</label>}
           {includeAnalysis && <fieldset className="grid gap-3 sm:grid-cols-2">
             <label className="block">
               <span className="mb-1.5 block text-xs font-semibold text-fg-secondary">{t('issue.analysis.majorProcess')}</span>
@@ -1199,7 +1203,7 @@ export function DeleteIssueModal({ issue, onClose }: { issue: Issue | null; onCl
       <div className="space-y-3">
         <p className="text-sm text-fg">{t('issue.delete.confirmPrefix')}</p>
         {issue && (
-          <p className="rounded-xl border border-border bg-surface-subtle px-3 py-2 text-sm font-medium text-fg">
+          <p className="rounded-xl border border-border bg-surface-subtle px-3 py-2 text-sm font-medium text-fg [overflow-wrap:anywhere]">
             {issue.code} {issue.title}
           </p>
         )}

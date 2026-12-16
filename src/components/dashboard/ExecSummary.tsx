@@ -69,8 +69,9 @@ export async function ExecSummary({
 
   return (
     <section className="card p-5 sm:p-6">
-      <div className="mb-4 flex items-start justify-between gap-3">
-        <div className="min-w-0">
+      {/* 좁으면 보고서 버튼이 제목 아래 줄로 내려간다 — 한 줄에 두면 버튼이 눌려 글자가 한두 자씩 쌓였다(2026-12-17 반응형 점검) */}
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1 basis-48">
           <div className="text-meta font-semibold text-fg-muted">{tr('dash.exec.eyebrow')}</div>
           <h2 className="mt-0.5 truncate text-base font-bold text-fg">{projectName}</h2>
         </div>
