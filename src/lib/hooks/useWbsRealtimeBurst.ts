@@ -21,14 +21,17 @@ export type UseWbsRealtimeBurstArgs = {
    * 상세 패널)과 재조회가 필요한 부분이 함께 있을 때, 구독 채널을 하나만 열려고 둔 통로다.
    */
   onChange?: (payload: WbsChangePayload) => void
+  /** 끊겼다 다시 붙었을 때 버스트 신호와 함께 실행할 보조 콜백(예: 연결 상태 복구 표시). */
+  onReconnect?: () => void
 }
 
 export function useWbsRealtimeBurst({
-  projectId, run, delayMs, maxWaitMs, jitterMs, onChange,
+  projectId, run, delayMs, maxWaitMs, jitterMs, onChange, onReconnect,
 }: UseWbsRealtimeBurstArgs): void {
   const runRef = useRef(run)
   const onChangeRef = useRef(onChange)
-  useEffect(() => { runRef.current = run; onChangeRef.current = onChange })
+  const onReconnectRef = useRef(onReconnect)
+  useEffect(() => { runRef.current = run; onChangeRef.current = onChange; onReconnectRef.current = onReconnect })
 
   const scheduler = useRef<BurstScheduler | null>(null)
   useEffect(() => {
@@ -41,6 +44,6 @@ export function useWbsRealtimeBurst({
     projectId,
     onChange: payload => { onChangeRef.current?.(payload); scheduler.current?.signal() },
     // 끊긴 사이의 변경은 페이로드가 오지 않았다 — 재연결 시점에 한 번 물어서 메운다.
-    onReconnect: () => scheduler.current?.signal(),
+    onReconnect: () => { onReconnectRef.current?.(); scheduler.current?.signal() },
   })
 }

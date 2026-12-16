@@ -33,7 +33,7 @@ function admin(queues: Record<string, Resp[]>) {
       calls.push(table)
       const resp = (queues[table] ?? []).shift() ?? { data: null, error: null }
       const b: Record<string, unknown> = {}
-      for (const k of ['select', 'eq', 'in', 'order', 'limit']) b[k] = () => b
+      for (const k of ['select', 'eq', 'is', 'in', 'order', 'limit']) b[k] = () => b
       b.update = (payload: unknown) => { (captured[table] ??= []).push(payload); return b }
       b.insert = (payload: unknown) => { (captured[table] ??= []).push(payload); return b }
       b.maybeSingle = async () => ({ data: resp.data ?? null, error: resp.error ?? null })
@@ -199,8 +199,42 @@ describe('updateAgentPrompt', () => {
   it('문자열 아님·잘못된 itemId → 거부', async () => {
     const { calls } = admin({})
     expect((await updateAgentPrompt(W1, 42 as unknown as string)).ok).toBe(false)
+    expect((await updateAgentPrompt(W1, '프롬프트', 123 as unknown as string)).ok).toBe(false)
     expect((await updateAgentPrompt('nope', '프롬프트')).ok).toBe(false)
     expect(calls).toHaveLength(0)
+  })
+
+  it('expectedPrompt CAS — 기대값과 서버 값이 다르면 덮어쓰지 않고 conflict + latest 를 돌려준다', async () => {
+    admin({
+      wbs_items: [
+        { data: [] },                                      // 조건부 update 0행
+        { data: { agent_prompt: '다른 사람이 먼저 쓴 지시문' } }, // 현재값 재조회
+      ],
+    })
+    const r = await updateAgentPrompt(W1, '내 지시문', '원래 지시문')
+    expect(r).toEqual({
+      ok: false,
+      conflict: true,
+      latest: '다른 사람이 먼저 쓴 지시문',
+      error: '다른 사용자가 지시문을 먼저 바꿨습니다. 내용을 비교한 뒤 다시 저장하세요.',
+    })
+  })
+
+  it('expectedPrompt CAS — 조건부 update 가 0행이어도 서버 값이 이미 내 값과 같으면 멱등 성공', async () => {
+    admin({
+      wbs_items: [
+        { data: [] },
+        { data: { agent_prompt: '같은 지시문' } },
+      ],
+    })
+    const r = await updateAgentPrompt(W1, '  같은 지시문  ', null)
+    expect(r).toEqual({ ok: true })
+  })
+
+  it('expectedPrompt CAS — 기대값(null 또는 문자열)과 일치하면 갱신 성공', async () => {
+    const { captured } = admin({ wbs_items: [{ data: [{ id: W1 }] }] })
+    expect(await updateAgentPrompt(W1, '새 지시문', null)).toEqual({ ok: true })
+    expect(captured.wbs_items[0]).toMatchObject({ agent_prompt: '새 지시문' })
   })
 })
 

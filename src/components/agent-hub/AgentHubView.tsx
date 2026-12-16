@@ -17,6 +17,8 @@ import { canAttachDeliverable, canEditDeliverable } from '@/lib/domain/permissio
 import { refreshAgentHub } from '@/app/actions/agentHub'
 import { useWbsRealtimeBurst } from '@/lib/hooks/useWbsRealtimeBurst'
 import { applyWbsChange } from '@/lib/domain/wbsRealtime'
+import { buildHubRowPresenceMap, onlineHubUsers, type HubActivityKind } from '@/lib/domain/hubPresence'
+import { editSessionStore } from '@/lib/sync/editSession'
 import { RowDetailPanel } from '@/components/wbs/RowDetailPanel'
 import { StageLabelsProvider } from '@/components/wbs/StageLabelsProvider'
 import type { StageLabels } from '@/lib/settings/defs/project'
@@ -29,6 +31,7 @@ import { HubStatusBar } from './HubStatusBar'
 import { AgentFrame, type HeroTile } from './AgentFrame'
 import { DelegationTable, type HubFilter } from './DelegationTable'
 import { ApprovalQueue } from './ApprovalQueue'
+import { useHubPresence } from './useHubPresence'
 
 const hhmmss = (iso: string, timeZone: string) => formatTimeIn(iso, timeZone)
 const EMPTY_REFS: string[] = [] // 매 렌더 새 리터럴이면 패널 readiness useMemo 가 매번 다시 돈다 — 모듈 상수로 고정.
@@ -68,8 +71,10 @@ function flattenComputed(items: ComputedItem[]): ComputedItem[] {
   return out
 }
 
-export function AgentHubView({ initial, wbs, timeZone, showTimeZone = false }: {
+export function AgentHubView({ initial, wbs, me = null, timeZone, showTimeZone = false }: {
   initial: AgentHub; wbs: HubWbsBundle
+  /** 프레즌스 신원 — 작업 계획과 동일하게 서버 세션에서 내려준다. 생략하면 프레즌스 비활성. */
+  me?: { id: string; name: string } | null
   /** 시각을 찍을 시간대(프로젝트 calendar.timezone) — 서버가 내려준다 */
   timeZone: string
   /** 시각 뒤에 시간대 이름을 붙인다 — 프로젝트 달력을 못 읽어 기준 UTC 로 찍을 때(A-4 리뷰 N3, 라벨이 사실이게) */
@@ -83,6 +88,9 @@ export function AgentHubView({ initial, wbs, timeZone, showTimeZone = false }: {
   const [nowMs, setNowMs] = useState(() => Date.parse(initial.fetchedAt))
   // 이름 클릭으로 연 상세 패널 대상 — WBS 항목 id.
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  // 표·승인 큐에서 현재 편집 중인 행·활동(프롬프트·사유·위임 변경) — 타 접속자에게 행 단위 편집자 배지로 전파한다.
+  const [tableActivity, setTableActivity] = useState<{ itemId: string; activity: HubActivityKind } | null>(null)
+  const [queueActivity, setQueueActivity] = useState<{ itemId: string; activity: HubActivityKind } | null>(null)
   const inflight = useRef(false)
   /* 상세 패널이 읽는 계산된 트리. 서버 페이지가 준 값을 미러링하고 실시간 신호로 그 행만 고친다.
      서버가 새 트리를 주면(경로 전환) 그쪽이 정본이라 덮어쓴다 — 렌더 중에 맞추는 React 표준 패턴. */
@@ -130,7 +138,25 @@ export function AgentHubView({ initial, wbs, timeZone, showTimeZone = false }: {
     delayMs: 1_000, maxWaitMs: 5_000, jitterMs: 2_000,
     onChange: payload => setWbsItems(cur =>
       applyWbsChange(cur, payload, { today: wbs.today, calendar: cal }) ?? cur),
+    onReconnect: () => editSessionStore.setConnectionState('online'),
   })
+  // 접속자·행별 편집 프레즌스 — 작업 계획(WbsGanttSheet)과 같은 private presence 채널 규약(0007).
+  const activeEdit = tableActivity ?? queueActivity
+  const presenceItemId = activeEdit?.itemId ?? selectedId
+  const presenceActivity: HubActivityKind = activeEdit ? activeEdit.activity : (selectedId ? 'detail' : '')
+  const presencePeers = useHubPresence({
+    projectId: hub.projectId,
+    me,
+    itemId: presenceItemId,
+    activity: presenceActivity,
+    enabled: !!me,
+  })
+  const online = useMemo(() => onlineHubUsers(presencePeers, me), [presencePeers, me?.id, me?.name]) // eslint-disable-line react-hooks/exhaustive-deps -- me 는 원시값으로 구독
+  const rowPeers = useMemo(() => buildHubRowPresenceMap(presencePeers, me?.id), [presencePeers, me?.id])
+  // 화면을 벗어나면 끝나지 않은 편집 세션(초안·실패·충돌)이 전역 동기화 표시에 남지 않게 걷는다(WbsGanttSheet 와 동일).
+  useEffect(() => () => {
+    editSessionStore.removeWhere(x => x.surface === 'agent_hub' && x.status !== 'saving' && x.status !== 'saved')
+  }, [])
   // 경과 시간 표시만 1초마다 — 데이터는 건드리지 않는다.
   useEffect(() => { const tick = window.setInterval(() => setNowMs(n => n + 1000), 1000); return () => window.clearInterval(tick) }, [])
 
@@ -189,8 +215,10 @@ export function AgentHubView({ initial, wbs, timeZone, showTimeZone = false }: {
       <div className="flex h-full min-h-0 flex-col gap-2.5">
         {wbs.membersError && <div className="shrink-0"><RosterLoadError error={wbs.membersError} /></div>}
         <DelegationTable rows={hub.rows} projectId={hub.projectId} isAdmin={hub.viewer.isAdmin} filter={filter} onFilter={setFilter}
-          nowMs={nowMs} onHub={applyHub} onChanged={refresh} onSelect={setSelectedId} />
-        <ApprovalQueue queue={hub.queue} projectId={hub.projectId} isAdmin={hub.viewer.isAdmin} onHub={applyHub} onChanged={refresh} timeZone={timeZone} showTimeZone={showTimeZone} />
+          nowMs={nowMs} onHub={applyHub} onChanged={refresh} onSelect={setSelectedId}
+          online={online} meId={me?.id} rowPeers={rowPeers} onActivityChange={setTableActivity} />
+        <ApprovalQueue queue={hub.queue} projectId={hub.projectId} isAdmin={hub.viewer.isAdmin} onHub={applyHub} onChanged={refresh} timeZone={timeZone} showTimeZone={showTimeZone}
+          rowPeers={rowPeers} onActivityChange={setQueueActivity} />
         {selectedId && wbs.calendarError && (
           <div data-hub-detail-unavailable className="shrink-0">
             <ConfigLoadError error={wbs.calendarError.error} keyName={wbs.calendarError.key} />

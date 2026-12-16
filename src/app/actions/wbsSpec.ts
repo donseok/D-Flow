@@ -185,15 +185,19 @@ const AGENT_PROMPT_MAX = 16_384 // 16KB — 프롬프트는 지시문이지 문�
 /**
  * 에이전트 프롬프트 저장(0090) — 위임 체크에 덧붙이는 사용자 지시문. trim 후 빈 값은 null(삭제).
  * change_logs 를 남기지 않는다 — spec 과 같은 본문성 필드이고 spec 도 토큰 로그만 남기지만,
- * 프롬프트는 수시로 다듬는 작업 메모 성격이라 이력 노이즈가 더 크다. 권한은 다른 명세 편집과
- * 동일 — 프로젝트 관리자.
+ * 프롬프트는 수시로 다듬는 작업 메모 성격이라 이력 노이즈가 더 크다. 권한은 위임 토글과 같다(관리자·담당자 본인).
+ * expectedPrompt 를 넘기면 CAS 로 대조해, 다른 사용자가 먼저 바꿨을 때 덮어쓰지 않고 conflict + latest 를 돌려준다.
  */
 export async function updateAgentPrompt(
   itemId: string,
   raw: string,
-): Promise<{ ok: boolean; error?: string }> {
+  expectedPrompt?: string | null,
+): Promise<{ ok: boolean; error?: string; conflict?: true; latest?: string | null }> {
   const t = await serverTranslator()
   if (typeof raw !== 'string') return { ok: false, error: t('err.invalidRequest') }
+  if (expectedPrompt !== undefined && expectedPrompt !== null && typeof expectedPrompt !== 'string') {
+    return { ok: false, error: t('err.invalidRequest') }
+  }
   if (raw.length > AGENT_PROMPT_MAX) return { ok: false, error: t('srv.wbsSpec.promptTooLarge') }
   if (!isUuidLike(itemId)) return { ok: false, error: t('err.invalidRequest') }
   // 자격은 위임 토글과 같다(허브 스펙 §3) — 관리자 또는 담당자 본인.
@@ -202,12 +206,30 @@ export async function updateAgentPrompt(
   const mod = await requireModule({ projectId: right.projectId }, 'agents')   // 스펙 §4.2 — 항목의 프로젝트(가드가 확정)로
   if (!mod.ok) return { ok: false, error: mod.error }
   const admin = createAdminClient()
-  const { data: updated, error } = await admin
+  const next = raw.trim() || null
+  let q = admin
     .from('wbs_items')
-    .update({ agent_prompt: raw.trim() || null, updated_at: new Date().toISOString() })
-    .eq('id', itemId).select('id')
+    .update({ agent_prompt: next, updated_at: new Date().toISOString() })
+    .eq('id', itemId)
+  if (expectedPrompt !== undefined) {
+    const expected = expectedPrompt === null ? null : (expectedPrompt.trim() || null)
+    q = expected === null ? q.is('agent_prompt', null) : q.eq('agent_prompt', expected)
+  }
+  const { data: updated, error } = await q.select('id')
   if (error) return { ok: false, error: error.message }
-  if (!updated || updated.length === 0) return { ok: false, error: t('err.nothingUpdate') }
+  if (!updated || updated.length === 0) {
+    if (expectedPrompt === undefined) return { ok: false, error: t('err.nothingUpdate') }
+    const { data: cur, error: curErr } = await admin
+      .from('wbs_items').select('agent_prompt').eq('id', itemId).maybeSingle()
+    if (curErr) return { ok: false, error: curErr.message }
+    if (!cur) return { ok: false, error: t('err.nothingUpdate') }
+    const latest = (cur as { agent_prompt: string | null }).agent_prompt ?? null
+    if (latest === next) {
+      revalidatePath(`/p/${right.projectId}`, 'layout')
+      return { ok: true }
+    }
+    return { ok: false, conflict: true, latest, error: t('srv.wbsSpec.promptConflict') }
+  }
   revalidatePath(`/p/${right.projectId}`, 'layout')
   return { ok: true }
 }

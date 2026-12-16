@@ -21,6 +21,8 @@ vi.mock('@/components/providers/LocaleProvider', async () => {
 })
 import { DelegationTable } from '@/components/agent-hub/DelegationTable'
 import { HUB_SAVE_DEBOUNCE_MS } from '@/components/agent-hub/usePendingDelegations'
+import type { HubPresencePeer } from '@/lib/domain/hubPresence'
+import { editSessionStore } from '@/lib/sync/editSession'
 
 const NOW = Date.parse('2026-09-14T09:00:00Z')
 const row = (over: Partial<HubRow>): HubRow => ({
@@ -40,6 +42,7 @@ const OK = (over: Record<string, unknown> = {}) => ({ ok: true, hub: HUB, failed
 let host: HTMLDivElement, root: Root
 beforeEach(() => {
   vi.useFakeTimers()
+  editSessionStore.clearAll()
   updateAgentPrompt.mockReset(); applyHubDelegations.mockReset(); runHubProcessOp.mockReset()
   applyHubDelegations.mockResolvedValue(OK())
   host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host)
@@ -97,7 +100,7 @@ describe('DelegationTable', () => {
       setter.call(ta, '지시문'); ta.dispatchEvent(new Event('input', { bubbles: true }))
     })
     await click(host.querySelector('[data-hub-row-extra="a1"] [data-hub-prompt-save]') as HTMLButtonElement)
-    expect(updateAgentPrompt).toHaveBeenCalledWith('a1', '지시문')
+    expect(updateAgentPrompt).toHaveBeenCalledWith('a1', '지시문', null)
     expect(onChanged).toHaveBeenCalled()
   })
 })
@@ -598,5 +601,133 @@ describe('DelegationTable — WBS 시각 통일(1단계 색 띠·들여쓰기 �
     expect(host.querySelectorAll('[data-hub-row="p1"] [data-indent-guide]').length).toBe(0)
     expect(host.querySelectorAll('[data-hub-row="w1"] [data-indent-guide]').length).toBe(1)
     expect(host.querySelectorAll('[data-hub-row="t1"] [data-indent-guide]').length).toBe(2)
+  })
+})
+
+describe('DelegationTable — 동시 편집 협업(프레즌스·충돌 비교·원격 변경 초안 보호·동기화 상태)', () => {
+  const typePrompt = (v: string) => act(async () => {
+    const ta = host.querySelector('[data-hub-row-extra="a1"] textarea') as HTMLTextAreaElement
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(ta, v)
+    ta.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+
+  it('툴바 오른쪽에 접속자 아바타(PresenceStrip)와 행별 타인 편집 배지(+초과 카운트)·편집 중 안내를 표시한다', async () => {
+    const peers = new Map<string, HubPresencePeer[]>([
+      ['a1', [
+        { connKey: 'u2:1', userId: 'u2', name: '김민수', itemId: 'a1', activity: 'prompt', ts: 10 },
+        { connKey: 'u3:1', userId: 'u3', name: '박영희', itemId: 'a1', activity: 'note', ts: 20 },
+        { connKey: 'u4:1', userId: 'u4', name: '이철수', itemId: 'a1', activity: 'detail', ts: 30 },
+      ]],
+    ])
+    const onActivityChange = vi.fn()
+    render({
+      online: [{ userId: 'u1', name: '돈석' }, { userId: 'u2', name: '김민수' }],
+      meId: 'u1',
+      rowPeers: peers,
+      onActivityChange,
+    })
+
+    const strip = host.querySelector('[data-hub-toolbar] [data-hub-presence]')
+    expect(strip).not.toBeNull()
+    expect(strip!.textContent).toContain('돈석')
+    expect(strip!.textContent).toContain('김민')
+
+    const rowPeerBox = host.querySelector('[data-hub-row="a1"] [data-hub-row-peers="a1"]')
+    expect(rowPeerBox).not.toBeNull()
+    expect(rowPeerBox!.textContent).toContain('김민수')
+    expect(rowPeerBox!.textContent).toContain('박영희')
+    expect(rowPeerBox!.textContent).toContain('+1')
+
+    // 같은 행의 프롬프트 편집을 열면 타인 동시 편집 안내가 보이고, onActivityChange 로 내 활동을 알린다.
+    await click(host.querySelector('[data-hub-row="a1"] [data-hub-prompt-edit]') as HTMLButtonElement)
+    expect(text('[data-hub-row-extra="a1"] [data-hub-peer-editing]')).toContain('김민수, 박영희')
+    expect(onActivityChange).toHaveBeenLastCalledWith({ itemId: 'a1', activity: 'prompt' })
+  })
+
+  it('프롬프트 편집 중 다른 사용자가 저장해 rows 가 바뀌어도 내 초안은 유지되고 원격 변경 경고 + SyncStatus 충돌이 뜬다', async () => {
+    const baseRows = ROWS.map(r => (r.itemId === 'a1' ? { ...r, prompt: '원래 지시' } : r))
+    const onHub = vi.fn(), onChanged = vi.fn(async () => {})
+    act(() => root.render(<DelegationTable rows={baseRows} projectId="p1" isAdmin={false} filter="all" onFilter={() => {}} nowMs={NOW} onHub={onHub} onChanged={onChanged} />))
+    await click(host.querySelector('[data-hub-row="a1"] [data-hub-prompt-edit]') as HTMLButtonElement)
+    await typePrompt('내가 쓰던 초안')
+    expect(editSessionStore.getSummary().editingCount).toBe(1)
+
+    // 다른 사용자가 저장 → 실시간 재조회로 rows 만 갱신됨
+    const updatedRows = ROWS.map(r => (r.itemId === 'a1' ? { ...r, prompt: '남이 바꾼 지시' } : r))
+    act(() => root.render(<DelegationTable rows={updatedRows} projectId="p1" isAdmin={false} filter="all" onFilter={() => {}} nowMs={NOW} onHub={onHub} onChanged={onChanged} />))
+
+    const ta = host.querySelector('[data-hub-row-extra="a1"] textarea') as HTMLTextAreaElement
+    expect(ta.value).toBe('내가 쓰던 초안')
+    expect(host.querySelector('[data-hub-remote-changed]')).not.toBeNull()
+    expect(editSessionStore.getSummary().conflictCount).toBe(1)
+  })
+
+  it('프롬프트 저장 충돌 → ConflictResolver 비교 창이 열리고, 내 값으로 저장 시 latest 를 기대값으로 재시도한다', async () => {
+    const baseRows = ROWS.map(r => (r.itemId === 'a1' ? { ...r, prompt: '원래 지시' } : r))
+    updateAgentPrompt
+      .mockResolvedValueOnce({ ok: false, conflict: true, latest: '남이 바꾼 지시', error: '충돌' })
+      .mockResolvedValueOnce({ ok: true })
+    render({ rows: baseRows })
+    await click(host.querySelector('[data-hub-row="a1"] [data-hub-prompt-edit]') as HTMLButtonElement)
+    await typePrompt('내 새 지시')
+    await click(host.querySelector('[data-hub-row-extra="a1"] [data-hub-prompt-save]') as HTMLButtonElement)
+
+    const dlg = document.querySelector('[data-testid="conflict-resolver"]')
+    expect(dlg).not.toBeNull()
+    expect(dlg!.querySelector('[data-conflict-value="mine"]')?.textContent).toBe('내 새 지시')
+    expect(dlg!.querySelector('[data-conflict-value="latest"]')?.textContent).toBe('남이 바꾼 지시')
+    expect(dlg!.querySelector('[data-conflict-value="base"]')?.textContent).toBe('원래 지시')
+
+    // 계속 편집 → 초안과 편집기가 그대로 남는다
+    await click(dlg!.querySelector('[data-conflict-action="continue"]') as HTMLButtonElement)
+    expect(document.querySelector('[data-testid="conflict-resolver"]')).toBeNull()
+    expect((host.querySelector('[data-hub-row-extra="a1"] textarea') as HTMLTextAreaElement).value).toBe('내 새 지시')
+
+    // 다시 충돌 발생 후 「내 값으로 저장」 → latest 를 기대값으로 1회 재시도해 저장 성공
+    updateAgentPrompt.mockReset()
+    updateAgentPrompt
+      .mockResolvedValueOnce({ ok: false, conflict: true, latest: '남이 바꾼 지시', error: '충돌' })
+      .mockResolvedValueOnce({ ok: true })
+    await click(host.querySelector('[data-hub-row-extra="a1"] [data-hub-prompt-save]') as HTMLButtonElement)
+    await click(document.querySelector('[data-conflict-action="mine"]') as HTMLButtonElement)
+    expect(updateAgentPrompt).toHaveBeenLastCalledWith('a1', '내 새 지시', '남이 바꾼 지시')
+    expect(host.querySelector('[data-hub-row-extra="a1"] textarea')).toBeNull()
+  })
+
+  it('단계 변경 충돌(conflict + latest) → ConflictResolver 비교 창에서 내 값으로 저장 시 latest 를 expectedStage 로 보낸다', async () => {
+    const rows = [row({ itemId: 'n', code: 'TSK-N', name: '사람 작업', isLeaf: true, devWorkflow: true, stage: 'as', stageLocked: false })]
+    runHubProcessOp
+      .mockResolvedValueOnce({ ok: false, stale: true, conflict: true, latest: 'im', error: '다른 사용자가 단계를 먼저 바꿨습니다.' })
+      .mockResolvedValueOnce({ ok: true, hub: HUB })
+    const { onChanged, onHub } = render({ rows, isAdmin: true })
+
+    const sel = host.querySelector('[data-hub-row="n"] select[data-hub-stage]') as HTMLSelectElement
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(sel, 'ip')
+      sel.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(onChanged).toHaveBeenCalledTimes(1)
+    const dlg = document.querySelector('[data-testid="conflict-resolver"]')
+    expect(dlg).not.toBeNull()
+    expect(dlg!.querySelector('[data-conflict-value="mine"]')?.textContent).toBe('작업 중')
+    expect(dlg!.querySelector('[data-conflict-value="latest"]')?.textContent).toBe('검수 대기')
+    expect(dlg!.querySelector('[data-conflict-value="base"]')?.textContent).toBe('할당됨')
+
+    await click(dlg!.querySelector('[data-conflict-action="mine"]') as HTMLButtonElement)
+    expect(runHubProcessOp).toHaveBeenLastCalledWith('p1', { kind: 'stage', itemId: 'n', stage: 'ip', expectedStage: 'im' })
+    expect(onHub).toHaveBeenCalledWith(HUB)
+  })
+
+  it('위임 체크 대기·저장 상태가 전역 editSessionStore 에 반영되고, 켰다 끄면 미저장 표시가 사라진다', async () => {
+    render()
+    await click(toggle('a1'))
+    expect(editSessionStore.getSummary().editingCount).toBe(1)
+    await click(toggle('a1'))
+    expect(editSessionStore.getSummary().editingCount).toBe(0)
+
+    await click(toggle('a1'))
+    await settle()
+    expect(editSessionStore.getSummary().editingCount).toBe(0)
+    expect(editSessionStore.getSummary().isFullySynced).toBe(true)
   })
 })

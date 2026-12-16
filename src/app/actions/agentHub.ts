@@ -154,8 +154,8 @@ export type HubProcessOp =
 
 export type HubProcessResult =
   | { ok: true; hub: AgentHub | null; hubError?: string; warning?: string }
-  /** stale — 본 보고보다 새 보고가 있다. 화면은 다시 읽어 새 보고를 보여 준다. */
-  | { ok: false; error: string; stale?: true }
+  /** stale — 본 보고·단계가 그새 바뀌었다. 화면은 다시 읽어 최신 상태를 보여 준다. conflict+latest 가 오면 비교 창을 연다. */
+  | { ok: false; error: string; stale?: true; conflict?: true; latest?: string | null }
 
 function isProcessOp(op: unknown): op is HubProcessOp {
   if (op === null || typeof op !== 'object') return false
@@ -321,7 +321,7 @@ export async function runHubProcessOp(projectId: string, op: HubProcessOp): Prom
     if (!subtree.ok) return { ok: false, error: subtreeOnly }
   }
 
-  let r: { ok: boolean; error?: string; warning?: string; stale?: true }
+  let r: { ok: boolean; error?: string; warning?: string; stale?: true; conflict?: true; latest?: string | null }
   switch (op.kind) {
     // expectedStep 은 있을 때만 넘긴다(호환 규칙 S1 — 기본 1단계 화면은 지금과 같은 두 인자)
     case 'approve': r = op.expectedStep !== undefined ? await approveAgentCompletion(op.orderId, op.expectedReportId, op.expectedStep) : await approveAgentCompletion(op.orderId, op.expectedReportId); break
@@ -330,14 +330,24 @@ export async function runHubProcessOp(projectId: string, op: HubProcessOp): Prom
     case 'rework': r = await requestAgentRework(op.orderId, op.note); break
     case 'stop': r = await stopOrderByAdmin(admin, op.orderId, g.actor.userId, projectId, isAdmin); break
     case 'resume': r = await requestResumeOnOrder(admin, op.orderId, g.actor.userId); break
-    // expectedStage 는 있을 때만 넘긴다(옛 호출은 두 인자 그대로). 단계 충돌은 이 화면의 stale(다시 읽기)로 접는다 — 비교 화면이 없는 표다
+    // expectedStage 는 있을 때만 넘긴다(옛 호출은 두 인자 그대로). 단계 충돌은 stale(다시 읽기) + conflict·latest 로 전달해 화면이 비교 창을 열 수 있게 한다.
     case 'stage': {
       const sr = op.expectedStage !== undefined ? await setWbsStage(op.itemId, op.stage, undefined, undefined, op.expectedStage) : await setWbsStage(op.itemId, op.stage)
-      r = sr.conflict ? { ok: false, error: sr.error, stale: true } : sr
+      r = sr.conflict
+        ? { ok: false, error: sr.error, stale: true, conflict: true, ...(sr.latest !== undefined ? { latest: sr.latest } : {}) }
+        : sr
       break
     }
   }
-  if (!r.ok) return { ok: false, error: r.error ?? t('srv.agentHub.couldNotProcessRequest'), ...(r.stale ? { stale: true as const } : {}) }
+  if (!r.ok) {
+    return {
+      ok: false,
+      error: r.error ?? t('srv.agentHub.couldNotProcessRequest'),
+      ...(r.stale ? { stale: true as const } : {}),
+      ...(r.conflict ? { conflict: true as const } : {}),
+      ...(r.latest !== undefined ? { latest: r.latest } : {}),
+    }
+  }
   const warning = r.warning ? { warning: r.warning } : {}
   try {
     const hub = await getAgentHub(projectId, { userId: g.actor.userId, isAdmin }, undefined, await serverTranslator())

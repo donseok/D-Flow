@@ -20,6 +20,11 @@ import { useStageLabel } from '@/components/wbs/StageLabelsProvider'
 import { updateAgentPrompt } from '@/app/actions/wbsSpec'
 import { applyHubDelegations, runHubProcessOp, type HubDelegationsResult, type HubProcessOp, type WbsStageCode } from '@/app/actions/agentHub'
 import { PendingSaveChip } from '@/components/wbs/PendingSaveChip'
+import { PresenceStrip } from '@/components/app/PresenceStrip'
+import { ConflictResolver, type ConflictField } from '@/components/ui/ConflictResolver'
+import { HUB_ROW_PEERS_MAX, type HubActivityKind, type HubOnlineUser, type HubPresencePeer } from '@/lib/domain/hubPresence'
+import { presenceStyle } from '@/lib/domain/sheetPresence'
+import { editSessionStore } from '@/lib/sync/editSession'
 import { usePendingDelegations } from './usePendingDelegations'
 import type { DictKey } from '@/lib/i18n/dict'
 import { useLocale } from '@/components/providers/LocaleProvider'
@@ -43,9 +48,24 @@ type Props = {
   onChanged: () => Promise<void> | void
   /** 이름 클릭 → 그 WBS 항목의 상세 패널을 이 화면 위에 연다(AgentHubView 가 RowDetailPanel 을 띄운다). */
   onSelect?: (itemId: string) => void
+  /** 현재 위임·승인 화면 접속자 목록(본인 포함) — 툴바 오른쪽 끝에 작업 계획과 같은 아바타 스트립으로 표시한다. */
+  online?: readonly HubOnlineUser[]
+  meId?: string | null
+  /** 행 id → 그 행을 현재 편집·검토 중인 타 사용자 목록(프레즌스). */
+  rowPeers?: ReadonlyMap<string, HubPresencePeer[]>
+  /** 내가 현재 편집 중인 행·활동을 상위 프레즌스 훅으로 전달한다. */
+  onActivityChange?: (activity: { itemId: string; activity: HubActivityKind } | null) => void
 }
 
 type NoteKind = 'reject' | 'rework'
+type HubConflict =
+  | { kind: 'prompt'; itemId: string; target: string; mine: string; latest: string | null; base: string | null }
+  | { kind: 'stage'; itemId: string; target: string; mine: WbsStageCode | null; latest: WbsStageCode | null; base: WbsStageCode | null }
+
+const normPrompt = (v: string | null | undefined): string | null => {
+  const trimmed = (v ?? '').trim()
+  return trimmed === '' ? null : trimmed
+}
 /**
  * 주문 상태별 조정 버튼(§11). note 가 있는 것은 사유 입력 줄을, confirm 인 것(중단 — 되돌리기 어렵다)은
  * 같은 자리에 확인 줄을 먼저 연다(브라우저 confirm() 금지).
@@ -120,7 +140,7 @@ function ParentCheckbox({ state, count, onClick }: { state: 'all' | 'some' | 'no
   )
 }
 
-export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, nowMs, onHub, onChanged, onSelect }: Props) {
+export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, nowMs, onHub, onChanged, onSelect, online, meId, rowPeers, onActivityChange }: Props) {
   const { t } = useLocale()
   const stageName = useStageLabel()   // 프로젝트의 단계 이름(SP5b W2) — 없는 칸은 사전의 기본 이름
   /** null → 미착수, 모르는 코드 → 코드 그대로(표시 = 로깅 — 감추면 "단계 없음"으로 위장한다). */
@@ -134,6 +154,10 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
   const [notice, setNotice] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
+  /** 프롬프트 편집을 시작할 때 화면이 본 서버 값(CAS 기대값) — 편집 중 원격 변경 감지·저장 충돌 비교에 쓴다. */
+  const [promptBase, setPromptBase] = useState<string | null>(null)
+  /** 저장 충돌 비교(작업 계획 ConflictResolver 와 동일 UX — 조용히 덮지도, 입력을 버리지도 않는다). */
+  const [conflict, setConflict] = useState<HubConflict | null>(null)
   // 사유가 필요한 조정(반려·재작업)의 입력 줄. 한 번에 하나만 연다.
   const [noteOp, setNoteOp] = useState<{ itemId: string; orderId: string; kind: NoteKind } | null>(null)
   const [confirmOp, setConfirmOp] = useState<{ itemId: string; orderId: string; kind: 'stop' } | null>(null)
@@ -151,6 +175,9 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
   const byId = useMemo(() => new Map(rows.map(r => [r.itemId, r])), [rows])
   const leaves = useMemo(() => leafDescendants(rows), [rows])
   const serverValues = useMemo(() => new Map(rows.filter(r => r.isLeaf).map(r => [r.itemId, r.delegated] as const)), [rows])
+  // 편집 중인 프롬프트의 원격 변경 여부 — 다른 사용자가 먼저 저장해 rows 가 갱신돼도 내 초안(draft)은 덮지 않고 알린다.
+  const editingRow = editing ? byId.get(editing) ?? null : null
+  const editingRemoteChanged = editing !== null && editingRow !== null && normPrompt(editingRow.prompt) !== promptBase
   // 1단계(루트) 순번·2단계(depth 1) 그룹 — WBS 의 좌측 색 띠와 1/2단계 가로 경계선을 같은 규칙으로 그린다.
   const l1Index = useMemo(() => {
     const rootIdx = new Map<string, number>()
@@ -181,9 +208,11 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
     serverValues,
     commit: changes => applyHubDelegations(projectId, changes),
     onResult: (res, sent) => {
+      const sid = `agent_hub:delegations:${projectId}`
       if (!res.ok) {
         // 묶음 전체 거부(가드·입력·타 프로젝트) — 보낸 행마다 같은 문구. 대기는 훅이 비워 서버값으로 돌아가 있다.
         setRowErr(m => { const n = new Map(m); for (const c of sent) n.set(c.itemId, res.error); return n })
+        editSessionStore.setSession(sid, 'agent_hub', projectId, 'failed', { error: { kind: 'server_reject', message: res.error } })
         return
       }
       setRowErr(m => { const n = new Map(m); for (const c of sent) n.delete(c.itemId); for (const f of res.failed) n.set(f.itemId, f.error); return n })
@@ -191,11 +220,78 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
       setNotice(res.failed.length > 1
         ? fill(t('agentHub.notice.failed'), { n: res.failed.length, codes: res.failed.map(f => byId.get(f.itemId)?.code ?? f.itemId).join(', ') })
         : res.hubError ?? null)
+      if (res.failed.length > 0) {
+        editSessionStore.setSession(sid, 'agent_hub', projectId, 'failed', { error: { kind: 'partial_failed', message: res.failed[0].error } })
+      } else {
+        editSessionStore.setSession(sid, 'agent_hub', projectId, 'saved')
+      }
       if (res.hub) onHub(res.hub)
       else void onChanged() // 저장은 됐고 재조회만 실패 — 한 번 더 시도한다.
     },
-    onError: (message, sent) => setRowErr(m => { const n = new Map(m); for (const c of sent) n.set(c.itemId, message); return n }),
+    onError: (message, sent) => {
+      setRowErr(m => { const n = new Map(m); for (const c of sent) n.set(c.itemId, message); return n })
+      editSessionStore.setSession(`agent_hub:delegations:${projectId}`, 'agent_hub', projectId, 'failed', { error: { kind: 'network', message } })
+    },
   })
+
+  // 전역 동기화 표시(GlobalBar SyncStatus) 연동 — 위임 대기·프롬프트 초안·사유 작성 상태를 보고한다(작업 계획과 동일).
+  useEffect(() => {
+    const sid = `agent_hub:delegations:${projectId}`
+    if (pend.saving) {
+      editSessionStore.setSession(sid, 'agent_hub', projectId, 'saving')
+    } else if (pend.isPending) {
+      editSessionStore.setSession(sid, 'agent_hub', projectId, 'editing')
+    } else {
+      const cur = editSessionStore.getSession(sid)
+      if (cur && cur.status === 'editing') editSessionStore.removeSession(sid)
+    }
+  }, [pend.isPending, pend.saving, projectId])
+
+  useEffect(() => {
+    if (!editing) return
+    const sid = `agent_hub:prompt:${editing}`
+    if (busy.has(editing)) {
+      editSessionStore.setSession(sid, 'agent_hub', editing, 'saving')
+    } else if (editingRemoteChanged || (conflict?.kind === 'prompt' && conflict.itemId === editing)) {
+      editSessionStore.setSession(sid, 'agent_hub', editing, 'conflict', {
+        error: { kind: 'conflict', message: t('agentHub.prompt.remoteChanged') },
+      })
+    } else {
+      editSessionStore.setSession(sid, 'agent_hub', editing, 'editing')
+    }
+    return () => {
+      const cur = editSessionStore.getSession(sid)
+      if (cur && cur.status !== 'saved' && cur.status !== 'saving') {
+        editSessionStore.removeSession(sid)
+      }
+    }
+  }, [editing, editingRemoteChanged, busy, conflict, t])
+
+  useEffect(() => {
+    if (!noteOp) return
+    const sid = `agent_hub:note:${noteOp.itemId}`
+    if (busy.has(noteOp.itemId)) {
+      editSessionStore.setSession(sid, 'agent_hub', noteOp.itemId, 'saving')
+    } else if (noteDraft.trim() !== '') {
+      editSessionStore.setSession(sid, 'agent_hub', noteOp.itemId, 'editing')
+    } else {
+      editSessionStore.removeSession(sid)
+    }
+    return () => {
+      const cur = editSessionStore.getSession(sid)
+      if (cur && cur.status !== 'saved' && cur.status !== 'saving') {
+        editSessionStore.removeSession(sid)
+      }
+    }
+  }, [noteOp, noteDraft, busy])
+
+  // 현재 편집 중인 행·활동을 상위 프레즌스 훅으로 전달 — 타 접속자 화면의 해당 행에 편집자 배지가 뜬다.
+  const firstPendingId = pend.pending.size > 0 ? (pend.pending.keys().next().value ?? null) : null
+  const activeItemId = editing ?? noteOp?.itemId ?? firstPendingId
+  const activeKind: HubActivityKind = editing ? 'prompt' : noteOp ? 'note' : firstPendingId ? 'delegating' : ''
+  useEffect(() => {
+    onActivityChange?.(activeItemId && activeKind ? { itemId: activeItemId, activity: activeKind } : null)
+  }, [activeItemId, activeKind, onActivityChange])
 
   // 표시 행: mine 이면 내 담당 리프 + 내가 서브트리 관리자인 리프(트랙 B), 「승인 대기만」이면 WAIT 리프,
   // 그리고 그 조상만. 접힌 부모의 자손은 숨긴다.
@@ -307,39 +403,157 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
     pend.setMany(ids.map(id => [id, !allOn] as const))
   }
 
-  const savePrompt = async (r: HubRow) => {
+  const savePrompt = async (r: HubRow, expectedOverride?: string | null) => {
+    const expected = expectedOverride !== undefined ? expectedOverride : promptBase
+    const sid = `agent_hub:prompt:${r.itemId}`
     setBusy(s2 => setWith(s2, r.itemId, true)); setRowErr(m => mapWith(m, r.itemId, null))
+    editSessionStore.setSession(sid, 'agent_hub', r.itemId, 'saving')
     try {
-      const res = await updateAgentPrompt(r.itemId, draft)
-      if (!res.ok) { setRowErr(m => mapWith(m, r.itemId, res.error ?? t('agentHub.failed'))); return }
+      const res = await updateAgentPrompt(r.itemId, draft, expected)
+      if (!res.ok) {
+        if (res.conflict) {
+          // 동시 편집 충돌 — 초안(draft)을 버리지 않고 ConflictResolver 비교 창을 연다(작업 계획 §5.8 과 동일).
+          editSessionStore.setSession(sid, 'agent_hub', r.itemId, 'conflict', {
+            error: { kind: 'conflict', message: res.error ?? t('agentHub.prompt.remoteChanged') },
+          })
+          setConflict({
+            kind: 'prompt',
+            itemId: r.itemId,
+            target: `${r.code} · ${r.name}`,
+            mine: draft.trim(),
+            latest: res.latest ?? null,
+            base: expected,
+          })
+          void onChanged()
+          return
+        }
+        const msg = res.error ?? t('agentHub.failed')
+        editSessionStore.setSession(sid, 'agent_hub', r.itemId, 'failed', { error: { kind: 'server_reject', message: msg } })
+        setRowErr(m => mapWith(m, r.itemId, msg))
+        return
+      }
+      editSessionStore.setSession(sid, 'agent_hub', r.itemId, 'saved')
       setEditing(null)
+      setPromptBase(null)
       await onChanged()
     } catch (e) {
-      setRowErr(m => mapWith(m, r.itemId, e instanceof Error ? e.message : String(e)))
+      const msg = e instanceof Error ? e.message : String(e)
+      editSessionStore.setSession(sid, 'agent_hub', r.itemId, 'failed', { error: { kind: 'network', message: msg } })
+      setRowErr(m => mapWith(m, r.itemId, msg))
     } finally { setBusy(s2 => setWith(s2, r.itemId, false)) }
   }
 
-  /** 조정 1건 — 요청 1건, 응답의 허브로 교체. 실패·경고는 그 행 아래에. stale(그 사이 재보고)이면 다시 읽는다. */
+  /** 조정 1건 — 요청 1건, 응답의 허브로 교체. 실패·경고는 그 행 아래에. 단계 충돌(conflict+latest)은 비교 창을 열고, 그 밖의 stale 은 다시 읽는다. */
   const runOp = async (r: HubRow, op: HubProcessOp) => {
+    const sid = `agent_hub:op:${r.itemId}`
     setBusy(s2 => setWith(s2, r.itemId, true)); setRowErr(m => mapWith(m, r.itemId, null)); setRowWarn(m => mapWith(m, r.itemId, null))
+    editSessionStore.setSession(sid, 'agent_hub', r.itemId, 'saving')
     try {
       const res = await runHubProcessOp(projectId, op)
       if (!res.ok) {
+        if (op.kind === 'stage' && res.conflict && res.latest !== undefined) {
+          editSessionStore.setSession(sid, 'agent_hub', r.itemId, 'conflict', { error: { kind: 'conflict', message: res.error } })
+          setConflict({
+            kind: 'stage',
+            itemId: r.itemId,
+            target: `${r.code} · ${r.name}`,
+            mine: op.stage,
+            latest: (res.latest ?? null) as WbsStageCode | null,
+            base: (op.expectedStage ?? null) as WbsStageCode | null,
+          })
+          await onChanged()
+          return
+        }
+        editSessionStore.setSession(sid, 'agent_hub', r.itemId, res.stale ? 'conflict' : 'failed', { error: { kind: res.stale ? 'conflict' : 'server_reject', message: res.error } })
         setRowErr(m => mapWith(m, r.itemId, res.error))
         if (res.stale) await onChanged()
         return
       }
+      editSessionStore.setSession(sid, 'agent_hub', r.itemId, 'saved')
       if (res.warning) setRowWarn(m => mapWith(m, r.itemId, res.warning ?? null))
-      if (noteOp?.itemId === r.itemId) { setNoteOp(null); setNoteDraft('') }
+      if (noteOp?.itemId === r.itemId) {
+        editSessionStore.setSession(`agent_hub:note:${r.itemId}`, 'agent_hub', r.itemId, 'saved')
+        setNoteOp(null); setNoteDraft('')
+      }
       if (confirmOp?.itemId === r.itemId) setConfirmOp(null)
       if (res.hub) onHub(res.hub)
       else { setNotice(res.hubError ?? null); await onChanged() }
     } catch (e) {
-      setRowErr(m => mapWith(m, r.itemId, e instanceof Error ? e.message : String(e)))
+      const msg = e instanceof Error ? e.message : String(e)
+      editSessionStore.setSession(sid, 'agent_hub', r.itemId, 'failed', { error: { kind: 'network', message: msg } })
+      setRowErr(m => mapWith(m, r.itemId, msg))
     } finally {
       setBusy(s2 => setWith(s2, r.itemId, false))
       setStageOpt(m => mapWith(m, r.itemId, null))
     }
+  }
+
+  const keepMineConflict = () => {
+    const c = conflict
+    if (!c) return
+    setConflict(null)
+    const targetRow = byId.get(c.itemId)
+    if (!targetRow) return
+    if (c.kind === 'prompt') {
+      void savePrompt(targetRow, c.latest ?? null)
+    } else {
+      setStageOpt(m => { const n = new Map(m); n.set(c.itemId, c.mine); return n })
+      void runOp(targetRow, { kind: 'stage', itemId: c.itemId, stage: c.mine, expectedStage: c.latest })
+    }
+  }
+
+  const takeLatestConflict = () => {
+    const c = conflict
+    setConflict(null)
+    if (!c) return
+    if (c.kind === 'prompt') {
+      editSessionStore.removeSession(`agent_hub:prompt:${c.itemId}`)
+      setEditing(null)
+      setPromptBase(null)
+      void onChanged()
+    } else {
+      editSessionStore.removeSession(`agent_hub:op:${c.itemId}`)
+    }
+  }
+
+  const continueConflict = () => {
+    const c = conflict
+    setConflict(null)
+    if (!c) return
+    if (c.kind === 'prompt') {
+      editSessionStore.setSession(`agent_hub:prompt:${c.itemId}`, 'agent_hub', c.itemId, 'editing')
+    } else {
+      editSessionStore.removeSession(`agent_hub:op:${c.itemId}`)
+    }
+  }
+
+  const conflictFields: ConflictField[] = conflict
+    ? conflict.kind === 'prompt'
+      ? [{
+          key: 'prompt',
+          label: t('agentHub.prompt.label'),
+          mine: conflict.mine,
+          latest: conflict.latest ?? '',
+          base: conflict.base ?? '',
+        }]
+      : [{
+          key: 'stage',
+          label: t('agentHub.stage.conflictLabel'),
+          mine: stageName(conflict.mine, stageDefault(conflict.mine)),
+          latest: stageName(conflict.latest, stageDefault(conflict.latest)),
+          base: stageName(conflict.base, stageDefault(conflict.base)),
+        }]
+    : []
+
+  const peerActivityTitle = (peer: HubPresencePeer): string => {
+    const key: DictKey = peer.activity === 'prompt'
+      ? 'agentHub.peer.prompt'
+      : peer.activity === 'note'
+        ? 'agentHub.peer.note'
+        : peer.activity === 'delegating'
+          ? 'agentHub.peer.delegating'
+          : 'agentHub.peer.detail'
+    return fill(t(key), { name: peer.name })
   }
 
   const changeStage = (r: HubRow, raw: string) => {
@@ -396,6 +610,12 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
           {tool(dense, t('agentHub.dense'), t('agentHub.denseTitle'), () => { const v = !dense; setDense(v); saveView({ freeze, dense: v }) })}
           {tool(freeze === 2, t('agentHub.freezeName'), t('agentHub.freezeNameTitle'), () => { const v = freeze === 2 ? 1 : 2; setFreeze(v); saveView({ freeze: v, dense }) })}
           {tool(false, t('agentHub.resetWidths'), t('agentHub.resetWidthsTitle'), resetAll)}
+          {online && online.length > 0 && (
+            <div data-hub-presence className="hidden items-center sm:flex">
+              <span aria-hidden className="mr-2 h-4 w-px bg-border" />
+              <PresenceStrip online={[...online]} meId={meId} />
+            </div>
+          )}
         </div>
       </div>
       {notice && <p data-hub-notice role="status" className="mb-2 shrink-0 rounded-(--radius-control) border border-border bg-pending-weak px-3 py-2 text-xs text-pending">{notice}</p>}
@@ -438,6 +658,8 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
               const noteOpen = noteOp?.itemId === r.itemId ? noteOp : null
               const confirmOpen = confirmOp?.itemId === r.itemId ? confirmOp : null
               const showReason = reasonOpen === r.itemId && r.waitReason !== null
+              const peers = rowPeers?.get(r.itemId) ?? null
+              const editingPeers = peers ? peers.filter(p => p.activity === 'prompt' || p.activity === 'note') : []
               const hasExtra = editing === r.itemId || !!noteOpen || !!confirmOpen || showReason || !!err || !!warn
               const zebra = r.depth >= 2 && leafSeq++ % 2 === 1
               const bandIdx = l1Index.get(r.itemId) ?? 0
@@ -484,11 +706,35 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
                         : <span className={cls(s.trunc, 'min-w-0', nameWeight)} title={r.name}>{r.name}</span>}
                       {canEditPrompt && (
                         <button type="button" data-hub-prompt-edit aria-label={fill(t('agentHub.prompt.editAria'), { code: r.code })} disabled={isBusy}
-                          onClick={() => { setEditing(r.itemId); setDraft(r.prompt ?? '') }}
+                          onClick={() => { setEditing(r.itemId); setDraft(r.prompt ?? ''); setPromptBase(normPrompt(r.prompt)) }}
                           title={r.prompt ? fill(t('agentHub.prompt.title'), { prompt: r.prompt }) : t('agentHub.prompt.emptyTitle')}
                           className={cls('ml-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg hover:bg-border hover:text-fg', r.prompt ? 'text-action' : 'text-fg-muted')}>
                           <Pencil className="h-3 w-3" />
                         </button>
+                      )}
+                      {peers && peers.length > 0 && (
+                        <span data-hub-row-peers={r.itemId} className="ml-1.5 inline-flex shrink-0 items-center gap-1">
+                          {peers.slice(0, HUB_ROW_PEERS_MAX).map(peer => (
+                            <span
+                              key={peer.connKey}
+                              data-hub-peer={peer.userId}
+                              title={peerActivityTitle(peer)}
+                              className="inline-flex h-5 max-w-[84px] items-center gap-0.5 truncate rounded-full px-1.5 text-meta font-semibold leading-none"
+                              style={presenceStyle(peer.userId)}
+                            >
+                              <span className="truncate">{peer.name}</span>
+                              {peer.activity !== 'detail' && <span aria-hidden>✎</span>}
+                            </span>
+                          ))}
+                          {peers.length > HUB_ROW_PEERS_MAX && (
+                            <span
+                              title={fill(t('agentHub.peer.more'), { n: peers.length - HUB_ROW_PEERS_MAX })}
+                              className="inline-flex h-5 items-center rounded-full bg-neutral-weak px-1.5 text-meta font-semibold leading-none text-fg"
+                            >
+                              +{peers.length - HUB_ROW_PEERS_MAX}
+                            </span>
+                          )}
+                        </span>
                       )}
                     </span>
                   </td>
@@ -560,15 +806,30 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
                       )}
                       {editing === r.itemId && (
                         <div className="flex flex-col gap-1">
+                          {editingPeers.length > 0 && (
+                            <p data-hub-peer-editing className="text-meta font-medium text-warning">
+                              {fill(t('agentHub.peer.editingNotice'), { names: editingPeers.map(p => p.name).join(', ') })}
+                            </p>
+                          )}
+                          {editingRemoteChanged && (
+                            <p data-hub-remote-changed role="status" className="text-meta font-medium text-warning">
+                              {t('agentHub.prompt.remoteChanged')}
+                            </p>
+                          )}
                           <textarea value={draft} onChange={e => setDraft(e.target.value)} rows={3} className="app-input w-full text-xs" placeholder={t('agentHub.prompt.placeholder')} />
                           <div className="flex gap-2">
                             <button type="button" data-hub-prompt-save disabled={isBusy} onClick={() => { void savePrompt(r) }} className="btn btn-primary h-7 px-2 text-xs">{t('common.save')}</button>
-                            <button type="button" onClick={() => setEditing(null)} className="btn btn-ghost h-7 px-2 text-xs">{t('common.cancel')}</button>
+                            <button type="button" onClick={() => { setEditing(null); setPromptBase(null) }} className="btn btn-ghost h-7 px-2 text-xs">{t('common.cancel')}</button>
                           </div>
                         </div>
                       )}
                       {noteOpen && (
                         <div data-hub-note={noteOpen.kind} className="flex flex-col gap-1">
+                          {editingPeers.length > 0 && (
+                            <p data-hub-peer-editing className="text-meta font-medium text-warning">
+                              {fill(t('agentHub.peer.editingNotice'), { names: editingPeers.map(p => p.name).join(', ') })}
+                            </p>
+                          )}
                           <textarea value={noteDraft} onChange={e => setNoteDraft(e.target.value)} rows={2} className="app-input w-full text-xs" placeholder={t(NOTE_PLACEHOLDER_KEY[noteOpen.kind])} />
                           <div className="flex gap-2">
                             <button type="button" data-hub-note-confirm disabled={isBusy || noteDraft.trim() === ''}
@@ -605,6 +866,15 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
         </table>
       </div>
       <p className="mt-2 shrink-0 rounded-xl border border-border/70 bg-surface/70 px-3 py-1.5 text-meta text-fg-muted">{t('agentHub.help')}</p>
+      <ConflictResolver
+        open={!!conflict}
+        target={conflict?.target}
+        fields={conflictFields}
+        onKeepMine={keepMineConflict}
+        onTakeLatest={takeLatestConflict}
+        onContinue={continueConflict}
+        busy={conflict ? busy.has(conflict.itemId) : false}
+      />
     </section>
   )
 }

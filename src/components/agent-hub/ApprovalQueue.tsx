@@ -5,8 +5,11 @@
 // 처리는 runHubProcessOp 1건으로 끝나고 응답의 허브로 화면을 바꾼다(§10·§11) — 재조회 요청 없음.
 // 승인·반려는 카드가 보여 준 보고 id 를 싣는다 — 그 사이 재보고됐으면 서버가 stale 로 거부하고, 카드는 허브를
 // 다시 읽어 새 보고를 보여 준다(H1 Task 11).
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { AgentHub, HubQueueEntry } from '@/lib/domain/agentHub'
+import { HUB_ROW_PEERS_MAX, type HubActivityKind, type HubPresencePeer } from '@/lib/domain/hubPresence'
+import { presenceStyle } from '@/lib/domain/sheetPresence'
+import { editSessionStore } from '@/lib/sync/editSession'
 import { runHubProcessOp, type HubProcessOp } from '@/app/actions/agentHub'
 import { useLocale } from '@/components/providers/LocaleProvider'
 import { formatStampIn } from '@/lib/i18n/format'
@@ -25,42 +28,91 @@ type Props = {
   timeZone: string
   /** 시각 뒤에 시간대 이름 — 프로젝트 달력을 못 읽어 UTC 로 찍을 때(허브 머리와 같은 표기, A-4 리뷰 N3·A-5 리뷰 O6) */
   showTimeZone?: boolean
+  /** 행(itemId) 단위 타인 편집·검토 프레즌스. */
+  rowPeers?: ReadonlyMap<string, HubPresencePeer[]>
+  /** 카드에서 반려 사유 작성 중일 때 상위 프레즌스 훅으로 활동을 전달한다. */
+  onActivityChange?: (activity: { itemId: string; activity: HubActivityKind } | null) => void
 }
 
 const when = (iso: string, timeZone: string) => formatStampIn(iso, timeZone, iso)
 
-function QueueCard({ q, projectId, isAdmin, onHub, onChanged, timeZone, showTimeZone = false }: { q: HubQueueEntry } & Omit<Props, 'queue'>) {
+function QueueCard({ q, projectId, isAdmin, onHub, onChanged, timeZone, showTimeZone = false, rowPeers, onActivityChange }: { q: HubQueueEntry } & Omit<Props, 'queue'>) {
   const { t } = useLocale()
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [warn, setWarn] = useState<string | null>(null)
   const [rejecting, setRejecting] = useState(false)
   const [note, setNote] = useState('')
+  const sid = `agent_hub:queue:${q.orderId}`
+  const peers = q.itemId ? rowPeers?.get(q.itemId) ?? null : null
+
+  useEffect(() => {
+    if (busy) {
+      editSessionStore.setSession(sid, 'agent_hub', q.orderId, 'saving')
+    } else if (rejecting && note.trim() !== '') {
+      editSessionStore.setSession(sid, 'agent_hub', q.orderId, 'editing')
+    } else {
+      const cur = editSessionStore.getSession(sid)
+      if (cur && cur.status === 'editing') editSessionStore.removeSession(sid)
+    }
+    return () => {
+      const cur = editSessionStore.getSession(sid)
+      if (cur && cur.status !== 'saved' && cur.status !== 'saving') editSessionStore.removeSession(sid)
+    }
+  }, [sid, q.orderId, busy, rejecting, note])
+
+  useEffect(() => {
+    if (!onActivityChange || !q.itemId) return
+    if (rejecting) {
+      onActivityChange({ itemId: q.itemId, activity: 'note' })
+      return () => { onActivityChange(null) }
+    }
+  }, [rejecting, q.itemId, onActivityChange])
 
   const run = async (op: HubProcessOp) => {
     setBusy(true); setErr(null); setWarn(null)
+    editSessionStore.setSession(sid, 'agent_hub', q.orderId, 'saving')
     try {
       const r = await runHubProcessOp(projectId, op)
       if (!r.ok) {
+        editSessionStore.setSession(sid, 'agent_hub', q.orderId, r.stale ? 'conflict' : 'failed', {
+          error: { kind: r.stale ? 'conflict' : 'server_reject', message: r.error },
+        })
         setErr(r.error)
         if (r.stale) await onChanged() // 새 보고를 보여 준다 — 쓰던 반려 사유는 그대로 둔다.
         return
       }
+      editSessionStore.setSession(sid, 'agent_hub', q.orderId, 'saved')
       if (r.warning) setWarn(r.warning)
       setRejecting(false); setNote('')
       if (r.hub) onHub(r.hub)
       else { setErr(r.hubError ?? t('agentHub.refetchFailed')); await onChanged() }
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e))
+      const msg = e instanceof Error ? e.message : String(e)
+      editSessionStore.setSession(sid, 'agent_hub', q.orderId, 'failed', { error: { kind: 'network', message: msg } })
+      setErr(msg)
     } finally { setBusy(false) }
   }
 
   return (
     <li data-queue-card={q.orderId} className="rounded-(--radius-control) border border-border bg-surface p-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div className="min-w-0">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <span className="font-mono text-meta text-fg-secondary">{q.code}</span>
-          <span className="ml-2 text-sm font-semibold text-fg">{q.name}</span>
+          <span className="text-sm font-semibold text-fg">{q.name}</span>
+          {peers && peers.length > 0 && (
+            <span data-queue-peers={q.orderId} className="inline-flex shrink-0 items-center gap-1">
+              {peers.slice(0, HUB_ROW_PEERS_MAX).map(peer => (
+                <span key={peer.connKey}
+                  title={fill(t(peer.activity === 'note' ? 'agentHub.peer.note' : peer.activity === 'prompt' ? 'agentHub.peer.prompt' : 'agentHub.peer.detail'), { name: peer.name })}
+                  className="inline-flex h-5 max-w-[84px] items-center gap-0.5 truncate rounded-full px-1.5 text-meta font-semibold leading-none"
+                  style={presenceStyle(peer.userId)}>
+                  <span className="truncate">{peer.name}</span>
+                  {peer.activity !== 'detail' && <span aria-hidden>✎</span>}
+                </span>
+              ))}
+            </span>
+          )}
         </div>
         <span className="text-meta text-fg-muted">{q.agent} · {when(q.reportedAt, timeZone)}{showTimeZone ? ` (${timeZone})` : ''} · {q.percent}%</span>
       </div>

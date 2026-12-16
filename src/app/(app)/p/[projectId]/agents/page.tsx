@@ -2,8 +2,10 @@ import { redirect } from 'next/navigation'
 import { DEFAULT_REQUEST_CALENDAR, toCalendarInput } from '@/lib/calendar/load'
 import { calendarOf, todayIn } from '@/lib/domain/calendar'
 import { ConfigKeyError } from '@/lib/settings/errors'
+import { getSession } from '@/lib/auth'
 import { getActorForView } from '@/lib/authz'
 import { isProjectAdmin, isProjectMember, toProjectActorView } from '@/lib/domain/authz'
+import { displayNameFrom } from '@/lib/domain/display-name'
 import { getAgentHub } from '@/lib/data/agentHub'
 import { getComputedWbs } from '@/lib/data/wbs'
 import { getApprovedItemIds } from '@/lib/data/approvedItems'
@@ -32,7 +34,7 @@ export default async function ProjectAgentsPage({ params }: { params: Promise<{ 
   if (!actor || !isProjectMember(actor, projectId)) redirect(`/p/${projectId}/dashboard`)
   await requireModulePage({ projectId }, 'agents')   // 스펙 §4.2 1행 — 꺼지면 notFound(), 로더보다 앞(R14)
   // 조회 실패는 throw → Next 의 error 경계가 받는다. 빈 허브로 위장하지 않는다.
-  const [hub, wbsRes, pc, roster] = await Promise.all([
+  const [hub, wbsRes, pc, roster, user] = await Promise.all([
     getAgentHub(projectId, { userId: actor.userId, isAdmin: isProjectAdmin(actor, projectId) }, undefined, koTranslate),
     // 달력 손상(ConfigKeyError)은 결과로 받는다 — 허브(킬스위치·승인 큐·위임)는 그리고 상세 패널 자리에만 사유(FN-8, A-4 리뷰 N3).
     // 그 밖의 실패(조회 실패·팀 원천)는 던진다 — error 경계(빈 허브로 위장하지 않는다)
@@ -42,7 +44,10 @@ export default async function ProjectAgentsPage({ params }: { params: Promise<{ 
     ),
     loadProjectConfigForPage(projectId),
     getProjectRoster(projectId),
+    getSession(),
   ])
+  // 프레즌스 신원 — 작업 계획(wbs/page.tsx)·주간 시트와 동일하게 서버 세션에서 전달
+  const me = user ? { id: user.id, name: displayNameFrom(user.user_metadata, user.email) ?? t('pages.common.userFallback') } : null
   // 상세 패널의 트리 깊이·라벨을 기본값으로 채우지 않는다(스펙 §3.5). 설정 전체 조회 실패면 허브 대신 사유를 그린다.
   if (!pc.ok) return <div className="py-6"><ConfigLoadError error={pc.error} /></div>
   // 단계 이름은 상세 패널만 쓴다 — 손상이면 허브(킬스위치·승인 큐·위임)는 그대로 그리고 패널 자리에만 사유를 띄운다
@@ -79,5 +84,5 @@ export default async function ProjectAgentsPage({ params }: { params: Promise<{ 
   }
   // 공통 헤더(탭·요약·타일)는 뷰가 그린다 — 타일이 뷰의 최신 허브 상태를 따라가야 한다(AgentFrame).
   // 시각의 tz — getComputedWbs 가 판독한 프로젝트 달력. 달력이 손상이면 위의 결과 갈래가 허브를 그대로 그리고(FN-8) 시각은 UTC + 그 이름
-  return <AgentHubView initial={hub} wbs={wbs} timeZone={timeZone} showTimeZone={!wbsRes.ok} />
+  return <AgentHubView initial={hub} wbs={wbs} me={me} timeZone={timeZone} showTimeZone={!wbsRes.ok} />
 }

@@ -626,6 +626,7 @@ export const serverUiKo = {
   // src/app/actions/wbsSpec.ts
   'srv.wbsSpec.noFieldsUpdate': '갱신할 필드가 없습니다.',
   'srv.wbsSpec.priorityNotAllowed': '허용되지 않는 우선순위입니다.',
+  'srv.wbsSpec.promptConflict': '다른 사용자가 지시문을 먼저 바꿨습니다. 내용을 비교한 뒤 다시 저장하세요.',
   'srv.wbsSpec.promptTooLarge': '프롬프트가 너무 큽니다(16KB 상한).',
   'srv.wbsSpec.specTooLarge': '명세가 너무 큽니다(1MB 상한).',
   // src/app/actions/weekly.ts

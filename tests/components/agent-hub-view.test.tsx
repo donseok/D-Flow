@@ -18,21 +18,38 @@ const tokens = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn() }))
 vi.mock('@/app/actions/agentTokens', () => ({ listMyAgentTokens: (...a: unknown[]) => tokens.list(...(a as [])), createAgentToken: (...a: unknown[]) => tokens.create(...(a as [unknown])) }))
 vi.mock('@/app/actions/agentWork', () => ({ approveAgentCompletion: vi.fn(), rejectAgentCompletion: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }), usePathname: () => '/p/p1/agents' }))
-// 실시간 구독(0098) — 채널은 스텁이고 broadcast 콜백만 붙잡아 테스트가 직접 쏜다.
-const rt = vi.hoisted(() => ({ broadcast: null as ((m: { payload?: unknown }) => void) | null }))
+// 실시간 구독(0098) + 프레즌스 구독(0007) — broadcast 와 presence 콜백을 구분해 붙잡는다.
+const rt = vi.hoisted(() => ({
+  broadcast: null as ((m: { payload?: unknown }) => void) | null,
+  presenceSync: null as (() => void) | null,
+  presenceSubscribe: null as ((st: string) => void) | null,
+  presenceState: {} as Record<string, { userId: string; name: string; itemId?: string; activity?: string; ts?: number }[]>,
+  track: vi.fn(),
+  channels: [] as string[],
+}))
 vi.mock('@/lib/supabase/client', () => ({
-  createBrowserClient: () => {
-    const channel = {
-      on: (_t: string, _f: unknown, cb: (m: { payload?: unknown }) => void) => { rt.broadcast = cb; return channel },
-      subscribe: () => channel,
-    }
-    return {
-      auth: { getSession: async () => ({ data: { session: { user: { id: 'u1' } } } }) },
-      realtime: { setAuth: vi.fn() },
-      channel: () => channel,
-      removeChannel: vi.fn(),
-    }
-  },
+  createBrowserClient: () => ({
+    auth: { getSession: async () => ({ data: { session: { user: { id: 'u1' } } } }) },
+    realtime: { setAuth: vi.fn() },
+    channel: (name: string) => {
+      rt.channels.push(name)
+      const ch = {
+        on: (type: string, _f: unknown, cb: (m?: { payload?: unknown }) => void) => {
+          if (type === 'broadcast') rt.broadcast = cb as (m: { payload?: unknown }) => void
+          if (type === 'presence') rt.presenceSync = cb as () => void
+          return ch
+        },
+        subscribe: (cb?: (st: string) => void) => {
+          if (name.includes('-presence-')) rt.presenceSubscribe = cb ?? null
+          return ch
+        },
+        presenceState: () => rt.presenceState,
+        track: rt.track,
+      }
+      return ch
+    },
+    removeChannel: vi.fn(),
+  }),
 }))
 vi.mock('@/components/ui/Toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 // 화면 문구는 진짜 ko 사전으로 읽는다 — 한국어 단언이 사전 이전 뒤에도 같은 글자를 본다
@@ -68,7 +85,11 @@ const wbs = (over: Partial<HubWbsBundle> = {}): HubWbsBundle =>
   ({ items: [citem()], dependencies: [], unresolvedDepends: {}, calendar: calInputUtcMon, today: '2026-09-14', levelLabels: [], levelsError: null, calendarError: null, maxDepth: null, members: [], membersError: null, actorView: null, ...over })
 
 let host: HTMLDivElement, root: Root
-beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(NOW); refresh.mockReset(); apply.mockReset(); host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host) })
+beforeEach(() => {
+  vi.useFakeTimers(); vi.setSystemTime(NOW); refresh.mockReset(); apply.mockReset()
+  rt.broadcast = null; rt.presenceSync = null; rt.presenceSubscribe = null; rt.presenceState = {}; rt.track.mockReset(); rt.channels = []
+  host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host)
+})
 afterEach(() => { act(() => root.unmount()); host.remove(); vi.useRealTimers() })
 
 describe('AgentHubView', () => {
@@ -285,5 +306,34 @@ describe('내 PC 연결 — 허브가 워크스페이스·시간대를 패널에
     await act(async () => { (host.querySelector('[data-connect-open]') as HTMLButtonElement).click() })
     await act(async () => { (document.querySelector('[data-connect-create]') as HTMLButtonElement).click() })
     expect(tokens.create).toHaveBeenCalledWith({ name: '내 PC', workspaceId: 'w-7', projectIds: ['p1'], scopes: ['work:read', 'work:claim'], expiresDays: 90 })
+  })
+})
+
+describe('동시 접속자 프레즌스 — 작업 계획과 동일하게 툴바 아바타와 행별 편집자를 표시한다', () => {
+  const PID = 'a1b2c3d4-0000-4000-8000-000000000001'
+  it('me 를 전달하면 접속자 스트립에 본인이 즉시 보이고, 타 사용자 sync 시 아바타와 편집 중인 행 배지가 함께 표시된다', async () => {
+    await act(async () => {
+      root.render(<AgentHubView initial={hub({ projectId: PID })} wbs={wbs()} me={{ id: 'u1', name: '돈석' }} timeZone="Asia/Seoul" />)
+    })
+    expect(rt.channels).toContain(`project-${PID}-presence-agents`)
+    const strip = host.querySelector('[data-hub-toolbar] [data-hub-presence]')
+    expect(strip).not.toBeNull()
+    expect(strip!.textContent).toContain('돈석')
+
+    act(() => {
+      rt.presenceSubscribe?.('SUBSCRIBED')
+      rt.presenceState = {
+        'u1:a': [{ userId: 'u1', name: '돈석', itemId: '', activity: '', ts: 100 }],
+        'u2:a': [{ userId: 'u2', name: '김민수', itemId: 'a1', activity: 'prompt', ts: 200 }],
+      }
+      rt.presenceSync?.()
+    })
+    expect(strip!.textContent).toContain('김민')
+    expect(host.querySelector('[data-hub-row="a1"] [data-hub-peer="u2"]')?.textContent).toContain('김민수')
+
+    // 내가 상세 패널을 열면 detail 활동이 presence 로 전파된다
+    await act(async () => { (host.querySelector('[data-hub-open="a1"]') as HTMLButtonElement).click() })
+    await act(async () => { vi.advanceTimersByTime(150) })
+    expect(rt.track).toHaveBeenLastCalledWith(expect.objectContaining({ userId: 'u1', name: '돈석', itemId: 'a1', activity: 'detail' }))
   })
 })
