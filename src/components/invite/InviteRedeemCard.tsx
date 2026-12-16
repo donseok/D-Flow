@@ -172,7 +172,8 @@ export function InviteRedeemCard({ token, preview, loadError }: {
   return (
     <div className="card p-6">
       <p className="eyebrow">{t('invite.eyebrow')}</p>
-      <h2 className="mt-2 text-lg font-semibold text-fg">{preview.projectName || t('invite.projectFallback')}</h2>
+      {/* 프로젝트 이름·설명·팀 이름·가린 주소는 사람이 정한 글이라 끊을 곳 없는 긴 글(주소·코드)일 수 있다 — 카드 폭에서 꺾는다(2026-12-17 반응형 점검) */}
+      <h2 className="mt-2 break-words text-lg font-semibold text-fg">{preview.projectName || t('invite.projectFallback')}</h2>
       <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
         <dt className="text-fg-secondary">{t('invite.workspace')}</dt><dd className="min-w-0 break-words text-fg">{preview.workspaceName ?? '—'}</dd>
         <dt className="text-fg-secondary">{t('invite.project')}</dt><dd className="min-w-0 break-words text-fg">{preview.projectName || t('invite.projectFallback')}</dd>
@@ -180,10 +181,10 @@ export function InviteRedeemCard({ token, preview, loadError }: {
         <dt className="text-fg-secondary">{t('invite.invitedEmail')}</dt><dd className="min-w-0 break-words text-fg">{preview.maskedEmail}</dd>
       </dl>
       {preview.projectDescription && (
-        <p className="mt-1 text-sm leading-6 text-fg-secondary">{preview.projectDescription}</p>
+        <p className="mt-1 break-words text-sm leading-6 text-fg-secondary">{preview.projectDescription}</p>
       )}
       {preview.teamNames.length > 0 && (
-        <p data-invite-teams className="mt-2 text-sm leading-6 text-fg-secondary">
+        <p data-invite-teams className="mt-2 break-words text-sm leading-6 text-fg-secondary">
           {t('invite.teamsBefore')}<span className="font-medium text-fg">{preview.teamNames.join(', ')}</span>{t('invite.teamsAfter')}
         </p>
       )}
@@ -201,7 +202,7 @@ export function InviteRedeemCard({ token, preview, loadError }: {
           session.emailMatches ? (
             /* 로그인 · 이메일 일치(서버 판정) */
             <>
-              <p className="text-sm leading-6 text-fg-secondary">
+              <p className="break-words text-sm leading-6 text-fg-secondary">
                 <span className="font-medium text-fg">{preview.maskedEmail}</span>{t('invite.joinAs')}
               </p>
               {errorLine}
@@ -218,7 +219,7 @@ export function InviteRedeemCard({ token, preview, loadError }: {
           ) : (
             /* 로그인 · 이메일 불일치(서버 판정) */
             <>
-              <p role="alert" className="text-sm leading-6 text-fg-secondary">
+              <p role="alert" className="break-words text-sm leading-6 text-fg-secondary">
                 {t('invite.otherBefore')}<span className="font-medium text-fg">{preview.maskedEmail}</span>{t('invite.otherAfter')}
               </p>
               <Link href="/login" className="btn btn-ghost w-full">{t('invite.toLogin')}</Link>
@@ -241,7 +242,7 @@ export function InviteRedeemCard({ token, preview, loadError }: {
                 onChange={e => setEmail(e.target.value)}
                 required
               />
-              <p className="mt-1.5 text-xs text-fg-muted">{t('invite.invitedAddress')}{preview.maskedEmail}</p>
+              <p className="mt-1.5 break-words text-xs text-fg-muted">{t('invite.invitedAddress')}{preview.maskedEmail}</p>
             </div>
             <div>
               <label htmlFor="invite-password" className="mb-1.5 block text-xs font-semibold text-fg-secondary">{t('login.password')}</label>
@@ -266,7 +267,7 @@ export function InviteRedeemCard({ token, preview, loadError }: {
           <form onSubmit={submitSignup} className="space-y-4">
             <div>
               <span className="mb-1.5 block text-xs font-semibold text-fg-secondary">{t('login.email')}</span>
-              <p className="rounded-xl border border-border bg-surface-subtle px-3 py-2.5 text-sm text-fg-secondary">
+              <p className="break-words rounded-xl border border-border bg-surface-subtle px-3 py-2.5 text-sm text-fg-secondary">
                 {preview.maskedEmail}
               </p>
               <p className="mt-1.5 text-xs text-fg-muted">{t('invite.signupNote')}</p>

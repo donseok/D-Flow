@@ -29,9 +29,11 @@ export function ManualSearch({ q, hits }: { q: string; hits: ManualHit[] | null 
         <section className="space-y-3">
           {hits.length > 0 ? (
             <>
+              {/* 찾은 낱말(q)은 사람이 친 글이라 끊을 곳 없는 긴 글일 수 있다 — 제목·안내·발췌가 폭에서 꺾이게 한다(2026-12-17 반응형 점검) */}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-section text-fg">{t('manual.search.results').replace('{n}', String(hits.length)).replace('{q}', () => q)}</h2>
-                <Link href="/help" className="text-control font-semibold text-action underline underline-offset-2 hover:text-action-hover">{t('manual.search.clear')}</Link>
+                <h2 className="min-w-0 break-words text-section text-fg">{t('manual.search.results').replace('{n}', String(hits.length)).replace('{q}', () => q)}</h2>
+                {/* 줄 안의 글자(20px)만 누르는 자리라 폰에서 작았다 — 안쪽 여백만큼 바깥 여백을 빼 줄 높이는 그대로 두고 누르는 자리를 넓힌다(2026-12-17 반응형 점검) */}
+                <Link href="/help" className="-my-1 py-1 text-control font-semibold text-action underline underline-offset-2 hover:text-action-hover">{t('manual.search.clear')}</Link>
               </div>
               <ol className="divide-y divide-border rounded-(--radius-panel) border border-border bg-surface">
                 {hits.map((h, i) => (
@@ -39,14 +41,14 @@ export function ManualSearch({ q, hits }: { q: string; hits: ManualHit[] | null 
                     <Link href={hitHref(h)} className="text-control font-semibold text-action underline underline-offset-2 hover:text-action-hover">
                       {h.sectionTitle ? `${h.chapterTitle} › ${h.sectionTitle}` : h.chapterTitle}
                     </Link>
-                    {h.excerpt && <p className="mt-1 text-body text-fg-secondary">{h.excerpt}</p>}
+                    {h.excerpt && <p className="mt-1 break-words text-body text-fg-secondary">{h.excerpt}</p>}
                   </li>
                 ))}
               </ol>
             </>
           ) : (
             <div className="space-y-1 rounded-(--radius-panel) border border-border bg-surface p-4">
-              <p className="text-body font-semibold text-fg">{t('manual.search.empty').replace('{q}', () => q)}</p>
+              <p className="break-words text-body font-semibold text-fg">{t('manual.search.empty').replace('{q}', () => q)}</p>
               <p className="text-body text-fg-secondary">{t('manual.search.tip')}</p>
               <Link href="/help" className="inline-block pt-1 text-control font-semibold text-action underline underline-offset-2 hover:text-action-hover">{t('manual.search.clear')}</Link>
             </div>

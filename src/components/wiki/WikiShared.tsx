@@ -284,10 +284,12 @@ export function WikiSourceLinks({
     <div className="mt-3 space-y-2 border-t border-border/80 pt-3">
       {sources.slice(0, showEvidence ? 4 : 2).map((source, index) => (
         <div key={source.id || `${source.minuteId}-${source.blockIndex ?? index}`}>
+          {/* 근거 원문 링크는 글자 줄(16px)만 누르는 자리라 폰에서 작았다 — 위아래 안쪽 여백만큼 바깥 여백을 빼 배치는 그대로 두고
+              누르는 자리만 24px 로 넓힌다(2026-12-17 반응형 점검) */}
           <WikiTrackedLink
             href={sourceHref(source, minutesBase)}
             domain="minutes"
-            className="group/source inline-flex max-w-full items-center gap-1.5 text-xs font-medium text-action hover:text-action-hover"
+            className="group/source -my-1 inline-flex max-w-full items-center gap-1.5 py-1 text-xs font-medium text-action hover:text-action-hover"
             ariaLabel={`${source.minuteTitle ?? t('wiki.viewSource')} ${t('wiki.viewSource')}`}
           >
             <FileText className="h-3.5 w-3.5 shrink-0" />
@@ -298,7 +300,7 @@ export function WikiSourceLinks({
             <ExternalLink className="h-3 w-3 shrink-0 opacity-60 transition group-hover/source:opacity-100" />
           </WikiTrackedLink>
           {showEvidence && source.evidenceExcerpt && (
-            <blockquote className="mt-1.5 border-l-2 border-border-input pl-3 text-xs leading-5 text-fg-secondary">
+            <blockquote className="mt-1.5 break-words border-l-2 border-border-input pl-3 text-xs leading-5 text-fg-secondary">
               {source.evidenceExcerpt}
             </blockquote>
           )}
@@ -354,10 +356,11 @@ export function WikiItemCard({
               </span>
             )}
           </div>
-          <p className="mt-2 text-sm font-medium leading-6 text-fg">{item.statement}</p>
+          {/* 회의록에서 뽑은 문장·근거 발췌에는 끊을 곳 없는 주소·파일 이름이 섞인다 — 카드 폭에서 꺾어 화면이 옆으로 밀리지 않게(2026-12-17 반응형 점검) */}
+          <p className="mt-2 break-words text-sm font-medium leading-6 text-fg">{item.statement}</p>
           {(owner || date) && (
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-fg-muted">
-              {owner && <span>{t('wiki.ownerTeam')} · {owner}</span>}
+              {owner && <span className="min-w-0 break-words">{t('wiki.ownerTeam')} · {owner}</span>}
               {date && (
                 <span className="inline-flex items-center gap-1">
                   <CalendarClock className="h-3 w-3" />
@@ -458,15 +461,15 @@ export function WikiChangeList({
                   {formatWikiDate(change.createdAt, true, timeZone)}
                 </time>
               </div>
-              {statement && <p className="mt-2 text-sm font-medium leading-5 text-fg">{statement}</p>}
-              <p className="mt-1 text-xs leading-5 text-fg-secondary">
+              {statement && <p className="mt-2 break-words text-sm font-medium leading-5 text-fg">{statement}</p>}
+              <p className="mt-1 break-words text-xs leading-5 text-fg-secondary">
                 {change.reason ?? t('wiki.change.noReason')}
               </p>
               {change.minuteId && (
                 <WikiTrackedLink
                   href={changeSourceHref(change, minutesBase)}
                   domain="minutes"
-                  className="mt-2 inline-flex max-w-full items-center gap-1.5 text-meta font-medium text-action hover:text-action-hover"
+                  className="-mb-1 mt-1 inline-flex max-w-full items-center gap-1.5 py-1 text-meta font-medium text-action hover:text-action-hover"
                 >
                   <FileText className="h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">

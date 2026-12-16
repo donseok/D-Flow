@@ -209,7 +209,8 @@ export function WikiSearchResults({ state, query, projectId }: {
                   <BookOpen className="h-3.5 w-3.5" aria-hidden />
                   {t('wiki.pane.reading')}
                 </div>
-                <h3 className="text-base font-bold leading-6 text-fg">{selectedHit.title}</h3>
+                {/* 원문 제목에는 끊을 곳 없는 파일 이름·주소가 들어올 수 있다 — 읽기 패널 폭에서 꺾는다(2026-12-17 반응형 점검) */}
+                <h3 className="break-words text-base font-bold leading-6 text-fg">{selectedHit.title}</h3>
                 <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-fg-muted">
                   <span>{sourceLabel(selectedHit.domain)}</span>
                   {selectedHit.occurredOn && <span>{selectedHit.occurredOn}</span>}

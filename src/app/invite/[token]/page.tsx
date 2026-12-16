@@ -25,13 +25,15 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
   // 제품 이름·모노그램은 초대한 워크스페이스의 설정(branding.product_name)을 따른다 — 활성 초대에서만 실려 온다. 그 밖(만료·취소·오류)은 배포 기본 이름
   const productName = (res.ok && res.preview.productName) || BRAND.productName
 
+  // 높이는 보이는 화면(dvh) 기준, 가로로 든 폰(높이 30rem 이하)은 위아래 여백을 줄인다 — 로그인 화면과 같은 규칙(2026-12-17 반응형 점검).
+  // 제품 이름은 워크스페이스 설정 값이라 끊을 곳 없는 긴 글일 수 있다 — 제목이 카드 폭에서 꺾이게 한다
   return (
-    <div className="flex min-h-screen items-center justify-center bg-canvas px-4 py-12">
+    <div className="flex min-h-dvh items-center justify-center bg-canvas px-4 py-12 [@media(max-height:30rem)]:py-6">
       <div className="w-full max-w-md">
-        <div className="mb-6 flex flex-col items-center gap-3 text-center">
+        <div className="mb-6 flex flex-col items-center gap-3 text-center [@media(max-height:30rem)]:mb-4">
           <BrandGlyph size={48} productName={productName} />
-          <div>
-            <h1 className="text-xl font-semibold tracking-[-0.02em] text-fg">{t('invite.pageTitle').replace('{product}', () => productName)}</h1>
+          <div className="min-w-0 max-w-full">
+            <h1 className="break-words text-xl font-semibold tracking-[-0.02em] text-fg">{t('invite.pageTitle').replace('{product}', () => productName)}</h1>
             <p className="mt-1 text-sm text-fg-secondary">{t('invite.pageLead')}</p>
           </div>
         </div>

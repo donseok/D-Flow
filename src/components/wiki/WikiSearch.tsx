@@ -96,7 +96,8 @@ export function WikiSearch({ projectId, initialQuery, pageHero, adminSlot }: {
             <Sparkles className="h-3.5 w-3.5 text-action" aria-hidden />
             {t('wiki.ask.eyebrow')}
           </span>
-          <h2 id="wiki-search-title" className="text-lg font-bold tracking-tight text-fg sm:text-xl">
+          {/* 낱말 사이에서만 줄을 바꾼다 — 폰 폭에서 「궁금하세 / 요?」처럼 낱말이 갈라졌다(2026-12-17 반응형 점검) */}
+          <h2 id="wiki-search-title" className="break-words text-lg font-bold tracking-tight text-fg [word-break:keep-all] sm:text-xl">
             {t('wiki.ask.title')}
           </h2>
           <p className="min-w-0 text-[13px] leading-5 text-fg-secondary">{t('wiki.search2.idle.desc')}</p>

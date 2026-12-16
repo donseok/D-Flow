@@ -1,0 +1,28 @@
+/* 위키 주제 화면의 두 칸(본문 문서 · 신뢰 정보/열린 항목) — 화면(뷰포트) 폭이 아니라 주제 화면 자신의 폭으로 고른다(2026-12-17 반응형 점검).
+   예전에는 뷰포트 xl(1280)에서 오른쪽 340px 칸을 붙였고, 그보다 좁으면 열 정의 없는 grid 였다. 열 정의가 없으면 암묵 열(auto)이
+   본문의 최소 내용 폭(마크다운 상자의 max-w 46rem)까지 벌어져, 폰·태블릿·1024 에서 페이지가 옆으로 80~500px 밀렸다.
+   이제 기본은 minmax(0,1fr) 한 칸(넓은 표·긴 코드 줄은 본문 상자 안에서 민다)이고, 주제 화면이 60rem(본문 600px 이상) 이상일 때만
+   오른쪽 칸을 붙인다 — 오른쪽 레일(AI·인스펙터 400px)을 붙여 본문이 줄면 쌓는다.
+   이 상자 안에는 position:fixed 로 뜨는 것(팝오버·바)이 없다 — container 가 fixed 의 기준 상자가 되는 함정(브리프 PITFALL)에 걸리지 않는다.
+   확인 대화(window.confirm)·알림(토스트)은 이 상자 밖에서 뜬다. */
+.layout {
+  container: wiki-topic / inline-size;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 1.25rem;
+}
+
+@container wiki-topic (min-width: 60rem) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr) 340px;
+  }
+  /* 넓은 배치에서만 오른쪽 칸이 도구 줄 바로 아래(--frame-sticky-top, D54)에 붙는다 — 쌓였을 때 붙으면 본문을 덮는다 */
+  .aside {
+    position: sticky;
+    top: var(--frame-sticky-top);
+  }
+}

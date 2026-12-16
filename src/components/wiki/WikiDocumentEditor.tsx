@@ -405,7 +405,9 @@ export function WikiDocumentEditor({
         </label>
         {/* 항상 노출한다 — 유형을 고른 뒤 한 줄이라도 쓰면 템플릿에 닿을 길이 없어져
             목차가 중요한 런북·결정 기록에서 구조를 손으로 다시 짜게 된다. */}
-        <button type="button" onClick={applyTemplate} className="btn btn-ghost h-9 px-3 text-xs">
+        {/* 이 단추의 글은 길다(「선택한 유형의 템플릿을 아래에 붙이기」) — .btn 은 한 줄로 묶으므로 320px 폰에서 카드 폭과 20px 남짓밖에
+            차이 나지 않고, 글자를 키우면(접근성 확대) 카드 밖으로 나간다. 모자랄 때만 낱말 사이에서 접는다(2026-12-17 반응형 점검). 넓으면 그대로 한 줄이다 */}
+        <button type="button" onClick={applyTemplate} className="btn btn-ghost h-auto min-h-9 max-w-full whitespace-normal px-3 py-1.5 text-xs [word-break:keep-all]">
           <FilePlus2 className="h-3.5 w-3.5" aria-hidden />
           {t(bodyMd.trim() && !untouchedTemplate
             ? 'wiki.document.appendTemplate'

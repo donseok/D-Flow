@@ -83,9 +83,10 @@ export default function Login() {
       </div>
 
       {/* ── 로그인 폼 ────────────────────────────────────── */}
-      <div className="flex flex-1 items-center justify-center px-6 py-10">
+      {/* 가로로 든 폰(높이 30rem 이하)은 위아래 여백을 줄여 입력 칸과 로그인 버튼이 한 화면에 더 들어오게 한다 — 화면 키보드가 아래 절반을 덮는다(2026-12-17 반응형 점검) */}
+      <div className="flex flex-1 items-center justify-center px-6 py-10 [@media(max-height:30rem)]:py-6">
         <div className="w-full max-w-sm">
-          <div className="mb-7 flex flex-col items-start gap-3">
+          <div className="mb-7 flex flex-col items-start gap-3 [@media(max-height:30rem)]:mb-5">
             <span className="lg:hidden"><BrandMark productName={BRAND.productName} size={36} workspaceId={null} hasMark={false} withWordmark /></span>
             <p className="text-body text-fg-secondary lg:hidden">{BRAND.tagline}</p>
             <h1 className="text-title">{t('login.submit')}</h1>
