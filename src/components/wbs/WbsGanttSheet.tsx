@@ -35,7 +35,8 @@ import { WbsBulkEditDialog } from './WbsBulkEditDialog'
 import { GanttImpactConfirmDialog } from './GanttImpactConfirmDialog'
 import { StageLabelsProvider } from './StageLabelsProvider'
 import type { StageLabels } from '@/lib/settings/defs/project'
-import { WbsProgressLens } from './WbsProgressLens'
+import { ProgressLensOverlay } from './WbsProgressLens'
+import { useProgressLens } from './useProgressLens'
 import { WbsFontSizeControl } from './WbsFontSizeControl'
 import { useWbsFontScale } from './useWbsFontScale'
 import { ReportModal } from '@/components/report/ReportModal'
@@ -370,11 +371,6 @@ export function WbsGanttSheet({
   }, [])
   // 이정표 기준선 — 열 숨김과 같은 일시적 화면 상태. 매 진입 기본값은 켜짐이며 계정에 저장하지 않는다.
   const [showMilestones, setShowMilestones] = useState(true)
-  // 진척 돋보기는 사용자가 켰을 때만 행 hover/focus를 따라간다. 객체 대신 id만 저장해
-  // router.refresh 이후에도 itemById의 최신 롤업 값을 확대 카드에 표시한다.
-  const [progressLensEnabled, setProgressLensEnabled] = useState(false)
-  const [progressLensPreviewId, setProgressLensPreviewId] = useState<string | null>(null)
-  const [progressLensPinnedId, setProgressLensPinnedId] = useState<string | null>(null)
   // 완료 숨김 — 계정 전역 저장(UiPrefs.wbsHideDone). 접힘(user_wbs_state)과 달리 프로젝트 무관.
   const [hideDone, setHideDone] = useState(initialHideDone)
   // 모바일 툴바 접힘 — 좁은 화면에서 컨트롤이 3줄을 차지해 표를 가리므로 기본 접힘.
@@ -581,41 +577,6 @@ export function WbsGanttSheet({
     el.focus({ preventScroll: true })
   }, [flashId])
 
-  // 전체화면 팝업: Escape 로 닫기 + 배경 스크롤 잠금.
-  useEffect(() => {
-    if (!fullscreen) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      // 확대 카드 선택과 내부 패널/편집이 열려 있으면 첫 Esc를 해당 UI에 양보한다.
-      if (
-        (progressLensEnabled && (progressLensPinnedId || progressLensPreviewId))
-        || (selectedId && (!aiRail || aiRail.occupant === 'inspector'))
-        || reportOpen
-        || addPhase !== null
-        || edit
-        || aiOpen   // 전체 화면 안에서 연 AI — 첫 Esc 는 AI 를 닫는다(AA3)
-      ) return
-      setFullscreen(false)
-    }
-    document.addEventListener('keydown', onKey)
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      document.body.style.overflow = ''
-    }
-  }, [
-    addPhase,
-    aiOpen,
-    aiRail,
-    edit,
-    fullscreen,
-    progressLensEnabled,
-    progressLensPinnedId,
-    progressLensPreviewId,
-    reportOpen,
-    selectedId,
-  ])
-
   const toggle = (id: string) => {
     if (forcedOpen.has(id)) {
       // focus 로 임시 펼친 노드를 접는 경우 — 임시 펼침만 걷어낸다. 저장된 접힘(collapsed)에
@@ -774,6 +735,29 @@ export function WbsGanttSheet({
   )
   const itemById = useMemo(() => new Map(allFlatItems.map(item => [item.id, item])), [allFlatItems])
 
+  // 상세 패널·보고서·작업 추가·셀 편집이 열려 있는가 — 첫 Esc 는 그 UI 의 것이다(돋보기도 전체화면도 양보한다)
+  const innerUiOpen = (selectedId !== null && (!aiRail || aiRail.occupant === 'inspector')) || reportOpen || addPhase !== null || edit !== null
+  // 진척 돋보기 — 위임·승인 화면과 같은 상태·카드를 쓴다(useProgressLens·ProgressLensOverlay)
+  const lens = useProgressLens({ items: itemById, holdEscape: innerUiOpen })
+
+  // 전체화면 팝업: Escape 로 닫기 + 배경 스크롤 잠금.
+  useEffect(() => {
+    if (!fullscreen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      // 확대 카드 선택과 내부 패널/편집이 열려 있으면 첫 Esc를 해당 UI에 양보한다.
+      // aiOpen: 전체 화면 안에서 연 AI — 첫 Esc 는 AI 를 닫는다(AA3)
+      if (lens.selecting || innerUiOpen || aiOpen) return
+      setFullscreen(false)
+    }
+    document.addEventListener('keydown', onKey)
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.body.style.overflow = ''
+    }
+  }, [aiOpen, fullscreen, innerUiOpen, lens.selecting])
+
   // 간트 바 드래그 및 선후행 영향 검토 상태 (D6-§8-gantt, Q08)
   // 리스너는 드래그 상태와 분리한다. state 를 의존성에 넣으면 픽셀마다 끊겨 mouseup 을 놓친다.
   type BarDrag = {
@@ -859,19 +843,6 @@ export function WbsGanttSheet({
       setIsSavingImpact(false)
     }
   }
-  const progressLensPathById = useMemo(() => {
-    const paths = new Map<string, string[]>()
-    const walk = (nodes: ComputedItem[], parents: string[]) => {
-      nodes.forEach(node => {
-        paths.set(node.id, parents)
-        walk(node.children, [...parents, node.name])
-      })
-    }
-    walk(items, [])
-    return paths
-  }, [items])
-  const progressLensActiveId = progressLensPinnedId ?? progressLensPreviewId
-  const progressLensItem = progressLensActiveId ? itemById.get(progressLensActiveId) ?? null : null
   const rowIndex = useMemo(() => new Map(flatRows.map((item, index) => [item.id, index])), [flatRows])
 
   /* ── 키보드 이동(개정 §5.9.2) — 보이는 행·열만 모델에 넣는다(접힘·완료 숨김·검색·열 숨김이 그대로 반영된다).
@@ -894,89 +865,6 @@ export function WbsGanttSheet({
   // 편집기가 닫힌 뒤 포커스가 갈 칸 — Enter 는 아래, Tab 은 옆, Esc 는 제자리. 편집기가 DOM 에서 빠진 다음(레이아웃 효과)에 옮긴다
   const pendingFocusRef = useRef<GridCoord | null>(null)
 
-  const clearProgressLensSelection = () => {
-    setProgressLensPreviewId(null)
-    setProgressLensPinnedId(null)
-  }
-  // 돋보기 창 드래그 이동(2026-08-21 피드백) — 기본은 하단 중앙 고정이지만 그립을 잡아
-  // 옮길 수 있다. 위치는 세션 한정이며 돋보기를 끄면 기본 위치로 돌아온다.
-  const [lensOffset, setLensOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 })
-  const lensDragRef = useRef<{ startX: number; startY: number; baseX: number; baseY: number } | null>(null)
-  const lensDragHandleProps = {
-    onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
-      e.preventDefault()
-      if (e.pointerId != null) e.currentTarget.setPointerCapture?.(e.pointerId)
-      lensDragRef.current = { startX: e.clientX, startY: e.clientY, baseX: lensOffset.x, baseY: lensOffset.y }
-    },
-    onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
-      const d = lensDragRef.current
-      if (!d) return
-      setLensOffset({ x: d.baseX + e.clientX - d.startX, y: d.baseY + e.clientY - d.startY })
-    },
-    onPointerUp: () => {
-      lensDragRef.current = null
-    },
-  }
-  const toggleProgressLens = () => {
-    if (progressLensEnabled) {
-      clearProgressLensSelection()
-      setProgressLensEnabled(false)
-      setLensOffset({ x: 0, y: 0 })
-      lensDragRef.current = null
-      return
-    }
-    setProgressLensEnabled(true)
-  }
-  const previewProgressLens = (id: string) => {
-    if (!progressLensEnabled || progressLensPinnedId) return
-    setProgressLensPreviewId(id)
-  }
-  const toggleProgressLensPin = () => {
-    if (progressLensPinnedId) {
-      setProgressLensPinnedId(null)
-      return
-    }
-    if (progressLensPreviewId) setProgressLensPinnedId(progressLensPreviewId)
-  }
-
-  // 삭제·재임포트로 선택 id가 사라지면 오래된 카드가 남지 않게 정리한다.
-  useEffect(() => {
-    if (progressLensPreviewId && !itemById.has(progressLensPreviewId)) {
-      setProgressLensPreviewId(null)
-    }
-    if (progressLensPinnedId && !itemById.has(progressLensPinnedId)) {
-      setProgressLensPinnedId(null)
-    }
-  }, [itemById, progressLensPinnedId, progressLensPreviewId])
-
-  // 상세/보고서/추가/인라인 편집의 Esc를 가로채지 않는다. 그 외에는 선택만 지우고
-  // 돋보기 모드는 유지해 사용자가 곧바로 다른 행을 탐색할 수 있게 한다.
-  useEffect(() => {
-    if (!progressLensEnabled || (!progressLensPreviewId && !progressLensPinnedId)) return
-    const onKey = (e: KeyboardEvent) => {
-      if (
-        e.key !== 'Escape'
-        || (selectedId && (!aiRail || aiRail.occupant === 'inspector'))
-        || reportOpen
-        || addPhase !== null
-        || edit
-      ) return
-      e.preventDefault()
-      setProgressLensPreviewId(null)
-      setProgressLensPinnedId(null)
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [
-    addPhase,
-    aiRail,
-    edit,
-    progressLensEnabled,
-    progressLensPinnedId,
-    progressLensPreviewId,
-    reportOpen,
-    selectedId,
-  ])
 
   // 레벨 N 펼치기(MS Project 개요 수준) — 종전 전체 접기/펼치기의 일반화.
   // 레벨 1 = 루트만(종전 전체 접기), 최대 레벨 = 전부 펼침(종전 전체 펼치기).
@@ -1569,7 +1457,7 @@ export function WbsGanttSheet({
       else if (e.key === 'Enter' && at.col === 'name') {
         // 작업명은 셀에서 고치지 않는다 — 이름 버튼과 같은 동작(상세 패널)
         e.preventDefault()
-        clearProgressLensSelection()
+        lens.clear()
         selectRow(at.rowId)
       }
       return
@@ -1789,11 +1677,11 @@ export function WbsGanttSheet({
         <button
           type="button"
           data-wbs-progress-lens-toggle
-          onClick={toggleProgressLens}
-          aria-pressed={progressLensEnabled}
+          onClick={lens.toggle}
+          aria-pressed={lens.enabled}
           title={t('wbs.progressLensTitle')}
           className={`btn h-9 px-3 text-xs ${
-            progressLensEnabled ? 'border border-border-focus bg-action-soft text-action' : 'btn-ghost'
+            lens.enabled ? 'border border-border-focus bg-action-soft text-action' : 'btn-ghost'
           }`}
         >
           <Icon name="search" className="h-3.5 w-3.5" />
@@ -1902,7 +1790,7 @@ export function WbsGanttSheet({
         data-wbs-scroll-region
         onScroll={e => e.currentTarget.style.setProperty('--wbs-scroll-x', `${e.currentTarget.scrollLeft}px`)}
         className={`card w-full max-w-full overflow-auto ${
-          progressLensEnabled ? 'scroll-pb-96 lg:scroll-pb-52' : ''
+          lens.enabled ? 'scroll-pb-96 lg:scroll-pb-52' : ''
         } ${fullscreen ? '' : 'min-h-0 flex-1'}`}
         style={{
           ...wbsFontScaleVariables(fontScale.scale),
@@ -1911,8 +1799,8 @@ export function WbsGanttSheet({
       >
         <div
           data-wbs-scroll-content
-          data-lens-clearance={progressLensEnabled ? 'true' : undefined}
-          className={`relative ${progressLensEnabled ? 'pb-96 lg:pb-52' : ''}`}
+          data-lens-clearance={lens.enabled ? 'true' : undefined}
+          className={`relative ${lens.enabled ? 'pb-96 lg:pb-52' : ''}`}
           style={{ width: LEFT_W + ganttW }}
         >
           {/* 배경 격자 + 주말/공휴일 (행 뒤) */}
@@ -2128,7 +2016,7 @@ export function WbsGanttSheet({
                     : 'bg-surface'
             // focus 플래시는 hover 와 같은 틴트(bg-action-soft) + 좌측 브랜드 악센트 바로 강조 —
             // 악센트가 있어야 커서가 우연히 올라간 행(hover)과 도착 행이 구분된다.
-            const progressLensActive = progressLensActiveId === n.id
+            const progressLensActive = lens.activeId === n.id
             const cellBg = `${
               isFlash || progressLensActive ? 'bg-action-soft' : rowBg
             } group-hover:bg-action-soft`
@@ -2169,15 +2057,7 @@ export function WbsGanttSheet({
                 tabIndex={isFlash ? -1 : undefined}
                 className={`group relative z-10 box-border flex h-[var(--wbs-row-h)] w-max outline-none ${isDim ? 'opacity-50' : ''}`}
                 style={{ fontSize: 'var(--wbs-cell-font, 12px)' }}
-                onMouseEnter={() => previewProgressLens(n.id)}
-                onFocusCapture={() => previewProgressLens(n.id)}
-                onClick={e => {
-                  if (!progressLensEnabled) return
-                  const target = e.target as HTMLElement
-                  if (target.closest('button,input,select,textarea,a,[role="button"],[data-wbs-editable]')) return
-                  setProgressLensPreviewId(n.id)
-                  setProgressLensPinnedId(current => (current === n.id ? null : n.id))
-                }}
+                {...lens.rowProps(n.id)}
               >
                 {/* 1단계 가로 구분선 — 동결 열(z 20~)까지 덮도록 z-30, 행 전폭(시트+간트).
                     "~까지" 개념이라 끝나는 1단계 그룹(윗쪽)의 스트립 색을 그대로 쓴다.
@@ -2268,7 +2148,7 @@ export function WbsGanttSheet({
                       tabIndex={-1}
                       data-wbs-open-detail={n.id}
                       onClick={() => {
-                        clearProgressLensSelection()
+                        lens.clear()
                         toggleDetail(n.id)
                       }}
                       className={`truncate text-left ${nameWeight} ${isCritical ? 'font-semibold text-critical' : ''} hover:text-action hover:underline`}
@@ -2672,24 +2552,14 @@ export function WbsGanttSheet({
         </div>
       </div>
 
-      {progressLensEnabled && (
-        <div
-          data-wbs-progress-lens-wrap
-          className={`pointer-events-none fixed inset-x-3 z-[45] flex justify-center sm:inset-x-6 ${bulkSelection.size > 0 ? 'bottom-36' : 'bottom-4'}`}
-          style={{ transform: `translate(${lensOffset.x}px, ${lensOffset.y}px)` }}
-        >
-          <WbsProgressLens
-            item={progressLensItem}
-            number={progressLensItem ? outlineNumbers.get(progressLensItem.id) : undefined}
-            shown={progressLensItem ? schedules.get(progressLensItem.id) : undefined}
-            parentPath={progressLensActiveId ? progressLensPathById.get(progressLensActiveId) ?? [] : []}
-            pinned={!!progressLensPinnedId}
-            onTogglePin={toggleProgressLensPin}
-            levelLabels={levelLabels}
-            dragHandleProps={lensDragHandleProps}
-          />
-        </div>
-      )}
+      <ProgressLensOverlay
+        lens={lens}
+        itemById={itemById}
+        numbers={outlineNumbers}
+        schedules={schedules}
+        levelLabels={levelLabels}
+        raised={bulkSelection.size > 0}
+      />
 
       {/* ── 범례 — 컴팩트(세로 폰·가로 폰)에선 표 공간 확보 위해 렌더하지 않음 ── */}
       {!compact && (

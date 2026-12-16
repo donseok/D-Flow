@@ -19,14 +19,14 @@ vi.mock('@/components/providers/LocaleProvider', async () => {
   const ko = (k: string) => t(k as Parameters<typeof t>[0])   // 렌더마다 같은 함수(effect 의존성 안정)
   return { useLocale: () => ({ t: ko }) }
 })
-import { DelegationTable } from '@/components/agent-hub/DelegationTable'
+import { TableHarness } from '../helpers/delegationTable'
 import { HUB_SAVE_DEBOUNCE_MS } from '@/components/agent-hub/usePendingDelegations'
 import type { HubPresencePeer } from '@/lib/domain/hubPresence'
 import { editSessionStore } from '@/lib/sync/editSession'
 
 const NOW = Date.parse('2026-09-14T09:00:00Z')
 const row = (over: Partial<HubRow>): HubRow => ({
-  itemId: 'x', code: 'X', name: 'x', depth: 0, parentId: null, isLeaf: true, milestone: false, assigneeName: null, assigneeMine: false,
+  itemId: 'x', code: 'X', name: 'x', depth: 0, parentId: null, sortOrder: 0, isLeaf: true, milestone: false, done: false, assigneeName: null, assigneeMine: false,
   canManage: false, canApprove: false,
   delegated: false, devWorkflow: false, stage: null, stageLocked: false, order: null, prompt: null, canToggle: false, waitReason: null, ...over,
 })
@@ -49,9 +49,9 @@ beforeEach(() => {
 })
 afterEach(() => { act(() => root.unmount()); host.remove(); vi.useRealTimers() })
 
-const render = (over: Partial<Parameters<typeof DelegationTable>[0]> = {}) => {
+const render = (over: Partial<Parameters<typeof TableHarness>[0]> = {}) => {
   const onChanged = vi.fn(async () => {}), onHub = vi.fn()
-  act(() => root.render(<DelegationTable rows={ROWS} projectId="p1" isAdmin={false} filter="all" onFilter={() => {}} nowMs={NOW} onHub={onHub} onChanged={onChanged} {...over} />))
+  act(() => root.render(<TableHarness rows={ROWS} projectId="p1" isAdmin={false} filter="all" onFilter={() => {}} nowMs={NOW} onHub={onHub} onChanged={onChanged} {...over} />))
   return { onChanged, onHub }
 }
 const toggle = (id: string) => host.querySelector(`[data-hub-row="${id}"] input[data-hub-toggle]`) as HTMLInputElement
@@ -647,14 +647,14 @@ describe('DelegationTable — 동시 편집 협업(프레즌스·충돌 비교·
   it('프롬프트 편집 중 다른 사용자가 저장해 rows 가 바뀌어도 내 초안은 유지되고 원격 변경 경고 + SyncStatus 충돌이 뜬다', async () => {
     const baseRows = ROWS.map(r => (r.itemId === 'a1' ? { ...r, prompt: '원래 지시' } : r))
     const onHub = vi.fn(), onChanged = vi.fn(async () => {})
-    act(() => root.render(<DelegationTable rows={baseRows} projectId="p1" isAdmin={false} filter="all" onFilter={() => {}} nowMs={NOW} onHub={onHub} onChanged={onChanged} />))
+    act(() => root.render(<TableHarness rows={baseRows} projectId="p1" isAdmin={false} filter="all" onFilter={() => {}} nowMs={NOW} onHub={onHub} onChanged={onChanged} />))
     await click(host.querySelector('[data-hub-row="a1"] [data-hub-prompt-edit]') as HTMLButtonElement)
     await typePrompt('내가 쓰던 초안')
     expect(editSessionStore.getSummary().editingCount).toBe(1)
 
     // 다른 사용자가 저장 → 실시간 재조회로 rows 만 갱신됨
     const updatedRows = ROWS.map(r => (r.itemId === 'a1' ? { ...r, prompt: '남이 바꾼 지시' } : r))
-    act(() => root.render(<DelegationTable rows={updatedRows} projectId="p1" isAdmin={false} filter="all" onFilter={() => {}} nowMs={NOW} onHub={onHub} onChanged={onChanged} />))
+    act(() => root.render(<TableHarness rows={updatedRows} projectId="p1" isAdmin={false} filter="all" onFilter={() => {}} nowMs={NOW} onHub={onHub} onChanged={onChanged} />))
 
     const ta = host.querySelector('[data-hub-row-extra="a1"] textarea') as HTMLTextAreaElement
     expect(ta.value).toBe('내가 쓰던 초안')

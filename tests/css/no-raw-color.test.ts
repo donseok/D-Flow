@@ -29,7 +29,7 @@ export const ALLOW: Record<string, Counts & { why: string }> = {
   'src/components/minutes/MinuteBlockPopover.tsx': { z: 2, why: '회의록 화면 내부 층 — SP5(화면 소유)' },
   'src/components/minutes/MinuteSelectionBubble.tsx': { z: 1, why: '회의록 화면 내부 층 — SP5(화면 소유)' },
   'src/components/ui/DayPopover.tsx': { z: 2, why: '날짜 팝오버 내부 층 — 화면 소유 SP(UI-5)' },
-  'src/components/wbs/WbsGanttSheet.tsx': { z: 3, why: '작업 계획의 z 셋 — z-[25] 는 행 relative z-10 안, z-[45](진척 렌즈 fixed)·z-[60](툴바 토글)은 문서 층에서 셸(70) 아래로 경쟁하는 전역 층(U1b 리뷰 R2 P3) — UI-2b/SPU2 가 토큰으로(전체 화면 +1 은 UI-2b 과제 30 이 FAB 를 --z-rail 로 내리며 뺐다)' },
+  'src/components/wbs/WbsGanttSheet.tsx': { z: 2, why: '작업 계획의 z 둘 — z-[25] 는 행 relative z-10 안, z-[60](툴바 토글)은 문서 층에서 셸(70) 아래로 경쟁하는 전역 층(U1b 리뷰 R2 P3) — UI-2b/SPU2 가 토큰으로(전체 화면 +1 은 UI-2b 과제 30 이 FAB 를 --z-rail 로 내리며 뺐다)' },
   'src/lib/domain/issues.ts': { palette: 1, why: '이슈 도메인 색 표 — SP5b(상태 정의 파생)' },
 }
 

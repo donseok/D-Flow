@@ -12,14 +12,25 @@
 // 좌우 스크롤 상자에 높이를 줘 세로 sticky 머리글이 실제로 붙게 했고, 왼쪽 두세 열을 고정한다.
 // 상태 변형(hover·열림 여부로 display 를 바꾸는) 유틸은 쓰지 않는다 — globals.css 끝의 반응형
 // 안전망이 named layer 를 이겨 조용히 죽는다(CLAUDE.md). 조정 버튼은 상시 노출이다.
+//
+// 보기 도구(2026-12-16): 번호·열 숨김·돋보기·완료 숨김·글자 크기·전체 화면은 작업 계획과 같은 부품·같은 저장 값을 쓴다.
+// 저장 대기 표시는 도구 줄이 아니라 표 아래에 둔다 — 체크할 때마다 도구 줄이 접히면 표가 밀려 다음 체크가 엉뚱한 줄에 떨어진다.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronRight, Pencil } from 'lucide-react'
+import { ChevronRight, Hash, ListChecks, Maximize2, Minimize2, Pencil } from 'lucide-react'
 import type { AgentHub, HubRow } from '@/lib/domain/agentHub'
+import { hideDoneRows } from '@/lib/domain/hubRows'
 import { ageLabel } from '@/lib/domain/seatmap'
 import { useStageLabel } from '@/components/wbs/StageLabelsProvider'
 import { updateAgentPrompt } from '@/app/actions/wbsSpec'
 import { applyHubDelegations, runHubProcessOp, type HubDelegationsResult, type HubProcessOp, type WbsStageCode } from '@/app/actions/agentHub'
 import { PendingSaveChip } from '@/components/wbs/PendingSaveChip'
+import { WbsFontSizeControl } from '@/components/wbs/WbsFontSizeControl'
+import { useWbsFontScale } from '@/components/wbs/useWbsFontScale'
+import type { ProgressLens } from '@/components/wbs/useProgressLens'
+import { Icon } from '@/components/ui/Icon'
+import { hubFontScaleVariables } from '@/lib/wbsFontScale'
+import { queueUiPref } from '@/lib/prefs/debouncedSave'
+import { useRoomyViewport } from '@/lib/hooks/useCompactViewport'
 import { PresenceStrip } from '@/components/app/PresenceStrip'
 import { ConflictResolver, type ConflictField } from '@/components/ui/ConflictResolver'
 import { HUB_ROW_PEERS_MAX, type HubActivityKind, type HubOnlineUser, type HubPresencePeer } from '@/lib/domain/hubPresence'
@@ -36,7 +47,9 @@ import s from './delegationTable.module.css'
 export type HubFilter = 'mine' | 'all'
 
 type Props = {
-  rows: HubRow[]
+  rows: readonly HubRow[]
+  /** 항목 id → 개요 번호(작업 계획의 번호 열과 같은 값) */
+  numbers: ReadonlyMap<string, string>
   projectId: string
   isAdmin: boolean
   filter: HubFilter
@@ -55,6 +68,16 @@ type Props = {
   rowPeers?: ReadonlyMap<string, HubPresencePeer[]>
   /** 내가 현재 편집 중인 행·활동을 상위 프레즌스 훅으로 전달한다. */
   onActivityChange?: (activity: { itemId: string; activity: HubActivityKind } | null) => void
+  /** 계정에 남은 보기 값 — 작업 계획의 번호 열·완료 숨김과 같은 값이다 */
+  initialOutline: boolean
+  initialHideDone: boolean
+  /** 진척 돋보기 — 상태는 화면이 쥔다(카드와 전체 화면의 Esc 가 같이 본다) */
+  lens: ProgressLens
+  /** 돋보기를 쓸 수 없는 이유 — 있으면 단추를 잠그고 이유를 툴팁으로 보인다 */
+  lensBlocked: string | null
+  /** 전체 화면은 승인 대기까지 덮으므로 화면이 연다 */
+  fullscreen: boolean
+  onFullscreen: () => void
 }
 
 type NoteKind = 'reject' | 'rework'
@@ -89,6 +112,7 @@ const OPS_BY_STATUS: Readonly<Record<string, readonly OpButton[]>> = {
  */
 const COLS = [
   { key: 'check', label: 'agentHub.col.check', w: 44, min: 38 },
+  { key: 'outline', label: 'wbs.colOutline', w: 84, min: 52 },
   { key: 'code', label: 'agentHub.col.code', w: 126, min: 80 },
   { key: 'name', label: 'agentHub.col.name', w: 296, min: 140 },
   { key: 'owner', label: 'agentHub.col.owner', w: 88, min: 60 },
@@ -100,6 +124,10 @@ const COLS = [
 /** WBS(WbsGanttSheet) 와 같은 1단계(루트) 색 스트립 팔레트 — 루트 순서대로 순환(rootIdx % 길이). */
 const L1_BAND = ['#3b82f6', '#14b8a6', '#8b5cf6', '#f59e0b', '#f43f5e', '#22c55e', '#06b6d4', '#64748b'] as const
 type ColKey = (typeof COLS)[number]['key']
+/** 「열 숨김」이 접는 열 — 맡기고 승인하는 데 쓰는 열(위임·코드·작업·단계·상태·조정)은 늘 남는다 */
+const HIDEABLE: ReadonlySet<ColKey> = new Set<ColKey>(['owner', 'reason', 'agent'])
+/** 글자를 키우면 같은 비율로 넓히는 열 — 번호·단추·선택은 잘리면 뜻이 달라진다. 나머지 열은 말줄임과 툴팁이 있다 */
+const WIDENED: ReadonlySet<ColKey> = new Set<ColKey>(['outline', 'state', 'reason', 'ops'])
 const COL_W = Object.fromEntries(COLS.map(c => [c.key, c.w])) as Record<ColKey, number>
 const COL_MIN = Object.fromEntries(COLS.map(c => [c.key, c.min])) as Record<ColKey, number>
 /** 열 너비는 이 브라우저에만 남는다 — 읽기·쓰기 모두 try/catch(사생활 보호 창·차단된 사이트 데이터). */
@@ -115,12 +143,13 @@ const cls = (...xs: (string | false | null | undefined)[]) => xs.filter(Boolean)
  * canToggle(리프·마일스톤 아님·관리자 또는 담당자 본인)로 미리 거른다 — 서버 가드
  * (requireDelegationRight)와 같은 규칙이라 묶음에 거부당할 항목이 실리지 않는다.
  * 관리자는 모든 리프가 canToggle 이라 종전과 같고, 멤버는 자기 담당 리프만 한 번에 켠다.
+ * 완료 숨김으로 감춘 리프(hidden)는 뺀다 — 화면에 없는 끝난 작업이 묶음 체크로 다시 맡겨지면 안 된다.
  */
-function leafDescendants(rows: HubRow[]): Map<string, string[]> {
+function leafDescendants(rows: readonly HubRow[], hidden: ReadonlySet<string> | undefined): Map<string, string[]> {
   const parentOf = new Map(rows.map(r => [r.itemId, r.parentId]))
   const out = new Map<string, string[]>()
   for (const r of rows) {
-    if (!r.canToggle) continue
+    if (!r.canToggle || hidden?.has(r.itemId)) continue
     let p = r.parentId
     while (p) { const l = out.get(p); if (l) l.push(r.itemId); else out.set(p, [r.itemId]); p = parentOf.get(p) ?? null }
   }
@@ -140,7 +169,19 @@ function ParentCheckbox({ state, count, onClick }: { state: 'all' | 'some' | 'no
   )
 }
 
-export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, nowMs, onHub, onChanged, onSelect, online, meId, rowPeers, onActivityChange }: Props) {
+/** 보기 도구의 그림 단추 — 작업 계획 도구 줄과 같은 모양. label 은 넓은 화면에서만 준다 */
+function IconTool({ on, icon, label, children, ...rest }: { on: boolean; icon: React.ReactNode; label: string | null } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button type="button" {...rest} className={`btn h-9 px-3 text-xs ${on ? 'border border-border-focus bg-action-soft text-action' : 'btn-ghost'}`}>
+      {icon}{label !== null && <span data-btn-label>{label}</span>}{children}
+    </button>
+  )
+}
+
+export function DelegationTable({
+  rows, numbers, projectId, isAdmin, filter, onFilter, nowMs, onHub, onChanged, onSelect, online, meId, rowPeers, onActivityChange,
+  initialOutline, initialHideDone, lens, lensBlocked, fullscreen, onFullscreen,
+}: Props) {
   const { t } = useLocale()
   const stageName = useStageLabel()   // 프로젝트의 단계 이름(SP5b W2) — 없는 칸은 사전의 기본 이름
   /** null → 미착수, 모르는 코드 → 코드 그대로(표시 = 로깅 — 감추면 "단계 없음"으로 위장한다). */
@@ -171,9 +212,16 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
   const [freeze, setFreeze] = useState<1 | 2>(1)
   const [dense, setDense] = useState(false)
   const [onlyWait, setOnlyWait] = useState(false)
+  // 작업 계획과 같은 보기 도구 — 번호·완료 숨김은 계정에, 글자 크기는 이 브라우저에 같은 값으로 남는다. 열 숨김은 남기지 않는다.
+  const [outline, setOutline] = useState(initialOutline)
+  const [hideDone, setHideDone] = useState(initialHideDone)
+  const [colsHidden, setColsHidden] = useState(false)
+  const font = useWbsFontScale()
+  const roomy = useRoomyViewport()
+  /** 도구의 글자 이름 — 작업 계획처럼 폭 1600px 이상에서만 붙인다 */
+  const labelOf = (key: DictKey) => (roomy ? t(key) : null)
 
   const byId = useMemo(() => new Map(rows.map(r => [r.itemId, r])), [rows])
-  const leaves = useMemo(() => leafDescendants(rows), [rows])
   const serverValues = useMemo(() => new Map(rows.filter(r => r.isLeaf).map(r => [r.itemId, r.delegated] as const)), [rows])
   // 편집 중인 프롬프트의 원격 변경 여부 — 다른 사용자가 먼저 저장해 rows 가 갱신돼도 내 초안(draft)은 덮지 않고 알린다.
   const editingRow = editing ? byId.get(editing) ?? null : null
@@ -293,9 +341,18 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
     onActivityChange?.(activeItemId && activeKind ? { itemId: activeItemId, activity: activeKind } : null)
   }, [activeItemId, activeKind, onActivityChange])
 
+  // 완료 숨김 — 쓰던 글·확인 줄·저장 전 체크·실패·경고가 걸린 줄은 끝난 작업이어도 감추지 않는다.
+  const noteItemId = noteOp?.itemId ?? null, confirmItemId = confirmOp?.itemId ?? null
+  const done = useMemo(() => {
+    if (!hideDone) return null
+    const touched = [editing, noteItemId, confirmItemId].filter((id): id is string => id !== null)
+    return hideDoneRows(rows, new Set([...touched, ...pend.pending.keys(), ...rowErr.keys(), ...rowWarn.keys()]))
+  }, [hideDone, rows, editing, noteItemId, confirmItemId, pend.pending, rowErr, rowWarn])
+  const leaves = useMemo(() => leafDescendants(rows, done?.hiddenIds), [rows, done])
+
   // 표시 행: mine 이면 내 담당 리프 + 내가 서브트리 관리자인 리프(트랙 B), 「승인 대기만」이면 WAIT 리프,
-  // 그리고 그 조상만. 접힌 부모의 자손은 숨긴다.
-  const visible = useMemo(() => {
+  // 그리고 그 조상만. 접힌 부모의 자손은 숨긴다. hiddenHere 는 이 보기에서 완료 숨김이 감춘 줄 수(접힘과 무관 — 작업 계획과 같다).
+  const { visible, hiddenHere } = useMemo(() => {
     let keep: Set<string> | null = null
     if (filter === 'mine' || onlyWait) {
       keep = new Set()
@@ -308,15 +365,17 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
       }
     }
     const out: HubRow[] = []
+    let gone = 0
     for (const r of rows) {
       if (keep && !keep.has(r.itemId)) continue
+      if (done?.hiddenIds.has(r.itemId)) { gone++; continue }
       let hidden = false
       let p = r.parentId
       while (p) { if (folded.has(p)) { hidden = true; break } p = byId.get(p)?.parentId ?? null }
       if (!hidden) out.push(r)
     }
-    return out
-  }, [rows, filter, onlyWait, folded, byId])
+    return { visible: out, hiddenHere: gone }
+  }, [rows, filter, onlyWait, folded, byId, done])
 
   const waitCount = useMemo(() => rows.filter(r => r.order?.state === 'WAIT').length, [rows])
 
@@ -357,6 +416,10 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
   const bump = (key: ColKey, px: number, persist: boolean) =>
     applyW({ ...wRef.current, [key]: Math.max(COL_MIN[key], Math.round(px)) }, persist)
 
+  // 저장하는 폭은 글자 100% 기준이고, 화면에는 글자 크기를 곱해 그린다 — 키웠다 되돌려도 정해 둔 폭으로 돌아온다.
+  const zoomOf = (key: ColKey) => (WIDENED.has(key) ? font.scale / 100 : 1)
+  const shownW = (key: ColKey) => Math.round(colW[key] * zoomOf(key))
+
   const drag = useRef<{ key: ColKey; x: number; w: number } | null>(null)
 
   const onHandleDown = (key: ColKey) => (e: React.PointerEvent<HTMLButtonElement>) => {
@@ -368,7 +431,7 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
   const onHandleMove = (e: React.PointerEvent<HTMLButtonElement>) => {
     const d = drag.current
     if (!d) return
-    bump(d.key, d.w + e.clientX - d.x, false)
+    bump(d.key, d.w + (e.clientX - d.x) / zoomOf(d.key), false)
   }
   const onHandleUp = () => {
     if (!drag.current) return
@@ -578,33 +641,50 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
       className={`btn h-9 px-3 text-xs ${on ? 'border border-border-focus bg-action-soft text-action' : 'btn-ghost'}`}>{label}</button>
   )
 
+  const toggleOutline = () => { const next = !outline; setOutline(next); queueUiPref({ wbsOutline: next }) }
+  const toggleHideDone = () => { const next = !hideDone; setHideDone(next); queueUiPref({ wbsHideDone: next }) }
+
   // 고정 열 판정 — 마지막 고정 열에만 경계 그림자를 붙인다.
   const lastFrozen: ColKey = freeze === 2 ? 'name' : 'code'
   const colCls = (key: ColKey) => {
-    const frozen = key === 'check' || key === 'code' || (freeze === 2 && key === 'name')
+    const frozen = key === 'check' || key === 'outline' || key === 'code' || (freeze === 2 && key === 'name')
     return cls(
       frozen && s.freeze,
-      key === 'check' && s.cCheck, key === 'code' && s.cCode, key === 'name' && s.cName,
+      key === 'check' && s.cCheck, key === 'outline' && s.cOutline, key === 'code' && s.cCode, key === 'name' && s.cName,
       frozen && key === lastFrozen && s.edge,
     )
   }
-  const totalW = COLS.reduce((a, c) => a + colW[c.key], 0)
+  const cols = COLS.filter(c => (c.key === 'outline' ? outline : !(colsHidden && HIDEABLE.has(c.key))))
+  const totalW = cols.reduce((a, c) => a + shownW(c.key), 0)
   // 좌측 고정 열의 left 오프셋 — 폭이 바뀔 때마다 여기서 다시 계산한다.
-  const boxVars = { '--l-code': `${colW.check}px`, '--l-name': `${colW.check + colW.code}px` } as React.CSSProperties
+  const codeLeft = shownW('check') + (outline ? shownW('outline') : 0)
+  const boxVars = {
+    ...hubFontScaleVariables(font.scale),
+    '--l-outline': `${shownW('check')}px`, '--l-code': `${codeLeft}px`, '--l-name': `${codeLeft + shownW('code')}px`,
+  } as React.CSSProperties
   let leafSeq = 0
 
   return (
-    <section aria-label={t('agentHub.table.aria')} className="flex min-h-0 flex-1 flex-col">
+    <section aria-label={t('agentHub.table.aria')} className="flex flex-1 flex-col">
       <div data-hub-toolbar className="card mb-2 flex shrink-0 flex-wrap items-center justify-between gap-2 p-2 sm:mb-2.5 sm:p-2.5">
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex items-center gap-0.5 rounded-(--radius-control) bg-surface-subtle p-0.5" role="group" aria-label={t('agents.scope.aria')}>{seg('mine', t('agentHub.filter.mine'))}{seg('all', t('agents.scope.all'))}</div>
           {tool(onlyWait, `${t('agentHub.onlyWait')}${waitCount ? ` ${waitCount}` : ''}`, t('agentHub.onlyWaitTitle'), () => setOnlyWait(v => !v), { 'data-hub-only-wait': '' })}
-          {(pend.isPending || pend.saving) && (
-            <span data-hub-pending className="inline-flex items-center gap-1 text-meta text-fg-secondary">
-              <span data-hub-pending-count>{fill(t('agentHub.pendingCount'), { n: pend.count })}</span>
-              <PendingSaveChip isPending={pend.isPending} saving={pend.saving} remainingMs={pend.remainingMs} onSaveNow={() => { void pend.flush() }} />
-            </span>
-          )}
+          <IconTool data-hub-outline-toggle on={outline} aria-pressed={outline} label={null} icon={<Hash className="h-3.5 w-3.5" />}
+            title={t('wbs.outlineToggleTitle')} onClick={toggleOutline} />
+          <IconTool data-hub-columns-toggle on={colsHidden} aria-expanded={!colsHidden} icon={<Icon name={colsHidden ? 'eye' : 'eyeOff'} className="h-3.5 w-3.5" />}
+            label={labelOf(colsHidden ? 'wbs.showPlanningColumnsShort' : 'wbs.hidePlanningColumnsShort')}
+            title={t(colsHidden ? 'agentHub.showCols' : 'agentHub.hideCols')} onClick={() => setColsHidden(v => !v)} />
+          <IconTool data-hub-lens-toggle on={lens.enabled} aria-pressed={lens.enabled} icon={<Icon name="search" className="h-3.5 w-3.5" />}
+            label={labelOf('wbs.progressLensShort')} disabled={lensBlocked !== null} title={lensBlocked ?? t('wbs.progressLensTitle')} onClick={lens.toggle} />
+          <IconTool data-hub-hide-done-toggle on={hideDone} aria-pressed={hideDone} icon={<ListChecks className="h-3.5 w-3.5" />}
+            label={labelOf('wbs.hideDone')} title={t('agentHub.hideDoneTitle')} onClick={toggleHideDone}>
+            {hideDone && <span className="tabular-nums">· {hiddenHere}</span>}
+          </IconTool>
+          <WbsFontSizeControl scale={font.scale} onDecrease={font.decrease} onIncrease={font.increase} onReset={font.reset}
+            canDecrease={font.canDecrease} canIncrease={font.canIncrease} />
+          <IconTool data-hub-fullscreen-toggle on={fullscreen} aria-pressed={fullscreen} icon={fullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+            label={labelOf(fullscreen ? 'wbs.viewSmaller' : 'wbs.viewLarger')} title={t(fullscreen ? 'wbs.exitFullscreenTitle' : 'wbs.enterFullscreenTitle')} onClick={onFullscreen} />
         </div>
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           {tool(dense, t('agentHub.dense'), t('agentHub.denseTitle'), () => { const v = !dense; setDense(v); saveView({ freeze, dense: v }) })}
@@ -619,15 +699,15 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
         </div>
       </div>
       {notice && <p data-hub-notice role="status" className="mb-2 shrink-0 rounded-(--radius-control) border border-border bg-pending-weak px-3 py-2 text-xs text-pending">{notice}</p>}
-      <div ref={boxRef} data-shift="0" onScroll={onScroll} style={boxVars} className={cls('card min-h-0 flex-1', s.box)}>
+      <div ref={boxRef} data-hub-box data-shift="0" onScroll={onScroll} style={boxVars} className={cls('card', s.box)}>
         <table className={cls(s.table, dense && s.dense)} style={{ minWidth: `${totalW}px` }}>
           <colgroup>
-            {COLS.map(c => <col key={c.key} data-col={c.key} style={{ width: `${colW[c.key]}px` }} />)}
+            {cols.map(c => <col key={c.key} data-col={c.key} style={{ width: `${shownW(c.key)}px` }} />)}
             <col data-col="slack" />
           </colgroup>
           <thead>
             <tr>
-              {COLS.map(c => (
+              {cols.map(c => (
                 <th key={c.key} scope="col" className={colCls(c.key)}>
                   {t(c.label)}
                   <button type="button" data-rsz={c.key} className={s.rsz} aria-label={fill(t('agentHub.col.widthAria'), { label: t(c.label) })}
@@ -657,7 +737,7 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
                 : []
               const noteOpen = noteOp?.itemId === r.itemId ? noteOp : null
               const confirmOpen = confirmOp?.itemId === r.itemId ? confirmOp : null
-              const showReason = reasonOpen === r.itemId && r.waitReason !== null
+              const showReason = !colsHidden && reasonOpen === r.itemId && r.waitReason !== null
               const peers = rowPeers?.get(r.itemId) ?? null
               const editingPeers = peers ? peers.filter(p => p.activity === 'prompt' || p.activity === 'note') : []
               const hasExtra = editing === r.itemId || !!noteOpen || !!confirmOpen || showReason || !!err || !!warn
@@ -671,8 +751,9 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
               const nameWeight = r.depth === 0 ? 'font-semibold text-fg' : r.depth === 1 ? 'font-medium text-fg' : 'text-fg'
               const rowStyle = { '--l1-color': bandColor } as React.CSSProperties
               return [
-                <tr key={r.itemId} data-hub-row={r.itemId} style={rowStyle}
-                  className={cls(s.row, depthCls, !hasExtra && isL1End && s.l1End, !hasExtra && isL2End && s.l2End)}>
+                <tr key={r.itemId} data-hub-row={r.itemId} style={rowStyle} data-lens-active={lens.activeId === r.itemId ? 'true' : undefined}
+                  {...lens.rowProps(r.itemId)}
+                  className={cls(s.row, depthCls, !hasExtra && isL1End && s.l1End, !hasExtra && isL2End && s.l2End, lens.activeId === r.itemId && s.lens, done?.dimIds.has(r.itemId) && 'opacity-50')}>
                   <td className={colCls('check')}>
                     <span aria-hidden data-l1-band={bandIdx % L1_BAND.length} className="pointer-events-none absolute inset-y-0 left-0 w-2.5" style={{ backgroundColor: bandColor }} />
                     {r.order?.state === 'WAIT' && <span aria-hidden className="pointer-events-none absolute inset-y-0 left-2.5 w-1 bg-action" />}
@@ -684,6 +765,11 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
                         ? <ParentCheckbox count={leaves.get(r.itemId)!.length} state={parentState(r)} onClick={() => toggleParent(r)} />
                         : null}
                   </td>
+                  {outline && (
+                    <td data-hub-number className={cls(colCls('outline'), 'text-meta tabular-nums text-fg-secondary')}>
+                      <span className={s.trunc} title={numbers.get(r.itemId)}>{numbers.get(r.itemId) ?? ''}</span>
+                    </td>
+                  )}
                   <td className={cls(colCls('code'), 'font-mono text-meta tabular-nums text-fg-muted')}>
                     <span className={s.trunc} title={r.code}>{r.code}</span>
                   </td>
@@ -738,9 +824,11 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
                       )}
                     </span>
                   </td>
-                  <td className={cls(colCls('owner'), 'text-fg-secondary')}>
-                    <span className={s.trunc} title={r.canManage && !r.assigneeMine ? fill(t('agentHub.owner.subtreeTitle'), { name: r.assigneeName ?? '' }) : r.assigneeName ?? undefined}>{r.assigneeName ?? ''}</span>
-                  </td>
+                  {!colsHidden && (
+                    <td className={cls(colCls('owner'), 'text-fg-secondary')}>
+                      <span className={s.trunc} title={r.canManage && !r.assigneeMine ? fill(t('agentHub.owner.subtreeTitle'), { name: r.assigneeName ?? '' }) : r.assigneeName ?? undefined}>{r.assigneeName ?? ''}</span>
+                    </td>
+                  )}
                   <td className={cls(colCls('state'), s.clip)}>
                     <span className="flex flex-nowrap items-center gap-1">
                       {canStage
@@ -760,19 +848,23 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
                         : <span className="shrink-0 text-fg-muted">{NO_ORDER}</span>}
                     </span>
                   </td>
-                  <td className={cls(colCls('reason'), s.clip)}>
-                    {r.isLeaf && r.devWorkflow && !r.delegated && <span className={`chip ${NEEDS_DELEGATION_TONE}`}>{t('agentHub.needsDelegation')}</span>}
-                    {r.waitReason && (
-                      <button type="button" data-hub-depends data-wait-reason={r.waitReason.kind}
-                        aria-expanded={showReason} title={r.waitReason.text}
-                        onClick={() => setReasonOpen(v => v === r.itemId ? null : r.itemId)}
-                        className={`chip whitespace-nowrap ${REASON_TONE[r.waitReason.kind]}`}>{r.waitReason.label}</button>
-                    )}
-                  </td>
-                  <td className={cls(colCls('agent'), s.clip)}>
-                    <span className={cls(s.trunc, 'font-mono text-meta text-fg-secondary')} title={r.order?.agent ?? undefined}>{r.order?.agent ?? ''}</span>
-                    <span className="block text-meta tabular-nums text-fg-muted">{sig}</span>
-                  </td>
+                  {!colsHidden && (
+                    <>
+                      <td className={cls(colCls('reason'), s.clip)}>
+                        {r.isLeaf && r.devWorkflow && !r.delegated && <span className={`chip ${NEEDS_DELEGATION_TONE}`}>{t('agentHub.needsDelegation')}</span>}
+                        {r.waitReason && (
+                          <button type="button" data-hub-depends data-wait-reason={r.waitReason.kind}
+                            aria-expanded={showReason} title={r.waitReason.text}
+                            onClick={() => setReasonOpen(v => v === r.itemId ? null : r.itemId)}
+                            className={`chip whitespace-nowrap ${REASON_TONE[r.waitReason.kind]}`}>{r.waitReason.label}</button>
+                        )}
+                      </td>
+                      <td className={cls(colCls('agent'), s.clip)}>
+                        <span className={cls(s.trunc, 'font-mono text-meta text-fg-secondary')} title={r.order?.agent ?? undefined}>{r.order?.agent ?? ''}</span>
+                        <span className="block text-meta tabular-nums text-fg-muted">{sig}</span>
+                      </td>
+                    </>
+                  )}
                   <td className={cls(colCls('ops'), s.clip)}>
                     {ops.length > 0 && (
                       <span className="flex flex-nowrap gap-1">
@@ -799,7 +891,7 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
                 hasExtra ? (
                   <tr key={`${r.itemId}-x`} data-hub-row-extra={r.itemId} style={rowStyle}
                     className={cls(s.extra, isL1End && s.l1End, isL2End && s.l2End)}>
-                    <td colSpan={9}>
+                    <td colSpan={cols.length + 1}>
                       <span aria-hidden className="pointer-events-none absolute inset-y-0 left-0 w-2.5" style={{ backgroundColor: bandColor }} />
                       {showReason && r.waitReason && (
                         <p data-hub-reason-text className="mb-1 text-meta leading-relaxed text-fg-secondary">{r.waitReason.text}</p>
@@ -864,8 +956,26 @@ export function DelegationTable({ rows, projectId, isAdmin, filter, onFilter, no
             })}
           </tbody>
         </table>
+        {/* 완료 숨김이 표를 비웠을 때 — 빈 표를 "작업 없음"으로 읽히지 않게 이유와 되돌리는 길을 같이 둔다(작업 계획과 같은 문구) */}
+        {visible.length === 0 && hiddenHere > 0 && (
+          <div data-hub-all-done role="status" className="sticky left-0 flex w-full flex-col items-center gap-1.5 px-4 py-8 text-center">
+            <span className="text-sm font-medium text-fg-secondary">{t('wbs.allDoneHidden')}</span>
+            <span className="text-meta text-fg-muted">{t('wbs.allDoneHiddenHint')}</span>
+            <button type="button" onClick={toggleHideDone} className="btn btn-ghost mt-1 h-8 px-3 text-xs">{t('wbs.showDone')}</button>
+          </div>
+        )}
+        {/* 돋보기 카드는 화면 아래에 떠 있다 — 마지막 줄을 그 위로 올려 볼 수 있게 여백을 둔다 */}
+        {lens.enabled && <div aria-hidden data-lens-clearance className="h-96 lg:h-52" />}
       </div>
-      <p className="mt-2 shrink-0 rounded-xl border border-border/70 bg-surface/70 px-3 py-1.5 text-meta text-fg-muted">{t('agentHub.help')}</p>
+      <div data-hub-foot className="mt-2 flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-border/70 bg-surface/70 px-3 py-1.5 text-meta text-fg-muted">
+        <p>{t('agentHub.help')}</p>
+        {(pend.isPending || pend.saving) && (
+          <span data-hub-pending className="-my-0.5 inline-flex items-center gap-1 text-fg-secondary">
+            <span data-hub-pending-count>{fill(t('agentHub.pendingCount'), { n: pend.count })}</span>
+            <PendingSaveChip isPending={pend.isPending} saving={pend.saving} remainingMs={pend.remainingMs} onSaveNow={() => { void pend.flush() }} />
+          </span>
+        )}
+      </div>
       <ConflictResolver
         open={!!conflict}
         target={conflict?.target}

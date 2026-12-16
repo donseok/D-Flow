@@ -9,11 +9,14 @@
 .box {
   position: relative;
   overflow: auto;
+  flex: 1 1 0px; /* 0% 가 아니라 0px — 표 구역의 최소 높이가 표 전체가 아니라 아래 180px 로 잡힌다 */
   min-height: 180px;
   overscroll-behavior-x: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--color-border-input) var(--color-surface-subtle);
 }
+/* 아주 낮은 창(globals.css 의 560px 규칙)은 문서째 스크롤한다 — 표도 제 높이로 편다 */
+@media (max-height: 560px) { .box { flex-basis: auto; } }
 .box::-webkit-scrollbar { width: 11px; height: 11px; }
 .box::-webkit-scrollbar-track { background: var(--color-surface-subtle); }
 .box::-webkit-scrollbar-thumb {
@@ -28,7 +31,7 @@
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 12px;
+  font-size: var(--wbs-cell-font, 12px); /* 글자 크기 도구(A−/A+)가 표 상자에 덮는 값 */
 }
 
 .table th,
@@ -80,7 +83,7 @@
   background: var(--color-surface-subtle);
   border-bottom: 2px solid var(--color-border-input);
   border-right: 1px solid var(--color-border-input);
-  font-size: 12px;
+  font-size: var(--wbs-head-font, 12px);
   font-weight: 600;
   color: var(--color-fg-secondary);
   white-space: nowrap;
@@ -97,6 +100,7 @@
 .freeze { position: sticky; z-index: 2; }
 .table thead .freeze { z-index: 5; }
 .freeze.cCheck { left: 0; }
+.freeze.cOutline { left: var(--l-outline, 44px); }
 .freeze.cCode { left: var(--l-code, 44px); }
 .freeze.cName { left: var(--l-name, 170px); }
 
@@ -123,6 +127,8 @@
   font-weight: 500;
 }
 .row:hover td { background: var(--color-action-soft); }
+/* 진척 돋보기가 가리키는 행 — 위 단계별 틴트 뒤에 와야 이긴다 */
+.lens td { background: var(--color-action-soft); }
 
 /* 1단계(3px, 1단계 색 띠와 같은 색)·2단계(1px, fg-muted) 가로 구분선 — WBS 와 같은 시각 문법 */
 .l1End td {

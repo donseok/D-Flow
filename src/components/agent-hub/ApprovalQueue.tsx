@@ -32,11 +32,13 @@ type Props = {
   rowPeers?: ReadonlyMap<string, HubPresencePeer[]>
   /** 카드에서 반려 사유 작성 중일 때 상위 프레즌스 훅으로 활동을 전달한다. */
   onActivityChange?: (activity: { itemId: string; activity: HubActivityKind } | null) => void
+  /** 진척 돋보기가 켜져 있다 — 카드가 화면 아래를 덮으므로 마지막 보고를 그 위로 올려 볼 여백을 둔다 */
+  lensOn?: boolean
 }
 
 const when = (iso: string, timeZone: string) => formatStampIn(iso, timeZone, iso)
 
-function QueueCard({ q, projectId, isAdmin, onHub, onChanged, timeZone, showTimeZone = false, rowPeers, onActivityChange }: { q: HubQueueEntry } & Omit<Props, 'queue'>) {
+function QueueCard({ q, projectId, isAdmin, onHub, onChanged, timeZone, showTimeZone = false, rowPeers, onActivityChange }: { q: HubQueueEntry } & Omit<Props, 'queue' | 'lensOn'>) {
   const { t } = useLocale()
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -162,7 +164,7 @@ function QueueCard({ q, projectId, isAdmin, onHub, onChanged, timeZone, showTime
   )
 }
 
-export function ApprovalQueue({ queue, ...rest }: Props) {
+export function ApprovalQueue({ queue, lensOn = false, ...rest }: Props) {
   const { t } = useLocale()
   if (queue.length === 0) {
     return (
@@ -180,6 +182,7 @@ export function ApprovalQueue({ queue, ...rest }: Props) {
       </div>
       <div className="max-h-[30vh] overflow-y-auto p-3">
         <ul className="space-y-2">{queue.map(q => <QueueCard key={q.orderId} q={q} {...rest} />)}</ul>
+        {lensOn && <div aria-hidden data-lens-clearance className="h-96 lg:h-52" />}
       </div>
     </section>
   )

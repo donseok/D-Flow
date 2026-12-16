@@ -1,4 +1,9 @@
-import type { ComputedItem } from './types'
+/** 판정에 필요한 최소 모양 — 작업 계획의 ComputedItem 과 위임 표의 행 트리(hubRows.ts)가 같이 쓴다 */
+export interface HideDoneNode {
+  id: string
+  actualPct: number | null
+  children: readonly HideDoneNode[]
+}
 
 /**
  * WBS 완료 숨기기 판정.
@@ -14,10 +19,10 @@ export interface HideDoneResult {
   hiddenCount: number
 }
 
-export function computeHideDone(items: ComputedItem[]): HideDoneResult {
+export function computeHideDone(items: readonly HideDoneNode[]): HideDoneResult {
   const dimIds = new Set<string>()
   const allDone = new Map<string, boolean>()
-  const walk = (n: ComputedItem): boolean => {
+  const walk = (n: HideDoneNode): boolean => {
     let v: boolean
     if (n.children.length === 0) {
       v = (n.actualPct ?? 0) >= 100 // 원시값 비교 — statusOf 의 done 계약과 동일(반올림 금지)
@@ -33,13 +38,13 @@ export function computeHideDone(items: ComputedItem[]): HideDoneResult {
   items.forEach(walk)
 
   const hiddenIds = new Set<string>()
-  const collect = (n: ComputedItem) => {
+  const collect = (n: HideDoneNode) => {
     hiddenIds.add(n.id)
     n.children.forEach(collect)
   }
   // 자식을 가진(=구간) 전부 완료 노드만 숨긴다. 리프는 구간이 아니라 부모를 통해서만 숨는다
   // — 최상위 완료 리프가 흐림으로 남는 규칙의 근거.
-  const mark = (ns: ComputedItem[]) => {
+  const mark = (ns: readonly HideDoneNode[]) => {
     for (const n of ns) {
       if (n.children.length > 0 && allDone.get(n.id)) collect(n)
       else mark(n.children)

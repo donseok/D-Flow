@@ -40,7 +40,11 @@ export interface HubStepApproval {
 export type HubOrderState = SeatState
 export interface HubRow {
   itemId: string; code: string; name: string; depth: number; parentId: string | null
+  /** 형제 정렬값 — 작업 계획 트리와 구조가 같은지 대조하는 데 쓴다(hubRows.rowsInPlanOrder) */
+  sortOrder: number
   isLeaf: boolean; milestone: boolean
+  /** 잎의 실적이 100% 이상인가 — 작업 계획의 완료 숨김과 같은 원시값 비교(반올림 금지). 묶음은 하위로 판정하므로 늘 false */
+  done: boolean
   assigneeName: string | null; assigneeMine: boolean
   /** 서브트리 관리자(트랙 B, 2026-09-15) — 이 리프의 strict 조상(부모…루트, 자신 제외) 중
    *  담당자가 나면 true. 허브 UI 의 mine 필터·조정 버튼 노출을 서버 가드
@@ -223,8 +227,8 @@ export function assembleAgentHub(rows: AgentHubRows, nowMs: number, viewer: HubV
       : null
     if (waitReason !== null && (waitReason.kind === 'dependency' || waitReason.kind === 'agent_off')) counters.stuck++
     hubRows.push({
-      itemId: item.id, code: item.code, name: item.name, depth, parentId: item.parent_id,
-      isLeaf, milestone: item.milestone,
+      itemId: item.id, code: item.code, name: item.name, depth, parentId: item.parent_id, sortOrder: item.sort_order,
+      isLeaf, milestone: item.milestone, done: isLeaf && (item.actual_pct ?? 0) >= 100,
       assigneeName: item.assignee_member_id ? (memberName.get(item.assignee_member_id) ?? null) : null, assigneeMine, canManage,
       canApprove: canApproveCompletion({ isAdmin: viewer.isAdmin, subtreeManager: canManage, assigneeMine, claimedByMe: picked?.claimed_by_user_id === viewer.userId,
         ...stepMaterials(picked?.status === 'reported' ? rows.queueApprovals?.[item.id] : undefined, viewer.userId) }),

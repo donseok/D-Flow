@@ -37,7 +37,7 @@ export const wbsKo = {
   'wbs.progressLensPinned': '고정됨 · 다른 행을 보려면 고정을 해제하세요',
   'wbs.progressLensEscHint': 'Esc로 선택 해제',
   'wbs.progressVariance': '계획 대비 차이',
-  'wbs.fontSize': 'WBS 글자 크기',
+  'wbs.fontSize': '표 글자 크기',
   'wbs.fontDecrease': '글자 작게',
   'wbs.fontIncrease': '글자 크게',
   'wbs.fontReset': '기본 크기로',

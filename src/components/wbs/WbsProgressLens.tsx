@@ -8,8 +8,56 @@ import type { ShownSchedule } from '@/lib/domain/wbsDerived'
 import { useLocale } from '@/components/providers/LocaleProvider'
 import { ProgressBar } from '@/components/ui/ProgressBar'
 import { LevelBadge, OwnerBadges, STATUS, fmtDate } from './shared'
+import type { ProgressLens } from './useProgressLens'
 
-export function WbsProgressLens({
+/** 상위 작업 이름(뿌리부터) — 카드의 경로 줄. 부모가 목록에 없으면 거기서 멈춘다 */
+function parentPathOf(item: ComputedItem, itemById: ReadonlyMap<string, ComputedItem>): string[] {
+  const path: string[] = []
+  for (let id = item.parentId; id !== null;) {
+    const parent = itemById.get(id)
+    if (!parent) break
+    path.unshift(parent.name)
+    id = parent.parentId
+  }
+  return path
+}
+
+/**
+ * 돋보기가 켜진 동안 화면 아래에 떠 있는 카드 자리 — 작업 계획과 위임·승인이 같은 것을 쓴다.
+ * 층은 묶음 작업 바(40) 위, 셸(--z-shell) 아래다. 바깥 틀은 누름을 통과시키고 카드만 받는다.
+ */
+export function ProgressLensOverlay({ lens, itemById, numbers, schedules, levelLabels, raised = false }: {
+  lens: ProgressLens
+  itemById: ReadonlyMap<string, ComputedItem>
+  numbers: ReadonlyMap<string, string>
+  schedules: ReadonlyMap<string, ShownSchedule>
+  levelLabels: string[]
+  /** 아래에 묶음 작업 바가 떠 있다 — 그 위로 올린다 */
+  raised?: boolean
+}) {
+  if (!lens.enabled) return null
+  const item = lens.activeId === null ? null : itemById.get(lens.activeId) ?? null
+  return (
+    <div
+      data-wbs-progress-lens-wrap
+      className={`pointer-events-none fixed inset-x-3 z-50 flex justify-center sm:inset-x-6 ${raised ? 'bottom-36' : 'bottom-4'}`}
+      style={{ transform: `translate(${lens.offset.x}px, ${lens.offset.y}px)` }}
+    >
+      <WbsProgressLens
+        item={item}
+        number={item ? numbers.get(item.id) : undefined}
+        shown={item ? schedules.get(item.id) : undefined}
+        parentPath={item ? parentPathOf(item, itemById) : []}
+        pinned={lens.pinned}
+        onTogglePin={lens.togglePin}
+        levelLabels={levelLabels}
+        dragHandleProps={lens.dragHandleProps}
+      />
+    </div>
+  )
+}
+
+function WbsProgressLens({
   item,
   number,
   shown,
@@ -27,9 +75,9 @@ export function WbsProgressLens({
   parentPath: string[]
   pinned: boolean
   onTogglePin: () => void
-  /** 프로젝트별 depth 라벨(§7.3 ProjectConfig) — 상위(WbsGanttSheet)가 서버 페이지에서 받아 전파. */
+  /** 프로젝트별 depth 라벨(§7.3 ProjectConfig) — 화면이 서버 페이지에서 받아 전파. */
   levelLabels: string[]
-  /** 창 이동 그립에 얹을 포인터 핸들러 — 위치 상태는 상위(WbsGanttSheet)가 소유한다. */
+  /** 창 이동 그립에 얹을 포인터 핸들러 — 위치 상태는 useProgressLens 가 소유한다. */
   dragHandleProps?: React.HTMLAttributes<HTMLElement>
 }) {
   const { t } = useLocale()

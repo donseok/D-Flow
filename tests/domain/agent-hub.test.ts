@@ -50,6 +50,15 @@ describe('assembleAgentHub — 트리·행', () => {
     const hub = assembleAgentHub(rows({ items: [item({ id: 'x', code: 'B' }), item({ id: 'y', code: 'A' })] }), NOW, VIEWER)
     expect(hub.rows.map(r => r.code)).toEqual(['A', 'B'])
   })
+  it('행은 정렬값과 완료 여부를 싣는다 — 완료는 잎의 실적 원시값 100% 이상만(묶음은 하위로 판정하므로 늘 false)', () => {
+    const hub = assembleAgentHub(rows({ items: [
+      item({ id: 'p', code: 'P', sort_order: 3, actual_pct: 100 }),
+      item({ id: 'a', parent_id: 'p', code: 'A', sort_order: 1, actual_pct: 100 }),
+      item({ id: 'b', parent_id: 'p', code: 'B', sort_order: 2, actual_pct: 99.96 }),
+      item({ id: 'c', parent_id: 'p', code: 'C', sort_order: 4, actual_pct: null }),
+    ] }), NOW, VIEWER)
+    expect(hub.rows.map(r => [r.itemId, r.sortOrder, r.done])).toEqual([['p', 3, false], ['a', 1, true], ['b', 2, false], ['c', 4, false]])
+  })
   it('canToggle = 리프 && 마일스톤 아님 && (관리자 || 담당자 본인) — 본인은 people.user_id 로 판정', () => {
     const hub = assembleAgentHub(rows(), NOW, VIEWER)
     const by = (c: string) => hub.rows.find(r => r.code === c)!

@@ -4,6 +4,7 @@
 // 그 밖의 변경 뒤 refreshAgentHub 1회, 탭이 다시 보이면 1회. 실패는 마지막 데이터 유지 + 상단 표시. 페이지 전체 refresh 금지(허브 스펙 §7).
 // 표에서 이름을 누르면 WBS 상세 패널(RowDetailPanel)을 이 화면 위에 그대로 띄운다(2026-09-15) — WBS 페이지로 이동하지 않는다.
 // 그 패널이 요구하는 계산된 WBS 데이터(ComputedItem·의존·일정)는 서버 페이지가 허브와 함께 실어 준다.
+// 돋보기와 전체 화면(2026-12-16)은 표와 승인 큐에 걸쳐 있어 여기서 쥔다 — 카드·층·상세 패널 자리는 작업 계획과 같은 것이다.
 import type { PredecessorGate } from '@/lib/domain/agentWork'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
@@ -17,10 +18,16 @@ import { canAttachDeliverable, canEditDeliverable } from '@/lib/domain/permissio
 import { refreshAgentHub } from '@/app/actions/agentHub'
 import { useWbsRealtimeBurst } from '@/lib/hooks/useWbsRealtimeBurst'
 import { applyWbsChange } from '@/lib/domain/wbsRealtime'
+import { hubOutlineNumbers, rowsInPlanOrder } from '@/lib/domain/hubRows'
+import { shownSchedules } from '@/lib/domain/wbsDerived'
 import { buildHubRowPresenceMap, onlineHubUsers, type HubActivityKind } from '@/lib/domain/hubPresence'
 import { editSessionStore } from '@/lib/sync/editSession'
 import { RowDetailPanel } from '@/components/wbs/RowDetailPanel'
 import { StageLabelsProvider } from '@/components/wbs/StageLabelsProvider'
+import { ProgressLensOverlay } from '@/components/wbs/WbsProgressLens'
+import { useProgressLens } from '@/components/wbs/useProgressLens'
+import { useRightRailOptional } from '@/components/app/RightRail'
+import { trapTab } from '@/components/app/focusTrap'
 import type { StageLabels } from '@/lib/settings/defs/project'
 import { RosterLoadError } from '@/components/members/RosterLoadError'
 import { ConfigLoadError } from '@/components/settings/ConfigLoadError'
@@ -34,6 +41,8 @@ import { ApprovalQueue } from './ApprovalQueue'
 import { useHubPresence } from './useHubPresence'
 
 const hhmmss = (iso: string, timeZone: string) => formatTimeIn(iso, timeZone)
+/** 글을 쓰거나 고르는 칸 — 그 안의 Esc 는 전체 화면을 닫는 뜻이 아니다(쓰던 화면이 갑자기 바뀌지 않게) */
+const ENTRY = 'textarea,select,input:not([type="checkbox"]),[contenteditable="true"]'
 const EMPTY_REFS: string[] = [] // 매 렌더 새 리터럴이면 패널 readiness useMemo 가 매번 다시 돈다 — 모듈 상수로 고정.
 
 /** RowDetailPanel 이 요구하는 계산된 WBS 묶음 — WBS 페이지가 WbsGanttSheet 에 넘기는 것과 같은 데이터(서버 페이지가 로드). */
@@ -71,7 +80,7 @@ function flattenComputed(items: ComputedItem[]): ComputedItem[] {
   return out
 }
 
-export function AgentHubView({ initial, wbs, me = null, timeZone, showTimeZone = false }: {
+export function AgentHubView({ initial, wbs, me = null, timeZone, showTimeZone = false, initialOutline = false, initialHideDone = false }: {
   initial: AgentHub; wbs: HubWbsBundle
   /** 프레즌스 신원 — 작업 계획과 동일하게 서버 세션에서 내려준다. 생략하면 프레즌스 비활성. */
   me?: { id: string; name: string } | null
@@ -79,6 +88,9 @@ export function AgentHubView({ initial, wbs, me = null, timeZone, showTimeZone =
   timeZone: string
   /** 시각 뒤에 시간대 이름을 붙인다 — 프로젝트 달력을 못 읽어 기준 UTC 로 찍을 때(A-4 리뷰 N3, 라벨이 사실이게) */
   showTimeZone?: boolean
+  /** 계정에 남은 보기 값(번호 열·완료 숨김) — 작업 계획과 같은 값을 쓴다 */
+  initialOutline?: boolean
+  initialHideDone?: boolean
 }) {
   const { t } = useLocale()
   const [hub, setHub] = useState(initial)
@@ -175,6 +187,32 @@ export function AgentHubView({ initial, wbs, me = null, timeZone, showTimeZone =
   const selectedItem = selectedId ? itemById.get(selectedId) ?? null : null
   const tzTag = showTimeZone ? ` (${timeZone})` : ''
 
+  // 줄 순서·번호는 작업 계획과 같게 — 같은 작업이 두 화면에서 다른 번호로 보이지 않는다(hubRows)
+  const rows = useMemo(() => rowsInPlanOrder(hub.rows, wbsItems), [hub.rows, wbsItems])
+  const numbers = useMemo(() => hubOutlineNumbers(rows), [rows])
+  const schedules = useMemo(() => shownSchedules(wbsItems), [wbsItems])
+
+  // Esc 는 한 번에 하나만 닫는다: 상세 패널·AI → 돋보기 선택 → 전체 화면
+  const panelOpen = selectedItem !== null && wbs.levelLabels !== null
+  const aiOpen = useRightRailOptional()?.occupant === 'ai'
+  const lens = useProgressLens({ items: itemById, holdEscape: panelOpen })
+  const [fullscreen, setFullscreen] = useState(false)
+  useEffect(() => {
+    if (!fullscreen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || panelOpen || aiOpen || lens.selecting) return
+      if (e.target instanceof Element && e.target.closest(ENTRY)) return
+      setFullscreen(false)
+    }
+    document.addEventListener('keydown', onKey)
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.body.style.overflow = ''
+    }
+  }, [fullscreen, panelOpen, aiOpen, lens.selecting])
+  const openDetail = (id: string) => { lens.clear(); setSelectedId(id) }
+
   const c = hub.counters
   const tiles: HeroTile[] = [
     { key: 'delegated', label: t('agentHub.tile.delegated'), value: c.delegated, color: 'var(--color-border-input)', valueColor: 'var(--color-fg)', bar: false },
@@ -190,17 +228,16 @@ export function AgentHubView({ initial, wbs, me = null, timeZone, showTimeZone =
       {c.waiting > 0 && <> <em>{fill(t('agentHub.lede.waiting'), { n: c.waiting })}</em></>}
     </>
   )
+  const stamp = error
+    ? fill(t('agents.stamp.fail'), { time: `${hhmmss(error.at, timeZone)}${tzTag}`, message: error.message })
+    : fill(t('agents.stamp.ok'), { time: `${hhmmss(hub.fetchedAt, timeZone)}${tzTag}` })
   const tools = (
     <>
       <span aria-hidden className="h-4 w-px bg-border" />
       <HubStatusBar projectId={hub.projectId} workspaceId={wbs.actorView?.workspaceId ?? null} timeZone={timeZone} registered={hub.registered} enabled={hub.enabled}
         watchers={hub.watchers} isAdmin={hub.viewer.isAdmin} />
       <div className="ml-auto flex items-center gap-2 text-xs text-fg-secondary">
-        <span data-hub-stamp className={`tabular-nums ${error ? 'text-warning' : 'text-fg-muted'}`}>
-          {error
-            ? fill(t('agents.stamp.fail'), { time: `${hhmmss(error.at, timeZone)}${tzTag}`, message: error.message })
-            : fill(t('agents.stamp.ok'), { time: `${hhmmss(hub.fetchedAt, timeZone)}${tzTag}` })}
-        </span>
+        <span data-hub-stamp className={`tabular-nums ${error ? 'text-warning' : 'text-fg-muted'}`}>{stamp}</span>
         <button type="button" data-hub-refresh className="btn btn-ghost h-8 gap-1.5 px-2.5 text-xs" onClick={() => { void refresh() }}>
           <RefreshCw className="h-3.5 w-3.5" aria-hidden />
           {t('agentHub.refresh')}
@@ -212,13 +249,25 @@ export function AgentHubView({ initial, wbs, me = null, timeZone, showTimeZone =
   return (
     <StageLabelsProvider labels={wbs.stageLabels}>
     <AgentFrame variant="fill" flush projectId={hub.projectId} projectName={hub.projectName} title={t('agentHub.title')} lede={lede} tiles={tiles} tools={tools}>
-      <div className="flex h-full min-h-0 flex-col gap-2.5">
+      {/* 전체 화면은 표와 승인 큐를 함께 덮는다. 요소 구조를 바꾸지 않아 쓰던 글·접은 줄이 들어가고 나와도 그대로 남는다 */}
+      <div data-hub-body data-wbs-fullscreen={fullscreen ? 'open' : undefined}
+        role={fullscreen ? 'dialog' : undefined} aria-modal={fullscreen || undefined} aria-label={fullscreen ? t('agentHub.ariaFullscreen') : undefined}
+        /* Tab 이 가려진 머리·메뉴의 링크로 나가지 않게 안에서 돌린다. 포털로 뜬 창(충돌 비교 등)의 키는 DOM 이 바깥이라 거른다 */
+        onKeyDown={e => { if (fullscreen && e.currentTarget.contains(e.target as Node)) trapTab(e, e.currentTarget) }}
+        className={fullscreen ? 'fixed inset-0 z-(--z-fullscreen) flex min-h-0 overflow-hidden bg-canvas' : 'flex h-full min-h-0'}>
+      {/* 자리가 모자라면(휴대폰·낮은 창·도구 줄이 여러 줄) 표가 승인 대기를 덮는 대신 이 칸이 스크롤된다. -m-1 p-1 은 카드 그림자·초점 테두리가 잘리지 않을 여유다 */}
+      <div data-hub-column className={`flex min-h-0 min-w-0 flex-1 flex-col gap-2.5 overflow-y-auto ${fullscreen ? 'px-3 py-3 sm:px-6 sm:py-5' : '-m-1 p-1'}`}>
+        {/* 상태 줄이 가려져 있는 동안의 갱신 실패 — 낡은 표를 최신으로 읽지 않게 안에서도 알린다 */}
+        {fullscreen && error && <p data-hub-fullscreen-stamp role="status" className="shrink-0 text-xs tabular-nums text-warning">{stamp}</p>}
         {wbs.membersError && <div className="shrink-0"><RosterLoadError error={wbs.membersError} /></div>}
-        <DelegationTable rows={hub.rows} projectId={hub.projectId} isAdmin={hub.viewer.isAdmin} filter={filter} onFilter={setFilter}
-          nowMs={nowMs} onHub={applyHub} onChanged={refresh} onSelect={setSelectedId}
-          online={online} meId={me?.id} rowPeers={rowPeers} onActivityChange={setTableActivity} />
+        <DelegationTable rows={rows} numbers={numbers} projectId={hub.projectId} isAdmin={hub.viewer.isAdmin} filter={filter} onFilter={setFilter}
+          nowMs={nowMs} onHub={applyHub} onChanged={refresh} onSelect={openDetail}
+          online={online} meId={me?.id} rowPeers={rowPeers} onActivityChange={setTableActivity}
+          initialOutline={initialOutline} initialHideDone={initialHideDone}
+          lens={lens} lensBlocked={wbs.calendarError ? t('agentHub.lensBlocked') : null}
+          fullscreen={fullscreen} onFullscreen={() => setFullscreen(v => !v)} />
         <ApprovalQueue queue={hub.queue} projectId={hub.projectId} isAdmin={hub.viewer.isAdmin} onHub={applyHub} onChanged={refresh} timeZone={timeZone} showTimeZone={showTimeZone}
-          rowPeers={rowPeers} onActivityChange={setQueueActivity} />
+          rowPeers={rowPeers} onActivityChange={setQueueActivity} lensOn={lens.enabled} />
         {selectedId && wbs.calendarError && (
           <div data-hub-detail-unavailable className="shrink-0">
             <ConfigLoadError error={wbs.calendarError.error} keyName={wbs.calendarError.key} />
@@ -256,6 +305,10 @@ export function AgentHubView({ initial, wbs, me = null, timeZone, showTimeZone =
             unresolvedRefs={wbs.unresolvedDepends[selectedItem.id] ?? EMPTY_REFS}
           />
         )}
+        <ProgressLensOverlay lens={lens} itemById={itemById} numbers={numbers} schedules={schedules} levelLabels={wbs.levelLabels ?? []} />
+      </div>
+      {/* 전체 화면 안의 상세 패널·AI 자리 — 작업 계획과 같은 규약(RightRail 의 useRailHost 가 찾는다) */}
+      {fullscreen && <div data-rail-host="fullscreen" className="relative z-(--z-rail) flex min-h-0 shrink-0" />}
       </div>
     </AgentFrame>
     </StageLabelsProvider>

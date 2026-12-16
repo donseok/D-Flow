@@ -48,3 +48,20 @@ export function wbsFontScaleVariables(scale: WbsFontScale): Record<string, strin
     '--wbs-bar-font': scaledPx(9, scale),
   }
 }
+
+/**
+ * 위임 표용 묶음 — 칩·단추·단계 선택이 공용 글자 토큰(--text-meta·--text-xs)을 쓰므로 표 상자 안에서 그 토큰까지 덮는다
+ * (도구 줄·승인 대기 글자는 그대로다). 100% 면 아무것도 덮지 않는다 — 토큰은 rem 이라 브라우저 기본 글자를 키운 사람의 값을 지킨다.
+ * 줄 간격은 글자의 1.2배까지만 늘린다 — 두 줄을 쌓는 칸(에이전트·신호)이 행 높이 40px 안에 남는다.
+ */
+export function hubFontScaleVariables(scale: WbsFontScale): Record<string, string> {
+  if (scale === WBS_FONT_SCALE_DEFAULT) return {}
+  const wbs = wbsFontScaleVariables(scale)
+  return {
+    '--wbs-cell-font': wbs['--wbs-cell-font'],
+    '--wbs-head-font': wbs['--wbs-head-font'],
+    '--text-xs': scaledPx(12, scale),
+    '--text-meta': scaledPx(12, scale),
+    '--text-meta--line-height': `${Math.max(18, Number((14.4 * scale / 100).toFixed(2)))}px`,
+  }
+}

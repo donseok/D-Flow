@@ -345,6 +345,12 @@ export const agentsUiKo = {
   'agentHub.denseTitle': '행 높이를 줄입니다',
   'agentHub.freezeName': '작업 열까지 고정',
   'agentHub.freezeNameTitle': '가로로 밀어도 위임·코드·작업 열이 왼쪽에 남습니다',
+  // 보기 도구 — 그림·이름은 작업 계획과 같은 문구(wbs.*)를 쓰고, 이 화면에서 뜻이 다른 것만 여기 둔다
+  'agentHub.hideCols': '담당자·사유·에이전트 숨기기',
+  'agentHub.showCols': '담당자·사유·에이전트 펼치기',
+  'agentHub.hideDoneTitle': '완료된 작업 숨기기 — 전부 완료된 구간만 숨기고, 승인할 일이 남은 작업은 그대로 둡니다',
+  'agentHub.lensBlocked': '작업 일정을 계산하지 못해 돋보기를 쓸 수 없습니다 — 프로젝트 설정의 달력을 확인하세요',
+  'agentHub.ariaFullscreen': '위임·승인 전체화면',
   'agentHub.resetWidths': '열 너비 초기화',
   'agentHub.resetWidthsTitle': '모든 열을 기본 폭으로 되돌립니다',
   'agentHub.help': '리프 항목의 체크가 위임(발행)입니다. 부모 체크는 내가 켤 수 있는 하위 리프를 한 번에 켭니다. 머리글 경계를 끌면 열 너비가 바뀝니다.',
