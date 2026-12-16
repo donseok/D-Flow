@@ -92,7 +92,7 @@ export function ProjectSwitcher({ currentProjectId, projects, favoriteIds, proje
       {open && (
         <div id={listId} role="listbox" aria-label={t('nav.project')} className={inPopover
           ? 'mt-1 max-h-80 overflow-y-auto p-1'
-          : `absolute left-1 right-1 ${dropUp ? 'bottom-full mb-1' : 'top-full mt-1'} z-(--z-popover) max-h-80 overflow-y-auto rounded-(--radius-panel) border border-border bg-surface-raised p-1 shadow-(--shadow-popover)`}>
+          : `absolute left-1 right-1 ${dropUp ? 'bottom-full mb-1 max-h-56' : 'top-full mt-1 max-h-80'} z-(--z-popover) overflow-y-auto rounded-(--radius-panel) border border-border bg-surface-raised p-1 shadow-(--shadow-popover)`}>
           {projectsFailed
             ? <div data-projects-failed className="px-2 py-1.5 text-meta text-danger">{t('pages.accounts.projectsFailed')}</div>
             : sections.length === 0 && <div className="px-2 py-1.5 text-meta text-fg-secondary">{t('shell.switcher.noMatch')}</div>}

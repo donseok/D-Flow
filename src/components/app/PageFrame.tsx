@@ -22,8 +22,10 @@ export function StickyPageHead({ children, toolbar }: { children: ReactNode; too
         // padding·테두리를 포함한다. 도구가 줄바꿈하거나 제목이 바뀔 때도 다시 잰다.
         heights.set(e.target, e.borderBoxSize?.[0]?.blockSize ?? e.target.getBoundingClientRect().height)
       }
-      // 가로 폰·확대 등에서 본문이 가려지면 아래쪽 줄부터 스크롤에 돌려준다.
-      const limit = main?.clientHeight ? main.clientHeight / 2 : Infinity
+      // 가로 폰·확대 등에서 본문이 가려지면 아래쪽 줄부터 스크롤에 돌려준다. 짧은 화면(480 미만 — 가로로 든 폰)은 3분의 1, 그 밖은 42% 까지만 붙인다 —
+      // 2분의 1이면 제목·도구 줄이 남은 자리의 절반을 늘 차지했다(전역 바까지 치면 화면의 절반 가까이 — 2026-12-17 반응형 점검)
+      const h = main?.clientHeight ?? 0
+      const limit = h ? (h < 480 ? h / 3 : h * 0.42) : Infinity
       let height = 0, pinned = 0
       for (const row of rows) {
         height += heights.get(row) ?? 0

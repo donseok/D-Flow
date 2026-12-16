@@ -74,7 +74,7 @@ function useXl(): boolean | null {
   const [hit, setHit] = useState<boolean | null>(null)
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return
-    const mq = window.matchMedia('(min-width: 1280px)')
+    const mq = window.matchMedia('(min-width: 80rem)')   // CSS 의 xl 과 같은 단위
     const on = () => setHit(mq.matches)
     on(); mq.addEventListener?.('change', on)
     return () => mq.removeEventListener?.('change', on)

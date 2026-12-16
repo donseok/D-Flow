@@ -32,7 +32,8 @@ export function KpiCard({
           <div className={`mt-1.5 text-kpi tabular-nums ${tw.value}`}>{value}</div>
           {sub && <div className="mt-1.5 text-meta tabular-nums text-fg-muted">{sub}</div>}
         </div>
-        {Icon && <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${tw.iconWrap}`}><Icon className="h-4 w-4" /></span>}
+        {/* kpi-icon — 좁은 카드에서는 globals.css 의 컨테이너 규칙이 숨긴다(표시 유틸을 달지 않는다) */}
+        {Icon && <span className={`kpi-icon h-9 w-9 shrink-0 rounded-xl ${tw.iconWrap}`}><Icon className="h-4 w-4" /></span>}
       </div>
       {children}
     </div>

@@ -82,8 +82,10 @@ export function ConflictResolver({ open, target, fields, onKeepMine, onTakeLates
       onClick={stop} onMouseDown={stop} onKeyDown={stop}
     >
       <div className="fixed inset-0 bg-black/50" onClick={() => onContinueRef.current()} aria-hidden="true" />
-      <div ref={panelRef} className="relative w-full max-w-lg rounded-(--radius-panel) border border-border bg-surface-raised p-5 shadow-(--shadow-modal)">
-        <div className="flex items-start gap-3">
+      {/* 화면 높이에 맞춘다 — 값 목록이 길거나 가로로 든 폰이면 머리가 위로, 단추 줄이 아래로 잘려 고를 수 없었다(2026-12-17 반응형 점검).
+          목록만 줄어들며 스크롤하고, 머리와 단추 줄은 늘 보인다 */}
+      <div ref={panelRef} className="relative flex max-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col rounded-(--radius-panel) border border-border bg-surface-raised p-5 shadow-(--shadow-modal)">
+        <div className="flex shrink-0 items-start gap-3">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-warning-weak text-warning">
             <GitCompareArrows className="h-5 w-5" aria-hidden="true" />
           </div>
@@ -94,7 +96,7 @@ export function ConflictResolver({ open, target, fields, onKeepMine, onTakeLates
           </div>
         </div>
 
-        <div className="mt-4 max-h-[50vh] space-y-2 overflow-y-auto">
+        <div className="mt-4 min-h-0 space-y-2 overflow-y-auto">
           {fields.map(f => (
             <div key={f.key} data-conflict-field={f.key} className="rounded-(--radius-control) border border-border bg-surface p-3">
               <p className="mb-2 text-sm font-semibold text-fg">{f.label}</p>
@@ -118,7 +120,7 @@ export function ConflictResolver({ open, target, fields, onKeepMine, onTakeLates
           ))}
         </div>
 
-        <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+        <div className="mt-5 flex shrink-0 flex-wrap items-center justify-end gap-2">
           <button ref={continueRef} type="button" data-conflict-action="continue" className={BTN} disabled={busy} onClick={onContinue}>
             {t('common.continueEditing')}
           </button>

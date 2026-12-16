@@ -8,7 +8,7 @@ vi.mock('@/components/providers/LocaleProvider', async () => (await import('../h
 import { SideRail } from '@/components/app/NavList'
 import { renderToString } from 'react-dom/server'
 
-const mq = (xl: boolean) => vi.stubGlobal('matchMedia', vi.fn((q: string) => ({ matches: /min-width:\s*1280px/.test(q) ? xl : false, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+const mq = (xl: boolean) => vi.stubGlobal('matchMedia', vi.fn((q: string) => ({ matches: /min-width:\s*80rem/.test(q) ? xl : false, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
 afterEach(() => vi.unstubAllGlobals())
 const toggle = () => document.querySelector('[data-sidebar-toggle]') as HTMLButtonElement | null
 

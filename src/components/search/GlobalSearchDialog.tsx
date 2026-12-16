@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom'
 import { Search, X, FolderOpen, ListTodo, ArrowRight, Loader2 } from 'lucide-react'
 import { useEscHandler, ESC_PRIORITY } from '@/lib/ui/escStack'
 import { StatusMessage } from '@/components/ui/StatusMessage'
+import { useVisualViewportFrame } from '@/components/ui/useVisualViewportFrame'
 import { searchTitles, type SearchProjectItem, type SearchWbsItem } from '@/app/actions/globalSearch'
 import { useLocale } from '@/components/providers/LocaleProvider'
 import { wbsNumberedName } from '@/lib/domain/wbsDerived'
@@ -51,6 +52,8 @@ export function GlobalSearchDialog({
   const { t } = useLocale()
   const inputRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
+  // 폰의 화상 키보드가 올라오면 보이는 영역에 맞춘다 — 결과 목록 아래쪽이 키보드에 가리지 않게
+  const { frameStyle, maxPanelHeight } = useVisualViewportFrame(open)
   const [scope, setScope] = useState<'workspace' | 'project'>(projectId ? 'project' : 'workspace')
   const [projects, setProjects] = useState<SearchProjectItem[]>([])
   const [wbsItems, setWbsItems] = useState<SearchWbsItem[]>([])
@@ -201,16 +204,18 @@ export function GlobalSearchDialog({
       aria-modal="true"
       aria-label={t('search.dialogAria')}
       className="fixed inset-0 z-(--z-modal) flex items-start justify-center bg-black/50 p-4 pt-16 sm:pt-24 backdrop-blur-xs"
+      style={frameStyle}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
     >
       <div
-        className="flex w-full max-w-xl flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-2xl animate-in fade-in zoom-in-95 duration-100"
+        className="flex max-h-[calc(100dvh-5rem)] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-2xl animate-in fade-in zoom-in-95 duration-100 sm:max-h-[calc(100dvh-7rem)]"
+        style={maxPanelHeight ? { maxHeight: maxPanelHeight - 48 } : undefined}
         onKeyDown={handleKeyDown}
       >
         {/* 검색창 상단 헤더 */}
-        <div className="flex items-center gap-2 border-b border-border px-3 py-2.5">
+        <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2.5">
           <Search size={18} className="text-fg-secondary shrink-0" aria-hidden />
           <input
             ref={inputRef}
@@ -222,7 +227,7 @@ export function GlobalSearchDialog({
             }}
             placeholder={scope === 'project' ? t('search.placeholderProject') : t('search.placeholderWorkspace')}
             aria-label={t('search.inputAria')}
-            className="flex-1 bg-transparent text-sm text-fg outline-none placeholder:text-fg-muted"
+            className="min-h-6 min-w-0 flex-1 text-ellipsis bg-transparent text-sm text-fg outline-none placeholder:text-fg-muted"
           />
           {isPending && <Loader2 size={16} className="animate-spin text-fg-muted shrink-0" />}
           {query && (
@@ -232,7 +237,7 @@ export function GlobalSearchDialog({
                 setQuery('')
                 inputRef.current?.focus()
               }}
-              className="rounded p-1 text-fg-muted hover:text-fg"
+              className="shrink-0 rounded p-1.5 text-fg-muted hover:text-fg"
               aria-label={t('search.clearInput')}
             >
               <X size={14} />
@@ -241,7 +246,7 @@ export function GlobalSearchDialog({
           <button
             type="button"
             onClick={onClose}
-            className="rounded p-1 text-fg-muted hover:text-fg"
+            className="shrink-0 rounded p-1.5 text-fg-muted hover:text-fg"
             aria-label={t('common.close')}
           >
             <span className="text-xs font-mono">ESC</span>
@@ -249,9 +254,9 @@ export function GlobalSearchDialog({
         </div>
 
         {/* 범위 칩 바 */}
-        <div className="flex items-center justify-between border-b border-border bg-surface-subtle/50 px-3 py-1.5 text-xs">
-          <div className="flex items-center gap-1.5">
-            <span className="text-fg-muted">{t('search.scopeLabel')}</span>
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-surface-subtle/50 px-3 py-1.5 text-xs">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5">
+            <span className="shrink-0 whitespace-nowrap text-fg-muted">{t('search.scopeLabel')}</span>
             {projectId && (
               <button
                 type="button"
@@ -259,7 +264,7 @@ export function GlobalSearchDialog({
                   setScope('project')
                   setSelectedIndex(0)
                 }}
-                className={`rounded px-2 py-0.5 font-medium transition-colors ${
+                className={`min-w-0 truncate rounded px-2 py-1 font-medium transition-colors ${
                   scope === 'project'
                     ? 'bg-action text-action-fg'
                     : 'bg-surface text-fg-secondary hover:bg-surface-hover'
@@ -274,7 +279,7 @@ export function GlobalSearchDialog({
                 setScope('workspace')
                 setSelectedIndex(0)
               }}
-              className={`rounded px-2 py-0.5 font-medium transition-colors ${
+              className={`shrink-0 whitespace-nowrap rounded px-2 py-1 font-medium transition-colors ${
                 scope === 'workspace'
                   ? 'bg-action text-action-fg'
                   : 'bg-surface text-fg-secondary hover:bg-surface-hover'
@@ -283,11 +288,11 @@ export function GlobalSearchDialog({
               {t('search.scopeWorkspace')}
             </button>
           </div>
-          <span className="text-meta text-fg-muted">{t('search.titleOnly')}</span>
+          <span className="shrink-0 whitespace-nowrap text-meta text-fg-muted">{t('search.titleOnly')}</span>
         </div>
 
         {/* 결과 리스트 영역 */}
-        <div className="max-h-80 overflow-y-auto p-2" role="listbox">
+        <div className="min-h-0 max-h-80 overflow-y-auto p-2" role="listbox">
           {searchError && (
             <div className="px-3 pb-1" data-search-state={searchError.reason}>
               {searchError.reason === 'failed' ? (
@@ -344,7 +349,7 @@ export function GlobalSearchDialog({
         </div>
 
         {/* 키보드 도움말 하단 바 */}
-        <div className="flex items-center justify-between border-t border-border bg-surface-subtle/30 px-3 py-1.5 text-meta text-fg-muted">
+        <div className="flex shrink-0 items-center justify-between border-t border-border bg-surface-subtle/30 px-3 py-1.5 text-meta text-fg-muted">
           <div className="flex items-center gap-3">
             <span>{t('search.hintMove')}</span>
             <span>{t('search.hintSelect')}</span>

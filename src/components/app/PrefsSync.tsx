@@ -5,10 +5,13 @@ import { computePrefsSync, type LocalPrefs } from '@/lib/prefs/sync'
 import { queueUiPref } from '@/lib/prefs/debouncedSave'
 import { dispatchSidebarToggle, SIDEBAR_STORAGE_KEY } from '@/components/app/sidebarState'
 
-/** 현재 로컬 상태를 LocalPrefs 로 읽는다 */
+/** 현재 로컬 상태를 LocalPrefs 로 읽는다 — 사이드바 접힘을 고른 적이 없으면 null(화면 폭이 정한다. false 로 읽어 백필하면 명시 펼침이 된다) */
 function readLocal(): LocalPrefs {
-  let sidebarCollapsed = false
-  try { sidebarCollapsed = localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1' } catch {}
+  let sidebarCollapsed: boolean | null = null
+  try {
+    const v = localStorage.getItem(SIDEBAR_STORAGE_KEY)
+    sidebarCollapsed = v === '1' ? true : v === '0' ? false : null
+  } catch {}
   return { sidebarCollapsed }
 }
 
@@ -28,7 +31,7 @@ export function PrefsSync({ server }: { server: UiPrefs }) {
     const local = readLocal()
     const { apply, backfill } = computePrefsSync(server, local)
     // 적용: 각 설정의 기존 변경 경로 재사용(같은 값이면 computePrefsSync 가 이미 걸러냄).
-    if (apply.sidebarCollapsed !== undefined) dispatchSidebarToggle(apply.sidebarCollapsed)
+    if (typeof apply.sidebarCollapsed === 'boolean') dispatchSidebarToggle(apply.sidebarCollapsed)   // 서버 값은 늘 명시 값(true·false)이다
     // 백필: 서버에 없던 키를 현재 로컬값으로 1회 저장(debounce 병합).
     if (Object.keys(backfill).length) queueUiPref(backfill)
     // 마운트 1회만. 로컬 상태는 readLocal 이 저장소에서 직접 읽음.

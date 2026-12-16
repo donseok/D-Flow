@@ -37,8 +37,13 @@ describe('PrefsSync 마운트 — 옛 테마 선호는 읽지도 쓰지도 않�
     expect(document.documentElement.classList.contains('dark')).toBe(false)
     expect(sentKeys()).not.toContain('theme')
   })
-  it('사이드바 접힘은 그대로 백필한다(남은 동기화 키)', async () => {
+  it('사이드바 접힘은 로컬에서 고른 값만 백필한다(남은 동기화 키)', async () => {
+    localStorage.setItem('dflow-sidebar', '1')
     await mount({})
-    expect(mocks.queueUiPref).toHaveBeenCalledWith({ sidebarCollapsed: false })
+    expect(mocks.queueUiPref).toHaveBeenCalledWith({ sidebarCollapsed: true })
+  })
+  it('고른 적이 없으면 백필하지 않는다 — 1280 아래로 줄이면 접히는 자동 상태가 남는다', async () => {
+    await mount({})
+    expect(sentKeys()).not.toContain('sidebarCollapsed')
   })
 })

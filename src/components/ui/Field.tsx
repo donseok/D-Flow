@@ -16,7 +16,7 @@ export type FieldControlProps = {
   className: string
 }
 
-export function Field({ label, labelAction, describedBy: extraDescribedBy, description, error, readOnly = false, disabled = false, children }: {
+export function Field({ label, labelAction, describedBy: extraDescribedBy, description, error, readOnly = false, disabled = false, multiline = false, children }: {
   label: ReactNode
   /** 이름 옆의 단추(설정 도움말의 물음표) — label 밖에 두어 입력의 이름에 섞이지 않는다 */
   labelAction?: ReactNode
@@ -26,6 +26,8 @@ export function Field({ label, labelAction, describedBy: extraDescribedBy, descr
   error?: string | null
   readOnly?: boolean
   disabled?: boolean
+  /** 여러 줄 입력(textarea) — 한 줄 높이(--control-h)로 묶지 않는다. 묶으면 textarea 가 36px 한 줄 창이 됐다(2026-12-17 반응형 점검) */
+  multiline?: boolean
   children: (control: FieldControlProps) => ReactNode
 }) {
   const id = useId()
@@ -33,7 +35,7 @@ export function Field({ label, labelAction, describedBy: extraDescribedBy, descr
   const errId = `${id}-err`
   const describedBy = [description ? descId : null, error ? errId : null, extraDescribedBy].filter(Boolean).join(' ') || undefined
   const className =
-    `h-(--control-h) w-full rounded-(--radius-control) border bg-surface px-3 text-control text-fg outline-none ` +
+    `${multiline ? 'min-h-24 py-2' : 'h-(--control-h)'} w-full rounded-(--radius-control) border bg-surface px-3 text-control text-fg outline-none ` +
     `transition-[border-color,box-shadow,background-color] duration-(--motion-fast) placeholder:text-fg-muted ` +
     (error
       ? 'border-danger focus:border-danger focus:ring-2 focus:ring-danger/20 '

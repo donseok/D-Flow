@@ -8,7 +8,7 @@ import type { NotificationItem } from '@/app/actions/notifications'
 import type { InboxItem } from '@/app/actions/inbox'
 
 export function InboxPanel({
-  items, derived, unreadAnnouncements, projectId, loading, failed, onItemClick, onMarkAllRead,
+  items, derived, unreadAnnouncements, projectId, loading, failed, onItemClick, onMarkAllRead, embedded = false,
 }: {
   items: InboxItem[]
   derived: NotificationItem[]           // 기존 파생 피드(지연·마감) — 이벤트가 아니라 구획 유지
@@ -19,6 +19,8 @@ export function InboxPanel({
   failed: boolean
   onItemClick: (item: InboxItem) => void
   onMarkAllRead: () => void
+  /** 화면 안에 끼워 넣을 때(내 업무의 알림 탭) — 목록 높이를 묶지 않고 화면(main)이 스크롤한다. 묶으면 384px 스크롤 상자가 화면 스크롤 안에 겹쳤다(2026-12-17 반응형 점검) */
+  embedded?: boolean
 }) {
   const { t } = useLocale()
   const unread = items.filter(i => !i.read).length + derived.length
@@ -32,13 +34,13 @@ export function InboxPanel({
         {unread > 0 && (
           <span className="flex items-center gap-2">
             <span className="chip bg-danger-weak text-danger">{unread}</span>
-            <button onClick={onMarkAllRead} className="text-xs font-medium text-fg-secondary underline-offset-2 hover:text-fg hover:underline">
+            <button onClick={onMarkAllRead} className="inline-flex min-h-8 items-center px-1 text-xs font-medium text-fg-secondary underline-offset-2 hover:text-fg hover:underline">
               {t('inbox.markAllRead')}
             </button>
           </span>
         )}
       </div>
-      <div className="max-h-96 overflow-y-auto">
+      <div className={embedded ? undefined : 'max-h-96 overflow-y-auto'}>
         {failed ? (
           <div className="px-4 py-6 text-center text-xs text-danger">{t('inbox.loadFailed')}</div>
         ) : loading ? (

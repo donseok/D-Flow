@@ -234,11 +234,12 @@ textarea {
 
 /* 터치 기기의 입력칸 글자는 16px — iOS Safari 는 16px 미만 입력칸에 초점이 가면 화면을 확대하고 되돌리지 않는다(2026-10-13 모바일 점검).
    칸마다 단 text-sm·text-meta 유틸(utilities 층)을 이겨야 하므로 @layer 밖에 둔다. 칸의 높이·여백은 그대로다 */
+/* !important — 모듈 CSS(seatmap 의 메모 칸 12.5px 등)와 인라인 크기(WBS 편집 칸)도 이겨야 한다. 이 규칙이 지는 칸에서 iOS 가 화면을 확대했다(2026-12-17 반응형 점검) */
 @media (pointer: coarse) {
   input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']),
   select,
   textarea {
-    font-size: 1rem;
+    font-size: 1rem !important;
   }
 }
 
@@ -280,7 +281,9 @@ textarea {
      CSS 변수는 상속되므로 MarkdownView(memo+ReactMarkdown)의 props 가 바뀌지 않는다 —
      1px 조절마다 10만 자 재파싱이 일어나지 않게 하는 핵심 계약(스펙 §3).
      그래서 글자 크기와 세로 여백은 em(본문 기준 비례), 보더·라운드·배지·스크롤 오프셋은 px 고정. */
-  .minutes-md { @apply leading-relaxed text-fg; font-size: var(--minutes-fs, 14px); }
+  /* overflow-wrap: break-word — 끊을 곳 없는 긴 주소·코드·파일 이름이 카드 밖으로 나가 화면 전체가 옆으로 밀리던 것(2026-12-17 반응형 점검).
+     anywhere 가 아니라 break-word 다 — 표 칸의 최소 폭 계산에는 끼지 않아, 칸이 한 글자 폭으로 눌리지 않는다(표는 아래 md-table 이 민다) */
+  .minutes-md { @apply leading-relaxed text-fg; font-size: var(--minutes-fs, 14px); overflow-wrap: break-word; }
   .minutes-md h1 { @apply font-bold text-fg first:mt-0; font-size: 1.4em; margin: 1.7em 0 0.85em; }
   .minutes-md h2 { @apply font-bold text-fg first:mt-0; font-size: 1.3em; margin: 1.45em 0 0.6em; }
   .minutes-md h3 { @apply font-semibold text-fg; font-size: 1.15em; margin: 1.15em 0 0.6em; }
@@ -304,6 +307,15 @@ textarea {
   .minutes-md .minutes-mermaid svg { @apply mx-auto block h-auto max-w-full; }
   .minutes-md .minutes-mermaid-loading { @apply min-h-28 bg-surface-subtle; }
   .minutes-md table { @apply w-full border-collapse; font-size: 0.93em; margin: 0.85em 0; }
+  /* 표 감싸개(MarkdownView·ManualArticle 의 table 오버라이드) — 바깥 상자는 블록 앵커·마킹(data-mblock·배지)을 받고, 안쪽 상자가 옆으로 민다.
+     배지는 바깥 상자 위로 걸치므로(-top-2) 스크롤 상자 안에 두면 잘린다. 칸은 최소 폭(머리 4.5em·본문 6em — 한 줄에 두세 낱말)에 낱말 단위로 꺾고(keep-all), 파일 이름·주소처럼
+     끊을 곳 없는 긴 토큰만 넘칠 때 끊는다(anywhere — 안 끊으면 그 한 칸이 표를 수백 px 로 벌려 나머지 칸이 두 글자 폭으로 눌렸다).
+     모자란 폭은 안쪽 상자의 가로 스크롤로 넘긴다 */
+  .minutes-md .md-table { margin: 0.85em 0; }
+  .minutes-md .md-table-scroll { @apply overflow-x-auto; }
+  .minutes-md .md-table table { margin: 0; }
+  .minutes-md .md-table :is(th, td) { min-width: 4.5em; word-break: keep-all; overflow-wrap: anywhere; }
+  .minutes-md .md-table td { min-width: 6em; }
   .minutes-md th { @apply border border-border bg-surface-subtle text-left font-semibold; padding: 0.4em 0.55em; }
   .minutes-md td { @apply border border-border align-top; padding: 0.4em 0.55em; }
   .minutes-md a { @apply text-action underline underline-offset-2 hover:text-action-hover; }
@@ -392,8 +404,11 @@ textarea {
   /* 점프 도착 강조 — 정적 ring(상태 기반, prefers-reduced-motion 에서도 유효) */
   .minutes-md .mblock-flash { @apply outline outline-2 outline-action; }
 
+  /* 단추·단계 배지·세그먼트 글자는 한 줄(whitespace-nowrap) — 좁은 줄에서 한 음절씩 세로로 쌓여 36px 상자 위아래로 넘쳤다(2026-12-17 반응형 점검).
+     단추가 여럿인 줄은 flex-wrap 으로 다음 줄로 내린다. 알약(.chip·.badge)은 한 줄로 묶지 않는다 — 프로젝트 이름처럼 긴 글이 드는 알약이 많아
+     한 줄로 묶으면 카드 밖으로 넘쳤다. 상태 알약처럼 짧은 것이 눌리는 자리는 그 자리에서 shrink-0 으로 막는다 */
   .btn {
-    @apply inline-flex h-(--control-h) cursor-pointer items-center justify-center gap-2
+    @apply inline-flex h-(--control-h) cursor-pointer items-center justify-center gap-2 whitespace-nowrap
            rounded-(--radius-control) px-4 text-sm font-semibold
            transition-[color,background-color,border-color,opacity] duration-(--motion-fast)
            disabled:cursor-not-allowed disabled:opacity-50;
@@ -404,6 +419,11 @@ textarea {
   /* 보조 버튼 — 흰 바탕 + 경계, 잉크 글자 500(2026-10-10 디자인 정비). 주 버튼(채움 600)과 굵기로도 갈린다 */
   .btn-ghost {
     @apply border border-border bg-surface font-medium text-fg hover:border-border-input hover:bg-surface-subtle;
+  }
+  /* 작은 단추 — 표 줄 안의 조작(팀·영역 이름 고치기, 계정 관리 등 28곳)이 이 이름을 써 왔지만 정의가 없어 보통 크기(36px·px-4)로 그려졌다.
+     그 탓에 팀 표가 1920 에서도 제 상자를 넘었다(2026-12-17 반응형 점검). 높이 32px — 터치 최소 24px 은 넘는다 */
+  .btn-sm {
+    @apply h-8 gap-1.5 px-2.5 text-xs;
   }
 
   /* 둥근 헤더 크롬 아이콘 버튼 */
@@ -420,7 +440,7 @@ textarea {
     @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold leading-none;
   }
   .lvl-badge {
-    @apply inline-flex items-center justify-center rounded px-1.5 py-0.5 text-xs font-semibold leading-none;
+    @apply inline-flex items-center justify-center whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-semibold leading-none;
   }
 
   /* 세그먼트 뷰 탭 — 옅은 표면 홈 + 흰 선택 칸(2026-10-10 디자인 정비). 선택은 색만이 아니라 체크(::before)·굵기로도 알린다 */
@@ -428,7 +448,7 @@ textarea {
     @apply inline-flex items-center gap-1 rounded-xl bg-surface-subtle p-1;
   }
   .seg-item {
-    @apply inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium text-fg-secondary transition duration-150 hover:text-fg;
+    @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-2 text-sm font-medium text-fg-secondary transition duration-150 hover:text-fg;
   }
   .seg-item::before {
     content: "✓" / "";
@@ -444,6 +464,16 @@ textarea {
   /* KPI 카드 (히어로 우측 레일 / 그리드) */
   .kpi-card {
     @apply rounded-(--radius-panel) border border-border bg-surface p-5 shadow-(--shadow-card) transition-[border-color,box-shadow] duration-(--motion-fast) hover:border-border-input/70;
+    /* 카드가 제 폭을 안다 — 아래 .kpi-icon 의 컨테이너 규칙. KPI 카드는 늘 그리드 칸 안에 있어 폭이 밖에서 정해진다(내용으로 정해지는 자리에 두지 않는다) */
+    container-type: inline-size;
+  }
+  /* KPI 아이콘 칸 — 좁은 카드(11rem 이하: 오른쪽 레일이 붙은 4열 등)에서는 뺀다. 큰 숫자가 아이콘에 겹치거나 카드 밖으로 나갔다(2026-12-17 반응형 점검).
+     표시 전환을 컴포넌트 층 안에서 하려고 flex 를 유틸이 아니라 이 클래스가 준다(유틸 층의 flex 는 아래 숨김을 이긴다) */
+  .kpi-icon {
+    @apply flex items-center justify-center;
+  }
+  @container (max-width: 11rem) {
+    .kpi-icon { display: none; }
   }
 
   /* 히어로 카드 — 평면 표면(D13). 어두운 그라데이션 위 밝은 글자 전제를 버렸다 */
@@ -512,6 +542,14 @@ textarea {
      요소의 scroll-margin 은 크로미움의 초점 스크롤이 따르지 않았다(실측). 일부만 가려진 요소는 브라우저가 보인다고 보고 움직이지 않는다 — 이월 */
   .app-main {
     scroll-padding-top: var(--main-scroll-pad, 0px);
+  }
+  /* 떠 있는 AI 단추(좁은 화면 — AssistantChat 이 보이는 동안 html[data-ai-fab] 를 단다)는 오른쪽 아래 바닥에서 64~116px 를 차지한다.
+     문서형 본문 끝에 그만큼 자리를 둬서, 끝까지 내리면 마지막 줄의 단추·쪽 넘김이 그 단추 위로 올라오게 한다(2026-12-17 반응형 점검).
+     채움형(main 이 스크롤하지 않는다)에는 두지 않는다 — 표가 제 상자 안에서 스크롤한다 */
+  html[data-ai-fab] .app-main:not(:has([data-frame="fill"]))::after {
+    content: '';
+    flex: none;
+    height: 6.5rem;
   }
 }
 

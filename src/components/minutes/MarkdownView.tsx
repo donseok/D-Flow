@@ -123,6 +123,16 @@ const components: Components = {
     const digits = String(Math.abs(last)).length
     return <ol {...rest} style={{ ...style, '--ol-digits': digits } as CSSProperties}>{children}</ol>
   },
+  // 표 — 바깥 상자가 블록 앵커·마킹(data-mblock 등)을 받고 안쪽 상자가 옆으로 민다(globals.css .md-table). 표에 직접 두면 폰에서 칸이
+  // 한두 글자 폭으로 눌리거나 화면 전체가 옆으로 밀렸고(2026-12-17 반응형 점검), 스크롤 상자에 앵커를 달면 위로 걸치는 배지가 잘린다.
+  // 앵커는 옮길 뿐 둘로 찍지 않는다 — 서버 분할기와의 블록 번호 파리티(tests/minutes/stamp-parity)
+  table: ({ node, children, ...rest }) => {
+    void node
+    const anchor: Record<string, unknown> = {}
+    const own: Record<string, unknown> = {}
+    for (const [key, value] of Object.entries(rest)) ((ANCHOR_KEYS as readonly string[]).includes(key) ? anchor : own)[key] = value
+    return <div {...anchor} className="md-table"><div className="md-table-scroll"><table {...own}>{children}</table></div></div>
+  },
   pre: ({ node, children, ...rest }) => {
     void node
     const codeChild = codeChildFrom(children)

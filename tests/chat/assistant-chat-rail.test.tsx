@@ -24,7 +24,7 @@ function RailApi() { rail = useRightRail(); return null }
 beforeEach(() => {
   document.body.innerHTML = '<div id="app-rail"></div>'
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 })
-  window.matchMedia = vi.fn((q: string) => ({ matches: q.includes('1024') ? h.wide : false, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(), onchange: null, addListener: vi.fn(), removeListener: vi.fn(), dispatchEvent: vi.fn() })) as never
+  window.matchMedia = vi.fn((q: string) => ({ matches: q.includes('64rem') ? h.wide : false, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(), onchange: null, addListener: vi.fn(), removeListener: vi.fn(), dispatchEvent: vi.fn() })) as never
   global.fetch = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input)
     if (url.includes('probe=1')) return new Response(null, { status: h.probe })

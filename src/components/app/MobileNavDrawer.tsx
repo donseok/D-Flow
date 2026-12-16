@@ -34,7 +34,7 @@ export function MobileNavDrawer({ open, onClose, workspaceSwitcher, groups, path
   // 열린 채 1024 이상으로 넓어지면 닫는다 — 그 폭에는 사이드바가 있고 드로어(모달)가 남으면 화면을 가린다(Z11)
   useEffect(() => {
     if (!open || typeof window.matchMedia !== 'function') return
-    const mq = window.matchMedia('(min-width: 1024px)')
+    const mq = window.matchMedia('(min-width: 64rem)')   // CSS 의 lg 와 같은 단위 — 기본 글자 크기가 16px 이 아니어도 둘이 갈리지 않는다
     if (mq.matches) { onClose(); return }
     const on = (e: { matches: boolean }) => { if (e.matches) onClose() }
     mq.addEventListener('change', on)
@@ -46,7 +46,8 @@ export function MobileNavDrawer({ open, onClose, workspaceSwitcher, groups, path
     trapTab(e, ref.current)
   }
   return (
-    <div data-drawer-backdrop className="fixed inset-0 z-(--z-overlay) bg-black/50" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+    // onClick 도 단다 — iPhone 은 빈 배경을 두드리면 mousedown 을 보내지 않는다(React 는 onClick 이 있는 요소에만 클릭이 오게 해 둔다). 2026-12-17 반응형 점검
+    <div data-drawer-backdrop className="fixed inset-0 z-(--z-overlay) bg-black/50" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }} onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div ref={ref} role="dialog" aria-modal="true" aria-label={t('shell.drawer.label')} tabIndex={-1} onKeyDown={onKey}
         className="flex h-full w-72 max-w-[85vw] flex-col gap-2 overflow-y-auto border-r border-border bg-surface p-3">
         <div className="flex items-center justify-between gap-2">

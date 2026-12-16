@@ -83,17 +83,17 @@ function welcomeText(ctx: BotContext | null, t: T): string {
   return lines.join('\n')
 }
 
-/** 미디어 쿼리(min-width) — SSR·첫 렌더는 false(레일·아이콘은 열린 채로 SSR 하지 않는다 — D55) */
-function useMinWidth(px: number): boolean {
+/** 미디어 쿼리(min-width, rem — CSS 의 lg·xl 과 같은 단위) — SSR·첫 렌더는 false(레일·아이콘은 열린 채로 SSR 하지 않는다 — D55) */
+function useMinWidth(rem: number): boolean {
   const [hit, setHit] = useState(false)
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return   // 미디어 쿼리가 없는 환경 = 좁은 화면으로(옛 모양)
-    const mq = window.matchMedia(`(min-width: ${px}px)`)
+    const mq = window.matchMedia(`(min-width: ${rem}rem)`)
     const on = () => setHit(mq.matches)
     on()
     mq.addEventListener?.('change', on)
     return () => mq.removeEventListener?.('change', on)
-  }, [px])
+  }, [rem])
   return hit
 }
 
@@ -153,7 +153,7 @@ export function AssistantChat() {
 
   const rail = useRightRailOptional()
   const railHost = useRailHost()
-  const wide = useMinWidth(1024)
+  const wide = useMinWidth(64)   // = lg
   const railActive = !!rail && !!railHost && wide
   // 좁은 화면(레일 아님)에서 WBS 전체 화면이 열려 있으면 그 안의 레일 자리 — 떠 있는 패널을 거기로 포털해 전체 화면(120) 아래로 숨지 않게(AA3, D56)
   const fsHost = !railActive && railHost?.getAttribute('data-rail-host') === 'fullscreen' ? railHost : null
@@ -266,6 +266,14 @@ export function AssistantChat() {
   const setAiAvailable = rail?.setAiAvailable
   const viaRailApi = railActive || !!fsHost
   useEffect(() => { setAiAvailable?.(available === true && viaRailApi) }, [setAiAvailable, available, viaRailApi])
+  // 떠 있는 AI 단추(또는 접힌 바)가 화면 오른쪽 아래를 차지하는 동안 — 본문 끝에 그만큼 자리를 남긴다(globals.css 의 html[data-ai-fab]).
+  // 자리가 없으면 스크롤을 끝까지 내려도 마지막 줄 오른쪽의 단추·쪽 넘김이 이 단추 아래에 남아 누를 수 없었다(2026-12-17 반응형 점검)
+  const fabSpot = available === true && !railActive && !fsHost && !fabHidden && (!open || collapsed)
+  useEffect(() => {
+    if (!fabSpot) return
+    document.documentElement.setAttribute('data-ai-fab', '')
+    return () => document.documentElement.removeAttribute('data-ai-fab')
+  }, [fabSpot])
 
   // 완전 닫기 — 접힘 상태도 리셋해 다음에 열 때는 펼친 상태로 시작
   const close = useCallback(() => {

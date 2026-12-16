@@ -7,6 +7,7 @@ import { useLocale } from '@/components/providers/LocaleProvider'
 import { useEscHandler, ESC_PRIORITY } from '@/lib/ui/escStack'
 import { DirtyConfirmDialog } from '@/components/ui/DirtyConfirmDialog'
 import { TOUCH_TARGET } from './touchTarget'
+import { useVisualViewportFrame } from './useVisualViewportFrame'
 
 const subscribeMounted = () => () => {}
 const clientMounted = () => true
@@ -48,6 +49,8 @@ export function Modal({
   const [showDirtyConfirm, setShowDirtyConfirm] = useState(false)
   // SSR and the first hydration render both omit the portal, including direct ?focus links.
   const mounted = useSyncExternalStore(subscribeMounted, clientMounted, serverMounted)
+  // 폰의 화상 키보드가 올라오면 보이는 영역에 맞춘다 — 아래쪽 저장 단추·알림이 키보드에 가리지 않게(2026-12-17 반응형 점검)
+  const { frameStyle, maxPanelHeight } = useVisualViewportFrame(open && mounted)
 
   // onClose는 소비자가 인라인 화살표로 넘기는 게 보통이라 렌더마다 identity가 바뀐다.
   // 이를 effect 의존성에 넣으면 타이핑(리렌더)마다 트랩이 재설치되며 포커스를 빼앗으므로,
@@ -127,10 +130,11 @@ export function Modal({
   return (
     <>
       {createPortal(
-        <div className="fixed inset-0 z-(--z-modal) flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={title}>
+        <div className="fixed inset-0 z-(--z-modal) flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={title} style={frameStyle}>
           {/* 배경과 패널의 등장 페이드를 각각 적용한다 */}
           <button className="absolute inset-0 bg-black/40 transition-opacity duration-(--motion-menu) ease-(--ease-standard) starting:opacity-0" aria-label={t('common.close')} onClick={requestClose} tabIndex={-1} />
-          <div ref={panelRef} tabIndex={-1} className={`relative z-10 flex max-h-[calc(100dvh-2rem)] w-full ${width} flex-col overflow-hidden rounded-(--radius-panel) border border-border bg-surface-raised shadow-(--shadow-modal) focus:outline-none transition-[opacity,transform] duration-(--motion-menu) ease-(--ease-standard) starting:opacity-0 starting:scale-95`}>
+          {/* 짧은 화면(높이 480 이하 — 가로로 든 폰)에서는 머리·바닥을 붙이지 않고 패널 전체가 스크롤한다. 붙여 두면 본문 자리가 거의 남지 않았다(2026-12-17 반응형 점검) */}
+          <div ref={panelRef} tabIndex={-1} style={maxPanelHeight ? { maxHeight: maxPanelHeight } : undefined} className={`relative z-10 flex max-h-[calc(100dvh-2rem)] w-full ${width} flex-col overflow-hidden rounded-(--radius-panel) border border-border bg-surface-raised shadow-(--shadow-modal) focus:outline-none transition-[opacity,transform] duration-(--motion-menu) ease-(--ease-standard) starting:opacity-0 starting:scale-95 [@media(max-height:480px)]:overflow-y-auto`}>
             <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border/70 px-6 py-4">
               <div className="min-w-0">
                 {eyebrow && <div className="text-meta font-semibold text-fg-muted">{eyebrow}</div>}
@@ -138,7 +142,7 @@ export function Modal({
               </div>
               <ModalCloseButton onClick={requestClose} label={t('common.close')} />
             </div>
-            <div className="min-h-0 max-h-[70vh] overflow-y-auto px-6 py-5">{children}</div>
+            <div className="min-h-0 max-h-[70vh] overflow-y-auto px-6 py-5 [@media(max-height:480px)]:max-h-none [@media(max-height:480px)]:shrink-0 [@media(max-height:480px)]:overflow-visible">{children}</div>
             {notice && <div data-modal-notice className="shrink-0 border-t border-border/70 px-6 py-3">{notice}</div>}
             {footer && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border/70 bg-surface-subtle/40 px-6 py-4">{footer}</div>}
           </div>

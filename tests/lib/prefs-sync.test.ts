@@ -16,6 +16,15 @@ describe('computePrefsSync', () => {
     expect(r.backfill).toEqual({})
   })
 
+  it('로컬도 고른 적이 없으면(null) 백필하지 않는다 — 폭이 정하는 상태를 명시 펼침으로 굳히지 않는다', () => {
+    const r = computePrefsSync({}, { sidebarCollapsed: null })
+    expect(r).toEqual({ apply: {}, backfill: {} })
+  })
+
+  it('서버에 명시 값이 있으면 로컬이 고른 적 없어도(null) 적용한다', () => {
+    expect(computePrefsSync({ sidebarCollapsed: false }, { sidebarCollapsed: null }).apply).toEqual({ sidebarCollapsed: false })
+  })
+
   it('서버 값이 명시적 null 이면 "없음"으로 취급해 백필한다', () => {
     const r = computePrefsSync({ sidebarCollapsed: null } as unknown as Parameters<typeof computePrefsSync>[0], local)
     expect(r.backfill).toEqual({ sidebarCollapsed: false })

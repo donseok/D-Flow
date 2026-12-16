@@ -19,6 +19,8 @@ export function ManualArticle({ body }: { body: string }) {
     h1: () => null,
     h2: ({ children }) => <h2 id={slug(textOf(children))} className="scroll-mt-20">{children}</h2>,
     h3: ({ children }) => <h3 id={slug(textOf(children))} className="scroll-mt-20">{children}</h3>,
+    // 표는 제 상자 안에서 옆으로 민다 — 회의록 본문과 같은 감싸개(globals.css .md-table). 폰에서 칸이 한두 글자 폭으로 눌렸다(2026-12-17 반응형 점검)
+    table: ({ children }) => <div className="md-table"><div className="md-table-scroll"><table>{children}</table></div></div>,
     a: ({ href, children }) => {
       if (!href) return <span>{children}</span>   // 안전하지 않은 주소(javascript: 등)는 react-markdown 이 비운다 — 링크로 그리지 않는다
       if (href?.startsWith('/') && !href.startsWith('//')) return <Link href={href}>{children}</Link>

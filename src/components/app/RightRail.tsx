@@ -135,7 +135,7 @@ export function RightRail({ occupant, title, onClose, sidebarWidth, width = RAIL
   const widthStyle = { '--rail-w': `${width}px` } as React.CSSProperties
   const body = mode === 'side'
     ? <aside ref={ref} data-rail={occupant} role="complementary" aria-label={title} className="flex h-full w-(--rail-w) shrink-0 flex-col border-l border-border bg-surface" style={widthStyle}>{head}<div className="flex min-h-0 flex-1 flex-col">{children}</div></aside>
-    : <div className="fixed inset-0 z-(--z-overlay) flex justify-end bg-fg/20" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+    : <div className="fixed inset-0 z-(--z-overlay) flex justify-end bg-fg/20" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }} onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
         <div ref={ref} data-rail={occupant} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}
           onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); return } trapTab(e, ref.current) }}
           className="flex h-full w-(--rail-w) max-w-full flex-col border-l border-border bg-surface" style={widthStyle}>{head}<div className="flex min-h-0 flex-1 flex-col">{children}</div></div>

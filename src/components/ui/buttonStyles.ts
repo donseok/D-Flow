@@ -18,7 +18,8 @@ export const BUTTON_VARIANT: Record<ButtonVariant, string> = {
   danger: 'bg-danger text-danger-fg hover:opacity-90',
 }
 export const BUTTON_BASE =
-  'relative inline-flex h-(--control-h) items-center justify-center gap-2 rounded-(--radius-control) px-3.5 text-control font-semibold ' +
+  // whitespace-nowrap — 글자가 한 음절씩 세로로 쌓이지 않게(globals.css 의 .btn 과 같은 이유)
+  'relative inline-flex h-(--control-h) items-center justify-center gap-2 whitespace-nowrap rounded-(--radius-control) px-3.5 text-control font-semibold ' +
   'transition-[color,background-color,border-color,opacity,box-shadow] duration-(--motion-fast) ' +
   'disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50'
 

@@ -27,12 +27,12 @@ export function AccountMenu({ identity }: { identity: ShellIdentity | null }) {
       <button ref={triggerRef} type="button" data-account-trigger aria-haspopup="dialog" aria-expanded={open} aria-label={t('shell.account.menuLabel').replace('{name}', () => name ?? role)} onClick={() => setOpen(!open)}
         className="flex items-center gap-2 min-h-11 min-w-11 justify-center rounded-(--radius-control) bg-surface p-1 hover:bg-surface-hover">
         <span className="flex h-8 w-8 items-center justify-center rounded-full bg-action text-action-fg"><User size={16} aria-hidden /></span>
-        <span className="hidden text-meta font-semibold text-fg sm:block">{name ?? role}</span>
+        <span className="hidden max-w-32 truncate text-meta font-semibold text-fg sm:block">{name ?? role}</span>
       </button>
       {open && (
         <div ref={panelRef} role="dialog" aria-label={t('shell.account.dialog')} className="absolute right-0 top-full z-(--z-popover) mt-1 w-64 rounded-(--radius-panel) border border-border bg-surface-raised shadow-(--shadow-popover)">
           <div className="border-b border-border px-4 py-3">
-            <div className="text-control font-semibold text-fg">{name ?? role}</div>
+            <div className="break-words text-control font-semibold text-fg">{name ?? role}</div>
             <div data-profile-subtitle title={teams && teams.length > 1 ? teams.join(', ') : undefined} className="mt-0.5 text-meta text-fg-secondary">{sub}</div>
           </div>
           <Link href="/account" onClick={() => setOpen(false)} className="flex items-center gap-2 px-4 py-3 text-control text-fg-secondary hover:bg-surface-hover hover:text-fg">

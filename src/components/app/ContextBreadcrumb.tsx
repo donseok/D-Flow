@@ -31,7 +31,7 @@ export function ContextBreadcrumb({ scope, workspace, project, screen, workspace
       {workspace && (workspaceSlot ?? <Link href={workspace.href} className="truncate text-fg-secondary hover:text-fg">{workspace.name}</Link>)}
       {scope === 'workspace' && workspace && <>{sep}<span className="shrink-0 text-[13px] text-fg-secondary">{t('search.scopeWorkspace')}</span></>}
       {scope === 'project' && project && <>{sep}{projectSlot ?? <Link href={project.href} className="truncate font-semibold text-fg hover:underline">{project.name}</Link>}</>}
-      {screen && <>{sep}<span aria-current="page" className="truncate text-fg">{screen}</span></>}
+      {screen && <>{sep}<span aria-current="page" className="max-w-[40%] shrink-0 truncate text-fg">{screen}</span></>}
     </nav>
   )
 }
