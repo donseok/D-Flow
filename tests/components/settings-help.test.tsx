@@ -121,6 +121,20 @@ describe('옆 도움말 칸 — 지금 보는 설정을 따라간다', () => {
     fireEvent.click(screen.getByRole('link', { name: '달력' }))
     expect(panel().textContent).toContain(t('settings.help.project.week-start'))
   })
+  it('검색으로 범주의 첫 설정이 숨었으면 목차는 그 범주에서 보이는 첫 설정을 보인다', () => {
+    render(<SettingsShell items={items}>
+      <div id="team"><SectionCard title="팀 공통" help="project.teams" searchText="공통"><HelpBox /></SectionCard></div>
+      <div id="calendar">
+        <SectionCard title="주 시작" help="project.week-start" searchText=""><HelpBox /></SectionCard>
+        <SectionCard title="시간대 공통" help="project.timezone" searchText="공통"><HelpBox /></SectionCard>
+      </div>
+    </SettingsShell>)
+    fireEvent.change(el('#settings-search') as HTMLInputElement, { target: { value: '공통' } })
+    expect(el('section[data-help-topic="project.week-start"]').hidden).toBe(true)
+    expect(panel().textContent).toContain(t('settings.help.project.teams'))
+    fireEvent.click(screen.getByRole('link', { name: '달력' }))
+    expect(panel().textContent).toContain(t('settings.help.project.timezone'))
+  })
   it('접힌 도움말 글도 설정 검색에 걸리고, 숨은 설정을 가리키지 않는다', () => {
     render(<SettingsShell items={items}>{body()}</SettingsShell>)
     const search = el('#settings-search') as HTMLInputElement

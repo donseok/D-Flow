@@ -3,6 +3,7 @@
 // 판정은 새로 만들지 않고 제품이 쓰는 함수를 그대로 쓴다(이슈 번호 codeExample) — 그림과 실제가 어긋나지 않게.
 import { ArrowRight, Bot, Columns3, FileText, GanttChart, Table2 } from 'lucide-react'
 import { useLocale } from '@/components/providers/LocaleProvider'
+import { useStageLabel } from '@/components/wbs/StageLabelsProvider'
 import type { PredecessorGate } from '@/lib/domain/agentWork'
 import type { Approver } from '@/lib/domain/approvalSteps'
 import type { WeeklyColumn } from '@/lib/domain/weeklyColumns'
@@ -108,6 +109,10 @@ export function ViewsPicture({ view }: { view: WbsView }) {
 const TOKEN_LABEL: readonly (readonly [RegExp, DictKey])[] = [
   [/^\{prefix\}$/, 'settings.help.pic.code.prefix'], [/^\{area\}$/, 'settings.help.pic.code.area'], [/^\{yy(yy)?\}$/, 'settings.help.pic.code.year'], [/^\{seq:/, 'settings.help.pic.code.seq'],
 ]
+const CODE_CAPTION: Readonly<Record<IdPolicy['counter_scope'], Readonly<Record<IdPolicy['reset'], DictKey>>>> = {
+  project: { never: 'settings.help.pic.code.caption', yearly: 'settings.help.pic.code.captionYearly' },
+  area: { never: 'settings.help.pic.code.captionArea', yearly: 'settings.help.pic.code.captionAreaYearly' },
+}
 export function IssueCodePicture({ policy, areaCode, year }: { policy: IdPolicy; areaCode: string | null; year: number }) {
   const { t } = useLocale()
   const parsed = parseIdPolicy(policy)
@@ -119,7 +124,7 @@ export function IssueCodePicture({ policy, areaCode, year }: { policy: IdPolicy;
     part, text: part.startsWith('{seq:') ? example(part) : example(part + TAIL).slice(0, -tail), label: TOKEN_LABEL.find(([re]) => re.test(part))?.[1],
   })).filter((p) => p.text)
   return (
-    <PictureFrame caption={fill(t('settings.help.pic.code.caption'), { code: example(parsed.value.pattern) })}>
+    <PictureFrame caption={fill(t(CODE_CAPTION[parsed.value.counter_scope][parsed.value.reset]), { code: example(parsed.value.pattern) })}>
       <div className="flex flex-wrap items-start gap-x-0.5 gap-y-1">
         {pieces.map((p, i) => (
           <span key={i} className="flex flex-col items-center gap-0.5">
@@ -207,15 +212,16 @@ export function IssueStatusPicture({ statuses }: { statuses: readonly { label: s
 const APPROVER: Readonly<Record<Approver, DictKey>> = { subtree_or_admin: 'settings.help.pic.approval.subtree', admin: 'settings.help.pic.approval.admin' }
 export function ApprovalPicture({ steps }: { steps: readonly { label: string; approver: Approver }[] }) {
   const { t } = useLocale()
+  const stage = useStageLabel()
   const name = (label: string, i: number) => label.trim() || (steps.length === 1 ? t('wbs.approveStepDefault') : fill(t('settings.help.pic.approval.nth'), { n: i + 1 }))
   return (
     <PictureFrame caption={steps.length === 1 ? t('settings.help.pic.approval.once') : fill(t('settings.help.pic.approval.caption'), { n: steps.length })}>
       <ol className="space-y-1">
-        <li><Cell tone="work" className="w-24">{t('wbs.stageIm')}</Cell></li>
+        <li><Cell tone="work" className="w-24"><Text>{stage('im', t('wbs.stageIm'))}</Text></Cell></li>
         {steps.map((s, i) => (
           <li key={i} className="flex items-center gap-2 pl-3 text-meta text-fg-muted"><Cell tone="on" className="max-w-28"><Text>{name(s.label, i)}</Text></Cell><span className="min-w-0 truncate">{t(APPROVER[s.approver])}</span></li>
         ))}
-        <li><Cell tone="work" className="w-24">{t('wbs.stageXx')}</Cell></li>
+        <li><Cell tone="work" className="w-24"><Text>{stage('xx', t('wbs.stageXx'))}</Text></Cell></li>
       </ol>
     </PictureFrame>
   )
@@ -224,10 +230,12 @@ export function ApprovalPicture({ steps }: { steps: readonly { label: string; ap
 /** 사람이 직접 시작하는 것은 막지 않는 설정이라 '에이전트'라고 밝힌다 */
 export function PredecessorPicture({ gate }: { gate: PredecessorGate }) {
   const { t } = useLocale()
+  const stage = useStageLabel()
+  const im = stage('im', t('wbs.stageIm')), xx = stage('xx', t('wbs.stageXx'))
   return (
-    <PictureFrame caption={t(gate === 'final' ? 'settings.help.pic.predecessor.final' : 'settings.help.pic.predecessor.reached')}>
+    <PictureFrame caption={gate === 'final' ? fill(t('settings.help.pic.predecessor.final'), { stage: xx }) : fill(t('settings.help.pic.predecessor.reached'), { stage: im })}>
       <div className="grid grid-cols-3 gap-1">
-        <Cell tone="off">{t('wbs.stageIp')}</Cell><Cell tone={gate === 'reached' ? 'on' : 'off'}>{t('wbs.stageIm')}</Cell><Cell tone="on">{t('wbs.stageXx')}</Cell>
+        <Cell tone="off"><Text>{stage('ip', t('wbs.stageIp'))}</Text></Cell><Cell tone={gate === 'reached' ? 'on' : 'off'}><Text>{im}</Text></Cell><Cell tone="on"><Text>{xx}</Text></Cell>
         <span className={`flex items-center gap-1 text-meta text-action ${gate === 'reached' ? 'col-start-2' : 'col-start-3'} whitespace-nowrap`}><Bot className="size-3.5 shrink-0" />{t('settings.help.pic.predecessor.from')}</span>
       </div>
     </PictureFrame>

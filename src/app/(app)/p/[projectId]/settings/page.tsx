@@ -40,6 +40,7 @@ import { StageCreditSlider } from '@/components/settings/StageCreditSlider'
 import type { ProjectSettingValue } from '@/lib/settings/registry'
 import { StageLabelsEditor } from '@/components/settings/StageLabelsEditor'
 import { ApprovalStepsEditor } from '@/components/settings/ApprovalStepsEditor'
+import { StageLabelsProvider } from '@/components/wbs/StageLabelsProvider'
 import { loadProjectConfigForPage } from '@/lib/settings/pageConfig'
 import { pick, pickCalendar } from '@/lib/settings/pick'
 import { ConfigLoadError } from '@/components/settings/ConfigLoadError'
@@ -714,8 +715,10 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
               </HelpField>
               <HelpField topic="project.approval-steps" className="space-y-2 border-t border-border pt-4">
                 <div className="flex items-center gap-2"><p className="text-sm font-semibold text-fg">{t('settings.workflow.approval_steps.label')}</p><HelpButton /></div>
+                <StageLabelsProvider labels={st('workflow.wbs_stage_labels')}>
                 <ApprovalStepsEditor key={`steps-${revision}`} projectId={projectId} steps={st('workflow.approval_steps')} distinct={st('workflow.approval_distinct_approvers')}
                   gate={st('workflow.predecessor_gate')} revision={revision} canEdit={canMutate} />
+                </StageLabelsProvider>
               </HelpField>
             </div>
           </SectionCard>

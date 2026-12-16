@@ -87,6 +87,20 @@ describe('프로젝트 설정', () => {
   })
 })
 
+describe('승인 그림의 단계 이름', () => {
+  it('저장된 단계 이름이 화면에서 그림까지 이어진다', async () => {
+    const values = { 'core.level_labels': ['P'], 'workflow.wbs_stage_labels': { im: '확인 요청' } }
+    vi.mocked(getProjectConfig).mockResolvedValueOnce(makeProjectConfig(values, { projectId: 'p1', workspaceId: 'ws-1' }))
+    const page = await ProjectSettingsPage({ params: Promise.resolve({ projectId: 'p1' }) }) as ReactElement
+    const { LocaleProvider } = await import('@/components/providers/LocaleProvider')
+    const { fireEvent, render } = await import('../shell/_dom')
+    const r = render(<LocaleProvider><ToastProvider>{page}</ToastProvider></LocaleProvider>)
+    fireEvent.click(r.container.querySelector('[data-help-topic="project.approval-steps"] [data-help-button]')!)
+    expect(r.container.querySelector('[data-help-topic="project.approval-steps"] figure')!.textContent).toContain('확인 요청')
+    r.unmount()
+  })
+})
+
 describe('작업 계획 기본 보기의 그림', () => {
   it('칸반이 꺼졌는데 보드로 저장돼 있으면 실제로 열리는 표를 그린다 — 편집기의 안내와 같은 말', async () => {
     const { HelpField, HelpButton } = await import('@/components/settings/help/HelpTopic')

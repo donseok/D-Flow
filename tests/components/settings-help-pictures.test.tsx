@@ -11,6 +11,7 @@ import {
   ApprovalPicture, AutoFilePicture, FormsPicture, IssueCodePicture, IssueStatusPicture, LevelsPicture, MilestonePicture, PredecessorPicture, ThresholdsPicture, ViewsPicture,
   WeeklyAreasPicture, WeeklyColumnsPicture,
 } from '@/components/settings/help/ProjectPictures'
+import { StageLabelsProvider } from '@/components/wbs/StageLabelsProvider'
 import { codeExample, DEFAULT_ID_POLICY, type IdPolicy } from '@/lib/issues/idPolicy'
 import { InviteDomainsPicture, MailFromPicture } from '@/components/settings/help/WorkspacePictures'
 import { TeamPicture } from '@/components/settings/help/TeamPicture'
@@ -170,8 +171,15 @@ describe('프로젝트 그림', () => {
       const code = codeExample(policy, { areaCode: 'MEC', year: 2026 })
       const r = draw(<IssueCodePicture policy={policy} areaCode="MEC" year={2026} />)
       expect(r.cells.map((c) => c.replace(/:\w+$/, '')).join('')).toBe(code)
-      expect(r.caption).toBe(`예: ${code}. 번호는 이슈마다 하나씩 올라갑니다.`)
+      expect(r.caption.startsWith(`예: ${code}. `)).toBe(true)
     }
+    // 번호를 세는 범위와 해마다 초기화 — 고른 대로 말한다
+    const said = (counter_scope: IdPolicy['counter_scope'], reset: IdPolicy['reset']) =>
+      draw(<IssueCodePicture policy={{ prefix: 'B', pattern: '{area}{yy}-{seq:2}', counter_scope, reset }} areaCode="MEC" year={2026} />).caption
+    expect(said('project', 'never')).toBe('예: MEC26-01. 번호는 이슈마다 하나씩 올라갑니다.')
+    expect(said('area', 'never')).toBe('예: MEC26-01. 번호는 영역마다 따로 올라갑니다.')
+    expect(said('project', 'yearly')).toBe('예: MEC26-01. 번호는 이슈마다 하나씩 올라가고, 해가 바뀌면 1부터 다시 셉니다.')
+    expect(said('area', 'yearly')).toBe('예: MEC26-01. 번호는 영역마다 따로 올라가고, 해가 바뀌면 1부터 다시 셉니다.')
     expect(draw(<IssueCodePicture policy={{ ...DEFAULT_ID_POLICY, pattern: '{prefix}' }} areaCode={null} year={2026} />).caption).toBe('번호 규칙을 바르게 적으면 만들어질 번호가 보입니다.')
   })
   it('폴더 자동 정리 — 켜면 보낸 폴더, 끄면 담당 팀 폴더', () => {
@@ -212,8 +220,8 @@ describe('프로젝트 그림', () => {
     expect(one.cells[1]).toBe('승인:on'); expect(one.caption).toBe('한 번 승인하면 완료됩니다.')
   })
   it('선행 작업 — 에이전트가 뒤 작업을 맡는 지점', () => {
-    expect(draw(<PredecessorPicture gate="reached" />)).toMatchObject({ caption: '앞 작업이 「검수 대기」에 오면 에이전트가 뒤 작업을 맡을 수 있습니다.', cells: ['작업 중:off', '검수 대기:on', '완료:on'] })
-    expect(draw(<PredecessorPicture gate="final" />)).toMatchObject({ caption: '앞 작업이 「완료」돼야 에이전트가 뒤 작업을 맡을 수 있습니다.', cells: ['작업 중:off', '검수 대기:off', '완료:on'] })
+    expect(draw(<PredecessorPicture gate="reached" />)).toMatchObject({ caption: '앞 작업이 「검수 대기」 단계가 되면 에이전트가 뒤 작업을 맡을 수 있습니다.', cells: ['작업 중:off', '검수 대기:on', '완료:on'] })
+    expect(draw(<PredecessorPicture gate="final" />)).toMatchObject({ caption: '앞 작업이 「완료」 단계가 되어야 에이전트가 뒤 작업을 맡을 수 있습니다.', cells: ['작업 중:off', '검수 대기:off', '완료:on'] })
   })
 })
 
@@ -241,5 +249,14 @@ describe('워크스페이스 그림', () => {
 describe('검토에서 드러난 어긋남', () => {
   it('근무 요일 — 금요일이 쉬는 날이고 일주일을 넘기면 금요일에 시작한다고 말하지 않는다', () => {
     expect(draw(<WorkingDaysPicture days={[1, 2]} />).caption).toBe('금요일이 쉬는 날이면 3일짜리 작업은 월요일에 시작해 끝나기까지 8일이 걸립니다.')
+  })
+})
+
+describe('단계 이름을 바꾼 프로젝트', () => {
+  const named = (ui: ReactElement) => draw(<StageLabelsProvider labels={{ ip: '개발', im: '확인 요청', xx: '종료' }}>{ui}</StageLabelsProvider>)
+  it('승인·선행 그림이 바꾼 이름을 쓴다', () => {
+    expect(named(<ApprovalPicture steps={[{ label: '검토', approver: 'admin' }]} />).cells).toEqual(['확인 요청:work', '검토:on', '종료:work'])
+    expect(named(<PredecessorPicture gate="reached" />)).toMatchObject({ cells: ['개발:off', '확인 요청:on', '종료:on'], caption: '앞 작업이 「확인 요청」 단계가 되면 에이전트가 뒤 작업을 맡을 수 있습니다.' })
+    expect(named(<PredecessorPicture gate="final" />).caption).toBe('앞 작업이 「종료」 단계가 되어야 에이전트가 뒤 작업을 맡을 수 있습니다.')
   })
 })

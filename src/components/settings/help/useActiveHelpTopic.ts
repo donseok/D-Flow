@@ -40,10 +40,11 @@ export function useActiveHelpTopic(content: RefObject<HTMLElement | null>, panel
     if (next) show(next.dataset.helpTopic!)
   }, [content, panel, show])
 
-  /** 목차·주소의 #구획 — 그 자리를 품은 설정, 없으면 그 안의 첫 설정 */
+  /** 목차·주소의 #구획 — 그 자리를 품은 설정, 없으면 그 안에서 보이는 첫 설정(검색으로 숨은 것은 건너뛴다) */
   const showFirstIn = useCallback((el: Element) => {
-    const topic = el.closest<HTMLElement>(TOPIC) ?? el.querySelector<HTMLElement>(TOPIC)
-    if (topic && !topic.closest('[hidden]')) show(topic.dataset.helpTopic!)
+    const own = el.closest<HTMLElement>(TOPIC)
+    const topic = (own ? [own] : [...el.querySelectorAll<HTMLElement>(TOPIC)]).find((x) => !x.closest('[hidden]'))
+    if (topic) show(topic.dataset.helpTopic!)
   }, [show])
 
   const refresh = useCallback(() => settle(false), [settle])
