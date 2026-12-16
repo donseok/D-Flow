@@ -143,6 +143,7 @@ describe('프로젝트 그림', () => {
     expect(r.caption).toBe('작업을 3단까지 나눌 수 있습니다.')
     const deep = draw(<LevelsPicture labels={['가', '나', '다', '라', '마', '바']} />)
     expect(deep.cells).toHaveLength(4); expect(deep.caption).toBe('작업을 6단까지 나눌 수 있습니다. 그림에는 위의 4단만 그렸습니다.')
+    expect(draw(<LevelsPicture labels={['단계', '작업', ' 작업 ']} />).caption).toBe('이름이 같은 단계가 있습니다. 서로 다르게 적어야 저장됩니다.')
     expect(draw(<LevelsPicture labels={['단계', ' ']} />).caption).toBe('이름이 빈 단계가 있습니다. 이름을 적어야 저장됩니다.')
   })
   it('마일스톤 — 첫 낱말이 든 작업이 이정표가 된다', () => {
@@ -174,7 +175,10 @@ describe('프로젝트 그림', () => {
     expect(draw(<IssueCodePicture policy={{ ...DEFAULT_ID_POLICY, pattern: '{prefix}' }} areaCode={null} year={2026} />).caption).toBe('번호 규칙을 바르게 적으면 만들어질 번호가 보입니다.')
   })
   it('폴더 자동 정리 — 켜면 보낸 폴더, 끄면 담당 팀 폴더', () => {
-    expect(draw(<AutoFilePicture on />).caption).toBe('보낸 폴더 그대로 들어갑니다.')
+    // 켜도 담당 팀 폴더가 앞에 붙고, 담당 팀이 없으면 미분류다(folders.ts normalizeFolderPath·no_team_root)
+    const on = draw(<AutoFilePicture on />)
+    expect(on.caption).toBe('담당 팀 폴더 아래에 보낸 폴더대로 들어갑니다. 담당 팀이 없으면 미분류에 남습니다.')
+    expect(on.cells).toEqual(['설계 / 주간회의:work', '담당 팀 폴더:on', '설계 / 주간회의:on'])
     const off = draw(<AutoFilePicture on={false} />)
     expect(off.caption).toBe('보낸 폴더를 따르지 않고 담당 팀 폴더에 들어갑니다. 담당 팀이 없으면 미분류에 남습니다.')
     expect(off.cells).toEqual(['설계 / 주간회의:off', '담당 팀 폴더:on'])
@@ -186,7 +190,11 @@ describe('프로젝트 그림', () => {
     expect(some.cells).toEqual(['내용:work', '내용:on', '이슈:work', '이슈:off'])
     expect(some.caption).toBe('이월을 켠 항목만 이번 주 실적으로 넘어옵니다.')
     expect(draw(<WeeklyColumnsPicture columns={[col('내용', false)]} />).caption).toBe('이월을 켠 항목이 없어 이번 주 금주 실적은 빈 칸으로 시작합니다.')
-    expect(draw(<WeeklyColumnsPicture columns={[col('', true)]} />).cells[0]).toBe('…:work')
+    const blank = draw(<WeeklyColumnsPicture columns={[col('', true)]} />)
+    expect(blank.cells[0]).toBe('…:work'); expect(blank.caption).toBe('이름이 빈 항목이 있습니다. 이름을 적어야 저장됩니다.')
+    expect(draw(<WeeklyColumnsPicture columns={[col('내용', true), col('내용 ', false)]} />).caption).toBe('이름이 같은 항목이 있습니다. 서로 다르게 적어야 저장됩니다.')
+    const four = draw(<WeeklyColumnsPicture columns={[col('가', false), col('나', false), col('다', false), col('라', true)]} />)
+    expect(four.cells).toHaveLength(6); expect(four.caption).toBe('이월을 켠 항목만 이번 주 실적으로 넘어옵니다. 그림에는 앞의 3개만 그렸습니다.')
   })
   it('이슈 상태 — 네 묶음에 나눠 담고 많으면 수를 말한다', () => {
     const st = (label: string, category: string, active = true) => ({ label, category, active })
@@ -227,5 +235,11 @@ describe('워크스페이스 그림', () => {
     // 보기로 쓰는 다른 주소와 같은 도메인을 적어도 '불가' 줄이 남는다
     expect(draw(<InviteDomainsPicture domains={['example.net', 'example.org']} />).cells).toEqual(['가능:on', '불가:off'])
     for (const bad of [['회사 메일'], ['*', 'example.com']]) expect(draw(<InviteDomainsPicture domains={bad} />).caption).toBe('저장할 수 없는 줄이 있습니다. 한 줄에 도메인 하나씩만 적어 주세요.')
+  })
+})
+
+describe('검토에서 드러난 어긋남', () => {
+  it('근무 요일 — 금요일이 쉬는 날이고 일주일을 넘기면 금요일에 시작한다고 말하지 않는다', () => {
+    expect(draw(<WorkingDaysPicture days={[1, 2]} />).caption).toBe('금요일이 쉬는 날이면 3일짜리 작업은 월요일에 시작해 끝나기까지 8일이 걸립니다.')
   })
 })

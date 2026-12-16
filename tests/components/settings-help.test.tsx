@@ -124,7 +124,7 @@ describe('옆 도움말 칸 — 지금 보는 설정을 따라간다', () => {
   it('접힌 도움말 글도 설정 검색에 걸리고, 숨은 설정을 가리키지 않는다', () => {
     render(<SettingsShell items={items}>{body()}</SettingsShell>)
     const search = el('#settings-search') as HTMLInputElement
-    fireEvent.change(search, { target: { value: '이미 쓴 주간보고는' } })
+    fireEvent.change(search, { target: { value: '이미 쓴 주간보고가' } })
     expect(el('section[data-help-topic="project.teams"]').hidden).toBe(true)
     expect(panel().textContent).toContain(t('settings.help.project.week-start'))
     fireEvent.change(search, { target: { value: '어디에도 없는 말' } })

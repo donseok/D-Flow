@@ -36,8 +36,8 @@ export function WorkingDaysPicture({ days }: { days: readonly IsoDow[] }) {
   const tone = (n: number): CellTone => (task.includes(n) ? 'on' : works(n) ? 'work' : 'off')
   let caption = t('settings.help.pic.workingDays.none')
   if (last !== undefined) {
-    const vars = { start: t(DAY[after(FRIDAY, first)]), end: t(DAY[after(FRIDAY, last)]), n: last + 1 }
-    caption = last > 6 ? fill(t('settings.help.pic.workingDays.long'), vars)
+    const vars = { start: t(DAY[after(FRIDAY, first)]), end: t(DAY[after(FRIDAY, last)]), n: last - first + 1 }
+    caption = last > 6 ? fill(t(first > 0 ? 'settings.help.pic.workingDays.friOffLong' : 'settings.help.pic.workingDays.long'), vars)
       : first > 0 ? fill(t('settings.help.pic.workingDays.friOff'), vars)
       : fill(t('settings.help.pic.workingDays.caption'), vars) + (last > TASK_DAYS - 1 ? ` ${t('settings.help.pic.workingDays.skip')}` : '')
   }

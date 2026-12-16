@@ -35,13 +35,16 @@ export function WeeklyAreasPicture({ areas }: { areas: readonly string[] }) {
   )
 }
 
+/** 앞뒤 공백을 뺀 이름으로 본다 — 저장할 때의 검사와 같다 */
+const repeats = (names: readonly string[]) => new Set(names.map((n) => n.trim())).size !== names.length
+
 const LEVELS_SHOWN = 4
 export function LevelsPicture({ labels }: { labels: readonly string[] }) {
   const { t } = useLocale()
   const blank = labels.some((l) => !l.trim())
   const more = labels.length > LEVELS_SHOWN ? ` ${fill(t('settings.help.pic.levels.more'), { n: LEVELS_SHOWN })}` : ''
   return (
-    <PictureFrame caption={blank ? t('settings.help.pic.levels.blank') : fill(t('settings.help.pic.levels.caption'), { n: labels.length }) + more}>
+    <PictureFrame caption={blank ? t('settings.help.pic.levels.blank') : repeats(labels) ? t('settings.help.pic.levels.same') : fill(t('settings.help.pic.levels.caption'), { n: labels.length }) + more}>
       <div className="space-y-1">
         {labels.slice(0, LEVELS_SHOWN).map((label, i) => (
           <div key={i} className="flex items-center gap-1.5" style={{ paddingLeft: `${i}rem` }}>
@@ -137,7 +140,10 @@ export function AutoFilePicture({ on }: { on: boolean }) {
       <div className="flex items-center gap-1.5">
         <FileText className="size-4 shrink-0 text-fg-muted" />
         <Cell tone={on ? 'work' : 'off'} className="flex-1"><Text>{sent}</Text></Cell><Arrow />
-        <Cell tone="on" className="flex-1"><Text>{on ? sent : t('settings.help.pic.autoFile.team')}</Text></Cell>
+        <div className="min-w-0 flex-1 space-y-1">
+          <Cell tone="on"><Text>{t('settings.help.pic.autoFile.team')}</Text></Cell>
+          {on && <Cell tone="on" className="ml-3"><Text>{sent}</Text></Cell>}
+        </div>
       </div>
     </PictureFrame>
   )
@@ -156,13 +162,18 @@ export function FormsPicture() {
   )
 }
 
+const WEEKLY_SHOWN = 3
 export function WeeklyColumnsPicture({ columns }: { columns: readonly WeeklyColumn[] }) {
   const { t } = useLocale()
+  const labels = columns.map((c) => c.label)
+  const more = columns.length > WEEKLY_SHOWN ? ` ${fill(t('settings.help.pic.weekly.more'), { n: WEEKLY_SHOWN })}` : ''
+  const caption = labels.some((l) => !l.trim()) ? t('settings.help.pic.weekly.blank') : repeats(labels) ? t('settings.help.pic.weekly.same')
+    : t(columns.some((c) => c.carryOver) ? 'settings.help.pic.weekly.caption' : 'settings.help.pic.weekly.none') + more
   return (
-    <PictureFrame caption={t(columns.some((c) => c.carryOver) ? 'settings.help.pic.weekly.caption' : 'settings.help.pic.weekly.none')}>
+    <PictureFrame caption={caption}>
       <div className="grid grid-cols-[1fr_0.875rem_1fr] items-center gap-x-1.5 gap-y-1 text-meta text-fg-muted">
         <span>{t('settings.help.pic.weekly.last')}</span><span /><span>{t('settings.help.pic.weekly.this')}</span>
-        {columns.slice(0, 3).map((c) => {
+        {columns.slice(0, WEEKLY_SHOWN).map((c) => {
           const label = c.label.trim() || '…'
           return [<Cell key={`${c.id}-a`} tone="work"><Text>{label}</Text></Cell>, <span key={`${c.id}-b`}>{c.carryOver && <Arrow />}</span>,
             <Cell key={`${c.id}-c`} tone={c.carryOver ? 'on' : 'off'}><Text>{label}</Text></Cell>]
