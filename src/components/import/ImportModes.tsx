@@ -22,7 +22,9 @@ export function ImportModes({ projectId, currentItemCount, timeZone, extraAxisLa
   const [mode, setMode] = useState<'md' | 'xlsx'>('md')
   return (
     <div className="space-y-4">
-      <div className="seg w-fit" role="tablist">
+      {/* max-w-full·flex-wrap: 두 탭(글자가 한 줄로 고정된 .seg-item)을 합치면 폰(320) 본문보다 55px 넓어 화면이 옆으로 밀렸다 —
+          모자라면 둘째 탭이 다음 줄로 내려간다(2026-12-17 반응형 점검) */}
+      <div className="seg w-fit max-w-full flex-wrap" role="tablist">
         <button
           role="tab" aria-selected={mode === 'md'} data-mode-md
           className={`seg-item ${mode === 'md' ? 'seg-item-active' : ''}`}

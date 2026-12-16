@@ -496,7 +496,7 @@ export function WbsBulkEditDialog({
         {/* 푸터 */}
         <div className="flex shrink-0 flex-wrap items-center justify-between px-6 py-4 border-t border-border bg-surface-subtle/50">
           {result ? (
-            <div className="flex items-center justify-end w-full gap-2">
+            <div className="flex flex-wrap items-center justify-end w-full gap-2">
               {result.failed.length > 0 && (
                 <button
                   type="button"
@@ -563,7 +563,8 @@ function FieldRow({
   const { t } = useLocale()
   return (
     <div className="flex flex-col gap-1.5 rounded-xl border border-border/60 bg-surface p-3 text-xs">
-      <div className="flex items-center justify-between">
+      {/* flex-wrap: 좁은 화면(320)에서는 방식 단추 셋이 다음 줄로 내려간다 — 한 줄에 몰면 칸 이름이 한두 글자 폭으로 눌렸다(2026-12-17 반응형 점검) */}
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <div className="flex items-center gap-2">
           <span className="font-semibold text-fg">{label}</span>
           {isMixed && (

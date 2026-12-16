@@ -503,7 +503,10 @@ export function KanbanBoard({
 
   return (
     // 헤드(툴바·안내)는 고정하고 보드만 남은 높이를 채운다 — 세로 스크롤은 컬럼 안에서만 일어난다.
-    <div data-kanban-board data-kanban-group={mode} className="flex h-full min-h-0 flex-col gap-4">
+    // 다만 보드는 최소 높이를 지킨다: 폰(320×568)에서는 툴바·첫 방문 안내가 화면을 다 써 보드가 90px 남짓으로 눌렸다. 그때는 이 뿌리가
+    // 스스로 세로 스크롤해 보드를 끌어올린다(채움형이라 main 은 스크롤하지 않는다 — 주간 시트의 빈 상태와 같은 방식, 2026-12-17 반응형 점검)
+    // -mx-1 px-1: 스크롤 상자가 가장자리 요소(폰의 전폭 검색 입력 등)의 초점 테두리를 자르지 않게 4px 여유 — 놓인 자리는 같다
+    <div data-kanban-board data-kanban-group={mode} className="-mx-1 flex h-full min-h-0 flex-col gap-4 overflow-y-auto px-1">
       {/* 툴바 */}
       <div className="flex shrink-0 flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <SegmentedTabs<Mode>
@@ -544,7 +547,8 @@ export function KanbanBoard({
                   aria-pressed={quick[k]}
                   title={t(group === 'bucket' ? 'kanban.qfBucketHint' : 'kanban.qfScheduleHint')}
                   onClick={() => toggleQuick(k)}
-                  className={`badge transition cursor-pointer ${quick[k] ? 'bg-action text-action-fg font-semibold' : 'bg-surface-subtle text-fg-secondary hover:text-fg hover:bg-surface-hover'}`}
+                  // 터치 기기에서만 누름 자리를 키운다(32px) — 마우스 화면의 모양은 그대로(2026-12-17 반응형 점검)
+                  className={`badge transition cursor-pointer [@media(pointer:coarse)]:min-h-8 ${quick[k] ? 'bg-action text-action-fg font-semibold' : 'bg-surface-subtle text-fg-secondary hover:text-fg hover:bg-surface-hover'}`}
                 >{t(label)}</button>
               </Fragment>
             ))}
@@ -595,8 +599,11 @@ export function KanbanBoard({
         </div>
       )}
 
-      {/* 보드 */}
-      <div className="flex min-h-0 flex-1 items-start gap-4 overflow-x-auto pb-2">
+      {/* 보드 — 넓은 화면에서는 남은 높이가 이 최소보다 커서 종전과 같다.
+          떠 있는 AI 단추(좁은 화면 — html[data-ai-fab], 오른쪽 아래 64~116px)가 보이는 동안은 기둥이 그 위에서 끝나게 아래 자리를 둔다 —
+          단추가 카드의 이동·완료 단추를 덮었고, 기둥 끝 카드는 스크롤로도 꺼낼 수 없었다. 채움형이라 본문 끝 여백(globals.css)이 닿지 않는다.
+          그 자리만큼 최소 높이도 키운다(뿌리가 스크롤한다, 2026-12-17 반응형 점검) */}
+      <div className="flex min-h-[min(22rem,70dvh)] flex-1 items-start gap-4 overflow-x-auto pb-2 [html[data-ai-fab]_&]:min-h-[min(29rem,85dvh)] [html[data-ai-fab]_&]:pb-28">
         {columns.map(col => {
           const draggingCard = draggingId ? cardById.get(draggingId) : undefined
           // 표시 시점에만 한국어 컬럼 제목을 번역 — 도메인의 Record 키('미배정' 등)는 건드리지 않는다.
@@ -612,7 +619,8 @@ export function KanbanBoard({
               onDragOver={isDropZone ? e => { if (accepts) { e.preventDefault(); setDragOverKey(col.key) } } : undefined}
               onDragLeave={isDropZone ? () => setDragOverKey(k => (k === col.key ? null : k)) : undefined}
               onDrop={isDropZone ? e => handleDrop(e, col.key) : undefined}
-              className={`card flex max-h-full w-[290px] min-w-[290px] flex-col p-3 transition bg-surface/90
+              // 폭은 290px 이되 폰(320) 본문보다 넓지 않게 — 기둥 하나를 보려고 몇 px 씩 옆으로 밀어야 했다(2026-12-17 반응형 점검)
+              className={`card flex max-h-full w-[min(290px,calc(100vw-2rem))] shrink-0 flex-col p-3 transition bg-surface/90
                 ${active ? 'border-action ring-2 ring-border-focus' : 'border-border/70'}`}
             >
               <header className="flex flex-col gap-1 px-1 pb-3">

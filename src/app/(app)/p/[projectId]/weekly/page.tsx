@@ -43,7 +43,10 @@ export default async function WeeklyPage({
   // 프레즌스 신원 — 표시명 규칙은 헤더와 동일(full_name → name → 이메일 아이디)
   const me = user ? { id: user.id, name: displayNameFrom(user.user_metadata, user.email) ?? t('pages.common.userFallback') } : null
   // 이 화면은 구글시트 복제 룩이 주인공 — 머리는 제목 한 줄만 둔다(공용 PageHeader).
-  const hero = <PageHeader title={`${projectName} ${t('nav.weekly')}`} />
+  // 제목은 두 줄까지 — 긴 프로젝트 이름이 폰(320)에서 네 줄로 늘어 채움형 화면의 시트 높이를 3분의 1 넘게 가져갔다. 전체 이름은
+  // 글(낭독)과 툴팁에 그대로 있다. 넓은 화면은 두 줄 안이라 모양이 같다(2026-12-17 반응형 점검)
+  const titleText = `${projectName} ${t('nav.weekly')}`
+  const hero = <PageHeader title={<span className="line-clamp-2" title={titleText}>{titleText}</span>} />
   if (!pc.ok) return <ProjectPageShell hero={hero}><ConfigLoadError error={pc.error} /></ProjectPageShell>
   let cal: WorkCalendar
   try { cal = requireCalendar(pc.cfg) } catch (e) {

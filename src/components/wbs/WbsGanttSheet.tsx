@@ -20,7 +20,7 @@ import { wbsToastText } from '@/lib/wbs/actionErrors'
 import { classifyCasOutcome, editSessionStore } from '@/lib/sync/editSession'
 import { sheetUndoManager } from '@/lib/sync/sheetUndo'
 import { queueWbsCollapse, queueUiPref } from '@/lib/prefs/debouncedSave'
-import { matchesNarrowViewport, useCompactViewport, useNarrowViewport, useRoomyViewport } from '@/lib/hooks/useCompactViewport'
+import { useCompactViewport, useNarrowViewport, useRoomyViewport } from '@/lib/hooks/useCompactViewport'
 import { Maximize2, Minimize2, FileText, Flag, ListChecks, ChevronRight, Hash, Sparkles, ZoomIn, ZoomOut } from 'lucide-react'
 import { Icon } from '@/components/ui/Icon'
 import { weightToPct, formatWeightPct, formatPct1 } from '@/lib/domain/format'
@@ -83,15 +83,20 @@ const PLAN_COLS: Col[] = [
 ]
 /* narrow(모바일)에선 작업명 열을 줄인다 — 동결 열(44+360=404px)이 모바일 뷰포트(≈375px)를
    넘어 캘린더가 아예 화면에 못 들어오던 문제. 44+176=220px 이면 캘린더가 150px 이상 보인다.
-   nameWidth 는 사용자 드래그(§항목3)로 조절되는 값 — 기본값(narrow?176:360)은 호출부가 넘긴다. */
-function buildCols(outline: boolean, narrow: boolean, nameWidth: number): Col[] {
+   nameWidth 는 사용자 드래그(§항목3)로 조절되는 값 — 기본값(narrow?176:360)과 표 상자 폭 상한은 호출부가 정한다.
+   freezeOutline=false 면 개요 번호 열은 동결하지 않는다 — 좁은 상자에서 동결 예산(FROZEN_MAX_RATIO)에 들지 못할 때다.
+   풀린 열은 가로 스크롤을 따라 움직이고 작업명 열(sticky)이 그 위를 덮고 지나간다. sk 는 동결 열끼리만 쌓는다. */
+const NO_COL_W = 44
+const OUTLINE_COL_W = 96
+function buildCols(outline: boolean, nameWidth: number, freezeOutline = true): Col[] {
   const frozenCols: Col[] = [
-    { key: 'no', w: 44, frozen: true },
-    ...(outline ? [{ key: 'outline', w: 96, frozen: true }] : []),
+    { key: 'no', w: NO_COL_W, frozen: true },
+    ...(outline ? [{ key: 'outline', w: OUTLINE_COL_W, frozen: freezeOutline }] : []),
     { key: 'name', w: nameWidth, frozen: true },
   ]
   let acc = 0
   for (const c of frozenCols) {
+    if (!c.frozen) continue
     c.sk = acc
     acc += c.w
   }
@@ -116,6 +121,10 @@ const HIDEABLE_PLAN_COLS = new Set(['owners', 'assignee', 'status', 'stage', 'de
 const NAME_COL_MIN = 120
 const NAME_COL_MAX = 720
 const NAME_COL_STORAGE_KEY = 'wbs.nameColWidth'
+/* 동결 열(번호·개요 번호·작업명)이 표 상자 폭에서 차지할 수 있는 최대 비율 — 세로 폰(320)에서 작업명 176px 이 상자의 4분의 3을 덮어
+   간트·수치 열이 거의 보이지 않았고, 넓은 창에서 끌어 저장한 폭(최대 720)이 좁아진 창에 그대로 쓰였다. 작업명 열은 이 예산 안으로
+   줄이되 NAME_COL_MIN 아래로는 줄이지 않는다(2026-12-17 반응형 점검). 넓은 화면(상자 ≥ 약 730px)의 기본 360px 은 그대로다 */
+const FROZEN_MAX_RATIO = 0.55
 /* 본문 행 높이(px) — CSS 변수(--wbs-row-h)와 배경 격자/오늘선 높이(rowsH)의 단일 진실원본.
    과거 rowsH 가 36 으로 하드코딩돼 실제 40px 행과 어긋나면서, 아래쪽 행들의 타임라인 격자·
    주말/공휴일 밴드·붉은 기준일선이 끝까지 그려지지 않던 버그가 있었다. 반드시 함께 움직여야 한다. */
@@ -360,15 +369,14 @@ export function WbsGanttSheet({
     setDayPx(next)
     queueUiPref({ wbsGanttScale: next }) // debounce 저장이라 드래그 중 연타도 마지막 값만 나간다
   }
-  // 엑셀 열 숨김과 같은 일시적 화면 상태. 매 진입 기본값은 펼침(false)이며 계정에 저장하지 않는다.
-  const [planningColsHidden, setPlanningColsHidden] = useState(false)
   const compact = useCompactViewport() // 크롬 압축(툴바 걷기·범례 숨김) — 폭<1280 또는 높이<800
   const narrow = useNarrowViewport() // 열 축소(작업명 176px·계획 열 숨김) — 폭<640 또는 높이<520
   const showLabels = useRoomyViewport() // 툴바 글자 라벨 — 폭 1600px 이상에서만(미만이면 2줄로 감김)
-  // 좁은 화면 최초 진입은 계획 열 숨김으로 시작 — 캘린더가 작업명 바로 옆에 온다. 이후 토글은 사용자 뜻대로.
-  useEffect(() => {
-    if (matchesNarrowViewport()) setPlanningColsHidden(true)
-  }, [])
+  // 엑셀 열 숨김과 같은 일시적 화면 상태 — 계정에 저장하지 않는다. 사용자가 고른 적이 없으면(null) 좁은 화면을 따른다: 좁은 화면은
+  // 계획 열 숨김(캘린더가 작업명 바로 옆에 온다), 넓은 화면은 펼침. 예전에는 첫 진입 때 한 번만 재서 창을 줄이거나 넓혀도
+  // 그대로였다(2026-12-17 반응형 점검). 토글로 고른 뒤에는 화면 크기와 무관하게 그 뜻대로.
+  const [planningColsChoice, setPlanningColsChoice] = useState<boolean | null>(null)
+  const planningColsHidden = planningColsChoice ?? narrow
   // 이정표 기준선 — 열 숨김과 같은 일시적 화면 상태. 매 진입 기본값은 켜짐이며 계정에 저장하지 않는다.
   const [showMilestones, setShowMilestones] = useState(true)
   // 완료 숨김 — 계정 전역 저장(UiPrefs.wbsHideDone). 접힘(user_wbs_state)과 달리 프로젝트 무관.
@@ -458,7 +466,33 @@ export function WbsGanttSheet({
       setNameColWidthSaved(saved)
     }
   }, [])
-  const nameColWidth = nameColWidthSaved ?? (narrow ? 176 : 360)
+  // 표 상자(가로 스크롤 영역)의 실제 폭 — 동결 열 예산의 기준. 0 = 아직 재지 않음(SSR·첫 렌더·jsdom)이라 상한을 걸지 않는다.
+  // 창 크기·사이드바 접힘·우측 레일·전체 화면이 바뀌면 상자 폭이 바뀌므로 한 번 재고 끝내지 않고 따라간다(2026-12-17 반응형 점검).
+  // 칠하기 전(레이아웃 효과)에 재서 좁은 화면 첫 화면에 넓은 작업명 열이 한 번 비치지 않게 한다.
+  // 8px 단위로 내려 적고 1600px 에서 멈춘다 — 창을 끄는 동안 픽셀마다 수백 행의 표 전체를 다시 그리지 않게. 1600px 상자의 예산(880)은
+  // 동결 열이 가질 수 있는 최대 폭(44+96+720)보다 커서 그 위로는 열 폭이 달라지지 않는다
+  const [regionW, setRegionW] = useState(0)
+  useLayoutEffect(() => {
+    const el = timelineScrollRef.current
+    if (!el) return
+    const read = () => setRegionW(Math.min(1600, Math.floor(el.clientWidth / 8) * 8))
+    read()
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', read)
+      return () => window.removeEventListener('resize', read)
+    }
+    const ro = new ResizeObserver(read)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const frozenBudget = regionW > 0 ? Math.floor(regionW * FROZEN_MAX_RATIO) : Infinity
+  // 개요 번호 열은 번호·작업명(최소 폭)과 함께 예산에 들지 못하면 동결을 푼다 — 무엇의 줄인지 알려 주는 작업명이 먼저다
+  const freezeOutline = !outlineVisible || NO_COL_W + OUTLINE_COL_W + NAME_COL_MIN <= frozenBudget
+  const nameColCap = Math.max(NAME_COL_MIN, frozenBudget - NO_COL_W - (outlineVisible && freezeOutline ? OUTLINE_COL_W : 0))
+  const nameColWidth = Math.min(nameColWidthSaved ?? (narrow ? 176 : 360), nameColCap)
+  // 단계 들여쓰기 한 단의 폭 — 좁은 작업명 열(폰에서 동결 예산에 걸린 120~170px)에서는 줄인다. 14px 씩 다섯 단이면 깊은 행의
+  // 이름 자리가 20px 남짓이라 두 글자만 보였다(2026-12-17 반응형 점검). 넓은 열은 종전 14px 그대로다
+  const indentStep = nameColWidth < 200 ? 8 : 14
   const startNameColResize = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault()
     const handle = e.currentTarget
@@ -467,8 +501,10 @@ export function WbsGanttSheet({
     document.body.style.userSelect = 'none' // 드래그 중 본문 텍스트 선택 방지
     const startX = e.clientX
     const startW = nameColWidth
+    // 지금 창의 동결 예산까지만 늘린다 — 보이는 폭과 저장되는 폭이 같아야 한다(예산 밖으로 끌면 열은 멈췄는데 저장값만 커졌다)
+    const maxW = Math.min(NAME_COL_MAX, nameColCap)
     const onMove = (ev: PointerEvent) => {
-      const w = Math.round(Math.min(NAME_COL_MAX, Math.max(NAME_COL_MIN, startW + (ev.clientX - startX))))
+      const w = Math.round(Math.min(maxW, Math.max(NAME_COL_MIN, startW + (ev.clientX - startX))))
       nameColWidthRef.current = w
       setNameColWidthSaved(w)
     }
@@ -492,9 +528,9 @@ export function WbsGanttSheet({
   const customListDefs = useMemo(() => orderedFields(fieldScope?.defs ?? []).filter(d => d.active && d.show_in_list), [fieldScope?.defs])
   const customFormat = useMemo(() => ({ yes: translate('wbs.custom.yes'), no: translate('wbs.custom.no'), empty: '—' }), [])
   const cols = useMemo(() => [
-    ...buildCols(outlineVisible, narrow, nameColWidth),
+    ...buildCols(outlineVisible, nameColWidth, freezeOutline),
     ...customListDefs.map((d): Col => ({ key: `cf:${d.key}`, w: 140 })),
-  ], [outlineVisible, narrow, nameColWidth, customListDefs])
+  ], [outlineVisible, nameColWidth, freezeOutline, customListDefs])
   const colOf = (key: string) => cols.find(c => c.key === key)!
   const W = (k: string) => colOf(k).w
   const visibleCols = useMemo(() => {
@@ -984,11 +1020,12 @@ export function WbsGanttSheet({
 
   // 첫 페인트 전에 기준일을 sticky 열 오른쪽의 실제 가시 영역 중앙에 배치한다.
   // 직접 scrollLeft를 지정해 사용자가 보는 애니메이션이나 뒤늦은 가로 이동을 만들지 않는다.
+  // 상자 폭을 잰 뒤(regionW > 0)에 맞춘다 — 재기 전 폭으로 맞추면 동결 예산이 작업명 열을 줄인 만큼 기준일이 가운데서 밀린다.
   useLayoutEffect(() => {
     const viewKey = `${projectId}:${timelineFocus ? 'timeline' : planningColsHidden ? 'sheet-hidden' : 'sheet-expanded'}:${outlineVisible ? 'outline' : 'no-outline'}`
     if (centeredViewRef.current === viewKey) return
     const el = timelineScrollRef.current
-    if (!el || el.clientWidth <= 0) return
+    if (!el || el.clientWidth <= 0 || regionW <= 0) return
     el.scrollLeft = centeredTimelineScrollLeft({
       timelineLeft: LEFT_W,
       dateX: todayX,
@@ -1000,7 +1037,7 @@ export function WbsGanttSheet({
     // 남지 않게 변수를 즉시 동기화한다.
     el.style.setProperty('--wbs-scroll-x', `${el.scrollLeft}px`)
     centeredViewRef.current = viewKey
-  }, [FROZEN_W, LEFT_W, outlineVisible, planningColsHidden, projectId, timelineFocus, todayX])
+  }, [FROZEN_W, LEFT_W, outlineVisible, planningColsHidden, projectId, regionW, timelineFocus, todayX])
 
   /* ── 마일스톤 기준선 — 판정·정렬은 대시보드와 단일 출처(milestoneTimeline) ── */
   const milestoneMarkers = useMemo(
@@ -1557,7 +1594,8 @@ export function WbsGanttSheet({
             aria-label={t('wbs.nameColResizeTitle')}
             title={t('wbs.nameColResizeTitle')}
             onPointerDown={startNameColResize}
-            className="absolute right-0 top-0 z-10 h-full w-1.5 cursor-col-resize bg-transparent transition-colors hover:bg-action/40 active:bg-action/60"
+            // touch-none: 손가락으로 끌어도 브라우저가 표 가로 스크롤로 가로채지 않게 한다(2026-12-17 반응형 점검)
+            className="absolute right-0 top-0 z-10 h-full w-1.5 cursor-col-resize touch-none bg-transparent transition-colors hover:bg-action/40 active:bg-action/60"
           />
         )}
       </div>
@@ -1646,7 +1684,8 @@ export function WbsGanttSheet({
             value={dayPx}
             onChange={e => setGanttScale(Number(e.target.value))}
             aria-label={t('wbs.ganttZoomGroup')}
-            className="w-20 accent-[var(--color-action)]"
+            // h-6: 손가락 누름 자리 — 막대는 가운데 그대로다(2026-12-17 반응형 점검)
+            className="h-6 w-20 accent-[var(--color-action)]"
           />
           <button
             type="button"
@@ -1663,7 +1702,7 @@ export function WbsGanttSheet({
           <button
             type="button"
             data-wbs-columns-toggle
-            onClick={() => setPlanningColsHidden(hidden => !hidden)}
+            onClick={() => setPlanningColsChoice(!planningColsHidden)}
             aria-expanded={!planningColsHidden}
             title={t(planningColsHidden ? 'wbs.showPlanningColumns' : 'wbs.hidePlanningColumns')}
             className={`btn h-9 px-3 text-xs ${
@@ -1789,18 +1828,19 @@ export function WbsGanttSheet({
         ref={timelineScrollRef}
         data-wbs-scroll-region
         onScroll={e => e.currentTarget.style.setProperty('--wbs-scroll-x', `${e.currentTarget.scrollLeft}px`)}
-        className={`card w-full max-w-full overflow-auto ${
-          lens.enabled ? 'scroll-pb-96 lg:scroll-pb-52' : ''
-        } ${fullscreen ? '' : 'min-h-0 flex-1'}`}
-        style={{
-          ...wbsFontScaleVariables(fontScale.scale),
-          ...(fullscreen ? { maxHeight: 'calc(100dvh - 150px)' } : {}),
-        } as React.CSSProperties}
+        // 전체 화면에서도 남은 높이를 채운다 — 예전의 고정 상한(100dvh - 150px)은 툴바가 한 줄인 넓은 화면에서는 아래를 비웠고
+        // 세 줄로 감기는 폰에서는 모자랐다. 전체 화면 틀(fixed·flex)이 높이를 정하므로 상한이 필요 없다(2026-12-17 반응형 점검)
+        className={`card min-h-0 w-full max-w-full flex-1 overflow-auto ${
+          lens.enabled ? 'scroll-pb-96 lg:scroll-pb-52' : bulkSelectedCount > 0 && !compact ? 'scroll-pb-24' : ''
+        }`}
+        style={wbsFontScaleVariables(fontScale.scale) as React.CSSProperties}
       >
+        {/* 아래에 떠 있는 것(돋보기 카드·대량 작업 바)만큼 끝에 자리를 둔다 — 없으면 마지막 행들이 그 아래에 깔려 끝까지 내려도
+            꺼낼 수 없었다. 컴팩트 화면의 대량 작업 바는 떠 있지 않고 표 아래 흐름에 놓여(bulkBar.module.css) 자리가 필요 없다(2026-12-17 반응형 점검) */}
         <div
           data-wbs-scroll-content
           data-lens-clearance={lens.enabled ? 'true' : undefined}
-          className={`relative ${lens.enabled ? 'pb-96 lg:pb-52' : ''}`}
+          className={`relative ${lens.enabled ? 'pb-96 lg:pb-52' : bulkSelectedCount > 0 && !compact ? 'pb-24' : ''}`}
           style={{ width: LEFT_W + ganttW }}
         >
           {/* 배경 격자 + 주말/공휴일 (행 뒤) */}
@@ -1879,7 +1919,8 @@ export function WbsGanttSheet({
                       type="button"
                       data-level-btn={lvl}
                       onClick={() => expandToLevel(lvl)}
-                      className="btn btn-ghost h-5 w-4 shrink-0 px-0 text-meta leading-none tabular-nums"
+                      // 터치 기기에서는 조금 키운다(20×24) — 좁은 작업명 머리(폰 120px)에 다섯 개가 들어가는 한도다(2026-12-17 반응형 점검)
+                      className="btn btn-ghost h-5 w-4 shrink-0 px-0 text-meta leading-none tabular-nums [@media(pointer:coarse)]:h-6 [@media(pointer:coarse)]:w-5"
                       title={
                         lvl === 1
                           ? t('wbs.collapseAll')
@@ -2038,9 +2079,10 @@ export function WbsGanttSheet({
             const zeroShare = zeroShareIds.has(n.id)   // 형제 합이 이미 100% — '균등'이라 적으면 몫이 있는 것처럼 읽힌다
             const weightLabel = n.weight == null ? t(zeroShare ? 'wbs.weightZeroShare' : 'wbs.weightEqual') : formatWeightPct(n.weight)
 
+            // 동결을 푼 열(좁은 상자의 개요 번호 열 — buildCols)은 폭만 준다. 작업명 칸(sticky·z 20)이 그 위를 덮고 지나간다
             const frozen = (key: string, z = 20): React.CSSProperties => {
               const c = colOf(key)
-              return { ...CELL_FOCUS, width: c.w, position: 'sticky', left: c.sk, zIndex: z }
+              return c.frozen ? { ...CELL_FOCUS, width: c.w, position: 'sticky', left: c.sk, zIndex: z } : { ...CELL_FOCUS, width: c.w }
             }
 
             return (
@@ -2096,9 +2138,12 @@ export function WbsGanttSheet({
                   {/* focus 도착 마커 — 동결(#) 셀 안에 두어 가로 스크롤에도 항상 보인다 */}
                   {isFlash && <span aria-hidden data-flash-accent className="absolute inset-y-0 left-0 z-10 w-1 bg-action" />}
                   {isAdmin && !readOnly ? (
-                    <input type="checkbox" tabIndex={-1} aria-label={t('wbs.bulk.rowSelectAria').replace('{name}', n.name)}
-                      checked={bulkSelection.has(n.id)}
-                      onChange={e => setRowSelected(n.id, e.currentTarget.checked)} />
+                    // 13px 체크 상자를 28px 누름 자리(label)로 감싼다 — 손가락으로는 상자를 맞히기 어려웠다(2026-12-17 반응형 점검)
+                    <label className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center">
+                      <input type="checkbox" tabIndex={-1} aria-label={t('wbs.bulk.rowSelectAria').replace('{name}', n.name)}
+                        checked={bulkSelection.has(n.id)}
+                        onChange={e => setRowSelected(n.id, e.currentTarget.checked)} />
+                    </label>
                   ) : rowNo}
                 </div>
                 {/* 개요 번호(토글) — 저장 code 아님, 트리 위치 파생 */}
@@ -2115,17 +2160,19 @@ export function WbsGanttSheet({
                 {/* 작업명 */}
                 <div {...gridCell('name')} data-wbs-col="name" className={`${cellBase} freeze-edge relative ${cellBg}`} style={frozen('name')}>
                   {/* 들여쓰기 가이드 — 조상 깊이마다 세로선. 행마다 같은 x에 그려져 열처럼 이어진다.
-                      left = 셀 패딩(px-2=8) + 조상 들여쓰기(i*14) + 토글 아이콘 중심(12). */}
+                      left = 셀 패딩(px-2=8) + 조상 들여쓰기(i*indentStep) + 토글 아이콘 중심(12). */}
                   {Array.from({ length: depth }, (_, i) => (
                     <span
                       key={i}
                       aria-hidden
                       data-indent-guide
                       className="pointer-events-none absolute inset-y-0 w-px bg-border"
-                      style={{ left: 8 + i * 14 + 12 }}
+                      style={{ left: 8 + i * indentStep + 12 }}
                     />
                   ))}
-                  <div className="flex min-w-0 items-center" style={{ paddingLeft: depth * 14 }}>
+                  {/* self-stretch: 이름 버튼이 행 높이를 다 쓴다 — 글자 줄(약 16px)만 누를 수 있어 손가락으로 행을 열기 어려웠다.
+                      버튼은 글자를 세로 가운데 두므로 보이는 모양은 같다(2026-12-17 반응형 점검) */}
+                  <div className="flex min-w-0 items-center self-stretch" style={{ paddingLeft: depth * indentStep }}>
                     {canToggle ? (
                       <button
                         tabIndex={-1}
@@ -2151,7 +2198,7 @@ export function WbsGanttSheet({
                         lens.clear()
                         toggleDetail(n.id)
                       }}
-                      className={`truncate text-left ${nameWeight} ${isCritical ? 'font-semibold text-critical' : ''} hover:text-action hover:underline`}
+                      className={`self-stretch truncate text-left ${nameWeight} ${isCritical ? 'font-semibold text-critical' : ''} hover:text-action hover:underline`}
                       title={`${n.name} · ${
                         // 툴팁은 그 깊이의 단계 이름(설정값 levelLabels) 그대로 — 라벨 밖 깊이·sub-act 만 배지 규칙(levelBadgeText) 재사용
                         n.isOwnerSplit ? levelBadgeText(n.depth, true, levelLabels, t) : levelLabels[n.depth] ?? levelBadgeText(n.depth, false, levelLabels, t)
@@ -2459,8 +2506,9 @@ export function WbsGanttSheet({
           {/* 빈 상태 — 항목 없음 / 검색 결과 없음 / 전량 완료 숨김 (가로 스크롤에도 좌측 고정) */}
           {flatRows.length === 0 && (
             <div
-              className="sticky left-0 z-10 flex flex-col items-center justify-center gap-1.5 py-10 text-center"
-              style={{ width: 'min(560px, 100vw)' }}
+              className="sticky left-0 z-10 flex flex-col items-center justify-center gap-1.5 px-3 py-10 text-center"
+              // 보이는 표 상자 폭(잰 값) 안에서 가운데 — 화면 폭(100vw)은 상자보다 넓어 좁은 화면에서 안내가 오른쪽으로 밀렸다(2026-12-17 반응형 점검)
+              style={{ width: regionW > 0 ? Math.min(560, regionW) : 'min(560px, 100vw)' }}
               role="status"
             >
               <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-action-soft text-action" aria-hidden>
@@ -2572,7 +2620,9 @@ export function WbsGanttSheet({
             </span>
           ))}
         </span>
-        <span className="inline-flex items-center gap-2">
+        {/* 팀 묶음은 줄을 바꾼다 — 팀이 많은 프로젝트(20여 팀)에서 한 줄 inline-flex 가 1200px 로 늘어 1280·1440 화면에서도
+            본문이 옆으로 넘쳤다(2026-12-17 반응형 점검) */}
+        <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1">
           {legendTeams.map(t => (
             <span key={t} className="inline-flex min-w-0 max-w-[12rem] items-center gap-0.5" title={teamLabelOf(t)}>
               <span className={`${slotOf(t).fg} shrink-0 text-[9px]`}>●</span>

@@ -12,6 +12,7 @@ import { formatStampIn } from '@/lib/i18n/format'
 import { useCustomFieldScope } from '@/components/fields/CustomFieldValuesEditor'
 import type { FieldDef } from '@/lib/domain/customFields'
 import { CUSTOM_LOG_PREFIX, formatCustomLogValue } from '@/lib/domain/customFieldValues'
+import css from './changeHistory.module.css'
 
 /** 접기 전 기본 노출 건수 — 이력은 항목당 수십 건까지 쌓이는데 패널의 주인공이 아니다. */
 export const HISTORY_COLLAPSED_COUNT = 3
@@ -91,10 +92,10 @@ export function ChangeHistoryList({ logs, timeZone, extraAxisLabel = null }: {
         <p className="text-xs text-fg-muted">{t('wbs.noHistory')}</p>
       ) : (
         <>
-          <ol className="divide-y divide-border/50 border-y border-border/50">
+          <ol className={`${css.list} divide-y divide-border/50 border-y border-border/50`}>
             {shown.map(log => (
               <li key={log.id} data-history-row
-                className="grid grid-cols-[auto_1fr] items-baseline gap-x-2 py-1 text-[12px] sm:grid-cols-[8.5rem_1fr_auto]">
+                className={`${css.row} grid items-baseline gap-x-2 py-1 text-[12px]`}>
                 <span className="tabular-nums text-meta text-fg-muted">{fmtAt(log.at, timeZone)}</span>
                 <span className="min-w-0 truncate">
                   <span className="font-semibold text-fg">{fieldLabel(log.field)}</span>
@@ -102,7 +103,7 @@ export function ChangeHistoryList({ logs, timeZone, extraAxisLabel = null }: {
                   <span className="text-fg-muted">→</span>
                   <span className="ml-1 font-semibold text-fg">{value(log.field, log.newValue)}</span>
                 </span>
-                <span className="col-start-2 text-meta text-fg-muted sm:col-start-3">{actorLabel(log.actorTeam, log.actorRole, t, teamLabelOf)}</span>
+                <span className={`${css.actor} text-meta text-fg-muted`}>{actorLabel(log.actorTeam, log.actorRole, t, teamLabelOf)}</span>
               </li>
             ))}
           </ol>

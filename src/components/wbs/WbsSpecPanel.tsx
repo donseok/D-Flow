@@ -208,7 +208,8 @@ export function WbsSpecPanel({ itemId, editable, unresolvedRefs = EMPTY_UNRESOLV
           type="button" data-spec-body-toggle
           onClick={() => setBodyOpen(open => !open)}
           aria-expanded={bodyOpen}
-          className="flex min-w-0 items-center gap-2 text-xs font-semibold text-fg-muted transition hover:text-fg"
+          // min-h-6: 글자 한 줄 높이(16px)뿐이라 손가락으로 접고 펴기 어려웠다(2026-12-17 반응형 점검)
+          className="flex min-h-6 min-w-0 items-center gap-2 text-xs font-semibold text-fg-muted transition hover:text-fg"
         >
           {bodyOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
           <FileText className="h-3.5 w-3.5" /> {t('wbs.specPanelTitle')}
@@ -249,7 +250,8 @@ export function WbsSpecPanel({ itemId, editable, unresolvedRefs = EMPTY_UNRESOLV
             {!hasScalarBadge && <span className="text-xs text-fg-muted">{t('wbs.specNone')}</span>}
           </div>
 
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {/* 인스펙터(320~640px) 폭을 따라 두 칸 — 화면 폭(sm:)으로 고르면 좁게 줄인 패널도 두 칸이 됐다(2026-12-17 반응형 점검) */}
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9.5rem),1fr))] gap-2">
             <RefField
               label={t('wbs.specPrdRefLabel')} value={prdRefDraft} display={loaded.prdRef}
               editable={fieldsEditing} busy={refBusy} onChange={setPrdRefDraft} dataAttr="data-spec-prd-ref"
@@ -277,7 +279,8 @@ export function WbsSpecPanel({ itemId, editable, unresolvedRefs = EMPTY_UNRESOLV
           )}
 
           {fieldsEditing && (
-            <label className="flex items-center gap-2">
+            // flex-wrap: 긴 안내 문장이 좁은 패널에서 이름(에이전트 위임)을 한두 글자 폭으로 누르지 않고 다음 줄로 내려간다(2026-12-17 반응형 점검)
+            <label className="flex min-h-6 flex-wrap items-center gap-x-2 gap-y-0.5">
               <input
                 type="checkbox" data-spec-delegate
                 checked={delegated}
@@ -461,12 +464,13 @@ function WbsAgentOrderStatus({ itemId, editable, refreshKey }: { itemId: string;
 
   return (
     <div className="mt-2 rounded-lg border border-border bg-surface p-2.5">
-      <div className="flex items-center justify-between gap-2">
+      {/* flex-wrap: 좁은 패널에서는 허브 고리·상태 칩이 제목 아래로 내려간다 — 한 줄에 몰면 제목이 눌렸다(2026-12-17 반응형 점검) */}
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <button
           type="button" data-agent-order-toggle
           onClick={() => setOpen(v => !v)}
           aria-expanded={open}
-          className="flex min-w-0 items-center gap-1.5 text-meta font-semibold text-fg-secondary transition hover:text-fg"
+          className="flex min-h-6 min-w-0 items-center gap-1.5 text-meta font-semibold text-fg-secondary transition hover:text-fg"
         >
           {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
           {t('wbs.agentOrderTitle')}

@@ -50,6 +50,16 @@ export interface SheetCellProps {
   onFillHandleMouseDown: (e: React.MouseEvent) => void
 }
 
+/** 입력창 높이를 내용에 맞춘다.
+ *  min-h-full 스트레치 상태로 재면 scrollHeight가 늘어난 높이로 측정돼 내용이 줄어도 행이 영영 안 줄어든다.
+ *  측정 동안만 min-height를 풀어 순수 내용 높이를 얻고, 복원해 셀 전체 채움(스트레치)은 CSS에 맡긴다. */
+function fitHeight(el: HTMLTextAreaElement) {
+  el.style.minHeight = '0'
+  el.style.height = 'auto'
+  el.style.height = `${el.scrollHeight}px`
+  el.style.minHeight = ''
+}
+
 export function SheetCell(p: SheetCellProps) {
   const { t } = useLocale()
   const ref = useRef<HTMLTextAreaElement>(null)
@@ -63,14 +73,24 @@ export function SheetCell(p: SheetCellProps) {
 
   useEffect(() => { // 자동 높이(회귀 #7 — rows 값 변화를 그대로 추종)
     const el = ref.current
-    if (!el) return
-    // min-h-full 스트레치 상태로 재면 scrollHeight가 늘어난 높이로 측정돼 내용이 줄어도 행이 영영 안 줄어든다.
-    // 측정 동안만 min-height를 풀어 순수 내용 높이를 얻고, 복원해 셀 전체 채움(스트레치)은 CSS에 맡긴다.
-    el.style.minHeight = '0'
-    el.style.height = 'auto'
-    el.style.height = `${el.scrollHeight}px`
-    el.style.minHeight = ''
+    if (el) fitHeight(el)
   }, [p.value])
+
+  // 칸 폭이 바뀌면(창 크기·사이드바·우측 레일 — 표는 폭을 % 로 나눈다) 같은 값도 줄바꿈이 달라진다. 값이 바뀔 때만 재면
+  // 좁아진 칸에서는 글이 잘려 칸 안 스크롤이 생기고, 넓어진 칸에는 빈 줄이 남았다(2026-12-17 반응형 점검).
+  // 높이 변화(위에서 맞춘 것)로도 관찰이 불리므로 폭이 달라졌을 때만 다시 잰다 — 끝없이 돌지 않게.
+  useEffect(() => {
+    const el = ref.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    let lastW = el.clientWidth
+    const ro = new ResizeObserver(() => {
+      if (el.clientWidth === lastW) return
+      lastW = el.clientWidth
+      fitHeight(el)
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
 
   return (
     // min-h-24: 빈 행 최소 높이 바닥. h-full+내부 min-h-full로 입력창이 셀 전체를 채워

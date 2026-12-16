@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { AlertTriangle, CheckCircle2, FileText, Upload, XCircle } from 'lucide-react'
 import { previewWbsUpload, applyWbsUpload, type WbsUploadPreview } from '@/app/actions/wbsMarkdown'
 import { useLocale } from '@/components/providers/LocaleProvider'
+import css from './importWizard.module.css'
 
 /**
  * wbs.md 웹 업로드 — "자동 부착 + 확인"(스펙 §업로드 경로 2개).
@@ -57,24 +58,26 @@ export function WbsMarkdownImport({ projectId }: { projectId: string }) {
         {dictT('importWizard.md.intro')}
       </p>
 
-      <div className="flex items-center gap-3">
+      {/* 파일 이름은 길고 공백이 없을 수 있다 — 칸 안에서 줄을 바꾸고, 자리가 모자라면 단추 아래로 내려간다(2026-12-17 반응형 점검) */}
+      <div className="flex flex-wrap items-center gap-3">
         <label className="btn btn-ghost cursor-pointer">
           <Upload className="h-3.5 w-3.5" />
           {dictT('importWizard.md.pickFile')}
           <input ref={fileRef} data-md-file type="file" accept=".md,text/markdown" className="hidden" onChange={onFile} disabled={pending} />
         </label>
-        <span className="text-xs text-fg-muted">{fileName ?? dictT('importWizard.md.noFile')}</span>
+        <span className="min-w-0 text-xs text-fg-muted [overflow-wrap:anywhere]">{fileName ?? dictT('importWizard.md.noFile')}</span>
       </div>
 
       {preview && !preview.ok && (
-        <p role="alert" className="rounded-xl border border-danger/30 bg-danger-weak/40 p-3 text-xs text-danger">
+        <p role="alert" className="rounded-xl border border-danger/30 bg-danger-weak/40 p-3 text-xs text-danger [overflow-wrap:anywhere]">
           {preview.error}
         </p>
       )}
 
       {preview?.ok && (
-        <div data-md-preview className="space-y-3 rounded-xl border border-border bg-surface-subtle p-4">
-          <div className="grid grid-cols-2 gap-x-6 gap-y-1.5 text-xs sm:grid-cols-3">
+        <div data-md-preview className={`${css.infoBox} space-y-3 rounded-xl border border-border bg-surface-subtle p-4`}>
+          {/* 요약 칸 수는 이 상자 폭을 따른다(importWizard.module.css) — 화면 폭(sm:)으로 고르면 폰에서 모듈 이름·부착 경로가 반 폭 칸에 눌렸다 */}
+          <div className={`${css.infoGrid} text-xs`}>
             <Info label={dictT('importWizard.md.kind')} value={preview.mode === 'skeleton' ? dictT('importWizard.md.kindSkeleton') : dictT('importWizard.md.kindModule')} />
             <Info label={dictT('importWizard.md.module')} value={preview.module ?? '—'} />
             <Info
@@ -102,7 +105,7 @@ export function WbsMarkdownImport({ projectId }: { projectId: string }) {
               <p className="flex items-center gap-1.5 text-xs font-semibold text-danger">
                 <XCircle className="h-3.5 w-3.5" />{dictT('importWizard.md.errors').replace('{n}', String(preview.errors!.length))}
               </p>
-              <ul className="mt-1.5 space-y-1 text-xs leading-5 text-fg-secondary">
+              <ul className="mt-1.5 space-y-1 text-xs leading-5 text-fg-secondary [overflow-wrap:anywhere]">
                 {preview.errors!.map((e, i) => <li key={i}>{e}</li>)}
               </ul>
             </div>
@@ -112,7 +115,7 @@ export function WbsMarkdownImport({ projectId }: { projectId: string }) {
               <p className="flex items-center gap-1.5 text-xs font-semibold text-pending">
                 <AlertTriangle className="h-3.5 w-3.5" />{dictT('importWizard.md.warnings').replace('{n}', String(preview.warnings!.length))}
               </p>
-              <ul className="mt-1.5 space-y-1 text-xs leading-5 text-fg-secondary">
+              <ul className="mt-1.5 space-y-1 text-xs leading-5 text-fg-secondary [overflow-wrap:anywhere]">
                 {preview.warnings!.map((w, i) => <li key={i}>{w}</li>)}
               </ul>
             </div>
@@ -157,7 +160,8 @@ export function WbsMarkdownImport({ projectId }: { projectId: string }) {
 
 function Info({ label, value, tone }: { label: string; value: string; tone?: 'danger' }) {
   return (
-    <div>
+    // 값(모듈 이름·부착 경로)에 공백 없는 긴 글이 온다 — 칸 안에서 줄을 바꾼다
+    <div className="min-w-0 [overflow-wrap:anywhere]">
       <span className="text-fg-muted">{label}</span>{' '}
       <span className={tone === 'danger' ? 'font-semibold text-danger' : 'font-medium'}>{value}</span>
     </div>

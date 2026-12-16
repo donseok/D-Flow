@@ -40,7 +40,8 @@ export function ProgressPopover({
         {PRESETS.map(p => (
           <button
             key={p}
-            className="badge bg-surface-subtle text-fg hover:bg-action-soft hover:text-action"
+            // 터치 기기에서만 누름 자리를 키운다 — 이 창의 주된 선택지인데 20px 칩이었다(2026-12-17 반응형 점검)
+            className="badge bg-surface-subtle text-fg hover:bg-action-soft hover:text-action [@media(pointer:coarse)]:min-h-9 [@media(pointer:coarse)]:px-3"
             onClick={() => onSubmit(p)}
           >{p}%</button>
         ))}

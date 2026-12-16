@@ -442,7 +442,9 @@ export function RowDetailPanel({
             <section className="space-y-3">
               <label className="block"><span className="mb-1 block text-meta font-semibold text-fg-secondary">{t('wbs.fieldName')}</span>
                 <input value={form.name} maxLength={WBS_NAME_MAX} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} className="app-input" /></label>
-              <div className="grid grid-cols-2 gap-3">
+              {/* 두 날짜 칸은 패널 폭을 따라 나란히(auto-fit) — 폰(320)에서는 반 폭 칸이 날짜(터치 기기 16px 글자)를 달력 아이콘으로
+                  가려 한 줄씩 쌓는다. 기본 400px 패널은 종전처럼 나란히다(2026-12-17 반응형 점검) */}
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9.5rem),1fr))] gap-3">
                 <label className="block"><span className="mb-1 block text-meta font-semibold text-fg-secondary">{t('wbs.colPlannedStart')}</span>
                   <input type="date" value={form.start} onChange={e => setForm(f => ({ ...f, start: e.target.value }))} className="app-input px-2 text-xs" /></label>
                 <label className="block"><span className="mb-1 block text-meta font-semibold text-fg-secondary">{t('wbs.colPlannedEnd')}</span>
@@ -476,10 +478,11 @@ export function RowDetailPanel({
                   {item.owners.length ? <OwnerBadges owners={item.owners} /> : <span className="text-fg-muted">{t('wbs.unassigned')}</span>}
                 </DlRow>
                 <DlRow label={t('wbs.plannedSchedule')}>
+                  {/* 날짜 하나는 끊지 않는다 — 좁은 패널에서 '2026-10-' 와 '18' 로 갈렸다. 줄은 ' ~ ' 에서 바뀐다(2026-12-17 반응형 점검) */}
                   <span data-wbs-detail-schedule className="tabular-nums">
-                    <span className={shown?.startDerived ? 'italic text-fg-muted' : undefined}>{fmtDate(shown ? shown.start : item.plannedStart)}</span>
+                    <span className={`whitespace-nowrap ${shown?.startDerived ? 'italic text-fg-muted' : ''}`}>{fmtDate(shown ? shown.start : item.plannedStart)}</span>
                     {' ~ '}
-                    <span className={shown?.endDerived ? 'italic text-fg-muted' : undefined}>{fmtDate(shown ? shown.end : item.plannedEnd)}</span>
+                    <span className={`whitespace-nowrap ${shown?.endDerived ? 'italic text-fg-muted' : ''}`}>{fmtDate(shown ? shown.end : item.plannedEnd)}</span>
                   </span>
                   {(shown?.startDerived || shown?.endDerived) && <span data-wbs-detail-derived className="block text-meta text-fg-muted">{t('wbs.derivedSchedule')}</span>}
                   {outOfRange && <span data-wbs-detail-out-of-range className="block text-meta font-semibold text-warning">{t('wbs.outOfRangeCell')}</span>}
@@ -504,8 +507,9 @@ export function RowDetailPanel({
                   ) : (
                     <div className="flex items-start justify-between gap-2">
                       {item.deliverable ? <span className="min-w-0 break-words">{item.deliverable}</span> : <span className="text-fg-muted">{t('common.none')}</span>}
+                      {/* 24px 누름 자리(-m-1 로 줄 높이는 그대로) — 14px 아이콘만 누를 수 있었다(2026-12-17 반응형 점검) */}
                       {canEditDeliverable && (
-                        <button onClick={openDeliv} aria-label={t('common.edit')} className="shrink-0 text-fg-muted transition hover:text-fg"><Pencil className="h-3.5 w-3.5" /></button>
+                        <button onClick={openDeliv} aria-label={t('common.edit')} className="-m-1 flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-muted transition hover:text-fg"><Pencil className="h-3.5 w-3.5" /></button>
                       )}
                     </div>
                   )}
@@ -523,20 +527,23 @@ export function RowDetailPanel({
 
           {!editing && (
             <section className="rounded-xl border border-border bg-surface-subtle/40 p-3" aria-label={t('wbs.dependencies')}>
-              <div className="flex items-center justify-between gap-2">
+              {/* flex-wrap: 좁은 패널(폰 320)에서는 오른쪽 도구(목록·그래프·선행 추가)가 제목 아래로 내려간다 — 한 줄에 몰면
+                  목록·그래프 단추가 한 글자 폭으로 눌렸다(2026-12-17 반응형 점검) */}
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
                 <button
                   type="button"
                   onClick={() => setDepBodyOpen(open => !open)}
                   aria-expanded={depBodyOpen}
-                  className="flex min-w-0 items-center gap-2 text-xs font-semibold text-fg-muted transition hover:text-fg"
+                  // min-h-6: 글자 한 줄 높이뿐이라 손가락으로 접고 펴기 어려웠다(2026-12-17 반응형 점검)
+                  className="flex min-h-6 min-w-0 items-center gap-2 text-xs font-semibold text-fg-muted transition hover:text-fg"
                 >
                   {depBodyOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-                  <GitBranch className="h-3.5 w-3.5" /> {t('wbs.dependencies')}
+                  <GitBranch className="h-3.5 w-3.5" /> <span className="whitespace-nowrap">{t('wbs.dependencies')}</span>
                 </button>
                 {depBodyOpen && (
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   {schedule?.critical && (
-                    <span className="rounded-full border border-danger/35 bg-danger-weak px-2 py-0.5 text-meta font-bold text-danger">
+                    <span className="whitespace-nowrap rounded-full border border-danger/35 bg-danger-weak px-2 py-0.5 text-meta font-bold text-danger">
                       {t('wbs.criticalPath')}
                     </span>
                   )}
@@ -547,7 +554,7 @@ export function RowDetailPanel({
                         type="button"
                         onClick={() => setDepView(mode)}
                         aria-pressed={depView === mode}
-                        className={`h-7 px-2 text-meta transition ${
+                        className={`h-7 whitespace-nowrap px-2 text-meta transition ${
                           depView === mode ? 'bg-action-soft font-semibold text-action' : 'text-fg-secondary hover:text-fg'
                         }`}
                       >
@@ -994,7 +1001,7 @@ function AttachmentSection({ itemId, canAttach, projectId, workspaceId }: {
                 )}
                 {a.size != null && <span className="shrink-0 text-meta tabular-nums text-fg-muted">{fmtSize(a.size)}</span>}
                 {linkFailed === a.id && <span role="alert" className="flex shrink-0 items-center gap-1 text-meta text-fg"><AlertTriangle aria-hidden className="h-3 w-3 shrink-0 text-danger" />{t('wbs.attachLinkFail')}</span>}
-                {canAttach && <button onClick={() => del(a.id)} disabled={busy} aria-label={t('wbs.deleteAttachmentAria')} className="shrink-0 text-fg-muted transition hover:text-danger"><Trash2 className="h-3.5 w-3.5" /></button>}
+                {canAttach && <button onClick={() => del(a.id)} disabled={busy} aria-label={t('wbs.deleteAttachmentAria')} className="-m-1 flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-muted transition hover:text-danger"><Trash2 className="h-3.5 w-3.5" /></button>}
               </li>
             ))}
           </ul>
@@ -1085,7 +1092,7 @@ function DependencyRow({
         )}
         {onRemove && (
           <button type="button" onClick={onRemove} disabled={removeDisabled}
-            aria-label={t('wbs.removeDependency')} className="shrink-0 text-fg-muted transition hover:text-danger">
+            aria-label={t('wbs.removeDependency')} className="-m-1 flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-muted transition hover:text-danger">
             <X className="h-3.5 w-3.5" />
           </button>
         )}

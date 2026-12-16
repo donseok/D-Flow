@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react'
 
-/** 누르면 자기 일을 하는 요소 — 그 위의 클릭은 돋보기 고정으로 치지 않는다 */
-const INTERACTIVE = 'button,input,select,textarea,a,[role="button"],[data-wbs-editable]'
+/** 누르면 자기 일을 하는 요소 — 그 위의 클릭은 돋보기 고정으로 치지 않는다(label 은 감싼 체크 상자를 뒤집는다) */
+const INTERACTIVE = 'button,input,select,textarea,label,a,[role="button"],[data-wbs-editable]'
 
 /**
  * 진척 돋보기의 상태 — 작업 계획 표와 위임 표가 같이 쓴다(카드는 WbsProgressLens).
@@ -21,21 +21,44 @@ export function useProgressLens({ items, holdEscape }: {
   const [pinnedId, setPinnedId] = useState<string | null>(null)
   // 창 드래그 이동(2026-08-21 피드백) — 기본은 하단 중앙 고정이지만 그립을 잡아 옮길 수 있다.
   const [offset, setOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 })
-  const dragRef = useRef<{ startX: number; startY: number; baseX: number; baseY: number } | null>(null)
+  // grip: 누른 순간 그립의 화면 상자 — 끄는 동안 그립이 화면 밖으로 나가지 않게 이동량을 묶는 기준이다
+  const dragRef = useRef<{ startX: number; startY: number; baseX: number; baseY: number; grip: DOMRect | null } | null>(null)
 
   const dragHandleProps = {
     onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
       e.preventDefault()
       if (e.pointerId != null) e.currentTarget.setPointerCapture?.(e.pointerId)
-      dragRef.current = { startX: e.clientX, startY: e.clientY, baseX: offset.x, baseY: offset.y }
+      dragRef.current = { startX: e.clientX, startY: e.clientY, baseX: offset.x, baseY: offset.y, grip: e.currentTarget.getBoundingClientRect?.() ?? null }
     },
     onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
       const d = dragRef.current
       if (!d) return
-      setOffset({ x: d.baseX + e.clientX - d.startX, y: d.baseY + e.clientY - d.startY })
+      let dx = e.clientX - d.startX, dy = e.clientY - d.startY
+      // 그립이 화면 안에 남게 묶는다 — 끝까지 끌어 놓으면 카드를 다시 잡을 길이 없었다(2026-12-17 반응형 점검)
+      if (d.grip && d.grip.width > 0) {
+        dx = Math.min(window.innerWidth - d.grip.right, Math.max(-d.grip.left, dx))
+        dy = Math.min(window.innerHeight - d.grip.bottom, Math.max(-d.grip.top, dy))
+      }
+      setOffset({ x: d.baseX + dx, y: d.baseY + dy })
     },
     onPointerUp: () => { dragRef.current = null },
   }
+
+  // 창 크기가 바뀌면 옮겨 둔 자리를 버리고 기본 자리(아래 가운데)로 — 옛 창 기준의 이동량이라 좁아진 창에서는 카드가 화면 밖에 걸렸다
+  // (2026-12-17 반응형 점검). 기본 자리는 화면 폭을 따르는 배치(inset-x)라 다시 잴 것이 없다
+  // 높이만 바뀐 것(폰의 주소창·화면 키보드)은 두고 폭이 바뀔 때만 버린다
+  useEffect(() => {
+    if (!enabled) return
+    let lastW = window.innerWidth
+    const reset = () => {
+      if (window.innerWidth === lastW) return
+      lastW = window.innerWidth
+      dragRef.current = null
+      setOffset(o => (o.x === 0 && o.y === 0 ? o : { x: 0, y: 0 }))
+    }
+    window.addEventListener('resize', reset)
+    return () => window.removeEventListener('resize', reset)
+  }, [enabled])
 
   /** 선택만 지운다(돋보기는 켜 둔 채) — 상세 패널을 열 때 카드가 그 위에 겹치지 않게 한다 */
   const clear = () => {

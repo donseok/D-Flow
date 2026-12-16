@@ -13,6 +13,7 @@ import { downloadWbsExport, exportFailureKey } from '@/components/import/downloa
 import { ImportRunSummary } from '@/components/import/ImportRunSummary'
 import { getWbsBackup } from '@/app/actions/importBackup'
 import { backupFileName } from '@/components/import/backupFileName'
+import css from './importWizard.module.css'
 import { newUuid } from '@/lib/domain/uuid'
 import type { DictKey } from '@/lib/i18n/dict'
 import type { ExcelProfile } from '@/lib/excel/profile'
@@ -125,8 +126,11 @@ export function StepBadge({ n, total, label, active, done, srText, onGoto, gotoL
       >
         {done ? <CheckCircle2 className="h-4 w-4" /> : n}
       </span>
-      <span aria-hidden="true" className="text-meta text-fg-muted tabular-nums">{n}/{total}</span>
-      <span aria-hidden="true" className={`text-sm font-semibold ${active || done ? 'text-fg' : 'text-fg-muted'}`}>{label}</span>
+      {/* 좁은 상자(폰)에서는 n/3 과 지금 단계가 아닌 이름을 감춘다(importWizard.module.css) — 세 단계가 한 줄에 들어가지 못해
+          이름이 한 글자 폭으로 세로로 쌓였다. 이름은 줄바꿈하지 않는다(2026-12-17 반응형 점검) */}
+      <span aria-hidden="true" className={`${css.stepCount} text-meta text-fg-muted tabular-nums`}>{n}/{total}</span>
+      <span aria-hidden="true" data-current={active ? 'true' : 'false'}
+        className={`${css.stepLabel} whitespace-nowrap text-sm font-semibold ${active || done ? 'text-fg' : 'text-fg-muted'}`}>{label}</span>
       <span className="sr-only">{srText}</span>
     </>
   )
@@ -393,7 +397,7 @@ export function ImportWizard({
   return (
     <div className="space-y-5">
       {/* 단계 표시(#23 — SP4 §5.2, 계획 P9): 순서 목록 하나, 활성 단계 aria-current="step", 각 단계 앞 n/3(눈에만 — 읽기는 StepBadge 의 srText) */}
-      <ol className="card flex items-center gap-3 p-4" aria-label={t('importWizard.stepsAria')}>
+      <ol className={`${css.steps} card flex items-center gap-3 p-4`} aria-label={t('importWizard.stepsAria')}>
         {([['select', 'importWizard.step1Label'], ['review', 'importWizard.step2Label'], ['done', 'importWizard.step3Label']] as const).map(([key, label], i, all) => {
           const at = all.findIndex(([k]) => k === state.step)
           const done = i < at || state.step === 'done'
@@ -422,7 +426,8 @@ export function ImportWizard({
             <span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-border bg-surface text-action shadow-sm transition group-hover:border-border-focus">
               <Upload className="h-5 w-5" />
             </span>
-            <span className="mt-4 text-sm font-semibold text-fg">{state.fileName || t('importWizard.chooseExcel')}</span>
+            {/* 공백 없는 긴 파일 이름은 칸 안에서 줄을 바꾼다 — 카드 밖으로 밀어냈다(2026-12-17 반응형 점검) */}
+            <span className="mt-4 max-w-full text-sm font-semibold text-fg [overflow-wrap:anywhere]">{state.fileName || t('importWizard.chooseExcel')}</span>
             <span className="mt-1 text-xs leading-5 text-fg-secondary">{t('importWizard.xlsxOnly')}</span>
             <input
               type="file"
@@ -573,8 +578,9 @@ export function ImportWizard({
                 <legend className="mb-1 text-xs font-semibold text-fg-secondary">{t('importWizard.hierarchyColumnsPick')}</legend>
                 <p className="text-xs leading-5 text-fg-muted">{t('importWizard.hierarchyColumnsPickDesc')}</p>
                 <div className="flex flex-wrap gap-x-4 gap-y-2">
+                  {/* 엑셀 머리글은 길고 공백이 없을 수 있다 — 칸 안에서 줄을 바꾼다. min-h-6: 체크 상자의 누름 자리(2026-12-17 반응형 점검) */}
                   {headers.map((h, i) => (
-                    <label key={i} className="flex items-center gap-1.5 text-sm text-fg">
+                    <label key={i} className="flex min-h-6 min-w-0 items-center gap-1.5 text-sm text-fg [overflow-wrap:anywhere]">
                       <input
                         type="checkbox"
                         className="h-4 w-4 rounded accent-[var(--color-action)]"
@@ -727,7 +733,7 @@ export function ImportWizard({
               </div>
             )}
 
-            <label className="flex items-center gap-2 text-sm text-fg">
+            <label className="flex min-h-6 items-center gap-2 text-sm text-fg">
               <input
                 type="checkbox"
                 className="h-4 w-4 rounded accent-[var(--color-action)]"
@@ -820,7 +826,7 @@ export function ImportWizard({
             </p>
           )}
 
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <button type="button" className="btn btn-ghost" disabled={state.busy} onClick={startOver}>
               <RotateCcw className="h-4 w-4" />{t('importWizard.startOver')}
             </button>

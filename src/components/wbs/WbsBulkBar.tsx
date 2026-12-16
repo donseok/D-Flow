@@ -2,6 +2,7 @@
 
 import { Edit3, X, CheckSquare } from 'lucide-react'
 import { useLocale } from '@/components/providers/LocaleProvider'
+import css from './bulkBar.module.css'
 
 export interface WbsBulkBarProps {
   selectedCount: number
@@ -35,7 +36,8 @@ export function WbsBulkBar({
       role="region"
       aria-label={t('wbs.bulk.barAria')}
       data-testid="wbs-bulk-bar"
-      className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex w-[calc(100%-2rem)] max-w-xl flex-wrap justify-center items-center gap-3 rounded-2xl border border-border bg-surface-raised/95 px-5 py-2.5 shadow-xl backdrop-blur-md animate-in fade-in slide-in-from-bottom-3 duration-200"
+      // 컴팩트 화면(표 아래 범례가 없는 화면)에서는 떠 있지 않고 시트 아래 흐름에 놓인다(bulkBar.module.css — 2026-12-17 반응형 점검)
+      className={`${css.bar} fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex w-[calc(100%-2rem)] max-w-xl flex-wrap justify-center items-center gap-3 rounded-2xl border border-border bg-surface-raised/95 px-5 py-2.5 shadow-xl backdrop-blur-md animate-in fade-in slide-in-from-bottom-3 duration-200`}
     >
       <div className="flex items-center gap-2 pr-2 border-r border-border text-fg">
         <CheckSquare className="h-4 w-4 text-action" />

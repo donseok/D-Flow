@@ -8,6 +8,10 @@ import { ProgressBar } from '@/components/ui/ProgressBar'
 import { OwnerBadges, STATUS } from '@/components/wbs/shared'
 import { useLocale } from '@/components/providers/LocaleProvider'
 
+/** 이동 메뉴의 어림 높이(항목 다섯 × 32 + 여백)와 최소 폭 — 열 방향(아래·위)과 화면 끝 맞춤에 쓴다 */
+const MENU_EST_H = 176
+const MENU_MIN_W = 130
+
 /** 칸반 카드 — 실행 보드용. 본문 클릭=WBS 딥링크, 진행중은 +/− 스텝퍼, 시작전=착수, 완료=재개.
  *  드래그(진행 뷰·편집권한)로 버킷 이동. 이동 실패 시 의도한 위치 보존 및 재시도 액션 제공(D6-§2-kanban).
  *  흐름/진행 뷰 키보드·접근성 지원 카드 이동 메뉴 지원. */
@@ -55,6 +59,32 @@ export function KanbanCard({
   const stop = (e: { stopPropagation: () => void }) => e.stopPropagation()
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const popRef = useRef<HTMLDivElement>(null)
+  // 메뉴는 화면 좌표(fixed)에 띄운다 — 카드(overflow-hidden)·기둥(세로 스크롤 상자) 안의 absolute 메뉴는 그 상자에 잘려
+  // 기둥 맨 위 카드에서는 위로 연 메뉴가 통째로 보이지 않았다(2026-12-17 반응형 점검). 열 때 트리거 자리를 재고, 아래 자리가
+  // 모자라면 위로 연다. 창 크기·스크롤이 바뀌면 트리거를 따라가지 않고 닫는다(잰 좌표가 낡는다)
+  const [menuPos, setMenuPos] = useState<React.CSSProperties | null>(null)
+  // 열 때의 트리거 자리 — 스크롤이 와도 트리거가 실제로 움직였을 때만 닫는다. 누르기 직전에 생긴 스크롤(초점이 단추를 화면 안으로
+  // 끌어온 것)의 이벤트는 메뉴가 열린 뒤에 도착해, 열자마자 닫혔다
+  const anchorRef = useRef<DOMRect | null>(null)
+  const openMenu = () => {
+    const r = triggerRef.current?.getBoundingClientRect()
+    anchorRef.current = r ?? null
+    if (!r) { setMenuOpen(true); return }
+    const vw = window.innerWidth, vh = window.innerHeight
+    const below = vh - r.bottom, above = r.top
+    const down = below >= MENU_EST_H || below >= above
+    setMenuPos({
+      position: 'fixed',
+      // 오른쪽 끝을 트리거에 맞추되 화면 양끝 8px 안에 둔다
+      right: Math.min(Math.max(8, vw - r.right), Math.max(8, vw - 8 - MENU_MIN_W)),
+      ...(down ? { top: r.bottom + 4 } : { bottom: vh - r.top + 4 }),
+      maxHeight: Math.max(96, (down ? below : above) - 12),
+      maxWidth: vw - 16,
+    })
+    setMenuOpen(true)
+  }
 
   useEffect(() => {
     if (!menuOpen) return
@@ -68,11 +98,23 @@ export function KanbanCard({
         setMenuOpen(false)
       }
     }
+    const close = () => setMenuOpen(false)
+    // 메뉴 자신의 스크롤(항목이 많아 max-height 에 걸린 경우)은 닫는 이유가 아니다. 그 밖의 스크롤은 트리거가 움직였을 때만 닫는다
+    const onScroll = (e: Event) => {
+      if (popRef.current?.contains(e.target as Node)) return
+      const was = anchorRef.current
+      const now = triggerRef.current?.getBoundingClientRect()
+      if (!was || !now || Math.abs(now.top - was.top) > 2 || Math.abs(now.left - was.left) > 2) setMenuOpen(false)
+    }
     document.addEventListener('mousedown', handleClickOutside)
     document.addEventListener('keydown', handleKeyDown)
+    window.addEventListener('resize', close)
+    window.addEventListener('scroll', onScroll, true)
     return () => {
       document.removeEventListener('mousedown', handleClickOutside)
       document.removeEventListener('keydown', handleKeyDown)
+      window.removeEventListener('resize', close)
+      window.removeEventListener('scroll', onScroll, true)
     }
   }, [menuOpen])
 
@@ -168,13 +210,14 @@ export function KanbanCard({
           {((stageOptions && onMoveStage) || (bucketOptions && onMoveBucket)) && (
             <div className="relative ml-auto inline-block" ref={menuRef}>
               <button
+                ref={triggerRef}
                 type="button"
                 className="btn btn-ghost h-7 px-2 text-[12px] gap-1 text-fg-secondary hover:text-fg"
                 aria-haspopup="menu"
                 aria-expanded={menuOpen}
                 aria-label={t('kanban.moveMenuAria').replace('{name}', () => card.name)}
                 disabled={saving}
-                onClick={() => setMenuOpen(!menuOpen)}
+                onClick={() => (menuOpen ? setMenuOpen(false) : openMenu())}
                 data-testid="kanban-card-move-trigger"
               >
                 <ArrowRightLeft className="h-3.5 w-3.5" />
@@ -182,9 +225,12 @@ export function KanbanCard({
               </button>
               {menuOpen && (
                 <div
+                  ref={popRef}
                   role="menu"
                   aria-label={t('kanban.moveSelectAria').replace('{name}', () => card.name)}
-                  className="absolute right-0 bottom-full mb-1 z-30 min-w-[130px] rounded-xl border border-border bg-surface p-1 shadow-lg"
+                  // 좌표를 못 쟀으면(테스트 환경 등) 종전 자리(트리거 위)에 그린다
+                  style={menuPos ?? undefined}
+                  className={`${menuPos ? '' : 'absolute right-0 bottom-full mb-1'} z-30 min-w-[130px] overflow-y-auto rounded-xl border border-border bg-surface p-1 shadow-lg`}
                 >
                   {stageOptions && onMoveStage && stageOptions.map(opt => (
                     <button

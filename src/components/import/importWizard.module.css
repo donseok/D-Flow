@@ -1,0 +1,20 @@
+/* src/components/import/importWizard.module.css — 가져오기 화면의 폭 따라가기(2026-12-17 반응형 점검). 상태 변형 display 유틸을 쓰지 않는다(안전망).
+   화면 폭(sm:·lg:)이 아니라 그 상자의 폭을 본다 — 카드 안쪽은 화면보다 좁고(사이드바·우측 레일·카드 여백), 폰에서는 더 좁다. */
+
+/* 단계 표시(엑셀 마법사) — 세 단계의 번호·n/3·이름이 한 줄에 들어가지 못하는 좁은 상자(폰)에서는 n/3 과 지금 단계가 아닌
+   이름을 감춘다. 단계 이름이 한두 글자 폭으로 세로로 쌓였다. 읽기는 각 단계의 숨은 문장(srText)이 그대로 맡는다 */
+.steps { container-type: inline-size; }
+@container (max-width: 30rem) {
+  .stepCount { display: none; }
+  .stepLabel[data-current="false"] { display: none; }
+}
+
+/* wbs.md 미리보기의 요약 칸 — 상자 폭이 넓으면 세 칸, 중간이면 두 칸, 좁으면 한 칸(값에 긴 모듈 이름·부착 경로가 온다) */
+.infoBox { container-type: inline-size; }
+.infoGrid { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 1.5rem; row-gap: 0.375rem; }
+@container (min-width: 19rem) {
+  .infoGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (min-width: 36rem) {
+  .infoGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

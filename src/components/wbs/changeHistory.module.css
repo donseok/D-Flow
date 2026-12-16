@@ -1,0 +1,11 @@
+/* src/components/wbs/changeHistory.module.css — 변경 이력 한 줄의 배치(ChangeHistoryList). 상태 변형 display 유틸을 쓰지 않는다(안전망).
+   이력은 상세 패널(인스펙터 320~640px) 안에 있다 — 화면 폭(sm:)으로 3칸(시각·바뀐 값·누가)을 고르면 좁게 줄인 패널에서도 3칸이 돼
+   바뀐 값 칸이 몇 글자만 남았다. 그래서 패널(목록) 폭을 따른다: 기본 400px 패널(목록 약 360px)은 종전처럼 3칸,
+   그보다 좁으면 시각·바뀐 값 아래에 누가를 둔다(2026-12-17 반응형 점검). */
+.list { container-type: inline-size; }
+.row { grid-template-columns: auto 1fr; }
+.actor { grid-column-start: 2; }
+@container (min-width: 22rem) {
+  .row { grid-template-columns: 8.5rem 1fr auto; }
+  .actor { grid-column-start: 3; }
+}

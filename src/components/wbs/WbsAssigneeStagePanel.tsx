@@ -329,7 +329,9 @@ export function WbsAssigneeStagePanel({
               {/* 담당·단계를 2열 한 행으로(2026-08-28). 종전엔 라벨+컨트롤이 세로로 6줄 쌓여
                   이 섹션만으로 패널 한 화면을 먹었다. 전파 체크는 각자 소속 컨트롤 바로 아래 둔다 —
                   한 줄로 몰면 무엇에 걸리는 전파인지 화면에서 사라진다. */}
-              <div className="grid grid-cols-1 gap-x-3 gap-y-2 sm:grid-cols-2">
+              {/* 두 칸은 패널 폭을 따라 나란히 놓는다(auto-fit) — 화면 폭(sm:)으로 고르면 320~640px 인스펙터 안에서 좁은 패널도
+                  두 칸이 됐다. 기본 400px 패널은 종전처럼 두 칸, 좁게 줄인 패널·폰은 한 칸(2026-12-17 반응형 점검) */}
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9.5rem),1fr))] gap-x-3 gap-y-2">
                 <div>
                   {/* <label> 아님 — 안의 콤보박스가 role=listbox/option 을 갖는 상호작용 콘텐츠라
                       <label> 로 감싸면 옵션 클릭이 label 활성화(입력 재포커스)와 충돌한다.
@@ -350,7 +352,7 @@ export function WbsAssigneeStagePanel({
                     <p className="text-[13px] text-fg">{memberName(view.assigneeMemberId) ?? t('wbs.assigneeUnassignedOption')}</p>
                   )}
                   {editable && hasChildren && (
-                    <label className="mt-1 flex items-center gap-1.5 text-meta text-fg-secondary">
+                    <label className="mt-1 flex min-h-6 items-center gap-1.5 text-meta text-fg-secondary">
                       <input
                         type="checkbox"
                         className="h-3.5 w-3.5 rounded border-border"
@@ -407,7 +409,8 @@ export function WbsAssigneeStagePanel({
                   화면에서 미리 잠그고 사유를 적는다. OFF 는 ready 주문 취소를 동반하는 서버
                   동작이라 confirm() 없이 즉시 실행하고 결과 문구로 알린다(브라우저 모달 금지). */}
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                <label className="flex items-center gap-1.5 text-meta text-fg-secondary">
+                {/* min-h-6: 글자 한 줄(약 16px)짜리 라벨이라 손가락 누름 자리가 모자랐다 — 라벨 전체가 체크 상자의 누름 자리다(2026-12-17 반응형 점검) */}
+                <label className="flex min-h-6 items-center gap-1.5 text-meta text-fg-secondary">
                   <input
                     type="checkbox"
                     className="h-3.5 w-3.5 rounded border-border"
@@ -418,7 +421,7 @@ export function WbsAssigneeStagePanel({
                   {t('wbs.devWorkflowLabel')}
                 </label>
                 {editable && hasChildren && (
-                  <label className="flex items-center gap-1.5 text-meta text-fg-secondary">
+                  <label className="flex min-h-6 items-center gap-1.5 text-meta text-fg-secondary">
                     <input
                       type="checkbox"
                       className="h-3.5 w-3.5 rounded border-border"

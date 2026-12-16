@@ -105,7 +105,9 @@ function WbsProgressLens({
       data-pinned={pinned ? 'true' : 'false'}
       aria-label={t('wbs.progressLens')}
       aria-live="polite"
-      className="pointer-events-auto max-h-[min(42dvh,360px)] w-full max-w-5xl overflow-y-auto rounded-2xl border border-action/25 bg-surface/95 p-4 shadow-[var(--shadow-xl)] backdrop-blur-md"
+      // 높이 상한 38dvh — 짧은 폰(568px)에서 42dvh 카드가 툴바 아래 남은 표를 거의 다 덮었다. 넓은 화면의 카드(두 칸 배치)는
+      // 이 상한보다 낮아 모양이 같다(2026-12-17 반응형 점검)
+      className="pointer-events-auto max-h-[min(38dvh,360px)] w-full max-w-5xl overflow-y-auto rounded-2xl border border-action/25 bg-surface/95 p-4 shadow-[var(--shadow-xl)] backdrop-blur-md"
     >
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(360px,0.85fr)] lg:items-center">
         <div className="min-w-0">

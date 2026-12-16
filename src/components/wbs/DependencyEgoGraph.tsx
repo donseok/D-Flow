@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { ComputedItem } from '@/lib/domain/types'
 import type { PredecessorState } from '@/lib/domain/dependencyReadiness'
 import type { DictKey } from '@/lib/i18n/dict'
@@ -77,6 +77,15 @@ export function DependencyEgoGraph({
   t: (k: DictKey) => string
 }) {
   const [expanded, setExpanded] = useState(false)
+  // 판(548px)은 상세 패널(320~640px, 폰은 화면 폭)보다 넓어 가로로 스크롤한다. 처음에는 왼쪽 끝(선행 열)에서 시작해 가운데의
+  // 이 작업 칸이 오른쪽에 반쯤 잘렸다(폰에서는 거의 안 보였다) — 열 때·작업이 바뀔 때 이 작업 칸을 상자 가운데로 둔다.
+  // 배치는 그대로 측정 없이 산수로 그린다(아래 주석) — 여기서 정하는 것은 스크롤 위치뿐이다(2026-12-17 반응형 점검)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = scrollRef.current
+    if (!el || el.clientWidth <= 0 || el.scrollWidth <= el.clientWidth) return
+    el.scrollLeft = Math.max(0, COL_W + GUTTER_W + CENTER_W / 2 - el.clientWidth / 2)
+  }, [item.id])
 
   const predShown = expanded ? predecessors : predecessors.slice(0, COLLAPSE_AT)
   const succShown = expanded ? successors : successors.slice(0, COLLAPSE_AT)
@@ -94,7 +103,7 @@ export function DependencyEgoGraph({
   const hubY = boardH / 2
 
   return (
-    <div className="overflow-x-auto">
+    <div ref={scrollRef} className="overflow-x-auto">
       <div
         className="relative flex items-start gap-0"
         style={{ width: COL_W * 2 + CENTER_W + GUTTER_W * 2, height: boardH }}

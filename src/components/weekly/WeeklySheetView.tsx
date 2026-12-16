@@ -879,7 +879,8 @@ export function WeeklySheetView({
               <p role="note" className="rounded-lg bg-pending-weak px-3 py-2 text-xs font-medium text-warning">{t('weekly.empty.outOfPeriod')}</p>
             )}
             {canCreateRound && (
-              <div className="flex gap-2">
+              // flex-wrap: 두 시작 단추(글자가 한 줄로 고정된 .btn)를 합치면 폰(320)의 폭을 넘는다 — 다음 줄로 내린다(2026-12-17 반응형 점검)
+              <div className="flex flex-wrap gap-2">
                 {hasCarrySource && (
                   <button className="btn btn-primary" disabled={isPending} onClick={() => startReport(true)}>
                     {t('weekly.empty.startCarry')}
