@@ -19,10 +19,13 @@ export const TeamBarLabelsProvider = TeamBarLabels.Provider
  * 팀 없는 회의록(code 빈 값 — 0052)은 같은 자리에 중립 색 "팀 없음"으로 그린다(막대를 빼면 줄마다 제목 시작 위치가 흔들리고 달력 칸에서는
  * 그 회의록이 사라진다). 팀 행이 지워진 옛 회의록은 빈 값이 아니라 옛 code 가 온다 — 그쪽은 지금처럼 code 글자다.
  */
+// 좁은 화면의 상한(2026-12-17 반응형 점검) — 고정 상한이 담긴 칸보다 커서 글자가 말줄임 없이 잘리거나 칩 밖으로 나갔다.
+// tag: 달력 칸 폭(320px 폰에서 28px)을 넘지 않는다(100% = 칸 안의 줄). pill: 뷰어 경로 칩 안에서 폴더 경로 자리를 남기도록 폰에서는 화면의 45%까지
+// (칩 폭의 %로 두면 내용으로 정해지는 칩 폭과 서로 물려 넓은 화면에서도 괜히 줄었다). 안쪽 truncate 가 말줄임한다
 const SHAPE = {
   cell: 'min-w-12 max-w-[7rem] justify-center rounded-md px-1.5 py-0.5 text-meta',
-  tag: 'max-w-[5rem] items-center rounded px-1 py-px text-meta',
-  pill: 'max-w-[14rem] rounded-full px-2 py-0.5 text-meta',
+  tag: 'max-w-[min(5rem,100%)] items-center rounded px-1 py-px text-meta',
+  pill: 'max-w-[min(14rem,45vw)] rounded-full px-2 py-0.5 text-meta',
   chip: 'max-w-[7rem] justify-center rounded-md px-1.5 py-0.5 text-meta',
   label: 'max-w-[14rem] rounded-md px-1.5 py-0.5 text-meta',
 } as const

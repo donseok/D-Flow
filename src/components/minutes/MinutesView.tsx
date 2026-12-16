@@ -31,6 +31,22 @@ type TreeState = 'idle' | 'loading' | 'error' | ExplorerData
 /** 'ALL', 팀 id(SP5 B2 — 담당 필터는 minutes.team_id), 또는 팀 없음(NO_TEAM_FILTER — 0052) */
 type TeamKey = 'ALL' | string
 
+/** 검색 결과·달력의 고른 날 목록의 한 줄 — 팀 막대 · 제목 · 작성자.
+ *  폰 폭(sm 미만)에서는 작성자 칸(96px)을 제목 아래 둘째 줄로 내린다 — 오른쪽에 붙여 두면 320px 화면에서 제목이 다섯 글자 남짓으로
+ *  잘렸다(2026-12-17 반응형 점검). 이 줄은 페이지 본문 폭 그대로라 뷰포트 sm 이 곧 줄의 폭이다 */
+function MinuteListRow({ href, minute }: { href: string; minute: Minute }) {
+  return (
+    <Link href={href} className="flex items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-surface-subtle">
+      <TeamBar code={minute.teamCode} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-medium text-fg">{minute.title}</span>
+        {minute.createdByName && <span className="block truncate text-xs text-fg-muted sm:hidden">{minute.createdByName}</span>}
+      </span>
+      <span className="hidden w-24 shrink-0 truncate text-right text-xs text-fg-muted sm:block">{minute.createdByName ?? ''}</span>
+    </Link>
+  )
+}
+
 function monthRangeOf(year: number, month0: number): [string, string] {
   const last = new Date(Date.UTC(year, month0 + 1, 0)).getUTCDate()
   const mm = String(month0 + 1).padStart(2, '0')
@@ -379,12 +395,7 @@ export function MinutesView({
                 <ul className="divide-y divide-border/70">
                   {rows.map(mi => (
                     <li key={mi.id}>
-                      <Link href={minuteLinks.minute(mi.id)}
-                        className="flex items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-surface-subtle">
-                        <TeamBar code={mi.teamCode} />
-                        <span className="flex-1 truncate text-sm font-medium text-fg">{mi.title}</span>
-                        <span className="w-24 truncate text-right text-xs text-fg-muted">{mi.createdByName ?? ''}</span>
-                      </Link>
+                      <MinuteListRow href={minuteLinks.minute(mi.id)} minute={mi} />
                     </li>
                   ))}
                 </ul>
@@ -406,12 +417,7 @@ export function MinutesView({
               <ul className="divide-y divide-border/70">
                 {minutes.filter(mi => mi.minuteDate === selectedDate).map(mi => (
                   <li key={mi.id}>
-                    <Link href={minuteLinks.minute(mi.id)}
-                      className="flex items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-surface-subtle">
-                      <TeamBar code={mi.teamCode} />
-                      <span className="flex-1 truncate text-sm font-medium text-fg">{mi.title}</span>
-                      <span className="w-24 truncate text-right text-xs text-fg-muted">{mi.createdByName ?? ''}</span>
-                    </Link>
+                    <MinuteListRow href={minuteLinks.minute(mi.id)} minute={mi} />
                   </li>
                 ))}
               </ul>

@@ -67,6 +67,7 @@ import {
 } from '@/lib/ai/minute-issue-draft'
 import { IssueFormModal, type IssueFormDraft } from '@/components/issues/IssueModals'
 import { MinuteWbsRegisterModal } from './MinuteWbsRegisterModal'
+import layout from './minuteViewer.module.css'
 
 const EMPTY_WIKI_IMPACT: MinuteWikiImpactCardProps = {
   status: 'unlinked',
@@ -1169,22 +1170,82 @@ export function MinuteViewer({
   const pickerBusy = pickerWbs ? wbsBusy : issueBusy
   const pickerError = pickerWbs ? wbsProjectError : issueProjectError
 
+  // 머리의 동작 단추 묶음 — 넓은 뷰어에서는 머리 카드 안(제목 옆·아래), 폰 폭(뷰어 40rem 미만)에서는 고정 머리 밖 바로 아래 카드로 그린다
+  // (minuteViewer.module.css actionsInHead·actionsBelow 가 둘 중 하나만 보인다 — 숨은 쪽은 display:none 이라 초점·낭독기에서 빠진다).
+  // 머리 카드 안에 두면 폰에서 단추가 세 줄로 접혀 고정 머리가 화면의 40% 가까이(360px 에서 306px)를 늘 덮었다(2026-12-17 반응형 점검).
+  // display 는 모듈만 정한다 — 여기에 flex·hidden 같은 표시 유틸을 달지 않는다
+  const headerActions = (placeCls: string) => (
+    <div className={`flex-wrap items-center justify-end gap-x-2 gap-y-1 ${placeCls}`}>
+      {bodyFile ? (
+        <button onClick={() => void download(bodyFile.id)} disabled={busy} className="btn h-8 px-2.5 text-xs">
+          <Download className="h-3.5 w-3.5" />{t('min.detail.download')}
+        </button>
+      ) : (
+        <button onClick={downloadBodyMd} className="btn h-8 px-2.5 text-xs">
+          <Download className="h-3.5 w-3.5" />{t('min.detail.downloadBody')}
+        </button>
+      )}
+      {minute.meetingId && minute.meetingProjectId && (
+        <Link href={`/p/${minute.meetingProjectId}/meetings`}
+          className="-my-1 inline-flex items-center gap-1 py-1.5 text-xs text-action underline underline-offset-2 hover:text-action-hover">
+          <ExternalLink className="h-3.5 w-3.5" />{t('min.detail.linkedMeeting')}
+        </Link>
+      )}
+      {canManage && (
+        <>
+          <button onClick={() => setShareOpen(true)} className="btn h-8 px-2.5 text-xs">
+            <Share2 className="h-3.5 w-3.5" />{t('min.share.button')}
+          </button>
+          <button onClick={() => setBodyEditOpen(true)} className="btn h-8 px-2.5 text-xs">{t('min.body.edit')}</button>
+          <button onClick={() => setMetaOpen(true)} className="btn h-8 px-2.5 text-xs">{t('min.detail.edit')}</button>
+          <label className="btn h-8 cursor-pointer px-2.5 text-xs">
+            {t('min.detail.replaceBody')}
+            <input type="file" accept=".md,.markdown" className="hidden" onChange={onReplaceBody} />
+          </label>
+          <button onClick={() => setConfirmOpen(true)} className="btn h-8 px-2.5 text-xs text-danger">
+            {t('min.detail.delete')}
+          </button>
+        </>
+      )}
+      <span className="text-xs text-fg-muted">{minute.createdByName ?? ''}</span>
+      <MinuteFontSizeControl
+        size={fs.size} onDec={fs.dec} onInc={fs.inc} onReset={fs.reset}
+        canDec={fs.canDec} canInc={fs.canInc}
+      />
+      <button onClick={() => setFocus(f => !f)}
+        title={focus ? t('min.focus.off') : t('min.focus.on')}
+        aria-label={focus ? t('min.focus.off') : t('min.focus.on')} aria-pressed={focus}
+        className={`btn btn-ghost inline-flex items-center gap-1 text-control ${focus ? 'text-action' : 'text-fg-secondary hover:text-fg'}`}>
+        {focus ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+        {t('min.focus.on')}
+      </button>
+    </div>
+  )
+
   return (
-    // 폭은 레이아웃 main(헤더와 동일 px 스케일)에 맡긴다 — 자체 max-w/패딩을 두면 헤더 기준선보다 안쪽으로 좁아짐
-    // xl↑는 뷰포트 높이에 고정하고 본문 카드가 자체 스크롤 — 메타 헤더·채팅 패널은 스크롤과 무관하게 상주
-    <div className="flex flex-col gap-3 xl:h-full xl:min-h-0">
+    // 폭은 레이아웃 main(헤더와 동일 px 스케일)에 맡긴다 — 자체 max-w/패딩을 두면 헤더 기준선보다 안쪽으로 좁아짐.
+    // 배치는 뷰포트가 아니라 뷰어 자신의 폭으로 고른다(minuteViewer.module.css — 2026-12-17 반응형 점검): 60rem 이상이면 main 높이에
+    // 고정하고 본문 카드가 자체 스크롤(메타 헤더·목차·채팅은 스크롤과 무관하게 상주), 그보다 좁으면(폰·태블릿, 사이드바를 펴거나 오른쪽
+    // 레일을 붙여 좁아진 데스크톱) 쌓아서 main 이 스크롤한다. 바깥 틀(frame)이 폭의 기준이고 main 의 남은 높이를 채운다
+    <>
+    <div className={layout.frame}>
+    <div className={`flex flex-col gap-3 ${layout.viewer}`}>
       {/* 메타 헤더 — 메타·액션 단일 행(접기 없음). 좁은 폭에서만 wrap */}
       <StickyPageHead>
         <div className="card space-y-2 px-4 py-2">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <Link href={listHref} className="inline-flex items-center gap-1 text-sm text-fg-secondary hover:text-fg">
+            {/* -my-1 py-1 — 누르는 자리 28px, 줄 높이는 그대로 */}
+            <Link href={listHref} className="-my-1 inline-flex items-center gap-1 py-1 text-sm text-fg-secondary hover:text-fg">
               <ArrowLeft className="h-4 w-4" />{t('min.detail.back')}
             </Link>
             {/* 편철 위치 — 팀 배지와 경로를 테두리 있는 한 덩어리 칩으로 묶어 메타 행 맨 앞에 둔다.
                 이전엔 배지·경로가 따로 놀고 경로가 잔글씨(ink-subtle)라 옆 메타에 묻혔다.
                 별도 줄로 빼지 않는 이유는 90627c7 — 헤더가 두 줄로 커진다.
                 표시 전용 링크 아님 — 탐색기가 아직 폴더 딥링크(?folder=)를 받지 않는다. */}
-            <div className={`inline-flex min-w-0 max-w-[22rem] items-center gap-1.5 rounded-full border py-1 pl-1 pr-2.5 shadow-sm ${
+            {/* 상한은 22rem 과 줄 폭 중 작은 것, 넘치는 글은 칩 안에서 자른다 — 긴 팀 이름 + 긴 폴더 이름이면 320~360px 폰에서 칩 밖·카드 밖으로
+                나가 화면을 옆으로 밀었다(2026-12-17 반응형 점검). 팀 알약은 폰에서 화면의 45%까지(TeamBar pill), 현재 위치(마지막 칸)는
+                경로 칸 폭까지만 — 그 안에서 말줄임한다 */}
+            <div className={`inline-flex min-w-0 max-w-[min(22rem,100%)] items-center gap-1.5 overflow-hidden rounded-full border py-1 pl-1 pr-2.5 shadow-sm ${
               pathSegments ? 'border-border-input bg-surface' : 'border-dashed border-border-input bg-surface/60'}`}>
               <TeamBar code={minute.teamCode} shape="pill" />
               <nav aria-label={t('min.detail.pathAria')} title={pathTitle}
@@ -1196,7 +1257,7 @@ export function MinuteViewer({
                       {i > 0 && <ChevronRight aria-hidden className="h-3 w-3 shrink-0 text-fg-muted" />}
                       {/* 현재 위치(마지막 칸)는 줄이지 않고 조상부터 줄인다 — 어디에 있는지가 먼저다 */}
                       <span className={i === pathSegments.length - 1
-                        ? 'max-w-[11rem] shrink-0 truncate font-semibold text-fg'
+                        ? 'max-w-[min(11rem,100%)] shrink-0 truncate font-semibold text-fg'
                         : 'truncate text-fg-secondary'}>
                         {seg}
                       </span>
@@ -1211,53 +1272,10 @@ export function MinuteViewer({
               </nav>
             </div>
             <span className="text-sm tabular-nums text-fg-secondary">{minute.minuteDate}</span>
-            <h1 className="min-w-0 flex-1 basis-full break-words text-title text-fg lg:basis-64">{minute.title}</h1>
+            {/* 폰(sm 미만)에서는 18px — 24px 이면 긴 제목이 320~360px 에서 5~6줄(160~190px)이 되어 고정 머리의 대부분을 차지했다(2026-12-17 반응형 점검) */}
+            <h1 className="min-w-0 flex-1 basis-full break-words text-lg font-bold text-fg sm:text-title lg:basis-64">{minute.title}</h1>
 
-            <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
-              {bodyFile ? (
-                <button onClick={() => void download(bodyFile.id)} disabled={busy} className="btn h-8 px-2.5 text-xs">
-                  <Download className="h-3.5 w-3.5" />{t('min.detail.download')}
-                </button>
-              ) : (
-                <button onClick={downloadBodyMd} className="btn h-8 px-2.5 text-xs">
-                  <Download className="h-3.5 w-3.5" />{t('min.detail.downloadBody')}
-                </button>
-              )}
-              {minute.meetingId && minute.meetingProjectId && (
-                <Link href={`/p/${minute.meetingProjectId}/meetings`}
-                  className="inline-flex items-center gap-1 text-xs text-action underline underline-offset-2 hover:text-action-hover">
-                  <ExternalLink className="h-3.5 w-3.5" />{t('min.detail.linkedMeeting')}
-                </Link>
-              )}
-              {canManage && (
-                <>
-                  <button onClick={() => setShareOpen(true)} className="btn h-8 px-2.5 text-xs">
-                    <Share2 className="h-3.5 w-3.5" />{t('min.share.button')}
-                  </button>
-                  <button onClick={() => setBodyEditOpen(true)} className="btn h-8 px-2.5 text-xs">{t('min.body.edit')}</button>
-                  <button onClick={() => setMetaOpen(true)} className="btn h-8 px-2.5 text-xs">{t('min.detail.edit')}</button>
-                  <label className="btn h-8 cursor-pointer px-2.5 text-xs">
-                    {t('min.detail.replaceBody')}
-                    <input type="file" accept=".md,.markdown" className="hidden" onChange={onReplaceBody} />
-                  </label>
-                  <button onClick={() => setConfirmOpen(true)} className="btn h-8 px-2.5 text-xs text-danger">
-                    {t('min.detail.delete')}
-                  </button>
-                </>
-              )}
-              <span className="text-xs text-fg-muted">{minute.createdByName ?? ''}</span>
-              <MinuteFontSizeControl
-                size={fs.size} onDec={fs.dec} onInc={fs.inc} onReset={fs.reset}
-                canDec={fs.canDec} canInc={fs.canInc}
-              />
-              <button onClick={() => setFocus(f => !f)}
-                title={focus ? t('min.focus.off') : t('min.focus.on')}
-                aria-label={focus ? t('min.focus.off') : t('min.focus.on')} aria-pressed={focus}
-                className={`btn btn-ghost inline-flex items-center gap-1 text-control ${focus ? 'text-action' : 'text-fg-secondary hover:text-fg'}`}>
-                {focus ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-                {t('min.focus.on')}
-              </button>
-            </div>
+            {headerActions(layout.actionsInHead)}
           </div>
           {err && <p className="text-sm text-danger">{err}</p>}
           {/* 연결된 작업을 못 읽으면 "등록됨"을 판정할 수 없어 WBS 등록을 닫는다 — 등록할 수 있었던 사람에게는 그 사유를 알림으로 둔다.
@@ -1267,6 +1285,8 @@ export function MinuteViewer({
           {linkedWbsItemsError && !wbsCouldRegister && <p role="status" className="text-sm text-fg-secondary">{t('min.wbs.linksLoadFailed')}</p>}
         </div>
       </StickyPageHead>
+      {/* 폰 폭에서만 보이는 동작 단추 줄 — 고정 머리 밖이라 읽는 동안 화면을 덮지 않는다(넓으면 숨고 머리 카드 안의 같은 묶음이 보인다) */}
+      {headerActions(`card px-4 py-2 ${layout.actionsBelow}`)}
 
       <div className="px-4 py-2">
         <DocumentVersionStatus currentVersionNo={currentVersion?.versionNo ?? null}
@@ -1340,9 +1360,9 @@ export function MinuteViewer({
         />
       )}
 
-      {/* xl 미만 목차 아코디언은 MinuteToc 내부에서 분기 렌더 */}
-      {/* 목차 + 본문 + (Task 17: 우측 채팅 패널) */}
-      <div className="flex flex-col gap-3 xl:min-h-0 xl:flex-1 xl:flex-row">
+      {/* 좁은 뷰어의 목차 아코디언은 MinuteToc 내부에서 분기 렌더 */}
+      {/* 목차 + 본문 + (Task 17: 우측 채팅 패널) — 넓은 뷰어에서 가로 세 칸(layout.row) */}
+      <div className={`flex flex-col gap-3 ${layout.row}`}>
         {/* 집중 모드 — 목차·채팅을 숨겨 본문이 전체 폭 사용 */}
         {!focus && (
           <MinuteToc
@@ -1351,7 +1371,7 @@ export function MinuteViewer({
           />
         )}
         {/* 글자크기는 CSS 변수로만 내려보낸다 — MarkdownView props 가 그대로여야 재파싱이 없다(스펙 §3) */}
-        <div ref={bodyRef} onClick={historicalVersion || minute.archivedAt ? undefined : onBodyClick} className="card min-w-0 flex-1 p-4 xl:overflow-y-auto"
+        <div ref={bodyRef} onClick={historicalVersion || minute.archivedAt ? undefined : onBodyClick} className={`card min-w-0 flex-1 p-4 ${layout.body}`}
           style={{ '--minutes-fs': `${fs.size}px` } as React.CSSProperties}>
           <MarkdownView content={minute.bodyMd} marks={marks} demoteHeadings />
         </div>
@@ -1359,7 +1379,12 @@ export function MinuteViewer({
           <MinuteChatPanel minuteId={minute.id} projects={projects} workspaceId={minute.workspaceId ?? undefined} />
         )}
       </div>
+    </div>
+    </div>
 
+      {/* 화면 고정(fixed) 겹침창 — 문단 팝오버·선택 버블은 폭 기준 틀(frame, container) 밖에 둔다. 지금 사양·크로미움에서는
+          container-type 이 fixed 자손의 기준 상자가 되지 않지만, 예전 사양(배치 격리 포함)을 따르는 브라우저에서는 틀 기준으로 놓여
+          문단 옆이 아닌 엉뚱한 자리·잘린 채로 뜬다 — 틀 밖이면 어느 쪽이든 화면 기준이다(2026-12-17 반응형 점검). 대화상자(Modal)는 포털이다 */}
       {popover && (
         <MinuteBlockPopover
           state={popover} mine={myIndexes.has(popover.blockIndex)}
@@ -1553,6 +1578,6 @@ export function MinuteViewer({
         }>
         <p className="text-sm text-fg">{t('min.detail.deleteConfirm')}</p>
       </Modal>
-    </div>
+    </>
   )
 }

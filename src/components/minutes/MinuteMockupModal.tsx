@@ -148,7 +148,8 @@ export function MinuteMockupModal({
                 disabled={busy}
                 onChange={e => setFeedback(e.target.value)}
                 placeholder={t('min.blueprint.feedbackPlaceholder')}
-                className="app-input h-9 flex-1 text-xs"
+                // min-w-0 — 입력칸의 기본 최소 폭(약 20자)이 줄어들지 않아 폰에서 「다시 생성」 단추가 오른쪽 밖으로 잘렸다(2026-12-17 반응형 점검)
+                className="app-input h-9 min-w-0 flex-1 text-xs"
               />
               <button
                 type="submit"

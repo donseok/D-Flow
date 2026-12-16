@@ -166,7 +166,8 @@ export function MinuteMetaModal({
           <span className="mb-1 block font-medium">{t('min.form.title')}</span>
           <input value={title} onChange={e => setTitle(e.target.value)} maxLength={200} className="app-input" />
         </label>
-        <div className="grid grid-cols-2 gap-2 text-sm">
+        {/* 폰(sm 미만)에서는 한 칸씩 — 두 칸이면 320px 에서 칸이 115px 라 선택값('프로젝트 없음'·회의 이름)이 잘렸다(2026-12-17 반응형 점검) */}
+        <div className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
           <label className="block">
             <span className="mb-1 block font-medium">{t('min.form.project')}</span>
             <select value={projectId} onChange={e => void onProject(e.target.value)} className="app-input">
@@ -189,8 +190,9 @@ export function MinuteMetaModal({
           <p className="truncate text-xs text-fg-muted">{externalId ?? t('min.ext.none')}</p>
           {externalId && (
             extResetConfirm ? (
-              <div className="flex flex-wrap items-center gap-2 text-xs text-danger">
-                <span className="min-w-0 flex-1">{t('min.ext.resetConfirm')}</span>
+              <div className="flex flex-wrap items-center justify-end gap-2 text-xs text-danger">
+                {/* 문장이 한 줄을 다 쓰고 단추는 그 아래 오른쪽 — 단추 옆에 두면 320px 에서 세 글자 폭으로 아홉 줄이 됐다(2026-12-17 반응형 점검) */}
+                <span className="min-w-0 basis-full">{t('min.ext.resetConfirm')}</span>
                 <button type="button" onClick={() => void doResetExternalId()} disabled={extBusy}
                   className="btn text-danger">{t('min.ext.reset')}</button>
                 <button type="button" onClick={() => setExtResetConfirm(false)} className="btn">{t('common.cancel')}</button>

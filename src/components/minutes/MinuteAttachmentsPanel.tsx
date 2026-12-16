@@ -225,13 +225,17 @@ export function MinuteAttachmentsPanel({
           </span>
         )}
         {policy.kind === 'loading' && <span className="text-xs text-fg-muted">{t('min.att.policyLoading')}</span>}
-        {hint && <span title={hint} className="min-w-0 flex-1 basis-48 truncate text-xs text-fg-muted">{hint}</span>}
+        {/* 폰(sm 미만)에서는 줄바꿈해 다 보인다 — 한 줄 말줄임이면 허용 형식 목록이 터치로 열 수 없는 title 에만 남았다(2026-12-17 반응형 점검) */}
+        {hint && <span title={hint} className="min-w-0 flex-1 basis-48 break-words text-xs text-fg-muted sm:truncate">{hint}</span>}
         <span className="ml-auto flex items-center gap-1.5">
+          {/* 파일 칸은 투명하게 단추 전체를 덮는다 — 누르는 자리가 단추 크기(28px) 그대로이고, 키보드 초점은 단추 테두리(focus-within)로 보인다.
+              전에는 1px(sr-only)이라 초점이 와도 보이지 않았다(2026-12-17 반응형 점검) */}
           {canAdd && (
-            <label className={`btn h-7 cursor-pointer px-2.5 text-xs ${remaining === 0 ? 'pointer-events-none opacity-50' : ''}`}
+            <label className={`btn relative h-7 cursor-pointer px-2.5 text-xs focus-within:ring-2 focus-within:ring-border-focus ${remaining === 0 ? 'pointer-events-none opacity-50' : ''}`}
               aria-disabled={remaining === 0}>
               <Plus aria-hidden className="h-3.5 w-3.5" />{t('min.att.add')}
-              <input type="file" multiple className="sr-only" onChange={onPick} disabled={remaining === 0}
+              <input type="file" multiple className="absolute inset-0 h-full w-full cursor-pointer opacity-0" onChange={onPick} disabled={remaining === 0}
+                aria-label={t('min.att.add')}
                 accept={pol?.allowedExtensions ? pol.allowedExtensions.map(e => `.${e}`).join(',') : undefined} />
             </label>
           )}
@@ -332,12 +336,14 @@ export function MinuteAttachmentsPanel({
           </div>
         )}>
         {/* 서명 URL 은 Storage 출처라 앱과 다른 출처다. 이미지만 img 로, PDF 는 브라우저 뷰어 iframe 으로 — 서버가 안전 형식·객체 MIME 일 때만 서명했다. */}
+        {/* 높이는 대화상자 본문(최대 70vh, 위아래 여백 2.5rem) 안에 맞춘다 — 70vh 그대로면 본문이 늘 2.5rem 더 스크롤해
+            PDF 자체 스크롤 바깥에 스크롤이 하나 더 생겼다(2026-12-17 반응형 점검) */}
         {preview?.kind === 'image' && (
           // eslint-disable-next-line @next/next/no-img-element -- 60초 서명 URL 이라 next/image 최적화 대상이 아니다
-          <img src={preview.url} alt={preview.fileName} className="mx-auto max-h-[70vh] max-w-full object-contain" />
+          <img src={preview.url} alt={preview.fileName} className="mx-auto max-h-[calc(70vh-2.5rem)] max-w-full object-contain" />
         )}
         {preview?.kind === 'pdf' && (
-          <iframe src={preview.url} title={preview.fileName} className="h-[70vh] w-full rounded border border-border" referrerPolicy="no-referrer" />
+          <iframe src={preview.url} title={preview.fileName} className="h-[calc(70vh-2.5rem)] w-full rounded border border-border" referrerPolicy="no-referrer" />
         )}
       </Modal>
     </section>

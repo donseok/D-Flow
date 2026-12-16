@@ -93,9 +93,11 @@ export function MinuteShareModal({ open, onClose, minuteId }: {
                 <button onClick={() => void copy()} disabled={busy} className="btn">
                   <Copy className="h-4 w-4" />{t('min.share.copy')}
                 </button>
+                {/* 재발급 확인은 한 줄을 다 쓴다 — 문장이 한 줄, 단추 둘은 그 아래 오른쪽. 복사 단추 옆 남은 자리(flex-1)에 넣으면 폰에서
+                    문장이 한 글자 폭으로 세로로 쌓이고 320px 에서는 단추가 넘쳤다(2026-12-17 반응형 점검) */}
                 {confirmRegen ? (
-                  <span className="flex min-w-0 flex-1 items-center gap-2 text-xs text-danger">
-                    <span className="min-w-0 flex-1">{t('min.share.regenConfirm')}</span>
+                  <span className="flex basis-full flex-wrap items-center justify-end gap-2 text-xs text-danger">
+                    <span className="min-w-0 basis-full">{t('min.share.regenConfirm')}</span>
                     <button onClick={() => void run('regenerate')} disabled={busy} className="btn text-danger">
                       {t('min.share.regen')}
                     </button>

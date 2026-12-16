@@ -14,7 +14,7 @@ export function useMinuteTocSpy(
   const [activeToc, setActiveToc] = useState<number | null>(null)
   const flash = opts?.flash ?? false
 
-  // 점프 — 스크롤 컨테이너(xl=본문 카드/미만=main) 차이는 scrollIntoView 가 자동 처리
+  // 점프 — 스크롤 컨테이너(넓은 뷰어=본문 카드/좁은 뷰어=main, minuteViewer.module.css) 차이는 scrollIntoView 가 자동 처리
   const jumpTo = useCallback((blockIndex: number) => {
     const el = bodyRef.current?.querySelector<HTMLElement>(`[data-mblock="${blockIndex}"]`)
     if (!el) return  // 비렌더 블록 — 조용히 무시(스펙 §6.5)

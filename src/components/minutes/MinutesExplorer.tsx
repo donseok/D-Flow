@@ -31,6 +31,7 @@ import { FolderManageModal } from './FolderManageModal'
 import { FolderPickModal } from './FolderPickModal'
 import { MinuteMetaModal } from './MinuteMetaModal'
 import { useMinutesScope } from './MinutesScopeContext'
+import listStyles from './minutesExplorer.module.css'
 
 export type ExplorerLayout = 'grid' | 'list'
 type Scope =
@@ -133,7 +134,10 @@ export function MinutesExplorer({
   const [mobileOpen, setMobileOpen] = useState(false)
   const [manage, setManage] = useState<ManageState>(null)
   const [menuFor, setMenuFor] = useState<string | null>(null)
+  // 폴더 메뉴를 위로 여는가 — 연 순간 트리 상자의 남은 아래 자리로 정한다(openFolderMenu)
+  const [folderMenuUp, setFolderMenuUp] = useState(false)
   const [movingId, setMovingId] = useState<string | null>(null)   // 폴더 픽커 대상 회의록
+  const [movingFolderId, setMovingFolderId] = useState<string | null>(null)   // 폴더 픽커 대상 폴더(메뉴의 '폴더 이동')
   const [leafMenuFor, setLeafMenuFor] = useState<string | null>(null)  // '...' 메뉴가 열린 회의록
   // 다중 선택 — 평소에는 꺼 둔다. 체크박스를 상시 노출하면 '읽는 화면'이 '고르는 화면'이 된다.
   const [selecting, setSelecting] = useState(false)
@@ -209,6 +213,18 @@ export function MinutesExplorer({
       if (main && r.getBoundingClientRect().top < main.getBoundingClientRect().top + mt) r.scrollIntoView({ block: 'start' })
     }
     onFolderSelect?.(next.kind === 'folder' ? next.id : null)
+  }
+  /** 폴더 '...' 메뉴 — 데스크톱 트리(data-minutes-navigation)는 안에서 스크롤하는 상자라 아래 끝 근처에서 아래로 열면 메뉴가 잘린다.
+   *  누른 순간 그 상자 안의 위·아래 남은 자리를 재서 아래가 모자라고 위가 더 넓으면 위로 연다(메뉴 최대 4줄 ≈ 140px).
+   *  좁은 화면의 접이식 트리는 스크롤 상자가 아니라(main 이 스크롤) 늘 아래로 연다. 잰 값은 열 때마다 다시 잰다(창 크기를 바꿔도 낡지 않는다) */
+  function openFolderMenu(id: string, trigger: HTMLElement) {
+    const box = trigger.closest<HTMLElement>('[data-minutes-navigation]')
+    if (box) {
+      const b = box.getBoundingClientRect(), r = trigger.getBoundingClientRect()
+      const below = b.bottom - r.bottom, above = r.top - b.top
+      setFolderMenuUp(below < 140 && above > below)
+    } else setFolderMenuUp(false)
+    setMenuFor(cur => (cur === id ? null : id))
   }
   function toggleExpand(id: string) {
     setExpanded(prev => {
@@ -383,8 +399,9 @@ export function MinutesExplorer({
     return f ? resolveFolderDrop(f, target === ROOT_KEY ? null : target, folders, teamNames) : null
   }
 
-  async function handleDrop(target: string) {
-    const item = drag
+  /** item 을 주면 끌어 놓기 상태 대신 그것을 옮긴다 — 폴더 메뉴의 '폴더 이동'(터치·키보드 길)이 같은 판정·실행을 쓴다 */
+  async function handleDrop(target: string, explicit?: DragItem) {
+    const item = explicit ?? drag
     // 하이라이트·드래그 상태는 await 앞에서 비운다 — 실패해도 강조가 남지 않게
     setDrag(null); setDragOverKey(null)
     const v = verdictOf(item, target)
@@ -485,13 +502,14 @@ export function MinutesExplorer({
           className={`group flex items-center gap-0.5 rounded-lg ${drop.cls} ${
             canDrag ? 'cursor-grab select-none active:cursor-grabbing' : ''} ${dragging ? 'opacity-40' : ''}`}
           style={{ paddingLeft: `${depth * 12}px` }}>
+          {/* 펼침·메뉴 단추는 24px(p-[5px] + 14px 아이콘) — 22px 로 손가락에 작았다(2026-12-17 반응형 점검). 자식이 없는 줄의 자리도 같은 폭 */}
           {hasChildren ? (
             <button onClick={() => toggleExpand(f.id)} aria-expanded={isExpanded} aria-label={f.name}
-              className="shrink-0 rounded-md p-1 text-fg-muted transition-colors duration-100 hover:bg-surface-subtle">
+              className="shrink-0 rounded-md p-[5px] text-fg-muted transition-colors duration-100 hover:bg-surface-subtle">
               <ChevronRight aria-hidden
                 className={`h-3.5 w-3.5 transition-transform duration-150 ${isExpanded ? 'rotate-90' : ''}`} />
             </button>
-          ) : <span aria-hidden className="w-[22px] shrink-0" />}
+          ) : <span aria-hidden className="w-6 shrink-0" />}
           <button onClick={() => select({ kind: 'folder', id: f.id })} className={rowCls(active)}>
             <FolderIcon aria-hidden className="h-4 w-4 shrink-0 text-fg-muted" />
             <span className="min-w-0 flex-1 truncate text-[13px]">{f.name}</span>
@@ -499,22 +517,33 @@ export function MinutesExplorer({
           </button>
           {(canRenameOrDeleteFolder(f) || canAddSubFolder(f)) && (
             <div className="relative shrink-0">
-              <button onClick={() => setMenuFor(cur => (cur === f.id ? null : f.id))}
+              {/* 평소에는 줄에 마우스를 올려야 보인다 — 마우스 올림이 없는 터치 화면에서는 늘 보인다(전에는 폰·태블릿에서 이름 변경·하위 폴더·삭제를
+                  찾을 수 없었다 — 2026-12-17 반응형 점검). 표시(display) 변형이 아니라 불투명도라 안전망과 무관하다 */}
+              <button onClick={e => openFolderMenu(f.id, e.currentTarget)}
                 aria-label={t('min.fold.menuAria')} aria-expanded={menuFor === f.id}
-                className="rounded-md p-1 text-fg-muted opacity-0 transition-opacity duration-100 hover:bg-surface-subtle focus-visible:opacity-100 group-hover:opacity-100">
+                className="rounded-md p-[5px] text-fg-muted opacity-0 transition-opacity duration-100 hover:bg-surface-subtle focus-visible:opacity-100 group-hover:opacity-100 aria-expanded:opacity-100 [@media(hover:none)]:opacity-100">
                 <MoreHorizontal aria-hidden className="h-3.5 w-3.5" />
               </button>
               {menuFor === f.id && (
                 <>
                   <button aria-hidden tabIndex={-1} onClick={() => setMenuFor(null)}
                     className="fixed inset-0 z-10 cursor-default" />
-                  <div className="absolute right-0 z-20 mt-1 w-36 rounded-xl border border-border bg-surface p-1 shadow-[var(--shadow-md)]">
+                  {/* 데스크톱 트리는 안에서 스크롤하는 상자라 아래 끝 근처의 메뉴가 잘렸다 — 그때는 위로 연다(openFolderMenu) */}
+                  <div className={`absolute right-0 z-20 w-36 rounded-xl border border-border bg-surface p-1 shadow-[var(--shadow-md)] ${
+                    folderMenuUp ? 'bottom-full mb-1' : 'mt-1'}`}>
                     {/* 팀 루트 시드(편철 앵커)만 개명·삭제 불가 — 하위 폴더는 개명·삭제가
                         업로드·수정 모달의 하위 구분 옵션에 그대로 반영된다(서버 가드와 동일 기준) */}
                     {canRenameOrDeleteFolder(f) && (
                       <button onClick={() => { setMenuFor(null); setManage({ mode: 'rename', folder: f }) }}
                         className="block w-full rounded-lg px-2 py-1.5 text-left text-[13px] text-fg hover:bg-surface-subtle">
                         {t('min.fold.rename')}
+                      </button>
+                    )}
+                    {/* 폴더 옮기기 — 끌어 놓기(마우스 전용)의 터치·키보드 길. 판정·실행은 끌어 놓기와 같은 handleDrop 이다 */}
+                    {canRenameOrDeleteFolder(f) && (
+                      <button onClick={() => { setMenuFor(null); setMovingFolderId(f.id) }}
+                        className="block w-full rounded-lg px-2 py-1.5 text-left text-[13px] text-fg hover:bg-surface-subtle">
+                        {t('min.fold.move')}
                       </button>
                     )}
                     {canAddSubFolder(f) && (
@@ -578,7 +607,7 @@ export function MinutesExplorer({
                 <li>
                   <div data-drop-target={unfiledKey} {...unfiledDrop.handlers}
                     className={`flex items-center gap-0.5 rounded-lg ${unfiledDrop.cls}`}>
-                    <span aria-hidden className="w-[22px] shrink-0" />
+                    <span aria-hidden className="w-6 shrink-0" />
                     <button onClick={() => go({ kind: 'unfiled', projectId: group.projectId })}
                       className={rowCls(isUnfiledScope)}>
                       <FolderOpen aria-hidden className="h-4 w-4 shrink-0 text-fg-muted" />
@@ -658,8 +687,9 @@ export function MinutesExplorer({
         {rail()}
       </nav>
       <div className="card shrink-0 p-3 lg:hidden">
+        {/* -my-1 py-1 — 카드 높이는 그대로 두고 누르는 자리만 28px 로(20px 였다, 2026-12-17 반응형 점검) */}
         <button onClick={() => setMobileOpen(o => !o)}
-          className="flex w-full items-center gap-2 text-sm font-semibold text-fg">
+          className="-my-1 flex w-full items-center gap-2 py-1 text-sm font-semibold text-fg">
           <Folder aria-hidden className="h-4 w-4 text-action" />{t('min.exp.folders')}
           {mobileOpen
             ? <ChevronDown aria-hidden className="ml-auto h-4 w-4" />
@@ -668,10 +698,12 @@ export function MinutesExplorer({
         {mobileOpen && <div className="mt-2">{rail(() => setMobileOpen(false))}</div>}
       </div>
 
+      {/* 결과 열은 main 과 함께 스크롤한다(문서형 — 트리만 sticky). 안쪽 스크롤 상자(lg:overflow-y-auto)는 높이가 정해지지 않아 스크롤하지 않으면서
+          마지막 줄의 '...' 메뉴를 잘라 결과 열에 세로 막대를 띄웠고, 넘친 줄을 가로로 숨겨 가렸다 — 걷어 냈다(2026-12-17 반응형 점검) */}
       <section
         ref={resultsScrollRef}
         data-minutes-results-scroll-region
-        className="min-w-0 flex-1 lg:-mr-1 lg:min-h-0 lg:overflow-y-auto lg:overscroll-y-contain lg:pb-1 lg:pr-1"
+        className="min-w-0 flex-1"
       >
         <div data-minutes-content-body className="space-y-4">
           {/* 선택 액션바 — 선택 모드일 때만. 평소에는 결과 위에 아무 것도 두지 않는다(진입은 카드 '...').
@@ -710,7 +742,10 @@ export function MinutesExplorer({
                   ? <EmptyState icon={Star} title={t('min.exp.favEmpty')} />
                   : <EmptyState title={t('min.empty.title')} description={t('min.empty.desc')} />
               ) : layout === 'grid' ? (
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                // 열 수는 결과 열 자신의 폭으로 — 카드 최소 14rem, 많아야 3열(트랙 최소 = 폭에서 간격 둘을 뺀 3분의 1).
+                // 결과 열 464px 미만 1열 · 704px 미만 2열 · 그 이상 3열(1280 의 결과 열 723px 은 전처럼 3열). 전에는 뷰포트 xl 로 정해
+                // 오른쪽 레일을 붙여 결과 열이 494px 로 줄어도 3열이라 카드가 154px — 제목이 0 으로 밀리고 팀 칩이 카드 밖으로 나갔다(2026-12-17 반응형 점검)
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(max(min(100%,14rem),calc((100%_-_2rem)/3)),1fr))] gap-4">
                   {shown.map(l => <MinuteCard key={l.id} {...leafItemProps(l)} />)}
                 </div>
               ) : (
@@ -744,6 +779,17 @@ export function MinutesExplorer({
       <FolderPickModal open={movingId !== null} folders={folders}
         scopeProjectId={movingId ? (leafById.get(movingId)?.projectId ?? null) : null}
         onClose={() => setMovingId(null)} onPick={id => void moveTo(id)} />
+      {/* 폴더 옮기기(메뉴) — 같은 프로젝트의 폴더만, 자기 자신과 하위 폴더는 빼고, '미분류' 자리는 '맨 위(최상위)'다.
+          고른 뒤의 판정(깊이·팀 기본 폴더 이름 등)과 실행은 끌어 놓기와 같은 handleDrop 이다 */}
+      <FolderPickModal open={movingFolderId !== null} folders={folders}
+        scopeProjectId={movingFolderId ? (folderById.get(movingFolderId)?.projectId ?? null) : null}
+        excludeId={movingFolderId} rootLabel={t('min.fold.moveRoot')}
+        onClose={() => setMovingFolderId(null)}
+        onPick={id => {
+          const fid = movingFolderId
+          setMovingFolderId(null)
+          if (fid) void handleDrop(id ?? ROOT_KEY, { kind: 'folder', id: fid })
+        }} />
       <ProjectAssignModal open={assignOpen} projects={projects} count={selectedIds.length} busy={assignBusy}
         onClose={() => setAssignOpen(false)} onPick={pid => void assignProject(pid)} t={t} />
       {/* 목록에서 바로 여는 수정 모달 — 열 때마다 리마운트해 이전 회의록 값이 남지 않게 한다
@@ -999,16 +1045,20 @@ function MinuteCard({
       </div>
       {(l.projectName || l.meetingCategory || folderName || meetingProjectId) && (
         <div className="flex flex-wrap items-center gap-1.5">
+          {/* 이름 칩은 한 줄 — 카드 폭(max-w-full)에서 말줄임하고 전체 이름은 title. 알약이 여러 줄로 접히면 줄 간격 없는(leading-none) 글이
+              겹쳐 보였고, 줄바꿈을 막으면 긴 프로젝트 이름이 화면을 옆으로 밀었다(2026-12-17 반응형 점검) */}
           {l.projectName && (
-            <span className="chip bg-action-soft text-action font-medium">
-              <BookOpenText aria-hidden className="h-3 w-3" />{l.projectName}
+            <span title={l.projectName} className="chip min-w-0 max-w-full bg-action-soft text-action font-medium">
+              <BookOpenText aria-hidden className="h-3 w-3 shrink-0" />
+              <span className="truncate">{l.projectName}</span>
             </span>
           )}
           {l.meetingCategory && <CategoryChip cat={l.meetingCategory} projectId={l.meetingProjectId} t={t} />}
           {meetingProjectId && <LinkedMeetingChip projectId={meetingProjectId} t={t} />}
           {folderName && (
-            <span className="chip bg-surface-subtle text-fg-secondary">
-              <Folder aria-hidden className="h-3 w-3" />{folderName}
+            <span title={folderName} className="chip min-w-0 max-w-full bg-surface-subtle text-fg-secondary">
+              <Folder aria-hidden className="h-3 w-3 shrink-0" />
+              <span className="truncate">{folderName}</span>
             </span>
           )}
         </div>
@@ -1051,31 +1101,40 @@ function MinuteRow({
           ? <SelectBox checked={selected} onToggle={() => onSelectToggle?.()} t={t} />
           : <StarButton id={l.id} fav={fav} disabled={favDisabled} onToggle={onToggle} t={t} />}
         <TeamBar code={l.teamCode} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-medium text-fg">{l.title}</span>
-          {l.bodyPreview && <span className="block truncate text-xs text-fg-muted">{l.bodyPreview}</span>}
-        </span>
-        {l.meetingCategory && <span className="hidden shrink-0 sm:inline-flex"><CategoryChip cat={l.meetingCategory} projectId={l.meetingProjectId} t={t} /></span>}
-        {meetingProjectId && (
-          <span className="hidden shrink-0 sm:inline-flex">
-            <LinkedMeetingChip projectId={meetingProjectId} t={t} />
+        {/* 제목·칩 칸 — 어떤 칩을 보일지는 이 칸의 폭으로 고른다(minutesExplorer.module.css .main — 전에는 뷰포트 sm·md·lg 라 좁은 결과 열에서
+            제목이 0 이 되고 줄이 넘쳤다, 2026-12-17 반응형 점검). 제목은 6rem 아래로 줄지 않고 칩이 먼저 줄어든다(프로젝트·폴더 칩 말줄임).
+            메뉴('...')·날짜는 이 칸 밖이다 — 메뉴의 바깥 누름 막(fixed)이 폭 기준 칸(container) 안에 들지 않게.
+            폰(sm 미만)에서는 날짜 칸을 빼고 둘째 줄 앞에 날짜를 적는다 — 날짜 칸(80px)이 제목을 한두 글자로 밀었다 */}
+        <div className={`flex min-w-0 flex-1 items-center gap-3 ${listStyles.main}`}>
+          <span className="min-w-24 flex-1">
+            <span className="block truncate text-sm font-medium text-fg">{l.title}</span>
+            <span className="block truncate text-xs text-fg-muted">
+              <span className="mr-1.5 tabular-nums sm:hidden">{l.minuteDate}</span>{l.bodyPreview}
+            </span>
           </span>
-        )}
-        {l.projectName && (
-          <span className="chip hidden max-w-40 shrink-0 bg-action-soft text-action font-medium lg:inline-flex">
-            <BookOpenText aria-hidden className="h-3 w-3" />
-            <span className="truncate">{l.projectName}</span>
-          </span>
-        )}
-        {folderName && (
-          <span className="chip hidden shrink-0 bg-surface-subtle text-fg-secondary md:inline-flex">
-            <Folder aria-hidden className="h-3 w-3" />{folderName}
-          </span>
-        )}
+          {l.meetingCategory && <span className={`shrink-0 ${listStyles.chipMeeting}`}><CategoryChip cat={l.meetingCategory} projectId={l.meetingProjectId} t={t} /></span>}
+          {meetingProjectId && (
+            <span className={`shrink-0 ${listStyles.chipMeeting}`}>
+              <LinkedMeetingChip projectId={meetingProjectId} t={t} />
+            </span>
+          )}
+          {l.projectName && (
+            <span title={l.projectName} className={`chip min-w-12 max-w-40 bg-action-soft text-action font-medium ${listStyles.chipProject}`}>
+              <BookOpenText aria-hidden className="h-3 w-3 shrink-0" />
+              <span className="truncate">{l.projectName}</span>
+            </span>
+          )}
+          {folderName && (
+            <span title={folderName} className={`chip min-w-12 max-w-40 bg-surface-subtle text-fg-secondary ${listStyles.chipFolder}`}>
+              <Folder aria-hidden className="h-3 w-3 shrink-0" />
+              <span className="truncate">{folderName}</span>
+            </span>
+          )}
+        </div>
         {canMove && <LeafMenu open={menuOpen} busy={menuBusy} onToggle={onMenuToggle}
           onEdit={onEdit} onMove={onMove} onArchive={onArchive}
           canSelect={canSelect} onSelect={onSelect} t={t} />}
-        <span className="w-20 shrink-0 text-right text-xs tabular-nums text-fg-muted">{l.minuteDate}</span>
+        <span className="hidden w-20 shrink-0 text-right text-xs tabular-nums text-fg-muted sm:block">{l.minuteDate}</span>
       </div>
     </li>
   )

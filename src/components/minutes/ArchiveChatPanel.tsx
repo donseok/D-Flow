@@ -44,13 +44,14 @@ export function ArchiveChatPanel({
           <span className="inline-flex items-center gap-1.5 text-sm font-semibold">
             <Bot className="h-4 w-4 text-action" />{t('min.chat.archive.title')}
           </span>
-          <span className="inline-flex items-center gap-2">
+          {/* 초기화·닫기 — 누르는 자리 24px(전에는 16px, 2026-12-17 반응형 점검). -my-1 로 머리 줄 높이는 그대로 */}
+          <span className="-my-1 inline-flex items-center gap-1">
             <button onClick={reset} disabled={loading || messages.length === 0}
-              className="text-fg-muted hover:text-fg disabled:opacity-40"
+              className="rounded-md p-1 text-fg-muted hover:text-fg disabled:opacity-40"
               title={t('min.chat.reset')} aria-label={t('min.chat.reset')}>
               <RotateCcw className="h-4 w-4" />
             </button>
-            <button onClick={onClose} className="text-fg-muted hover:text-fg" aria-label={t('common.close')}>
+            <button onClick={onClose} className="rounded-md p-1 text-fg-muted hover:text-fg" aria-label={t('common.close')}>
               <X className="h-4 w-4" />
             </button>
           </span>

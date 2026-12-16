@@ -80,8 +80,18 @@ export function MinuteBlockPopover({
 
   useEffect(() => {
     // capture — 본문 카드 내부 스크롤도 감지. 단, 팝오버 내부 스크롤(긴 명단)은 닫지 않는다.
+    // 닫는 것은 문단이 실제로 움직였을 때만이다(2026-12-17 반응형 점검) — 자리는 연 순간의 문단 위치(fixed)라 문단이 움직이면 어긋나지만,
+    // 문단과 무관한 상자의 스크롤(채팅 목록·목차 칸)에도, 열기 직전에 끝난 스크롤의 늦은 알림에도 닫혔다(문단을 화면 가운데로 스크롤한
+    // 직후 누르면 팝오버가 뜨자마자 사라졌다 — 반응형 점검 도구의 실측)
+    const anchorMoved = () => {
+      const el = document.querySelector(`.minutes-md [data-mblock="${state.blockIndex}"]`)
+      if (!el) return true
+      const r = el.getBoundingClientRect()
+      return Math.abs(r.top - state.rect.top) > 1 || Math.abs(r.left - state.rect.left) > 1
+    }
     const close = (e: Event) => {
       if (e.target instanceof Node && boxRef.current?.contains(e.target)) return
+      if (!anchorMoved()) return
       onClose()
     }
     const closeAll = () => onClose()
@@ -91,7 +101,7 @@ export function MinuteBlockPopover({
       window.removeEventListener('scroll', close, true)
       window.removeEventListener('resize', closeAll)
     }
-  }, [onClose])
+  }, [onClose, state.blockIndex, state.rect])
 
   // 그린 뒤의 실제 높이 — 위로 뒤집을 때 이 높이로 놓아 아래 끝이 문단 바로 위에 붙는다. 높이를 바꾸는 내용(문단·인사이트 칩·연결 목록·
   // WBS 단추·명단)이 바뀌면 다시 잰다. 같은 값이면 상태를 바꾸지 않아 다시 그리지 않는다. 잴 수 없으면(0) 어림값을 쓴다
@@ -126,7 +136,9 @@ export function MinuteBlockPopover({
     <>
       <button className="fixed inset-0 z-[90] cursor-default" aria-label={t('common.close')} onClick={onClose} />
       <div ref={boxRef} style={{ position: 'fixed', width: W, ...pos }}
-        className="z-[95] max-h-[calc(100vh-16px)] overflow-y-auto rounded-2xl border border-border bg-surface p-3 shadow-[var(--shadow-lg)]">
+        // 100dvh — 폰 브라우저는 주소창이 보이는 동안 100vh 가 보이는 높이보다 커서, 가로로 든 폰에서 아래 단추가 브라우저 막대 밑으로 들어가
+        // 스크롤해도 닿지 않았다(2026-12-17 반응형 점검). 위치 계산(window.innerHeight)과 같은 기준이다
+        className="z-[95] max-h-[calc(100dvh-16px)] overflow-y-auto rounded-2xl border border-border bg-surface p-3 shadow-[var(--shadow-lg)]">
         {insKinds.length > 0 && (
           <div className="mb-2 flex flex-wrap gap-1">
             {insKinds.map(k => (

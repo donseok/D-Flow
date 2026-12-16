@@ -9,6 +9,7 @@ import { isTeamRootFolder, teamChildFoldersOf } from '@/lib/domain/minutes'
 import type { MinuteFolder, TeamCode } from '@/lib/domain/types'
 import { linkifyMinutePaths } from './linkify'
 import { useMinutesScope } from './MinutesScopeContext'
+import layout from './minuteViewer.module.css'
 
 type Msg = { id: number; role: 'user' | 'assistant'; content: string }
 
@@ -180,23 +181,26 @@ export function MinuteChatPanel({ minuteId, projects = [], workspaceId }: {
       </button>
     )
   }
+  // 쌓일 때는 본문 아래 전체 폭 카드(높이 min(560px, 75dvh) — 짧은 화면에서 머리와 입력칸이 한 화면에 들게), 넓은 뷰어에서는 오른쪽 340px 칸.
+  // 폭·높이는 뷰어 폭으로 고른다(minuteViewer.module.css .chat — 전에는 뷰포트 xl, 2026-12-17 반응형 점검)
   return (
-    <aside className="card flex h-[560px] w-full flex-col xl:h-auto xl:w-[340px] xl:shrink-0">
+    <aside className={`card flex w-full flex-col ${layout.chat}`}>
       <div className="flex items-center justify-between border-b border-border px-3 py-2">
-        <span className="inline-flex items-center gap-2">
+        <span className="inline-flex min-w-0 items-center gap-2">
           <Bot className="h-4 w-4 shrink-0 text-action" />
           <SegmentedTabs<ChatScope>
             tabs={[{ key: 'doc', label: t('min.chat.scope.doc') },
                    { key: 'archive', label: t('min.chat.scope.all') }]}
             value={scope} onChange={setScope} size="sm" />
         </span>
-        <span className="inline-flex items-center gap-2">
+        {/* 초기화·닫기 — 누르는 자리 24px(전에는 16px 두 개가 8px 간격으로 붙어 있었다) */}
+        <span className="inline-flex shrink-0 items-center gap-1">
           <button onClick={chat.reset} disabled={chat.loading || chat.messages.length === 0}
-            className="text-fg-muted hover:text-fg disabled:opacity-40"
+            className="rounded-md p-1 text-fg-muted hover:text-fg disabled:opacity-40"
             title={t('min.chat.reset')} aria-label={t('min.chat.reset')}>
             <RotateCcw className="h-4 w-4" />
           </button>
-          <button onClick={() => setOpen(false)} className="text-fg-muted hover:text-fg" aria-label="close">
+          <button onClick={() => setOpen(false)} className="rounded-md p-1 text-fg-muted hover:text-fg" aria-label="close">
             <X className="h-4 w-4" />
           </button>
         </span>

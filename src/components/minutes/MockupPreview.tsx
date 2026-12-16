@@ -79,15 +79,17 @@ function Part({
       )
     case 'button':
       return (
+        // 단추 글은 한 줄(.btn nowrap)이라 긴 이름은 화면 폭(max-w-full)에서 말줄임한다 — 없으면 폰에서 단추가 목업 상자·대화상자 밖으로 나갔다(2026-12-17 반응형 점검)
         <button
           type="button"
           disabled={!c.goto}
           onClick={() => go(c.goto)}
-          className="btn btn-ghost h-9 border border-border-input text-sm"
+          title={targetScreen ? `${c.text} ${t('min.mockup.gotoPrefix')} ${targetScreen.title}` : c.text}
+          className="btn btn-ghost h-9 max-w-full border border-border-input text-sm"
         >
-          <span>{c.text}</span>
+          <span className="min-w-0 truncate">{c.text}</span>
           {targetScreen && (
-            <span className="ml-1 text-xs text-fg-muted">
+            <span className="ml-1 min-w-0 truncate text-xs text-fg-muted">
               {t('min.mockup.gotoPrefix')} {targetScreen.title}
             </span>
           )}
@@ -109,8 +111,9 @@ function Part({
           <table className="w-full border-collapse text-sm">
             <thead>
               <tr>
+                {/* 칸 최소 6rem — 폰에서 머리 글이 한두 글자 폭으로 눌리지 않고 위 상자(overflow-x-auto)가 옆으로 민다(2026-12-17 반응형 점검) */}
                 {c.items.map((i, n) => (
-                  <th key={n} className="border border-border bg-surface-subtle px-2 py-1 text-left font-medium text-fg">{i}</th>
+                  <th key={n} className="min-w-24 border border-border bg-surface-subtle px-2 py-1 text-left font-medium text-fg">{i}</th>
                 ))}
               </tr>
             </thead>

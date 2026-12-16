@@ -149,8 +149,9 @@ export function MinuteInsightCard({
               {wbsBusy ? t('min.wbs.preparing') : t('min.wbs.bulkButton')}
             </button>
           )}
+          {/* -my-1 py-1 — 누르는 자리 24px(16px 였다, 2026-12-17 반응형 점검), 머리 줄 높이는 그대로 */}
           <button onClick={() => setOpen(o => !o)}
-            className="inline-flex items-center gap-1 text-xs text-fg-secondary hover:text-fg">
+            className="-my-1 inline-flex items-center gap-1 py-1 text-xs text-fg-secondary hover:text-fg">
             {open ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
             {open ? t('min.insight.collapse') : t('min.insight.expand')}
           </button>
@@ -166,7 +167,8 @@ export function MinuteInsightCard({
             {cardState === 'pending' && healState === 'failed' && (
               <p className="text-sm text-fg-secondary">
                 {healError ?? t('min.insight.unavailable')}
-                <button onClick={runHeal} className="ml-2 text-action underline underline-offset-2">
+                {/* inline-block -my-0.5 py-0.5 — 누르는 자리 24px(20px 였다, 2026-12-17 반응형 점검), 줄 높이는 그대로 */}
+                <button onClick={runHeal} className="-my-0.5 ml-2 inline-block py-0.5 text-action underline underline-offset-2">
                   {t('min.insight.retry')}
                 </button>
               </p>
@@ -213,15 +215,17 @@ export function MinuteInsightCard({
                   {linkedIssues.map(issue => {
                     return (
                       <li key={issue.linkId} className="flex items-center gap-1.5">
+                        {/* 폰(sm 미만)에서는 제목을 둘째 줄 전체 폭으로 — 코드·상태·「원문 위치」가 한 줄을 다 써서 제목이 0~60px 였다
+                            (2026-12-17 반응형 점검). sm 이상은 전처럼 한 줄 */}
                         <button
                           onClick={() => onJump(issue.blockIndex)}
-                          className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 py-1.5 text-left text-xs text-fg hover:bg-surface-subtle"
+                          className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg px-1.5 py-1.5 text-left text-xs text-fg hover:bg-surface-subtle"
                         >
                           <CircleAlert className="h-3.5 w-3.5 shrink-0 text-progress" aria-hidden />
                           <span className="shrink-0 font-semibold text-progress">
                             {issue.code}
                           </span>
-                          <span className="min-w-0 flex-1 truncate">{issue.title}</span>
+                          <span className="order-last min-w-0 basis-full truncate sm:order-none sm:flex-1 sm:basis-0">{issue.title}</span>
                           <span className="shrink-0"><IssueStatusPill category={issue.status} /></span>
                           <span className="shrink-0 text-meta text-action">{t('min.issue.jump')}</span>
                         </button>
@@ -251,11 +255,12 @@ export function MinuteInsightCard({
                       <li key={item.linkId} className="flex items-center gap-1.5">
                         <button
                           onClick={() => onJump(item.blockIndex)}
-                          className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 py-1.5 text-left text-xs text-fg hover:bg-surface-subtle"
+                          className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg px-1.5 py-1.5 text-left text-xs text-fg hover:bg-surface-subtle"
                         >
                           <ListChecks className="h-3.5 w-3.5 shrink-0 text-success" aria-hidden />
                           {code && <span className="shrink-0 font-semibold text-success">{code}</span>}
-                          <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                          {/* 연결된 이슈 줄과 같다 — 폰에서는 이름이 둘째 줄 전체 폭 */}
+                          <span className="order-last min-w-0 basis-full truncate sm:order-none sm:flex-1 sm:basis-0">{item.name}</span>
                           <span className="shrink-0 text-meta text-action">{t('min.issue.jump')}</span>
                         </button>
                         <Link
@@ -273,8 +278,10 @@ export function MinuteInsightCard({
               </div>
             )}
           </div>
+          {/* 버전·위키 두 덩이 — 카드 자신의 폭으로 나란히(한 덩이 24rem 이상일 때). 뷰포트 xl 로 고르면 오른쪽 레일을 붙여 좁아진
+              뷰어에서도 반쪽씩 눌렸다(2026-12-17 반응형 점검). 하나뿐이면 전체 폭 */}
           {details && (
-            <div className="grid gap-4 border-t border-border pt-3 xl:grid-cols-2">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,24rem),1fr))] gap-4 border-t border-border pt-3">
               {details}
             </div>
           )}

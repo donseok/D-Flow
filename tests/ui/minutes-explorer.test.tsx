@@ -307,6 +307,40 @@ describe('MinutesExplorer v2 (폴더 디렉토리)', () => {
     expect(onChanged).toHaveBeenCalled()
   })
 
+  // 2026-12-17 반응형 점검 — 폴더 옮기기가 끌어 놓기(마우스 전용)뿐이라 터치 화면에서는 할 수 없었다
+  it('폴더 메뉴의 [폴더 이동] — 끌어 놓기 없이 같은 판정으로 옮긴다(자기·하위 폴더는 픽커에 없다)', async () => {
+    await mount()
+    const planBtn = [...container.querySelectorAll<HTMLButtonElement>('button[aria-label="min.fold.menuAria"]')]
+      .find(b => b.closest('li')?.textContent?.includes('생산계획'))!
+    await act(async () => planBtn.click())
+    await act(async () => buttonByText('min.fold.move').click())
+    expect(dialog().textContent).toContain('min.fold.pickTitle')
+    const names = [...dialog().querySelectorAll('button')].map(b => b.textContent)
+    expect(names).not.toContain('생산계획')
+    expect(names).not.toContain('APS 회의')        // 하위 폴더 — 순환
+    expect(names).not.toContain('min.fold.unfiled') // 폴더에는 '미분류'가 없다 — 그 자리는 맨 위(최상위)
+    await act(async () => dialogButtonByText('PMO').click())
+    expect(moveMinuteFolder).toHaveBeenCalledWith('ws-1', 'f-plan', 'f-pmo')
+    expect(onChanged).toHaveBeenCalled()
+  })
+
+  it('폴더 메뉴의 [폴더 이동] → 맨 위(최상위)는 부모 null', async () => {
+    await mount()
+    const apsBtn = [...container.querySelectorAll<HTMLButtonElement>('button[aria-label="min.fold.menuAria"]')]
+      .find(b => b.closest('li')?.textContent?.includes('APS 회의') && !b.closest('li')?.textContent?.includes('생산계획'))!
+    await act(async () => apsBtn.click())
+    await act(async () => buttonByText('min.fold.move').click())
+    await act(async () => dialogButtonByText('min.fold.moveRoot').click())
+    expect(moveMinuteFolder).toHaveBeenCalledWith('ws-1', 'f-aps', null)
+  })
+
+  it('폴더 메뉴 단추는 마우스 올림이 없는 터치 화면에서도 보인다(불투명도 — 표시 변형 아님)', async () => {
+    await mount()
+    const btn = container.querySelector<HTMLButtonElement>('button[aria-label="min.fold.menuAria"]')!
+    expect(btn.className).toContain('opacity-0')
+    expect(btn.className).toContain('[@media(hover:none)]:opacity-100')
+  })
+
   it("'...' 메뉴는 서버가 고칠 수 없다고 판정한 건(canEdit 거짓)에 없다", async () => {
     await mount({ currentUserId: 'other', leaves: leaves.map(l => ({ ...l, canEdit: false })) })
     expect(container.querySelectorAll('button[aria-label="min.exp.leafMenuAria"]').length).toBe(0)
@@ -353,7 +387,7 @@ describe('MinutesExplorer v2 (폴더 디렉토리)', () => {
     },
   )
 
-  it('데스크톱은 왼쪽 탐색 메뉴를 고정하고 오른쪽 결과 영역만 독립 스크롤한다', async () => {
+  it('데스크톱은 왼쪽 탐색 메뉴를 고정하고 오른쪽 결과 영역은 main 과 함께 스크롤한다', async () => {
     await mount()
 
     const explorer = container.querySelector<HTMLElement>('[data-minutes-explorer]')
@@ -362,10 +396,38 @@ describe('MinutesExplorer v2 (폴더 디렉토리)', () => {
 
     expect(explorer?.classList).toContain('lg:min-h-0')
     expect(explorer?.classList).toContain('lg:items-stretch')
+    // 트리는 sticky 로 고정되고 길면 안에서 스크롤한다(minutes-explorer-sticky-tree.test 가 sticky 를 본다)
     expect(navigation?.classList).toContain('lg:overflow-y-auto')
-    expect(results?.classList).toContain('lg:min-h-0')
-    expect(results?.classList).toContain('lg:overflow-y-auto')
-    expect(results?.classList).toContain('lg:overscroll-y-contain')
+    // 결과 열은 안쪽 스크롤 상자를 두지 않는다 — 문서형 화면(main 하나가 스크롤)에서 높이가 정해지지 않은 상자라 스크롤하지 않으면서
+    // 마지막 줄의 '...' 메뉴를 잘랐다(2026-12-17 반응형 점검)
+    expect(results?.className).not.toMatch(/overflow-(?:y-)?(?:auto|hidden|scroll)/)
+    expect(results?.classList).toContain('min-w-0')
+  })
+
+  it('결과 카드 그리드는 뷰포트가 아니라 결과 열 자신의 폭으로 열 수를 정한다(최대 3열)', async () => {
+    await mount({ layout: 'grid' })
+    const grid = container.querySelector<HTMLElement>('[data-minutes-content-body] > .grid')
+    expect(grid?.className).toMatch(/grid-cols-\[repeat\(auto-fill,minmax\(max\(min\(100%,14rem\),calc\(\(100%_-_2rem\)\/3\)\),1fr\)\)\]/)
+    expect(grid?.className).not.toMatch(/(?:sm|md|lg|xl):grid-cols-/)
+  })
+
+  it('리스트 줄의 칩은 뷰포트 표시 유틸이 아니라 제목·칩 칸의 폭(컨테이너 규칙)으로 보이고, 메뉴는 그 칸 밖이다', async () => {
+    const withChips = leaves.map(l => ({ ...l, projectName: '아주 긴 프로젝트 이름', meetingCategory: 'routine' as const }))
+    await mount({ layout: 'list', leaves: withChips })
+    const row = [...container.querySelectorAll<HTMLElement>('[data-minutes-content-body] li')]
+      .find(li => li.textContent?.includes('APS 인터뷰'))!
+    // 제목 칸은 6rem 아래로 줄지 않는다 — 칩이 먼저 줄어든다
+    const title = row.querySelector<HTMLElement>('.min-w-24')
+    expect(title).not.toBeNull()
+    const main = title!.parentElement!
+    const chips = [...main.querySelectorAll<HTMLElement>('.chip')]
+    expect(chips.length).toBeGreaterThan(0)
+    for (const el of [...chips, ...chips.map(c => c.parentElement!)]) {
+      expect(el.className.toString()).not.toMatch(/(?:^|\s)(?:sm|md|lg|xl):(?:inline-flex|flex|block|hidden)(?:\s|$)/)
+    }
+    // '...' 메뉴(바깥 누름 막이 fixed)는 폭 기준 칸 밖 — 예전 사양 브라우저에서 container 가 fixed 의 기준 상자가 되지 않게
+    expect(main.querySelector('button[aria-label="min.exp.leafMenuAria"]')).toBeNull()
+    expect(row.querySelector('button[aria-label="min.exp.leafMenuAria"]')).not.toBeNull()
   })
 
   /* ── 드래그앤드롭 ── */

@@ -113,8 +113,9 @@ export function DesignSpecPreview({ spec }: { spec: DesignSpec }) {
           {spec.requirements.length > 0 && (
             <section className="space-y-1.5">
               <h4 className="text-sm font-semibold text-fg">{t('min.spec.secRequirements')}</h4>
+              {/* 표 최소 폭 36rem — 좁은 대화상자(폰 238px)에서는 글 칸 둘이 한두 글자 폭으로 눌리는 대신 이 상자가 옆으로 민다(2026-12-17 반응형 점검) */}
               <div className="overflow-x-auto rounded-xl border border-border">
-                <table className="w-full border-collapse text-sm">
+                <table className="w-full min-w-[36rem] border-collapse text-sm">
                   <thead>
                     <tr className="border-b border-border bg-surface-subtle text-left text-xs font-semibold text-fg-secondary">
                       <th className="px-2.5 py-2">{t('min.spec.colId')}</th>

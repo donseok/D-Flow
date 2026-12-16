@@ -6,6 +6,7 @@ import type { MinuteBlock } from '@/lib/minutes/blocks'
 import type { MinuteLinkedIssue } from '@/lib/domain/issueMinuteSource'
 import { visibleHighlights } from '@/lib/minutes/annotations'
 import { useLocale } from '@/components/providers/LocaleProvider'
+import layout from './minuteViewer.module.css'
 
 const KIND_DOT: Record<InsightKind, string> = {
   decision: 'bg-success', action: 'bg-progress', deadline: 'bg-warning', risk: 'bg-danger',
@@ -92,30 +93,35 @@ export function MinuteToc({
     </ul>
   )
 
+  // 칸·접이식 중 무엇을 보일지는 뷰어(공유 화면 포함)의 폭으로 고른다 — minuteViewer.module.css 의 컨테이너 규칙.
+  // 뷰포트 xl 로 고르면 사이드바·오른쪽 레일 때문에 좁아진 뷰어에서도 220px 칸이 붙어 본문이 눌렸다(2026-12-17 반응형 점검).
+  // display 는 그 파일만 바꾼다 — 여기에 hidden·xl:block 같은 표시 유틸을 다시 달지 않는다(안전망과 섞이면 컨테이너 규칙이 진다)
   return (
     <>
-      {/* xl: 좌측 상주 컬럼 (자체 스크롤) — 접으면 아이콘 버튼만 남겨 본문에 폭을 양보 */}
+      {/* 넓은 뷰어: 좌측 상주 칸(자체 스크롤) — 접으면 아이콘 버튼만 남겨 본문에 폭을 양보 */}
       {collapsed ? (
         <button onClick={() => setCollapsed(false)} title={t('min.toc.title')} aria-label={t('min.toc.title')}
-          className="btn hidden shrink-0 self-start xl:inline-flex">
+          className={`btn shrink-0 self-start ${layout.tocReopen}`}>
           <PanelLeftOpen className="h-4 w-4" />
         </button>
       ) : (
-        <nav className="card hidden w-[220px] shrink-0 self-start p-3 xl:block xl:max-h-full xl:overflow-y-auto">
+        <nav className={`card w-[220px] shrink-0 self-start p-3 ${layout.tocColumn}`}>
           <div className="mb-2 flex items-center justify-between">
             <p className="eyebrow">{t('min.toc.title')}</p>
+            {/* p-1 -m-1 — 누르는 자리 24px, 머리 줄 높이는 그대로 */}
             <button onClick={() => setCollapsed(true)} title={t('min.insight.collapse')} aria-label={t('min.insight.collapse')}
-              className="text-fg-muted hover:text-fg">
+              className="-m-1 rounded-md p-1 text-fg-muted hover:text-fg">
               <PanelLeftClose className="h-4 w-4" />
             </button>
           </div>
           {list()}
         </nav>
       )}
-      {/* xl 미만: 접이식 바 — 점프 후 자동 접힘, 접힘 중 스파이 비활성(activeIndex 미표시 무해) */}
-      <div className="card shrink-0 p-3 xl:hidden">
+      {/* 좁은 뷰어: 접이식 바 — 점프 후 자동 접힘, 접힘 중 스파이 비활성(activeIndex 미표시 무해).
+          -my-1 py-1 — 카드 높이는 그대로 두고 누르는 자리만 28px 로 */}
+      <div className={`card shrink-0 p-3 ${layout.tocAccordion}`}>
         <button onClick={() => setMobileOpen(o => !o)}
-          className="flex w-full items-center gap-2 text-sm font-semibold text-fg">
+          className="-my-1 flex w-full items-center gap-2 py-1 text-sm font-semibold text-fg">
           <List className="h-4 w-4 text-action" />{t('min.toc.title')}
           {mobileOpen ? <ChevronDown className="ml-auto h-4 w-4" /> : <ChevronRight className="ml-auto h-4 w-4" />}
         </button>

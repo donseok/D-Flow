@@ -354,7 +354,10 @@ export function MinuteUploadModal({
                     <span className="shrink-0 rounded bg-progress-weak px-1 text-meta font-semibold text-action">{t('min.form.roleBody')}</span>
                     <span className="truncate">{bodyFile.name} · {t('min.form.charCount').replace('{n}', bodyText.length.toLocaleString())}</span>
                   </span>
-                  <button type="button" className="text-danger" onClick={() => { setBodyFile(null); setBodyText('') }}>✕</button>
+                  {/* 빼기 단추 — 누르는 자리 24px(글자 ✕ 만으로는 12×16px 였다, 2026-12-17 반응형 점검), 낭독기에는 파일 이름과 함께 */}
+                  <button type="button" aria-label={t('min.form.removeFile').replace('{name}', bodyFile.name)}
+                    className="-my-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-danger hover:bg-surface-subtle"
+                    onClick={() => { setBodyFile(null); setBodyText('') }}>✕</button>
                 </li>
               )}
               {attachments.map((f, i) => (
@@ -363,7 +366,8 @@ export function MinuteUploadModal({
                     <span className="shrink-0 rounded bg-surface-subtle px-1 text-meta font-semibold text-fg-secondary">{t('min.form.roleAttach')}</span>
                     <span className="truncate">{f.name}</span>
                   </span>
-                  <button type="button" className="text-danger"
+                  <button type="button" aria-label={t('min.form.removeFile').replace('{name}', f.name)}
+                    className="-my-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-danger hover:bg-surface-subtle"
                     onClick={() => setAttachments(prev => prev.filter((_, j) => j !== i))}>✕</button>
                 </li>
               ))}
@@ -374,7 +378,8 @@ export function MinuteUploadModal({
           <span className="mb-1 block font-medium">{t('min.form.title')}</span>
           <input value={title} onChange={e => setTitle(e.target.value)} maxLength={200} className="app-input" />
         </label>
-        <div className="grid grid-cols-2 gap-2 text-sm">
+        {/* 폰(sm 미만)에서는 한 칸씩 — 두 칸이면 320px 에서 칸이 115px 라 선택값이 잘렸다(2026-12-17 반응형 점검) */}
+        <div className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
           <label className="block">
             <span className="mb-1 block font-medium">{t('min.form.project')}</span>
             <select value={projectId} onChange={e => void onProject(e.target.value)} className="app-input">

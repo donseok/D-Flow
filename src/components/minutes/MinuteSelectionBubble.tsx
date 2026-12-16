@@ -195,14 +195,21 @@ export function MinuteSelectionBubble({
       setState(null)
       onTargetChangeRef.current?.(null)
     }
+    // 터치로 고른 선택(길게 눌러 잡고 손잡이로 넓히기)은 브라우저가 터치를 가져가 문서의 pointerup 이 오지 않는다 — 그래서 폰·태블릿에서는
+    // 부분 발췌 등록 버블이 뜨지 않았다(2026-12-17 반응형 점검). 마지막 누름이 터치·펜이면 선택이 바뀔 때마다 다시 판정한다.
+    // 마우스는 그대로 pointerup 에서만 — 끄는 동안 버블이 따라다니지 않게
+    let touchSelecting = false
     const onPointerDown = (event: Event) => {
+      const kind = (event as PointerEvent).pointerType
       // 버블 내부 pointerdown(버튼 클릭)은 선택을 유지해야 하므로 숨기지 않는다.
       if (event.target instanceof Node && boxRef.current?.contains(event.target)) return
+      touchSelecting = kind === 'touch' || kind === 'pen'
       dismiss()
     }
     const onSelectionChange = () => {
       const selection = document.getSelection()
       if (!selection || selection.isCollapsed) dismiss()
+      else if (touchSelecting) evaluateSoon()
     }
     document.addEventListener('pointerup', evaluate)
     document.addEventListener('keyup', evaluate)

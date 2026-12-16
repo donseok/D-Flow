@@ -1,0 +1,38 @@
+/* 회의록 탐색기 리스트 줄 — 칩을 보일지는 화면(뷰포트) 폭이 아니라 줄 안 「제목·칩」 칸 자신의 폭으로 고른다(2026-12-17 반응형 점검).
+   예전에는 sm·md·lg 에서 칩이 켜졌다. 폴더 트리(250px) 옆 결과 열은 뷰포트보다 훨씬 좁아(사이드바를 펴면 1024 에서 467px,
+   오른쪽 레일을 붙이면 1440 에서 494px) 칩 넷이 다 켜진 채 제목이 0 으로 밀리고 줄이 카드 밖으로 나갔다.
+   기준 칸(.main)은 별·팀·메뉴·날짜를 뺀 나머지라, 팀 이름 길이까지 저절로 반영된다. 메뉴('...')는 이 칸 밖에 있다 — 메뉴의 바깥 누름 막이
+   position:fixed 라, 예전 사양(배치 격리 포함)을 따르는 브라우저에서 container 안에 들면 화면 대신 이 칸 기준으로 놓인다.
+   폭 기준 = 제목 최소 6rem + 그 칩들의 최소 폭과 간격(12px): 범주 ≈50 · 연결된 회의 ≈89 · 프로젝트·폴더는 말줄임 최소 48.
+   display 는 여기서만 바꾼다 — 같은 요소에 Tailwind 표시 유틸(hidden·sm:inline-flex 등)을 함께 달지 않는다(CLAUDE.md 「반응형 안전망」). */
+
+.main {
+  container: minutes-row / inline-size;
+}
+
+.chipMeeting,
+.chipFolder,
+.chipProject {
+  display: none;
+}
+
+/* 회의 범주·연결된 회의 — 96 + 12 + 50 + 12 + 89 = 259 */
+@container minutes-row (min-width: 16.5rem) {
+  .chipMeeting {
+    display: inline-flex;
+  }
+}
+
+/* 폴더 — + 12 + 48 = 319 */
+@container minutes-row (min-width: 20rem) {
+  .chipFolder {
+    display: inline-flex;
+  }
+}
+
+/* 프로젝트 — + 12 + 48 = 379. 1280 의 리스트 줄(이 칸 455px)에서는 전처럼 넷 다 보인다 */
+@container minutes-row (min-width: 24rem) {
+  .chipProject {
+    display: inline-flex;
+  }
+}

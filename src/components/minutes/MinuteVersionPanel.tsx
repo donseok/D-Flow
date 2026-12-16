@@ -142,7 +142,8 @@ export function MinuteVersionPanel({
             onClick={() => download(version.id)}
             disabled={downloading}
             aria-label={`${t('min.version.downloadAria')}: ${version.fileName || t('min.version.download')}`}
-            className="ml-auto inline-flex max-w-full items-center gap-1 text-xs text-action hover:text-action-hover disabled:opacity-60"
+            // -my-1 py-1 — 누르는 자리 24px(16px 였다, 2026-12-17 반응형 점검), 줄 높이는 그대로
+            className="-my-1 ml-auto inline-flex max-w-full items-center gap-1 py-1 text-xs text-action hover:text-action-hover disabled:opacity-60"
           >
             <Download className="h-3.5 w-3.5 shrink-0" aria-hidden />
             <span className="max-w-48 truncate">
@@ -183,8 +184,9 @@ export function MinuteVersionPanel({
           {t('min.version.total').replace('{n}', String(ordered.length))}
         </span>
         {collapsible && (
+          // -my-1 py-1 — 누르는 자리 24px(16px 였다, 2026-12-17 반응형 점검), 머리 줄 높이는 그대로
           <button onClick={() => setOpen(o => !o)} aria-expanded={open}
-            className="ml-auto inline-flex items-center gap-1 text-xs text-fg-secondary hover:text-fg">
+            className="-my-1 ml-auto inline-flex items-center gap-1 py-1 text-xs text-fg-secondary hover:text-fg">
             {open
               ? <ChevronUp className="h-3.5 w-3.5" aria-hidden />
               : <ChevronDown className="h-3.5 w-3.5" aria-hidden />}

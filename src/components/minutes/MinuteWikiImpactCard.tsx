@@ -149,8 +149,9 @@ export function MinuteWikiImpactCard({
           />
           {t(meta.label)}
         </span>
+        {/* -my-1 py-1 — 누르는 자리 24px(16px 였다, 2026-12-17 반응형 점검), 줄 높이는 그대로 */}
         {wikiHref && (
-          <Link href={wikiHref} className="ml-auto inline-flex items-center gap-1 text-xs text-action hover:text-action-hover">
+          <Link href={wikiHref} className="-my-1 ml-auto inline-flex items-center gap-1 py-1 text-xs text-action hover:text-action-hover">
             {t('min.wiki.open')}
             <ArrowRight className="h-3.5 w-3.5" aria-hidden />
           </Link>

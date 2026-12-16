@@ -101,7 +101,8 @@ export function MinuteWbsRowFields({ state, draft, parents, members, onChange, d
           )}
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-2">
+      {/* 폰(sm 미만)에서는 한 칸씩 — 두 칸이면 320px 에서 칸이 102~115px 라 날짜 글(터치 기기 16px)이 달력 아이콘과 겹치거나 잘렸다(2026-12-17 반응형 점검) */}
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {showPlannedStart && (
           <label className="block min-w-0">
             <span className="mb-1 block font-medium text-fg">{t('min.wbs.plannedStart')}</span>
@@ -116,7 +117,7 @@ export function MinuteWbsRowFields({ state, draft, parents, members, onChange, d
             onChange={event => set({ plannedEnd: event.target.value })} className="app-input" />
         </label>
         {/* 시작일 칸이 있으면 담당자는 다음 줄 전체 폭 */}
-        <label className={`block min-w-0 ${showPlannedStart ? 'col-span-2' : ''}`}>
+        <label className={`block min-w-0 ${showPlannedStart ? 'sm:col-span-2' : ''}`}>
           <span className="mb-1 block font-medium text-fg">{t('min.wbs.assignee')}</span>
           <select value={state.assigneeMemberId} disabled={disabled}
             onChange={event => set({ assigneeMemberId: event.target.value })} className="app-input">
