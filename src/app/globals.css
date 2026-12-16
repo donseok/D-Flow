@@ -163,7 +163,7 @@
   --z-toast: 200;
   --z-skip: 250;
 
-  /* 페이지 안 고정 요소의 위 간격(D54) — PageFrame 이 도구 줄 높이로 덮어 쓴다. 여기 기본값은 PageFrame 밖 화면에서 top-(--frame-sticky-top) 를 0 으로 푼다 */
+  /* 페이지 안 고정 요소의 위 간격(D54) — PageFrame 이 머리와 도구 줄의 합산 높이로 덮어 쓴다. 여기 기본값은 PageFrame 밖 화면에서 top-(--frame-sticky-top) 를 0 으로 푼다 */
   --frame-sticky-top: 0px;
 
   /* 그림자 — 주 표면 카드는 옅은 한 겹(--shadow-card), 떠 있는 층은 깊은 그림자(개정 §5.5.5).
@@ -495,12 +495,20 @@ textarea {
     overflow-y: auto;
     scrollbar-gutter: stable;
   }
+  /* 문서형은 머리 안에 위 간격을 둬서 첫 스크롤에도 제목이 움직이지 않는다.
+     좌우에는 카드 그림자와 필터 바의 음수 여백이 비치지 않도록 바탕을 넓힌다. */
+  .app-main:has([data-frame-head]) > [data-main-top-gap] { max-height: 0; }
+  [data-frame-head]:has(> .hero-card, > .card) { padding-top: 0.75rem; }
+  [data-frame-head], [data-frame="document"] > [data-frame-toolbar] {
+    margin-inline: -0.75rem;
+    padding-inline: 0.75rem;
+  }
   /* 채움형(PageFrame variant="fill" — data-frame="fill")이 있으면 main 을 닫고 프레임이 남은 높이를 쓴다(D19, S-5 확인). 닫힌 목록 = tests/invariants/scroll-owner */
   .app-main:has([data-frame="fill"]) {
     overflow: hidden;
     scrollbar-gutter: auto;
   }
-  /* 고정 도구 줄 아래로 키보드 초점이 숨지 않게(WCAG 2.2 2.4.11, BB4) — 스크롤 상자(main)의 위 여백을 PageFrame 이 도구 줄 높이 + 8 로 쓴다.
+  /* 고정 도구 줄 아래로 키보드 초점이 숨지 않게(WCAG 2.2 2.4.11, BB4) — 스크롤 상자(main)의 위 여백을 PageFrame 이 고정 높이 + 8 로 쓴다.
      요소의 scroll-margin 은 크로미움의 초점 스크롤이 따르지 않았다(실측). 일부만 가려진 요소는 브라우저가 보인다고 보고 움직이지 않는다 — 이월 */
   .app-main {
     scroll-padding-top: var(--main-scroll-pad, 0px);

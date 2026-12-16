@@ -271,8 +271,7 @@ export function IssuesView({
 
   return (
     <div className="space-y-4">
-      {/* 툴바: 필터 + 등록 */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div data-frame-filters className="sticky z-10 flex flex-wrap items-center gap-2 bg-canvas py-2">
         <SegmentedTabs<IssueViewMode>
           label={t('issue.view.label')}
           tabs={[

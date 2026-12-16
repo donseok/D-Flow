@@ -1,6 +1,7 @@
 'use client'
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import Link from 'next/link'
+import { StickyPageHead } from '@/components/app/PageFrame'
 import { DocumentVersionStatus } from '@/components/doc/DocumentVersionStatus'
 import { useMinuteLinks } from './minuteLinks'
 import { useRouter } from 'next/navigation'
@@ -1173,97 +1174,99 @@ export function MinuteViewer({
     // xl↑는 뷰포트 높이에 고정하고 본문 카드가 자체 스크롤 — 메타 헤더·채팅 패널은 스크롤과 무관하게 상주
     <div className="flex flex-col gap-3 xl:h-full xl:min-h-0">
       {/* 메타 헤더 — 메타·액션 단일 행(접기 없음). 좁은 폭에서만 wrap */}
-      <div className="card shrink-0 space-y-2 px-4 py-2">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <Link href={listHref} className="inline-flex items-center gap-1 text-sm text-fg-secondary hover:text-fg">
-            <ArrowLeft className="h-4 w-4" />{t('min.detail.back')}
-          </Link>
-          {/* 편철 위치 — 팀 배지와 경로를 테두리 있는 한 덩어리 칩으로 묶어 메타 행 맨 앞에 둔다.
-              이전엔 배지·경로가 따로 놀고 경로가 잔글씨(ink-subtle)라 옆 메타에 묻혔다.
-              별도 줄로 빼지 않는 이유는 90627c7 — 헤더가 두 줄로 커진다.
-              표시 전용 링크 아님 — 탐색기가 아직 폴더 딥링크(?folder=)를 받지 않는다. */}
-          <div className={`inline-flex min-w-0 max-w-[22rem] items-center gap-1.5 rounded-full border py-1 pl-1 pr-2.5 shadow-sm ${
-            pathSegments ? 'border-border-input bg-surface' : 'border-dashed border-border-input bg-surface/60'}`}>
-            <TeamBar code={minute.teamCode} shape="pill" />
-            <nav aria-label={t('min.detail.pathAria')} title={pathTitle}
-              className="flex min-w-0 items-center gap-1 text-xs">
-              <FolderOpen aria-hidden className={`h-3.5 w-3.5 shrink-0 ${pathSegments ? 'text-action' : 'text-fg-muted'}`} />
-              {pathSegments ? (
-                pathSegments.map((seg, i) => (
-                  <span key={`${i}-${seg}`} className="flex min-w-0 items-center gap-1">
-                    {i > 0 && <ChevronRight aria-hidden className="h-3 w-3 shrink-0 text-fg-muted" />}
-                    {/* 현재 위치(마지막 칸)는 줄이지 않고 조상부터 줄인다 — 어디에 있는지가 먼저다 */}
-                    <span className={i === pathSegments.length - 1
-                      ? 'max-w-[11rem] shrink-0 truncate font-semibold text-fg'
-                      : 'truncate text-fg-secondary'}>
-                      {seg}
+      <StickyPageHead>
+        <div className="card space-y-2 px-4 py-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Link href={listHref} className="inline-flex items-center gap-1 text-sm text-fg-secondary hover:text-fg">
+              <ArrowLeft className="h-4 w-4" />{t('min.detail.back')}
+            </Link>
+            {/* 편철 위치 — 팀 배지와 경로를 테두리 있는 한 덩어리 칩으로 묶어 메타 행 맨 앞에 둔다.
+                이전엔 배지·경로가 따로 놀고 경로가 잔글씨(ink-subtle)라 옆 메타에 묻혔다.
+                별도 줄로 빼지 않는 이유는 90627c7 — 헤더가 두 줄로 커진다.
+                표시 전용 링크 아님 — 탐색기가 아직 폴더 딥링크(?folder=)를 받지 않는다. */}
+            <div className={`inline-flex min-w-0 max-w-[22rem] items-center gap-1.5 rounded-full border py-1 pl-1 pr-2.5 shadow-sm ${
+              pathSegments ? 'border-border-input bg-surface' : 'border-dashed border-border-input bg-surface/60'}`}>
+              <TeamBar code={minute.teamCode} shape="pill" />
+              <nav aria-label={t('min.detail.pathAria')} title={pathTitle}
+                className="flex min-w-0 items-center gap-1 text-xs">
+                <FolderOpen aria-hidden className={`h-3.5 w-3.5 shrink-0 ${pathSegments ? 'text-action' : 'text-fg-muted'}`} />
+                {pathSegments ? (
+                  pathSegments.map((seg, i) => (
+                    <span key={`${i}-${seg}`} className="flex min-w-0 items-center gap-1">
+                      {i > 0 && <ChevronRight aria-hidden className="h-3 w-3 shrink-0 text-fg-muted" />}
+                      {/* 현재 위치(마지막 칸)는 줄이지 않고 조상부터 줄인다 — 어디에 있는지가 먼저다 */}
+                      <span className={i === pathSegments.length - 1
+                        ? 'max-w-[11rem] shrink-0 truncate font-semibold text-fg'
+                        : 'truncate text-fg-secondary'}>
+                        {seg}
+                      </span>
                     </span>
+                  ))
+                ) : (
+                  // folderId 가 있는데 경로가 없다 = 조회 실패이거나 끊긴 체인. '미분류'로 위장하지 않는다.
+                  <span className={`truncate ${minute.folderId ? 'font-medium text-danger' : 'text-fg-muted'}`}>
+                    {minute.folderId ? t('min.detail.pathUnknown') : t('min.fold.unfiled')}
                   </span>
-                ))
-              ) : (
-                // folderId 가 있는데 경로가 없다 = 조회 실패이거나 끊긴 체인. '미분류'로 위장하지 않는다.
-                <span className={`truncate ${minute.folderId ? 'font-medium text-danger' : 'text-fg-muted'}`}>
-                  {minute.folderId ? t('min.detail.pathUnknown') : t('min.fold.unfiled')}
-                </span>
-              )}
-            </nav>
-          </div>
-          <span className="text-sm tabular-nums text-fg-secondary">{minute.minuteDate}</span>
-          <h1 className="min-w-0 flex-1 basis-full break-words text-title text-fg lg:basis-64">{minute.title}</h1>
+                )}
+              </nav>
+            </div>
+            <span className="text-sm tabular-nums text-fg-secondary">{minute.minuteDate}</span>
+            <h1 className="min-w-0 flex-1 basis-full break-words text-title text-fg lg:basis-64">{minute.title}</h1>
 
-          <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
-            {bodyFile ? (
-              <button onClick={() => void download(bodyFile.id)} disabled={busy} className="btn h-8 px-2.5 text-xs">
-                <Download className="h-3.5 w-3.5" />{t('min.detail.download')}
-              </button>
-            ) : (
-              <button onClick={downloadBodyMd} className="btn h-8 px-2.5 text-xs">
-                <Download className="h-3.5 w-3.5" />{t('min.detail.downloadBody')}
-              </button>
-            )}
-            {minute.meetingId && minute.meetingProjectId && (
-              <Link href={`/p/${minute.meetingProjectId}/meetings`}
-                className="inline-flex items-center gap-1 text-xs text-action underline underline-offset-2 hover:text-action-hover">
-                <ExternalLink className="h-3.5 w-3.5" />{t('min.detail.linkedMeeting')}
-              </Link>
-            )}
-            {canManage && (
-              <>
-                <button onClick={() => setShareOpen(true)} className="btn h-8 px-2.5 text-xs">
-                  <Share2 className="h-3.5 w-3.5" />{t('min.share.button')}
+            <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
+              {bodyFile ? (
+                <button onClick={() => void download(bodyFile.id)} disabled={busy} className="btn h-8 px-2.5 text-xs">
+                  <Download className="h-3.5 w-3.5" />{t('min.detail.download')}
                 </button>
-                <button onClick={() => setBodyEditOpen(true)} className="btn h-8 px-2.5 text-xs">{t('min.body.edit')}</button>
-                <button onClick={() => setMetaOpen(true)} className="btn h-8 px-2.5 text-xs">{t('min.detail.edit')}</button>
-                <label className="btn h-8 cursor-pointer px-2.5 text-xs">
-                  {t('min.detail.replaceBody')}
-                  <input type="file" accept=".md,.markdown" className="hidden" onChange={onReplaceBody} />
-                </label>
-                <button onClick={() => setConfirmOpen(true)} className="btn h-8 px-2.5 text-xs text-danger">
-                  {t('min.detail.delete')}
+              ) : (
+                <button onClick={downloadBodyMd} className="btn h-8 px-2.5 text-xs">
+                  <Download className="h-3.5 w-3.5" />{t('min.detail.downloadBody')}
                 </button>
-              </>
-            )}
-            <span className="text-xs text-fg-muted">{minute.createdByName ?? ''}</span>
-            <MinuteFontSizeControl
-              size={fs.size} onDec={fs.dec} onInc={fs.inc} onReset={fs.reset}
-              canDec={fs.canDec} canInc={fs.canInc}
-            />
-            <button onClick={() => setFocus(f => !f)}
-              title={focus ? t('min.focus.off') : t('min.focus.on')}
-              aria-label={focus ? t('min.focus.off') : t('min.focus.on')} aria-pressed={focus}
-              className={`btn btn-ghost inline-flex items-center gap-1 text-control ${focus ? 'text-action' : 'text-fg-secondary hover:text-fg'}`}>
-              {focus ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-              {t('min.focus.on')}
-            </button>
+              )}
+              {minute.meetingId && minute.meetingProjectId && (
+                <Link href={`/p/${minute.meetingProjectId}/meetings`}
+                  className="inline-flex items-center gap-1 text-xs text-action underline underline-offset-2 hover:text-action-hover">
+                  <ExternalLink className="h-3.5 w-3.5" />{t('min.detail.linkedMeeting')}
+                </Link>
+              )}
+              {canManage && (
+                <>
+                  <button onClick={() => setShareOpen(true)} className="btn h-8 px-2.5 text-xs">
+                    <Share2 className="h-3.5 w-3.5" />{t('min.share.button')}
+                  </button>
+                  <button onClick={() => setBodyEditOpen(true)} className="btn h-8 px-2.5 text-xs">{t('min.body.edit')}</button>
+                  <button onClick={() => setMetaOpen(true)} className="btn h-8 px-2.5 text-xs">{t('min.detail.edit')}</button>
+                  <label className="btn h-8 cursor-pointer px-2.5 text-xs">
+                    {t('min.detail.replaceBody')}
+                    <input type="file" accept=".md,.markdown" className="hidden" onChange={onReplaceBody} />
+                  </label>
+                  <button onClick={() => setConfirmOpen(true)} className="btn h-8 px-2.5 text-xs text-danger">
+                    {t('min.detail.delete')}
+                  </button>
+                </>
+              )}
+              <span className="text-xs text-fg-muted">{minute.createdByName ?? ''}</span>
+              <MinuteFontSizeControl
+                size={fs.size} onDec={fs.dec} onInc={fs.inc} onReset={fs.reset}
+                canDec={fs.canDec} canInc={fs.canInc}
+              />
+              <button onClick={() => setFocus(f => !f)}
+                title={focus ? t('min.focus.off') : t('min.focus.on')}
+                aria-label={focus ? t('min.focus.off') : t('min.focus.on')} aria-pressed={focus}
+                className={`btn btn-ghost inline-flex items-center gap-1 text-control ${focus ? 'text-action' : 'text-fg-secondary hover:text-fg'}`}>
+                {focus ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+                {t('min.focus.on')}
+              </button>
+            </div>
           </div>
+          {err && <p className="text-sm text-danger">{err}</p>}
+          {/* 연결된 작업을 못 읽으면 "등록됨"을 판정할 수 없어 WBS 등록을 닫는다 — 등록할 수 있었던 사람에게는 그 사유를 알림으로 둔다.
+              원래 등록이 없는 화면(조회 전용 멤버·지난 버전·보관된 회의록)에도 문단 표시·연결된 작업 목록이 빠지므로, 말없이 사라지지 않게
+              조용한 안내(status)를 둔다(에러 처리 3원칙 ① — 조회 실패를 "연결 없음"으로 그리지 않는다). 조회 실패는 서버가 로그로 남긴다 */}
+          {linkedWbsItemsError && wbsCouldRegister && <p role="alert" className="text-sm text-danger">{t('min.wbs.linksUnavailable')}</p>}
+          {linkedWbsItemsError && !wbsCouldRegister && <p role="status" className="text-sm text-fg-secondary">{t('min.wbs.linksLoadFailed')}</p>}
         </div>
-        {err && <p className="text-sm text-danger">{err}</p>}
-        {/* 연결된 작업을 못 읽으면 "등록됨"을 판정할 수 없어 WBS 등록을 닫는다 — 등록할 수 있었던 사람에게는 그 사유를 알림으로 둔다.
-            원래 등록이 없는 화면(조회 전용 멤버·지난 버전·보관된 회의록)에도 문단 표시·연결된 작업 목록이 빠지므로, 말없이 사라지지 않게
-            조용한 안내(status)를 둔다(에러 처리 3원칙 ① — 조회 실패를 "연결 없음"으로 그리지 않는다). 조회 실패는 서버가 로그로 남긴다 */}
-        {linkedWbsItemsError && wbsCouldRegister && <p role="alert" className="text-sm text-danger">{t('min.wbs.linksUnavailable')}</p>}
-        {linkedWbsItemsError && !wbsCouldRegister && <p role="status" className="text-sm text-fg-secondary">{t('min.wbs.linksLoadFailed')}</p>}
-      </div>
+      </StickyPageHead>
 
       <div className="px-4 py-2">
         <DocumentVersionStatus currentVersionNo={currentVersion?.versionNo ?? null}

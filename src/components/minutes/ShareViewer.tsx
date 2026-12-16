@@ -3,6 +3,7 @@ import { useMemo, useRef } from 'react'
 import { splitMinuteBlocks } from '@/lib/minutes/blocks'
 import type { TeamCode } from '@/lib/domain/types'
 import { useLocale } from '@/components/providers/LocaleProvider'
+import { StickyPageHead } from '@/components/app/PageFrame'
 import { BrandGlyph } from '@/components/ui/BrandMark'
 import { TeamBar } from '@/components/minutes/TeamBar'
 import { MarkdownView } from './MarkdownView'
@@ -27,19 +28,21 @@ export function ShareViewer({ minuteDate, teamCode, title, bodyMd }: {
   const fs = useMinuteFontSize({ persist: false })
 
   return (
-    <div className="min-h-screen bg-canvas">
-      <div className="flex w-full flex-col gap-4 px-4 py-6 sm:px-5 lg:px-7">
-        <div className="card flex flex-wrap items-center gap-3 p-4">
-          <BrandGlyph size={28} />
-          <span className="text-sm tabular-nums text-fg-secondary">{minuteDate}</span>
-          <TeamBar code={teamCode} shape="label" />
-          <h1 className="min-w-0 flex-1 truncate text-lg font-bold text-fg">{title}</h1>
-          <span className="text-xs text-fg-muted">{t('min.share.readonly')}</span>
-          <MinuteFontSizeControl
-            size={fs.size} onDec={fs.dec} onInc={fs.inc} onReset={fs.reset}
-            canDec={fs.canDec} canInc={fs.canInc}
-          />
-        </div>
+    <main className="app-main h-dvh bg-canvas">
+      <div className="flex w-full flex-col gap-4 px-4 pb-6 sm:px-5 lg:px-7">
+        <StickyPageHead>
+          <div className="card flex flex-wrap items-center gap-3 p-4">
+            <BrandGlyph size={28} />
+            <span className="text-sm tabular-nums text-fg-secondary">{minuteDate}</span>
+            <TeamBar code={teamCode} shape="label" />
+            <h1 className="min-w-0 flex-1 truncate text-lg font-bold text-fg">{title}</h1>
+            <span className="text-xs text-fg-muted">{t('min.share.readonly')}</span>
+            <MinuteFontSizeControl
+              size={fs.size} onDec={fs.dec} onInc={fs.inc} onReset={fs.reset}
+              canDec={fs.canDec} canInc={fs.canInc}
+            />
+          </div>
+        </StickyPageHead>
         <div className="flex flex-col gap-4 xl:flex-row">
           <MinuteToc blocks={blocks} insights={[]} highlights={[]} onJump={jumpTo} activeIndex={activeToc} />
           <div ref={bodyRef} className="card min-w-0 flex-1 p-5"
@@ -48,6 +51,6 @@ export function ShareViewer({ minuteDate, teamCode, title, bodyMd }: {
           </div>
         </div>
       </div>
-    </div>
+    </main>
   )
 }

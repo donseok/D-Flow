@@ -14,7 +14,7 @@ export function OfficeNav({ floors, tone }: { floors: ReadonlyArray<{ id: string
   const look = TAB_TONE[tone]
   const scope = useScope()   // 범위가 없으면(셸 밖) 옛 형식 — 스텁이 해석한다(D5)
   return (
-    <nav aria-label={t('agents.nav.aria')} className="flex flex-wrap items-center gap-1.5">
+    <nav aria-label={t('agents.nav.aria')} className="flex max-w-full items-center gap-1.5 overflow-x-auto whitespace-nowrap py-1 [&_.chip]:shrink-0">
       <span data-office-nav="all" aria-current="page" className={`chip ${look.on}`}>{t('agents.nav.all')}</span>
       {floors.map(f => (
         <Link key={f.id} href={`/p/${f.id}/agents/office`} data-office-nav={f.id}

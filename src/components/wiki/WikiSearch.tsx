@@ -81,14 +81,8 @@ export function WikiSearch({ projectId, initialQuery, pageHero, adminSlot }: {
 
   const busy = state.kind === 'loading'
 
-  // 검색 카드는 ProjectPageShell 의 고정 영역(`pinned`)에 얹는다 — 스크롤에서 아예 빠지므로
-  // 질문을 던진 뒤에도 카드가 그대로 남고, 결과만 아래에서 스크롤된다.
-  // sticky 로 흉내내지 않는 이유: sticky 면 읽기 패널의 top 오프셋을 카드 높이에 맞춰
-  // 하드코딩해야 하는데, 그 높이는 폭·번역어에 따라 바뀌어 금세 어긋난다.
-  // `hero` 가 아니라 `pinned` 인 이유: 셸은 컴팩트 뷰포트(폭<1280·높이<800)에서 `hero` 를
-  // 언마운트한다. 이 카드는 이 화면의 유일한 조작부라 같이 걷히면 검색 자체가 불가능해진다
-  // (회귀: 랩탑에서 검색창·칩이 통째로 사라짐). 페이지 제목(pageHero)은
-  // 다른 화면과 같이 `hero` 로 두어 컴팩트에서 걷힌다 — 헤더 브레드크럼이 위치를 보여준다.
+  // 검색 카드는 페이지 제목 아래 도구 줄에 둔다. PageFrame 이 두 줄의 실제 높이를 재서
+  // 읽기 패널의 위치를 맞추고, 화면이 너무 짧으면 검색 카드부터 본문과 함께 스크롤한다.
   const searchCard = (
     <section className="hero-card overflow-hidden px-5 py-4 sm:px-6 sm:py-5" aria-labelledby="wiki-search-title">
       {/* 2분할 개편(2026-08-17): 결과 그리드가 카드 전폭을 쓰도록 max-w-3xl 을 풀었다.

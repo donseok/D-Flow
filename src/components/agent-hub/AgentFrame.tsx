@@ -3,7 +3,7 @@
 // 탭과 화면마다 다른 조작부(tools)는 머리 아래 고정 도구 줄 한 곳에 둔다(2026-09-18 사용자 결정, D18 — 과제 32 에서 탭이 머리에서 내려왔다).
 //
 // 탭과 조작부는 화면의 유일한 조작 수단이라 늘 pinned(PageFrame 의 고정 도구 줄) 한 곳에 둔다 — 머리와 도구 줄에 탭이 두 번
-// 나오지 않는다(D18 예외). 컴팩트에선 큰 다크 띠(AgentHero) 대신 PageHeader 제목만 그린다 — 모든 뷰포트에 h1 하나(조건부 렌더).
+// 나오지 않는다(D18 예외). 컴팩트에선 상태 카드(AgentHero) 대신 PageHeader 제목만 그린다 — 모든 뷰포트에 h1 하나(조건부 렌더).
 // 분기는 useCompactViewport 로만 한다(반응형 display 유틸 금지 — globals.css 안전망). 첫 렌더는 데스크톱이라(D55) 컴팩트 기기의
 // 첫 페인트에 AgentHero 가 잠깐 그려진다 — 스펙 D18 이 받아들인 예외다.
 import type { ReactNode } from 'react'
@@ -27,24 +27,26 @@ export function AgentHero({ nav, projectName, title, lede, tiles, aside }: {
   const barTiles = tiles.filter(x => x.bar !== false && x.value > 0)
   const total = barTiles.reduce((n, x) => n + x.value, 0)
   return (
-    <header data-agent-hero className="hero-card grid items-center gap-6 px-6 py-5 [grid-template-columns:minmax(0,1fr)_minmax(0,560px)]">
+    <header data-agent-hero className="hero-card grid items-center gap-4 px-4 py-3 [grid-template-columns:minmax(0,1fr)_min(53%,520px)]">
       <div className="relative z-10 min-w-0">
         {nav}
-        <p className="mt-3.5 text-meta font-semibold text-fg-secondary">{projectName}</p>
-        <h1 className="break-words text-title text-fg">{title}</h1>
-        <div data-agent-lede className="mt-1.5 text-body text-fg-secondary [&_b]:text-fg [&_em]:not-italic [&_em]:text-warning">{lede}</div>
+        <div className="flex items-baseline gap-3">
+          <h1 className="shrink-0 text-title-sm text-fg">{title}</h1>
+          <p className="truncate text-meta font-semibold text-fg-secondary" title={projectName}>{projectName}</p>
+        </div>
+        <div data-agent-lede className="mt-0.5 text-body text-fg-secondary [&_b]:text-fg [&_em]:not-italic [&_em]:text-warning">{lede}</div>
       </div>
-      <div className="relative z-10 flex min-w-0 flex-col gap-3">
+      <div className="relative z-10 flex min-w-0 flex-col gap-1.5">
         {aside}
         {/* 값이 하나도 없으면 막대를 그리지 않는다 — 빈 회색 줄만 떠 있었다 */}
-        {total > 0 && <div className="flex h-3.5 overflow-hidden rounded-full bg-surface-subtle" aria-hidden>
+        {total > 0 && <div className="flex h-1.5 overflow-hidden rounded-full bg-surface-subtle" aria-hidden>
           {barTiles.map(x => <i key={x.key} className="block h-full" style={{ width: `${(x.value / total) * 100}%`, background: x.color }} />)}
         </div>}
         <ul aria-label={t('agentHub.hero.tilesAria')} className="grid gap-2" style={{ gridTemplateColumns: `repeat(${tiles.length}, minmax(0, 1fr))` }}>
           {tiles.map(x => (
-            <li key={x.key} className="rounded-(--radius-panel) bg-surface-subtle px-3 py-2.5">
-              <b data-hero-tile={x.key} className="block text-kpi tabular-nums text-fg">{x.value}</b>
-              <span className="mt-1.5 flex items-center gap-1.5 text-meta text-fg-secondary">
+            <li key={x.key} className="rounded-(--radius-panel) bg-surface-subtle px-2.5 py-1.5">
+              <b data-hero-tile={x.key} className="block text-xl font-bold leading-6 tabular-nums text-fg">{x.value}</b>
+              <span className="flex items-center gap-1.5 text-meta text-fg-secondary">
                 <span className="inline-block h-[7px] w-[7px] shrink-0 rounded-full" style={{ background: x.color }} />{x.label}
               </span>
             </li>
@@ -58,7 +60,7 @@ export function AgentHero({ nav, projectName, title, lede, tiles, aside }: {
 export function AgentFrame({ projectId, nav, projectName, title, lede, tiles, tools, variant = 'document', flush = false, children }: {
   /** 프로젝트 화면이면 그 프로젝트의 탭을 단다. 전체 스튜디오처럼 프로젝트가 없는 화면은 nav 를 직접 준다. */
   projectId?: string; nav?: HeroNav
-  /** 제목 위 eyebrow — 프로젝트 화면은 프로젝트명. */
+  /** 제목 옆 보조 정보 — 프로젝트 화면은 프로젝트명. */
   projectName: string; title: string; lede: ReactNode; tiles: HeroTile[]
   /** 이 화면에만 있는 조작부 — 헤더 아래 고정 줄. */
   tools?: ReactNode
@@ -72,7 +74,7 @@ export function AgentFrame({ projectId, nav, projectName, title, lede, tiles, to
   // 탭은 pinned 한 곳에만 — 컴팩트에서 AgentHero 대신 PageHeader 제목만(타일·막대는 조건부 렌더). 머리와 도구 줄에 탭이 두 번 나오지 않는다
   const tabs = navFor('light')
   const pinned = tabs || tools
-    ? <div data-agent-tools className={`flex flex-wrap items-center gap-x-3 gap-y-2 ${variant === 'fill' ? 'pb-2' : ''}`}>{tabs}{tools}</div>
+    ? <div data-agent-tools className={`flex flex-wrap items-center gap-x-3 gap-y-2 ${variant === 'fill' ? 'py-2' : ''}`}>{tabs}{tools}</div>
     : undefined
   return (
     <ProjectPageShell variant={variant} flush={flush} hero={compact ? <PageHeader title={title} /> : <AgentHero nav={null} projectName={projectName} title={title} lede={lede} tiles={tiles} />} pinned={pinned}>

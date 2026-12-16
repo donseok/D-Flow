@@ -16,12 +16,13 @@ function render(el: ReactNode): HTMLDivElement {
 }
 
 describe('PageFrame', () => {
-  it('문서형 — 세로 overflow 없음, 도구 줄 sticky, --frame-sticky-top 기본 0px', () => {
+  it('문서형 — 세로 overflow 없음, 제목과 도구 줄 sticky, --frame-sticky-top 기본 0px', () => {
     const container = render(<PageFrame header={<h1>t</h1>} toolbar={<div>도구</div>}>본문</PageFrame>)
     const root = container.firstElementChild as HTMLElement
     expect(root.dataset.frame).toBe('document')
     expect(root.className).not.toMatch(/overflow-(y-)?auto/)
     expect(root.style.getPropertyValue('--frame-sticky-top')).toBe('0px')
+    expect(container.querySelector('[data-frame-head]')?.className).toContain('sticky top-0')
     expect(container.querySelector('[data-frame-toolbar]')?.className).toMatch(/\bsticky\b/)
     expect(container.querySelector('[data-frame-toolbar]')?.className).toContain('z-(--z-sticky)')
   })
@@ -55,6 +56,47 @@ describe('PageFrame', () => {
     act(() => root.unmount())
     expect(main.style.getPropertyValue('--main-scroll-pad')).toBe('')
     main.remove()
+  })
+  it('제목만 있는 화면도 앵커와 본문 고정 요소를 제목 아래로 내린다', () => {
+    let cb: (entries: unknown[]) => void
+    vi.stubGlobal('ResizeObserver', class { constructor(c: typeof cb) { cb = c } observe() {} disconnect() {} })
+    cleanups.push(() => vi.unstubAllGlobals())
+    const container = render(<main><PageFrame header={<h1>제목</h1>}>본문</PageFrame></main>)
+    const frame = container.querySelector<HTMLElement>('[data-frame]')!
+    act(() => cb([{ target: frame.querySelector('[data-frame-head]'), borderBoxSize: [{ blockSize: 64 }] }]))
+    expect(frame.style.getPropertyValue('--frame-sticky-top')).toBe('64px')
+    expect(container.querySelector('main')!.style.getPropertyValue('--main-scroll-pad')).toBe('72px')
+  })
+  it('제목이 줄바꿈되면 도구 줄을 내려 주고, 화면이 짧으면 고정할 줄을 줄였다가 복구한다', () => {
+    let cb: (entries: unknown[]) => void
+    vi.stubGlobal('ResizeObserver', class { constructor(c: typeof cb) { cb = c } observe() {} disconnect() {} })
+    cleanups.push(() => vi.unstubAllGlobals())
+    const container = render(<main><PageFrame header={<h1>제목</h1>} toolbar="도구"><div data-frame-filters /></PageFrame></main>)
+    const main = container.querySelector('main')!
+    const frame = main.querySelector<HTMLElement>('[data-frame]')!
+    const head = frame.querySelector('[data-frame-head]')!
+    const bar = frame.querySelector<HTMLElement>('[data-frame-toolbar]')!
+    const filters = frame.querySelector<HTMLElement>('[data-frame-filters]')!
+    const size = (target: Element, blockSize: number) => ({ target, borderBoxSize: [{ blockSize }] })
+    const viewport = (height: number) => {
+      Object.defineProperty(main, 'clientHeight', { configurable: true, value: height })
+      act(() => cb([size(main, height)]))
+    }
+    act(() => cb([size(bar, 44), size(head, 48), size(filters, 96)]))
+    expect(bar.style.top).toBe('48px')
+    act(() => cb([size(head, 72)]))
+    expect(bar.style.top).toBe('72px')
+    expect(filters.style.top).toBe('116px')
+    viewport(320)
+    expect(filters.style.position).toBe('static')
+    expect(frame.style.getPropertyValue('--frame-sticky-top')).toBe('116px')
+    viewport(200)
+    expect(bar.style.position).toBe('static')
+    expect(main.style.getPropertyValue('--main-scroll-pad')).toBe('80px')
+    viewport(800)
+    expect(bar.style.position).toBe('')
+    expect(filters.style.position).toBe('')
+    expect(frame.style.getPropertyValue('--frame-sticky-top')).toBe('212px')
   })
   it('채움형 — data-frame="fill", 본문 min-h-0 flex-1', () => {
     const container = render(<PageFrame variant="fill" header={<h1>t</h1>}>본문</PageFrame>)

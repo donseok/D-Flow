@@ -101,11 +101,10 @@ export function AnnouncementsView({
     ...ANNOUNCEMENT_CATEGORIES.map((c) => ({ key: c, label: t(ANNOUNCEMENT_META[c].labelKey) })),
   ]
 
-  // 카드가 스크롤 영역을 꽉 채우고(h-full), 헤더는 고정된 채 목록만 내부에서 스크롤된다.
-  // "단일 내부 스크롤 컨테이너" 패턴.
+  // 문서 스크롤을 그대로 사용해 분류 탭과 등록 버튼이 제목 아래에 붙는다.
   return (
-    <div className="card flex h-full min-h-0 flex-col overflow-hidden">
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4 sm:px-6">
+    <div className="card">
+      <div data-frame-filters className="sticky z-10 flex flex-wrap items-center justify-between gap-3 rounded-t-(--radius-panel) border-b border-border bg-surface px-5 py-3 sm:px-6">
         <div>
           <h2 className="text-sm font-semibold text-fg">
             {/* 분류로 거르면 그 분류의 건수를 보여준다 — 머리 건수가 전체 기준이라 목록과 어긋났다(2026-10-12 UAT NOTI-17) */}
@@ -123,7 +122,7 @@ export function AnnouncementsView({
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain p-5 sm:p-6">
+      <div className="p-5 sm:p-6">
         {visible.length === 0 ? (
           <EmptyState
             icon={Megaphone}

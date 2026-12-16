@@ -5,27 +5,26 @@
   --shadow-card: var(--shadow-sm);
 }
 
-.app-main:has(> [data-portal]), [data-portal] > [data-frame-toolbar] {
+.app-main:has(> [data-portal]), [data-portal] > :is([data-frame-head], [data-frame-toolbar]) {
   background: var(--color-surface);
 }
-.app-main:has(> [data-portal]) > [data-main-top-gap] { height: 0; }
 [data-portal] {
   container: portal / inline-size;
   font-variant-numeric: tabular-nums;
   color: var(--color-fg);
 }
-[data-portal] > [data-page-header] {
+[data-portal] > [data-frame-head] > [data-page-header] {
   border-bottom: 2px solid var(--color-fg-secondary);
   padding-block: 20px;
 }
-[data-portal] > [data-page-header] > :first-child {
+[data-portal] > [data-frame-head] > [data-page-header] > :first-child {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   column-gap: 16px;
 }
-[data-portal] > [data-page-header] h1 { font-size: 24px; letter-spacing: -.035em; }
-[data-portal] > [data-page-header] .text-meta { font-size: 14px; }
+[data-portal] > [data-frame-head] > [data-page-header] h1 { font-size: 24px; letter-spacing: -.035em; }
+[data-portal] > [data-frame-head] > [data-page-header] .text-meta { font-size: 14px; }
 [data-portal] [data-home-edit] { border-color: var(--color-border); }
 [data-portal] [data-home-grid]:not([data-overview]) { margin-top: 16px; }
 [data-portal] [data-widget] { min-width: 0; overflow-wrap: anywhere; }
@@ -159,10 +158,10 @@ a.work-line:hover, a.project-line:hover, .portal-agenda a:hover { background: va
   [data-widget="review"] .portal-agenda li:not(:first-child) { display: none; }
 }
 @container portal (max-width: 640px) {
-  [data-portal] > [data-page-header] { padding-block: 10px; gap: 6px; }
-  [data-portal] > [data-page-header] > :first-child { column-gap: 10px; flex-basis: 140px; }
-  [data-portal] > [data-page-header] h1 { font-size: 21px; }
-  [data-portal] > [data-page-header] .text-meta { font-size: 12px; }
+  [data-portal] > [data-frame-head] > [data-page-header] { padding-block: 10px; gap: 6px; }
+  [data-portal] > [data-frame-head] > [data-page-header] > :first-child { column-gap: 10px; flex-basis: 140px; }
+  [data-portal] > [data-frame-head] > [data-page-header] h1 { font-size: 21px; }
+  [data-portal] > [data-frame-head] > [data-page-header] .text-meta { font-size: 12px; }
   [data-portal] [data-home-edit] { border: 0; padding: 2px; min-height: 44px; }
   [data-portal] [data-home-edit] svg { display: none; }
   [data-portal] [data-widget] .portal-heading { margin: 0; gap: 0 8px; }

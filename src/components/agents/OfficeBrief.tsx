@@ -87,7 +87,7 @@ export const OfficeBrief = memo(function OfficeBrief({ map, timeZone, panelRef, 
   const copy = [t('agents.brief.title'), meta, summary, ...sections.filter(s => s.lines.length).map(({ heading, lines }) =>
     [`\n${heading} (${lines.length})`, ...lines.map(line => `- ${line.title} · ${line.detail}`)].join('\n'))].join('\n')
   return (
-    <details ref={panelRef} data-office-brief className="mt-3 scroll-mt-28 rounded-2xl border border-border bg-surface px-4 shadow-sm"
+    <details ref={panelRef} data-office-brief className="mt-1 rounded-2xl border border-border bg-surface px-4 shadow-sm"
       onToggle={e => setOpen(e.currentTarget.open)}>
       <summary className="cursor-pointer py-3 text-sm font-bold text-fg">
         {t('agents.brief.title')}
