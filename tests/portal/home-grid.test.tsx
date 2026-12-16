@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 // 홈 구성(편집 모드) — 추가·제거·이동·크기·취소·되돌리기·저장 실패, 키보드 조작, 초점·라이브 영역(2026-10-10 위젯 강화)
 import { act } from 'react'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '../shell/_dom'
 const h = vi.hoisted(() => ({ save: vi.fn(), reload: vi.fn() }))
@@ -30,10 +32,18 @@ describe('보기 모드', () => {
   it('위젯을 순서·크기대로 놓는다 — 2열 격자(좁으면 한 열), full 은 두 칸', () => {
     mount()
     expect(cells()).toEqual(['my_work:full', 'projects:full', 'upcoming:half'])
-    const grid = document.querySelector('[data-home-grid] .grid')!
-    expect(grid.className).toContain('grid-cols-1'); expect(grid.className).toContain('lg:grid-cols-2')
-    expect(document.querySelector('[data-widget-cell="my_work"]')!.className).toContain('lg:col-span-2')
+    const grid = document.querySelector('[data-home-grid] [data-home-cells]')!
+    expect(grid.className).toContain('grid-cols-1')
+    // 두 열·full 의 두 칸 차지는 뷰포트(lg:)가 아니라 홈 자신의 폭이 정한다 — portal.css 의 @container portal 규칙이 data-home-cells·data-size 로 준다
+    // (사이드바를 펼치거나 오른쪽 레일이 붙어 홈이 좁으면 한 열 — 2026-12-17 반응형 점검)
+    expect(grid.className).not.toMatch(/\b(sm|md|lg|xl|2xl):/)
+    expect(document.querySelector('[data-widget-cell="my_work"]')!.className).not.toContain('col-span')
     expect(document.querySelector('[data-widget-cell="upcoming"]')!.className).not.toContain('col-span')
+    const css = readFileSync(join(process.cwd(), 'src/app/portal.css'), 'utf8')
+    const twoCols = css.match(/@container portal \(min-width: ([\d.]+)px\) \{([^@]*)\}/)
+    expect(Number(twoCols?.[1])).toBeGreaterThan(880)                                // 위 업무·옆칸 묶음이 나란해지는 경계(880px)와 같이 켠다
+    expect(twoCols?.[2]).toContain('[data-home-cells], [data-home-gallery] { grid-template-columns: repeat(2, minmax(0, 1fr)); }')
+    expect(twoCols?.[2]).toContain('[data-home-cells] > [data-size="full"] { grid-column: span 2; }')
     expect(document.querySelector('[role="toolbar"]')).toBeNull(); expect(document.querySelector('[inert]')).toBeNull()
   })
   it('개인 설정을 읽지 못했으면 홈 구성을 열 수 없다 — 사유를 글로 보인다', () => {

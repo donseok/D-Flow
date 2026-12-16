@@ -100,6 +100,10 @@
 .portal-agenda time { font-size: 18px; font-weight: 650; color: var(--color-action); line-height: 23px; }
 .portal-agenda small { display: block; font-size: 13px; color: var(--color-fg-secondary); margin-top: 2px; }
 .portal-work-list { container: work / inline-size; }
+/* 프로젝트 현황 줄도 제 폭을 안다 — 홈 구성에서 '반 폭'으로 줄인 미리보기는 홈 전체가 넓어도 칸이 400px 안팎이라, 홈 폭(portal)으로만
+   좁은 모양을 고르면 고정 칸(96·185·122px)이 카드 밖으로 넘치고 이름이 한두 글자씩 쌓였다(2026-12-17 반응형 점검).
+   감싼 상자는 블록이라 폭이 밖에서 정해진다(내용 폭으로 줄지 않는다). 안에 fixed 겹침창이 없다 */
+.portal-project-list { container: plist / inline-size; }
 .work-line, .project-line {
   display: grid;
   align-items: center;
@@ -168,19 +172,48 @@ a.work-line:hover, a.project-line:hover, .portal-agenda a:hover { background: va
   .portal-heading h2 { font-size: 16px; }
   .portal-filters, .projects-toolbar .portal-filters { gap: 0 10px; }
   .portal-filters a, .portal-filter { font-size: 13px; }
-  .portal-desk aside > div + div { border-top: 1px solid var(--color-border); }
   .projects-toolbar { gap: 4px 12px; justify-content: space-between; }
   .projects-toolbar .portal-filters { flex-basis: 100%; gap: 0; justify-content: space-between; }
+  /* 상태 여섯 개가 한 줄을 고르게 나눈다 — 칸마다 최소 44px 를 두면 320 폰(288px)에서 칸이 서로 맞붙어 글이 한 문장처럼 이어졌다.
+     폭 하한을 풀고 좌우 여백 4px 를 줘 글 사이가 10px 안팎 벌어지게 한다(누르는 높이 44px 는 그대로)(2026-12-17 반응형 점검) */
+  .projects-toolbar .portal-filters a { min-width: 0; padding-inline: 4px; }
   .portal-work-filters { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0 4px; }
   .portal-project-counts { order: 1; flex-basis: 100%; }
   .projects-toolbar form { width: 100%; }
   .projects-toolbar input { flex: 1; font-size: 16px; }
   .projects-toolbar .btn, .projects-toolbar .seg-item { min-height: 44px; }
+}
+/* 가로로 든 폰(높이 480 이하) — 머리 위아래 여백을 좁은 폭과 같이 10px 로. 넓은 폭의 20px 가 그대로 남아 342px 남짓한 본문에서
+   제목 줄만 74px 를 차지했다(PageHeader 의 컴팩트 여백은 이 파일의 규칙에 진다)(2026-12-17 반응형 점검) */
+@media (max-height: 480px) {
+  [data-portal] > [data-frame-head] > [data-page-header] { padding-block: 10px; }
+}
+/* 쌓인 옆칸(오늘 회의·검토)의 구분선은 칸이 한 열로 쌓일 때만 — 옆칸은 282px 두 칸(+20)이 들어가는 584px 까지 두 열이라,
+   640px 에서 시작하면 584~640 에서 나란한 두 칸 중 오른쪽에만 윗줄이 그어졌다(2026-12-17 반응형 점검) */
+@container portal (max-width: 583.98px) {
+  .portal-desk aside > div + div { border-top: 1px solid var(--color-border); }
+}
+@container plist (max-width: 640px) {
   .project-line { grid-template-columns: minmax(0, 1fr) auto; padding: 10px 0; }
   .project-line > :nth-child(3) { justify-content: start; }
   .project-line > :nth-child(2) { justify-self: end; }
   .project-line.portal-fields { display: none; }
   .project-line .next-due-label { position: static; width: auto; height: auto; clip-path: none; }
+}
+/* 홈 위젯 격자·위젯 목록·프로젝트 카드의 열 수 — 뷰포트(lg:·sm:·xl:)가 아니라 홈 자신의 폭(portal 컨테이너)을 따른다(2026-12-17 반응형 점검).
+   사이드바를 펼친 1024~1160 창이나 오른쪽 레일(400px)이 붙은 창은 뷰포트가 넓어도 홈이 720~880px 라, lg: 두 열이 휴대폰만 한 칸 둘로 눌렸다.
+   두 열은 위의 업무·옆칸 묶음(portal-desk)이 나란해지는 경계(880px 초과)와 같이 켠다 — 위는 한 열인데 아래만 두 열인 어긋남이 없다.
+   full 칸의 두 칸 차지도 두 열일 때만 준다(한 열 격자에서 span 2 는 암묵 열을 만든다) */
+@container portal (min-width: 880.02px) {
+  [data-home-cells], [data-home-gallery] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  [data-home-cells] > [data-size="full"] { grid-column: span 2; }
+}
+/* 프로젝트 카드 — 576px 부터 두 열, 960px 부터 세 열(1280 창·사이드바 펼침의 홈 989px 에서 세 열 그대로, 레일이 붙은 720~880px 은 두 열) */
+@container portal (min-width: 36rem) {
+  .project-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container portal (min-width: 60rem) {
+  .project-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @container work (max-width: 520px) {
   .work-line.portal-fields { display: none; }
@@ -194,6 +227,8 @@ a.work-line:hover, a.project-line:hover, .portal-agenda a:hover { background: va
   .work-line strong { grid-column: 1 / -1; grid-row: 1; }
   .work-kind, .work-project, .work-status, .work-date { grid-row: 2; }
   .work-kind::after { content: ' ·'; }
+  /* 좁은 둘째 줄의 프로젝트 이름은 띄어쓰기에서 꺾는다 — '프로젝/트'처럼 낱말 끝 한 자가 줄로 떨어졌다. 칸보다 긴 낱말은 줄의 overflow-wrap 이 꺾는다(2026-12-17 반응형 점검) */
+  .work-project { word-break: keep-all; }
   .work-status { max-width: 8ch; }
   .work-date:has(b) time {
     position: absolute;

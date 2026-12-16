@@ -178,14 +178,18 @@ export function NewProjectModal({
         ) : undefined}
         footer={
           <>
-            {(!name.trim() || !levels.trim()) && <span className="mr-auto text-xs text-fg-muted">{t('home.newProject.createHint')}</span>}
-            <button type="button" className="btn btn-ghost" onClick={close} disabled={busy}>
-              {t('common.cancel')}
-            </button>
-            <button type="button" className="btn btn-primary" onClick={submit} disabled={!name.trim() || !levels.trim() || busy || (mode === 'copy' && !sourceReady)}>
-              <FolderPlus className="h-4 w-4" />
-              {busy ? t('home.creating') : t('home.createProject')}
-            </button>
+            {/* 안내 글은 남는 폭에서 줄바꿈하고, 두 단추는 한 묶음으로 둔다 — 따로 두면 대화상자 최대 폭(512px)에서도 '프로젝트 생성'만
+                다음 줄로 떨어졌다. 좁은 폰에서는 묶음째 다음 줄 오른쪽으로 간다(2026-12-17 반응형 점검) */}
+            {(!name.trim() || !levels.trim()) && <span className="min-w-0 flex-1 basis-48 text-balance break-keep text-xs text-fg-muted">{t('home.newProject.createHint')}</span>}
+            <div className="ml-auto flex shrink-0 items-center gap-2">
+              <button type="button" className="btn btn-ghost" onClick={close} disabled={busy}>
+                {t('common.cancel')}
+              </button>
+              <button type="button" className="btn btn-primary" onClick={submit} disabled={!name.trim() || !levels.trim() || busy || (mode === 'copy' && !sourceReady)}>
+                <FolderPlus className="h-4 w-4" />
+                {busy ? t('home.creating') : t('home.createProject')}
+              </button>
+            </div>
           </>
         }
       >
@@ -197,9 +201,10 @@ export function NewProjectModal({
 
           {copyCandidates.length > 0 && <fieldset className="space-y-2">
             <legend className="text-xs font-semibold text-fg-secondary">{t('home.newProject.startMode')}</legend>
-            <div className="flex flex-wrap gap-4 text-sm text-fg">
-              <label className="flex items-center gap-2"><input type="radio" name="project-start-mode" checked={mode === 'blank'} onChange={() => chooseMode('blank')} />{t('home.newProject.startEmpty')}</label>
-              <label className="flex items-center gap-2"><input type="radio" name="project-start-mode" checked={mode === 'copy'} onChange={() => chooseMode('copy')} />{t('home.newProject.startCopy')}</label>
+            {/* 터치 기기에서는 선택지 줄을 44px 로 — 글 한 줄(20px)만 눌렸다(2026-12-17 반응형 점검) */}
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-fg">
+              <label className="flex items-center gap-2 pointer-coarse:min-h-11"><input type="radio" name="project-start-mode" checked={mode === 'blank'} onChange={() => chooseMode('blank')} />{t('home.newProject.startEmpty')}</label>
+              <label className="flex items-center gap-2 pointer-coarse:min-h-11"><input type="radio" name="project-start-mode" checked={mode === 'copy'} onChange={() => chooseMode('copy')} />{t('home.newProject.startCopy')}</label>
             </div>
           </fieldset>}
           {mode === 'copy' && <div className="space-y-2">
@@ -257,7 +262,8 @@ export function NewProjectModal({
             />
           </label>
 
-          <div className="grid grid-cols-2 gap-3">
+          {/* 시작일·종료일 — 대화상자 본문 폭이 두 칸(각 9rem)을 받을 때만 나란히. 320~360 폰에서는 한 칸이 110px 안팎이라 고른 날짜가 끝에서 잘렸다(2026-12-17 반응형 점검) */}
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-3">
             <label className="block">
               <span className="mb-1.5 block text-xs font-semibold text-fg-secondary">{t('home.fieldStart')}</span>
               <input type="date" className="app-input px-2.5 text-sm" value={start} onChange={e => { setStart(e.target.value); clearDateError() }} />

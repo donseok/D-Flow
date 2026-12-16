@@ -26,7 +26,8 @@ export function ProjectsViewToggle({ view: preference }: { view?: ProjectsView }
     <button type="button" aria-pressed={selected === v} disabled={busy} onClick={() => void select(v)}
       className={`seg-item disabled:cursor-not-allowed disabled:opacity-50 ${selected === v ? 'seg-item-active' : ''}`}>{label}</button>
   )
-  return <span className="inline-flex items-center gap-2">
+  // 저장 실패 글은 자리가 모자라면 전환 아래 줄로 — 한 줄에 묶으면 320 폰에서 글이 몇 자 폭 기둥으로 눌렸다(2026-12-17 반응형 점검)
+  return <span className="inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
     <span className="seg" role="group" aria-label={t('portalUi.projects.viewAria')}>
       {item('rows', t('portalUi.projects.viewRows'))}
       {item('cards', t('portalUi.projects.viewCards'))}

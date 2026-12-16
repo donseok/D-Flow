@@ -11,6 +11,9 @@ import { portfolioMonthTicks } from '@/lib/domain/portfolioTimeline'
 
 const MS_TONE: Record<MilestoneStatus, string> = { done: 'fill-success', overdue: 'fill-danger', upcoming: 'fill-action' }
 const W = 960, PL = 10, PR = 10, ROW_H = 26, BASE = 13
+/** 머리 라벨의 위치 — 눈금 가운데에 맞추되 축 양 끝(6% 안쪽)에서는 라벨의 시작·끝을 눈금에 맞춘다. 가운데 맞춤 그대로면 오늘·마지막 달
+ *  라벨이 칸 밖으로 30px 가까이 나가 카드에 가로 스크롤이 생기고 끝이 잘렸다(2026-12-17 반응형 점검) */
+const labelAt = (pct: number) => ({ left: `${pct}%`, transform: `translateX(${pct < 6 ? '0' : pct > 94 ? '-100%' : '-50%'})` })
 
 /** 전 프로젝트 마일스톤을 공통 시간축 위에 프로젝트당 1행으로. 상세 라벨은 dot 툴팁. */
 export function PortfolioMilestoneBoard({ rows, milestones, today }: {
@@ -57,11 +60,11 @@ export function PortfolioMilestoneBoard({ rows, milestones, today }: {
           <div className="grid grid-cols-[160px_minmax(0,1fr)] items-center gap-2">
             <div />
             <div className="relative h-12 text-meta tabular-nums text-fg-secondary" aria-hidden>
-              {ticks.map(d => <span key={d} className="absolute top-1 whitespace-nowrap" style={{ left: `${x(d) / W * 100}%`, transform: 'translateX(-50%)' }}>
+              {ticks.map(d => <span key={d} className="absolute top-1 whitespace-nowrap" style={labelAt(x(d) / W * 100)}>
                 {d.slice(0, 7).replace('-', '.')}
               </span>)}
               {todayIn && (
-                <span className="absolute bottom-1 whitespace-nowrap font-semibold text-danger" style={{ left: `${x(today) / W * 100}%`, transform: 'translateX(-50%)' }}>
+                <span className="absolute bottom-1 whitespace-nowrap font-semibold text-danger" style={labelAt(x(today) / W * 100)}>
                   {fmtDate(today)}
                 </span>
               )}

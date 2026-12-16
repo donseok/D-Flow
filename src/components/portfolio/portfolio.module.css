@@ -1,0 +1,61 @@
+/* 포트폴리오 — 지표 카드의 열 수와 신호 분포 줄의 크기는 뷰포트(lg:·sm:)가 아니라 본문·카드 자신의 폭을 따른다(2026-12-17 반응형 점검).
+   lg: 네 열은 사이드바를 펼친 1024 창(본문 733px)에서 카드 안쪽이 132px 라 신호 넷(30px 숫자, 164px)이 3+1 로 꺾였고,
+   폰 두 열(sm 아래)의 작은 글자도 320·360 폭 카드(안쪽 96~116px)에는 들지 않아 3+1 로 꺾였다.
+   컨테이너는 블록이라 폭이 밖에서 정해진다. 이 화면에는 fixed 겹침창이 없다(새로 두면 body 로 포털한다). */
+.body {
+  container-type: inline-size;
+}
+
+.kpis {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* 832px 부터 네 열(1180 창·사이드바 펼침의 본문 889px 부터, 1280 창 이상은 이전과 같이 네 열) */
+@container (min-width: 52rem) {
+  .kpis {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* 신호 분포 — 카드(.kpi-card 는 제 폭의 컨테이너다) 안쪽 폭으로 고른다.
+   기본: 22px 숫자 한 줄(124px) · 168px 이상: 30px 숫자 한 줄(164px) · 124px 미만: 두 개씩 두 줄 */
+.signals {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.5rem;
+  font-size: var(--text-title-sm);
+  line-height: var(--text-title-sm--line-height);
+  font-weight: var(--text-title-sm--font-weight);
+  letter-spacing: var(--text-title-sm--letter-spacing);
+}
+
+.signals > * {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+@container (min-width: 10.5rem) {
+  .signals {
+    column-gap: 0.75rem;
+    font-size: var(--text-kpi);
+    line-height: var(--text-kpi--line-height);
+    font-weight: var(--text-kpi--font-weight);
+    letter-spacing: var(--text-kpi--letter-spacing);
+  }
+
+  .signals > * {
+    gap: 0.375rem;
+  }
+}
+
+@container (max-width: 7.74rem) {
+  .signals {
+    display: grid;
+    grid-template-columns: repeat(2, max-content);
+    column-gap: 0.75rem;
+  }
+}

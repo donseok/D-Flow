@@ -47,15 +47,17 @@ export function UsageEventLog({ base, events, names, limit, menus, filter, timeZ
   }, [pageCount])
 
   const translate = t
+  // 거르기 칩은 누르는 단추다 — 터치 기기에서는 높이 32px·좌우 여백을 늘린다. 글 한 줄 높이(16px)에 6px 간격이라 옆 칩을 잘못 눌렀다(2026-12-17 반응형 점검)
+  const TOUCH_CHIP = 'pointer-coarse:min-h-8 pointer-coarse:px-3'
   const chip = (active: boolean) =>
-    `chip ${active ? 'bg-action text-action-fg' : 'text-fg-secondary transition hover:text-fg'}`
+    `chip ${TOUCH_CHIP} ${active ? 'bg-action text-action-fg' : 'text-fg-secondary transition hover:text-fg'}`
 
   return (
     <SectionCard title={translate('usage.log.title')} icon={ScrollText}
       actions={events.length >= limit
         ? <span className="badge bg-pending-weak text-pending">{translate('usage.log.capped').replace('{n}', String(limit))}</span>
         : <span className="badge bg-action-soft text-action">{translate('usage.log.count').replace('{n}', String(events.length))}</span>}>
-      <div className="mb-4 flex flex-wrap items-center gap-1.5">
+      <div className="mb-4 flex flex-wrap items-center gap-1.5 pointer-coarse:gap-2">
         <Link href={usageHref(base, filter, { menu: undefined })} className={chip(!filter.menu)}>{translate('usage.log.allMenus')}</Link>
         {menus.map(k => (
           <Link key={k} href={usageHref(base, filter, { menu: k })} className={chip(filter.menu === k)}>
@@ -64,7 +66,7 @@ export function UsageEventLog({ base, events, names, limit, menus, filter, timeZ
         ))}
         {filter.user && (
           <Link href={usageHref(base, filter, { user: undefined })}
-            className="chip ml-auto bg-action-soft text-action transition hover:bg-action hover:text-action-fg">
+            className={`chip ${TOUCH_CHIP} ml-auto bg-action-soft text-action transition hover:bg-action hover:text-action-fg`}>
             {names.get(filter.user) ?? translate('usage.unknown')} <X className="ml-1 h-3 w-3" />
           </Link>
         )}
@@ -85,17 +87,20 @@ export function UsageEventLog({ base, events, names, limit, menus, filter, timeZ
               </tr>
             </thead>
             <tbody>
+              {/* 시각·사용자·메뉴는 짧은 값이라 한 줄로 두고, 긴 경로(고유 번호·쿼리)만 아무 데서나 꺾는다 — 경로가 폭을 다 가져가
+                  좁은 표에서 '내 업/무'처럼 메뉴 이름이 낱말 가운데서 꺾였다(2026-12-17 반응형 점검) */}
               {visibleEvents.map(e => (
                 <tr key={e.id} className="border-b border-border/60">
-                  <td className="py-2 pr-3 tabular-nums text-fg-secondary">{fmtDateTime(e.occurredAt, timeZone)}</td>
+                  <td className="whitespace-nowrap py-2 pr-3 tabular-nums text-fg-secondary">{fmtDateTime(e.occurredAt, timeZone)}</td>
                   {/* 계정 목록에 없는 id 는 이름을 지어내지 않는다. 이름 클릭 = 그 사용자로 필터. */}
-                  <td className="py-2 pr-3 text-fg">
-                    <Link href={usageHref(base, filter, { user: e.userId })} className="transition hover:text-action hover:underline">
+                  <td className="whitespace-nowrap py-2 pr-3 text-fg">
+                    {/* 이름이 곧 사용자 거르기 단추다 — 글자 줄(20px)만 눌리던 것을 칸 높이 쪽으로 32px 까지 넓힌다(2026-12-17 반응형 점검) */}
+                    <Link href={usageHref(base, filter, { user: e.userId })} className="inline-flex min-h-8 items-center transition hover:text-action hover:underline">
                       {names.get(e.userId) ?? translate('usage.unknown')}
                     </Link>
                   </td>
-                  <td className="py-2 pr-3 text-fg-secondary">{menuLabel(e.menuKey, translate)}</td>
-                  <td className="py-2 pr-3 font-mono text-meta text-fg-muted">{e.path}</td>
+                  <td className="whitespace-nowrap py-2 pr-3 text-fg-secondary">{menuLabel(e.menuKey, translate)}</td>
+                  <td className="break-all py-2 pr-3 font-mono text-meta text-fg-muted">{e.path}</td>
                 </tr>
               ))}
             </tbody>

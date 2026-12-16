@@ -15,11 +15,14 @@ import {
 export interface HomeGridSlot { id: PortalWidgetId; size: WidgetSize; title: string; node: ReactNode }
 export interface HomeGalleryItem { id: PortalWidgetId; title: string; desc: string; size: WidgetSize; isNew: boolean }
 
-const CELL = (size: WidgetSize) => (size === 'full' ? 'min-w-0 lg:col-span-2' : 'min-w-0')
+// 열 수와 full 칸의 두 칸 차지는 뷰포트(lg:)가 아니라 홈 자신의 폭이 정한다 — 격자에 data-home-cells 를 달고 portal.css 의
+// `@container portal` 규칙이 두 열·span 2 를 준다(사이드바·오른쪽 레일로 홈이 좁아지면 한 열)(2026-12-17 반응형 점검)
+const CELL = 'min-w-0'
+const GRID = 'grid grid-cols-1 gap-6'
 const fill = (s: string, vars: Record<string, string | number>) => Object.entries(vars).reduce((acc, [k, v]) => acc.replace(`{${k}}`, () => String(v)), s)
 
 /**
- * 홈 격자 + 홈 구성(편집 모드) — 2열 격자(lg 미만 한 열)에 위젯을 순서대로 놓는다. 위젯 본문은 서버가 그려 node 로 넘긴다.
+ * 홈 격자 + 홈 구성(편집 모드) — 2열 격자(홈 폭 880px 이하 한 열)에 위젯을 순서대로 놓는다. 위젯 본문은 서버가 그려 node 로 넘긴다.
  * 편집은 초안이다: 옮기기·크기·빼기·더하기 모두 저장을 누르기 전에는 서버에 쓰지 않는다. 저장 = 개인 설정 portalLayout 한 번 쓰기 → 성공하면
  * 화면을 다시 읽어 새로 올린 위젯의 내용을 싣는다. 실패하면 초안과 편집 모드를 그대로 두고 알린다(바꾼 것을 잃지 않는다).
  * 조작은 끌어 놓기에 기대지 않는다: 위젯마다 앞·뒤 버튼과 손잡이의 화살표 키가 같은 일을 하고, 결과를 라이브 영역이 읽어 준다.
@@ -64,9 +67,16 @@ export function HomeGrid({ workspaceId, slots, gallery, defaults, personal, canE
   const dirty = useDefault ? (personal || !sameLayout(initial, defaults)) : !sameLayout(draft, initial)
 
   const edit = (next: readonly LayoutItem[]) => { setDraft(next); setUseDefault(false); setFailed(false) }
+  // 지금 화면의 열 수 — 격자는 홈 폭을 따라 한 열·두 열이 바뀐다(portal.css @container). 알릴 때마다 읽어 창 크기 변경도 따른다.
+  // 한 열이면 순서가 곧 줄이다 — 두 열로만 세면 휴대폰에서 '2번째 줄'처럼 틀린 줄을 읽어 줬다(2026-12-17 반응형 점검)
+  const twoColumns = () => {
+    const grid = root.current?.querySelector('[data-home-cells]')
+    return !!grid && getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).length > 1
+  }
   const announceMove = (next: readonly LayoutItem[], id: PortalWidgetId) => {
     const pos = next.findIndex((i) => i.id === id) + 1
-    setLive(fill(t('portalUi.edit.liveMoved'), { title: titleOf(id), pos, row: gridCells(next).find((c) => c.id === id)?.row ?? pos, total: next.length }))
+    const row = twoColumns() ? gridCells(next).find((c) => c.id === id)?.row ?? pos : pos
+    setLive(fill(t('portalUi.edit.liveMoved'), { title: titleOf(id), pos, row, total: next.length }))
   }
   const move = (id: PortalWidgetId, step: -1 | 1, control: string) => {
     const next = moveLayoutItem(draft, id, step)
@@ -123,7 +133,7 @@ export function HomeGrid({ workspaceId, slots, gallery, defaults, personal, canE
   }
 
   if (!editing && overview) {
-    const cell = (s: HomeGridSlot) => <div key={s.id} data-widget-cell={s.id} data-size={s.size} className={CELL(s.size)}>{s.node}</div>
+    const cell = (s: HomeGridSlot) => <div key={s.id} data-widget-cell={s.id} data-size={s.size} className={CELL}>{s.node}</div>
     const side = [nodeOf.get('upcoming'), nodeOf.get('review')].filter((s): s is HomeGridSlot => !!s)
     const rest = slots.filter((s) => s.id !== 'my_work' && !side.includes(s))
     return (
@@ -133,7 +143,7 @@ export function HomeGrid({ workspaceId, slots, gallery, defaults, personal, canE
           {cell(slots[0])}
           {side.length > 0 && <aside>{side.map(cell)}</aside>}
         </div>
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">{rest.map(cell)}</div>
+        <div data-home-cells className={GRID}>{rest.map(cell)}</div>
       </div>
     )
   }
@@ -143,8 +153,8 @@ export function HomeGrid({ workspaceId, slots, gallery, defaults, personal, canE
         <span role="status" className="sr-only">{live}</span>
         {slots.length === 0
           ? <StatusMessage kind="empty" title={t('portalUi.edit.empty')} detail={t('portalUi.edit.emptyHint')} />
-          : <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-              {slots.map((s) => <div key={s.id} data-widget-cell={s.id} data-size={s.size} className={CELL(s.size)}>{s.node}</div>)}
+          : <div data-home-cells className={GRID}>
+              {slots.map((s) => <div key={s.id} data-widget-cell={s.id} data-size={s.size} className={CELL}>{s.node}</div>)}
             </div>}
       </div>
     )
@@ -167,7 +177,7 @@ export function HomeGrid({ workspaceId, slots, gallery, defaults, personal, canE
         <section id="home-widget-gallery" aria-label={t('portalUi.edit.galleryTitle')} className="mb-6 rounded-(--radius-panel) border border-border bg-surface shadow-(--shadow-card) p-5">
           <h2 className="mb-3 text-section text-fg">{t('portalUi.edit.galleryTitle')}</h2>
           {gallery.length === 0 ? <StatusMessage kind="empty" compact title={t('portalUi.edit.galleryEmpty')} /> : (
-            <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2">
+            <ul data-home-gallery className="grid grid-cols-1 gap-2">
               {gallery.map((g) => {
                 const on = placed.has(g.id)
                 return (
@@ -190,13 +200,13 @@ export function HomeGrid({ workspaceId, slots, gallery, defaults, personal, canE
 
       {draft.length === 0
         ? <StatusMessage kind="empty" title={t('portalUi.edit.empty')} />
-        : <ol className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        : <ol data-home-cells className={GRID}>
             {draft.map((item, index) => {
               const slot = nodeOf.get(item.id)
               const title = titleOf(item.id)
               return (
                 <li key={item.id} data-widget-cell={item.id} data-size={item.size}
-                  className={`${CELL(item.size)} rounded-(--radius-panel) ${overId === item.id && dragId !== item.id ? 'outline-2 outline-offset-2 outline-border-focus' : ''} ${dragId === item.id ? 'opacity-60' : ''}`}
+                  className={`${CELL} rounded-(--radius-panel) ${overId === item.id && dragId !== item.id ? 'outline-2 outline-offset-2 outline-border-focus' : ''} ${dragId === item.id ? 'opacity-60' : ''}`}
                   onDragOver={(e) => { if (dragId && dragId !== item.id) { e.preventDefault(); setOverId(item.id) } }}
                   onDragLeave={() => setOverId((v) => (v === item.id ? null : v))}
                   onDrop={(e) => { e.preventDefault(); drop(item.id) }}>
@@ -208,7 +218,9 @@ export function HomeGrid({ workspaceId, slots, gallery, defaults, personal, canE
                     <IconButton data-fk={`${item.id}:handle`} data-widget-handle variant="ghost"
                       aria-label={fill(t('portalUi.edit.handle'), { title })} icon={<GripVertical className="h-4 w-4" aria-hidden />}
                       onKeyDown={(e) => onHandleKey(e, item.id)} />
-                    <span className="min-w-0 flex-1 truncate text-control font-semibold text-fg">{title}</span>
+                    {/* 제목에 기본 폭(basis-24)을 준다 — 0 폭이면 띠가 줄바꿈하지 않고 제목만 0~2자로 줄었다(휴대폰·좁은 두 열 칸).
+                        자리가 모자라면 크기 칩·빼기가 다음 줄로 내려간다(2026-12-17 반응형 점검) */}
+                    <span className="min-w-0 flex-1 basis-24 truncate text-control font-semibold text-fg">{title}</span>
                     <IconButton data-fk={`${item.id}:back`} variant="ghost" disabled={index === 0} aria-label={fill(t('portalUi.edit.moveBack'), { title })}
                       icon={<ArrowUp className="h-4 w-4" aria-hidden />} onClick={() => move(item.id, -1, index === 1 ? 'forward' : 'back')} />
                     <IconButton data-fk={`${item.id}:forward`} variant="ghost" disabled={index === draft.length - 1} aria-label={fill(t('portalUi.edit.moveForward'), { title })}

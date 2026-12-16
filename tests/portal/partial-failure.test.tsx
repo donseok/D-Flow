@@ -179,7 +179,8 @@ describe('포털 v1 — 머리·설정·구성·탭', () => {
   })
   it('기본 배치의 크기 — my_work·projects 는 전체 폭, 나머지는 반 폭(390 에서는 한 열)', async () => {
     const html = await render()
-    expect(html).toContain('grid grid-cols-1 gap-6 lg:grid-cols-2')
+    // 두 열은 뷰포트(lg:)가 아니라 홈 자신의 폭이 정한다 — data-home-cells 격자에 portal.css 의 @container portal 규칙이 붙는다(2026-12-17 반응형 점검)
+    expect(html).toContain('data-home-cells="true" class="grid grid-cols-1 gap-6"')
     expect(sizes(html)).toEqual({ my_work: 'full', projects: 'full', review: 'half', upcoming: 'half', recent_docs: 'half', announcements: 'half' })
   })
   it('옛 숨김 값은 잃지 않는다 — 기본 배치에서 그 위젯이 빠지고(이행), 옛 "다시 보기" 줄은 없다', async () => {

@@ -86,15 +86,21 @@ export function PortfolioTable({ rows, leadersDegraded }: {
                       )}
                     </div>
                   </td>
+                  {/* 이름 칸에 하한(11rem — 안쪽 블록이 잡는다. 표 칸의 min-width 는 브라우저마다 다르다) — 다른 칸은 모두 한 줄 고정이라
+                      표가 980px 보다 좁은 자리(노트북 이하·폰)에서는 이 칸만 줄어 이름이 두세 자씩 꺾였다. 표는 제 상자 안에서 가로로
+                      스크롤하므로 조금 넓어져도 된다. 이름은 띄어쓰기에서 꺾는다(break-keep)(2026-12-17 반응형 점검) */}
                   <td className="max-w-[220px] px-2 py-2.5">
-                    <Link href={`/p/${row.projectId}/dashboard`}
-                      className="inline-flex items-center gap-1.5 font-semibold text-fg hover:text-action hover:underline">
-                      {row.isPrivate && <Lock className="h-3 w-3 shrink-0 text-fg-muted" aria-label={tr('pf.private')} />}
-                      <span className="break-words">{row.name}</span>
-                    </Link>
-                    {row.baseDate && (
-                      <div className="mt-0.5 text-meta text-fg-muted">{tr('pf.baseDate')} {fmtDate(row.baseDate)}</div>
-                    )}
+                    <div className="min-w-[11rem]">
+                      {/* 터치 기기에서는 누름 자리를 32px 로 — 글자 줄(22px)만 눌렸다. 마우스 화면의 줄 높이는 그대로(2026-12-17 반응형 점검) */}
+                      <Link href={`/p/${row.projectId}/dashboard`}
+                        className="inline-flex items-center gap-1.5 font-semibold text-fg hover:text-action hover:underline pointer-coarse:min-h-8">
+                        {row.isPrivate && <Lock className="h-3 w-3 shrink-0 text-fg-muted" aria-label={tr('pf.private')} />}
+                        <span className="break-words break-keep">{row.name}</span>
+                      </Link>
+                      {row.baseDate && (
+                        <div className="mt-0.5 text-meta text-fg-muted">{tr('pf.baseDate')} {fmtDate(row.baseDate)}</div>
+                      )}
+                    </div>
                   </td>
                   {row.degraded ? (
                     <td colSpan={6} className="px-2 py-2.5 text-meta text-danger">{tr('pf.degradedRow')}</td>
@@ -177,8 +183,9 @@ export function PortfolioTable({ rows, leadersDegraded }: {
                     </span>
                   </td>
                   <td className="px-2 py-2.5">
+                    {/* 누름 자리 32px — 아이콘(14px)만 눌렸다. 음수 세로 여백으로 줄 높이는 그대로 둔다(2026-12-17 반응형 점검) */}
                     <Link href={`/p/${row.projectId}/dashboard`} aria-label={tr('pf.row.dashboardLink').replace('{name}', () => row.name)}
-                      className="text-fg-muted transition hover:text-action">
+                      className="-my-2 inline-flex h-8 w-8 items-center justify-center text-fg-muted transition hover:text-action">
                       <ArrowRight className="h-3.5 w-3.5" />
                     </Link>
                   </td>

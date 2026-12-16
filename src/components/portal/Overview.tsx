@@ -55,8 +55,9 @@ export function ProjectCounts({ counts, slug }: { counts: { active: number; over
     </nav>
 }
 
+/** 줄의 좁은 모양(두 줄)은 이 목록 자신의 폭이 고른다(portal.css `@container plist`) — 홈 구성의 '반 폭' 미리보기처럼 홈은 넓어도 칸이 좁은 자리가 있다 */
 export function ProjectOverview({ rows }: { rows: ProjectRow[] }) {
-  return <>
+  return <div className="portal-project-list">
     <div className="project-line portal-fields" aria-hidden>
       <span>{t('portalUi.overview.projectName')}</span><span>{t('portalUi.projects.colStatus')}</span>
       <span>{t('portalUi.overview.completed')}</span><span>{t('portalUi.overview.nextDue')}</span>
@@ -69,5 +70,5 @@ export function ProjectOverview({ rows }: { rows: ProjectRow[] }) {
         <span>{p.nextDue ? <><span className="sr-only next-due-label">{t('portalUi.projects.nextDuePrefix')}</span>{p.nextDue}</> : t('portalUi.widget.noNextDue')}</span>
       </Link>
     </li>)}</ul>
-  </>
+  </div>
 }

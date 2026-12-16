@@ -76,6 +76,10 @@ function Body<R extends { ok: true; rows: unknown[]; partial?: boolean }>({ p, e
 }
 
 const ROW = 'flex min-h-11 items-center gap-2 rounded-(--radius-control) px-1 py-2 hover:bg-surface-hover'
+/** 오른쪽 글(기한 · n일 지남)이 긴 줄 — 제목에 기본 폭(basis-36)을 주고 줄바꿈을 허락해, 자리가 모자라면 기한이 다음 줄 오른쪽으로 내려간다.
+ *  한 줄에 묶어 두면 320~390 폰과 좁은 두 열 칸에서 제목이 3~6자로 눌렸다(2026-12-17 반응형 점검) */
+const ROW_WRAP = `${ROW} flex-wrap gap-y-0.5`
+const ROW_TITLE = 'min-w-0 flex-1 basis-36'
 const fill = (s: string, vars: Record<string, string | number>) => Object.entries(vars).reduce((acc, [k, v]) => acc.replace(`{${k}}`, () => String(v)), s)
 const KIND_KEY: Record<WeekItem['kind'], DictKey> = { wbs: 'portalUi.kind.wbs', issue: 'portalUi.kind.issue', meeting: 'portalUi.kind.meeting' }
 const AGENT_KEY: Record<AgentCountKey, DictKey> = { claimed: 'portalUi.widget.agentsClaimed', reported: 'portalUi.widget.agentsReported', ready: 'portalUi.widget.agentsReady' }
@@ -139,7 +143,8 @@ export function WidgetSlotView({ slot, ctx }: { slot: Pick<WidgetSlot, 'id' | 's
       return frame(wrap(<Body p={d.projects} empty={t('portalUi.widget.projectsEmpty')}>{(r) => <ul className="divide-y divide-border">
         {r.rows.map((p) => <li key={p.id}>
           <Link href={`/p/${p.id}/dashboard`} className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 rounded-(--radius-control) px-1 py-2 hover:bg-surface-hover">
-            <span className="min-w-0 flex-1"><span className="block truncate text-body text-fg">{p.name}</span>
+            {/* 이름에 기본 폭(basis-40) — 0 폭이면 줄이 접히지 않고 이름만 2~5자로 줄었다. 자리가 모자라면 상태·다음 기한이 다음 줄로 간다(2026-12-17 반응형 점검) */}
+            <span className="min-w-0 flex-1 basis-40"><span className="block truncate text-body text-fg">{p.name}</span>
               <span className="block truncate text-meta text-fg-secondary">{p.statusReason}</span></span>
             <ProjectStatusChip status={p.status} />
             <span className="shrink-0 text-meta tabular-nums text-fg-secondary">{p.nextDue ? t('portalUi.widget.nextDue').replace('{date}', p.nextDue) : t('portalUi.widget.noNextDue')}</span>
@@ -192,12 +197,12 @@ export function WidgetSlotView({ slot, ctx }: { slot: Pick<WidgetSlot, 'id' | 's
       return frame(wrap(<Body p={d.due_work} empty={t('portalUi.widget.dueEmpty')} partial={t('portalUi.widget.duePartial')}>{(r) => <>
         <p className="text-meta tabular-nums text-fg-secondary">{fill(t('portalUi.widget.dueCounts'), { overdue: r.overdue, soon: r.soon })}</p>
         <ul className="space-y-1">{r.rows.map((w) => <li key={`${w.kind}:${w.id}`}>
-          <Link href={w.href} className={ROW}>
+          <Link href={w.href} className={ROW_WRAP}>
             {/* 지연·임박을 색만으로 가르지 않는다 — 칩의 글자가 함께 말한다 */}
-            <span className={`chip shrink-0 ${w.dueKind === 'overdue' ? 'bg-danger-weak text-danger' : 'bg-surface-subtle text-fg-secondary'}`}>{t(w.dueKind === 'overdue' ? 'portalUi.widget.dueOverdue' : 'portalUi.widget.dueSoon')}</span>
-            <span className="min-w-0 flex-1"><span className="block truncate text-body text-fg">{w.title}</span>
+            <span className={`chip shrink-0 whitespace-nowrap ${w.dueKind === 'overdue' ? 'bg-danger-weak text-danger' : 'bg-surface-subtle text-fg-secondary'}`}>{t(w.dueKind === 'overdue' ? 'portalUi.widget.dueOverdue' : 'portalUi.widget.dueSoon')}</span>
+            <span className={ROW_TITLE}><span className="block truncate text-body text-fg">{w.title}</span>
               <span className="block truncate text-meta text-fg-secondary">{t(KIND_LABEL_KEY[w.kind])} · {w.projectName}</span></span>
-            <span className={`shrink-0 text-right text-meta tabular-nums ${w.overdueDays ? 'font-semibold text-danger' : 'text-fg-secondary'}`}>
+            <span className={`ml-auto shrink-0 text-right text-meta tabular-nums ${w.overdueDays ? 'font-semibold text-danger' : 'text-fg-secondary'}`}>
               {w.due}{w.overdueDays ? t('portalUi.work.overdueDays').replace('{n}', String(w.overdueDays)) : ''}</span>
           </Link></li>)}</ul></>}</Body>), { more: { href: wsHref(ctx.slug, 'my-work', { kind: 'wbs,issue' }), label: t('portalUi.widget.dueMore') } })
     case 'my_issues':
@@ -208,12 +213,12 @@ export function WidgetSlotView({ slot, ctx }: { slot: Pick<WidgetSlot, 'id' | 's
           // 프로젝트를 가로지르는 화면이라 심각도는 제품 기본 이름으로 그린다(모르는 code 는 code 그대로)
           const sev = i.severity ? vocabLabel('issues.severities', DEFAULT_SEVERITIES, i.severity, t) : null
           return <li key={i.id}>
-            <Link href={i.href} className={ROW}>
-              {sev && <span className={`chip shrink-0 ${i.severity === 'high' ? 'bg-danger-weak text-danger' : 'bg-surface-subtle text-fg-secondary'}`}>
+            <Link href={i.href} className={ROW_WRAP}>
+              {sev && <span className={`chip shrink-0 whitespace-nowrap ${i.severity === 'high' ? 'bg-danger-weak text-danger' : 'bg-surface-subtle text-fg-secondary'}`}>
                 <span className="sr-only">{t('portalUi.widget.severityAria')} </span>{sev}</span>}
-              <span className="min-w-0 flex-1"><span className="block truncate text-body text-fg">{i.title}</span>
+              <span className={ROW_TITLE}><span className="block truncate text-body text-fg">{i.title}</span>
                 <span className="block truncate text-meta text-fg-secondary">{i.projectName} · {i.status}</span></span>
-              <span className={`shrink-0 text-right text-meta tabular-nums ${i.overdueDays ? 'font-semibold text-danger' : 'text-fg-secondary'}`}>
+              <span className={`ml-auto shrink-0 text-right text-meta tabular-nums ${i.overdueDays ? 'font-semibold text-danger' : 'text-fg-secondary'}`}>
                 {i.due ?? t('portalUi.work.noDue')}{i.overdueDays ? t('portalUi.work.overdueDays').replace('{n}', String(i.overdueDays)) : ''}</span>
             </Link></li>
         })}</ul></>}</Body>), { more: { href: wsHref(ctx.slug, 'my-work', { kind: 'issue' }), label: t('portalUi.widget.issuesMore') } })

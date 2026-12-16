@@ -52,7 +52,6 @@ export const ALLOW: Allowed[] = [
   { file: 'src/components/wbs/WbsGanttSheet.tsx', hit: 'fontSize 9px', n: 4, use: '간트 일자 눈금 1 · 막대 안팎 퍼센트 3(--wbs-day-font·--wbs-bar-font 폴백)', why: '일 칸(24px~)·막대(높이 14px) 안에 들어가는 숫자다. 같은 퍼센트가 실적 열에 12px 로 있다' },
   { file: 'src/components/wbs/OwnerBadges.tsx', hit: 'fontSize 9px', n: 1, use: '담당 표지 도형(●주관·△지원 — --wbs-owner-mark-font 폴백)', why: '글자가 아니라 표지 도형이다. 팀 이름은 12px 이고 주관·지원은 title 로도 읽힌다' },
   { file: 'src/components/dashboard/TrendChart.tsx', hit: 'fontSize 9px', n: 3, use: 'S-커브 차트의 축 눈금·양 끝 날짜(SVG)', why: 'viewBox 단위라 화면 폭에 따라 커진다. 축 여백(PL)이 이 크기에 맞춰져 있다' },
-  { file: 'src/components/usage/UsageTrendChart.tsx', hit: 'fontSize 9px', n: 3, use: '일별 사용자 차트의 축 눈금·양 끝 날짜(SVG)', why: 'viewBox 단위 축 라벨 — 위와 같다' },
   { file: 'src/components/dashboard/IssueTrendCard.tsx', hit: 'fontSize 10px', n: 2, use: '이슈 추이 차트의 축 눈금·주 라벨(SVG)', why: 'viewBox 단위 축 라벨 — 주 라벨은 칸 간격에 묶여 겹친다' },
   { file: 'src/components/dashboard/IssueTrendCard.tsx', hit: 'fontSize 11px', n: 1, use: '이슈 추이 선 끝의 현재 잔량 숫자(SVG)', why: 'viewBox 단위 — 오른쪽 여백(PR)에 들어가는 값이고 같은 수가 카드 요약에 있다' },
   { file: 'src/components/dashboard/SpiPanel.tsx', hit: 'fontSize 10px', n: 3, use: 'SPI 반원 게이지의 눈금 0.5·1.0·1.5(SVG)', why: 'viewBox 단위 눈금 — 게이지 바깥 좁은 여백에 놓인다' },

@@ -50,8 +50,9 @@ export function MemoWidget({ workspaceId, initial }: { workspaceId: string; init
       <div className="flex flex-wrap items-center justify-between gap-2 text-meta text-fg-secondary">
         <span className="tabular-nums">{t('portalUi.widget.memoCount').replace('{n}', String(text.length)).replace('{max}', String(PORTAL_MEMO_MAX))}</span>
         {state === 'failed'
-          ? <span role="alert" className="flex items-center gap-2 text-danger">{t('portalUi.widget.memoFailed')}
-              <button type="button" onClick={() => { void save() }} className="font-semibold underline underline-offset-2">{t('portalUi.widget.memoRetry')}</button></span>
+          // 다시 저장 — 줄글 높이(18px)뿐이던 누름 자리를 24px 로, 좁은 카드에서 두 줄로 꺾이지 않게 한 줄로 둔다. 안내 글은 줄바꿈한다(2026-12-17 반응형 점검)
+          ? <span role="alert" className="flex min-w-0 flex-wrap items-center gap-x-2 text-danger">{t('portalUi.widget.memoFailed')}
+              <button type="button" onClick={() => { void save() }} className="inline-flex min-h-6 shrink-0 items-center whitespace-nowrap font-semibold underline underline-offset-2">{t('portalUi.widget.memoRetry')}</button></span>
           : <span role="status">{state === 'saving' ? t('portalUi.widget.memoSaving') : state === 'saved' ? t('portalUi.widget.memoSaved') : ''}</span>}
       </div>
     </div>

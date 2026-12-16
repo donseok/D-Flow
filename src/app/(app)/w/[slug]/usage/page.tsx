@@ -11,6 +11,7 @@ import { UsageTrendChart } from '@/components/usage/UsageTrendChart'
 import { MenuRankingCard } from '@/components/usage/MenuRankingCard'
 import { UsageUserTable } from '@/components/usage/UsageUserTable'
 import { UsageEventLog } from '@/components/usage/UsageEventLog'
+import styles from '@/components/usage/usage.module.css'
 import { t } from '@/lib/i18n/dict'
 import {
   SESSION_GAP_MINUTES, USAGE_RETAIN_DAYS, addDaysIso, fillDailySeries, mergeUserRows,
@@ -87,16 +88,18 @@ export default async function UsagePage({ params, searchParams }: {
 
   return (
     <PageFrame header={<PageHeader title={t('nav.usage')} />}>
-      <div className="space-y-6 pb-6">
+      {/* 본문이 제 폭을 안다(usage.module.css) — 지표·두 카드의 열 수가 뷰포트가 아니라 이 폭을 따른다(2026-12-17 반응형 점검) */}
+      <div className={`${styles.body} space-y-6 pb-6`}>
         <UsageScopeChip workspaceName={scope.ws.name} />
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-xs text-fg-secondary">
+        {/* 안내 글과 기간 전환 — 자리가 모자라면 전환이 다음 줄로 간다. 한 줄에 묶어 두면 폰에서 안내 글이 75~145px 기둥으로 눌렸다 */}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <p className="min-w-0 flex-1 basis-56 text-xs text-fg-secondary">
             {t('pages.usage.periodNote').replace('{days}', String(period)).replace('{tz}', timezone).replace('{retain}', String(USAGE_RETAIN_DAYS))}
           </p>
           <PeriodTabs base={usageBase} filter={filter} />
         </div>
         <UsageSummary summary={summary} days={period} sessions={sessions} timeZone={timezone} />
-        <div className="grid gap-5 lg:grid-cols-2">
+        <div className={styles.pair}>
           <UsageTrendChart series={series} />
           <MenuRankingCard ranks={ranks} />
         </div>

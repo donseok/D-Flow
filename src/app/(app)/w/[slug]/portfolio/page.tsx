@@ -11,6 +11,7 @@ import { PageHeader } from '@/components/app/PageHeader'
 import { PortfolioKpis } from '@/components/portfolio/PortfolioKpis'
 import { PortfolioTable } from '@/components/portfolio/PortfolioTable'
 import { PortfolioMilestoneBoard } from '@/components/portfolio/PortfolioMilestoneBoard'
+import styles from '@/components/portfolio/portfolio.module.css'
 import { t } from '@/lib/i18n/dict'
 import { todayIn } from '@/lib/domain/calendar'
 import { viewTimezone } from '@/lib/calendar/viewZone'
@@ -50,7 +51,8 @@ export default async function PortfolioPage({ params }: { params: Promise<{ slug
 
   return (
     <PageFrame header={<PageHeader title={t('nav.portfolio')} />}>
-      <div className="space-y-6 pb-6">
+      {/* 본문이 제 폭을 안다(portfolio.module.css) — 지표 카드의 열 수가 뷰포트가 아니라 이 폭을 따른다(2026-12-17 반응형 점검) */}
+      <div className={`${styles.body} space-y-6 pb-6`}>
         {listDegraded && (
           <div className="rounded-xl border border-danger/40 bg-danger-weak px-4 py-3 text-xs font-medium text-danger">
             {t('pf.listDegraded')}

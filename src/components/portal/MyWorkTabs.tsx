@@ -94,6 +94,7 @@ export function MyWorkInboxView() {
         failed={inboxFailed}
         onItemClick={onItemClick}
         onMarkAllRead={onMarkAllRead}
+        embedded
       />
     </div>
   )
