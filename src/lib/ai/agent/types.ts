@@ -19,6 +19,8 @@ export interface AgentToolCall {
   name: string
   input: Record<string, unknown>
   invalid?: boolean
+  /** Gemini 3.x 멀티스텝 함수 호출 시 반환되어 다음 턴에 그대로 회신해야 하는 불투명 서명. */
+  thoughtSignature?: string
 }
 
 export interface AgentToolResult {

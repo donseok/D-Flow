@@ -164,4 +164,89 @@ describe('/api/chat/agent/step', () => {
       toolCalls: [{ id: 'tu1', name: 'show_ui', input: { ui: { kind: 'PickList' } }, invalid: false }],
     })
   })
+
+  it('Gemini 3.x 는 비어 있는 OBJECT 스키마 없이 show_ui 를 선언하고, thoughtSignature 를 왕복 보존하며, 429/503 시 폴백 모델로 전환한다', async () => {
+    mocks.llmConfig.mockReturnValue({
+      provider: 'gemini',
+      apiKey: 'g-key',
+      baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+      model: 'gemini-3.8-flash',
+    })
+
+    // Step 1: 주 모델 429 → 폴백 모델(gemini-3.5-flash-lite)로 자동 전환 + thoughtSignature 수신
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(new Response('quota exceeded', { status: 429 }))
+      .mockResolvedValueOnce(Response.json({
+        candidates: [{
+          finishReason: 'STOP',
+          content: {
+            parts: [{
+              functionCall: { name: 'run_code', args: { code: 'return await screen.portal("overview")' } },
+              thoughtSignature: 'opaque_sig_step1',
+            }],
+          },
+        }],
+      }))
+
+    const step1 = await POST(req({
+      workspaceId: 'ws-1', turnId: 't5', stepNo: 0,
+      messages: [{ role: 'user', text: '포털 현황 알려줘' }],
+    }))
+    expect(step1.status).toBe(200)
+    const d1 = await step1.json()
+    expect(d1.modelLabel).toBe('gemini-3.5-flash-lite')
+    expect(d1.toolCalls[0]).toMatchObject({
+      name: 'run_code',
+      thoughtSignature: 'opaque_sig_step1',
+    })
+
+    // Gemini functionDeclarations 에 properties 없는 빈 object 가 없어야 한다(show_ui.ui 는 string)
+    const sent1 = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body))
+    const showUiDecl = sent1.tools[0].functionDeclarations.find((d: { name: string }) => d.name === 'show_ui')
+    expect(showUiDecl.parameters.properties.ui.type).toBe('string')
+
+    // Step 2: thoughtSignature 가 model functionCall 파트의 형제 필드로 그대로 회신된다
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({
+      candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '포털에 프로젝트 3개가 있습니다.' }] } }],
+    }))
+    const step2 = await POST(req({
+      workspaceId: 'ws-1', turnId: 't5', stepNo: 1,
+      messages: [
+        { role: 'user', text: '포털 현황 알려줘' },
+        {
+          role: 'assistant',
+          text: '',
+          toolCalls: [{
+            id: d1.toolCalls[0].id,
+            name: 'run_code',
+            input: { code: 'return await screen.portal("overview")' },
+            thoughtSignature: 'opaque_sig_step1',
+          }],
+        },
+        { role: 'tool', toolResults: [{ toolCallId: d1.toolCalls[0].id, content: '{"projects":3}', error: false }] },
+      ],
+    }))
+    expect(step2.status).toBe(200)
+    const sent2 = JSON.parse(String(vi.mocked(fetch).mock.calls[2][1]?.body))
+    expect(sent2.contents[1].parts[0]).toMatchObject({
+      functionCall: { name: 'run_code' },
+      thoughtSignature: 'opaque_sig_step1',
+    })
+
+    // 타 공급자에서 넘어온 서명 없는 과거 도구 호출은 Gemini 3.x 에서 skip_thought_signature_validator 로 안전 처리된다
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({
+      candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '계속 답변합니다.' }] } }],
+    }))
+    const step3 = await POST(req({
+      workspaceId: 'ws-1', turnId: 't6', stepNo: 1,
+      messages: [
+        { role: 'user', text: '메뉴 찾아줘' },
+        { role: 'assistant', text: '', toolCalls: [{ id: 'c_old', name: 'menu_cli', input: { command: 'menu list' } }] },
+        { role: 'tool', toolResults: [{ toolCallId: 'c_old', content: '- p.issues', error: false }] },
+      ],
+    }))
+    expect(step3.status).toBe(200)
+    const sent3 = JSON.parse(String(vi.mocked(fetch).mock.calls[3][1]?.body))
+    expect(sent3.contents[1].parts[0].thoughtSignature).toBe('skip_thought_signature_validator')
+  })
 })

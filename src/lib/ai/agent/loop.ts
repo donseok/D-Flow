@@ -243,7 +243,16 @@ export async function runAgentTurn(question: string, deps: AgentTurnDeps): Promi
     const uiOnly = calls.length === 1 && calls[0].name === TOOL_UI ? handleShowUi(calls[0]) : null
     if (uiOnly?.ui) {
       record.messages.push(
-        { role: 'assistant', text, toolCalls: calls.map(({ id, name, input }) => ({ id, name, input })) },
+        {
+          role: 'assistant',
+          text,
+          toolCalls: calls.map(({ id, name, input, thoughtSignature }) => ({
+            id,
+            name,
+            input,
+            ...(thoughtSignature ? { thoughtSignature } : {}),
+          })),
+        },
         { role: 'tool', toolResults: [{ toolCallId: calls[0].id, content: uiOnly.out.content, error: false }] },
       )
       return {
@@ -273,7 +282,16 @@ export async function runAgentTurn(question: string, deps: AgentTurnDeps): Promi
       error: out.error === true,
     }))
     record.messages.push(
-      { role: 'assistant', text, toolCalls: calls.map(({ id, name, input }) => ({ id, name, input })) },
+      {
+        role: 'assistant',
+        text,
+        toolCalls: calls.map(({ id, name, input, thoughtSignature }) => ({
+          id,
+          name,
+          input,
+          ...(thoughtSignature ? { thoughtSignature } : {}),
+        })),
+      },
       { role: 'tool', toolResults: results },
     )
   }

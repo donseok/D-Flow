@@ -466,6 +466,19 @@ export function AssistantChat() {
     return () => window.removeEventListener('keydown', onKey)
   }, [enabled, open])
 
+  // ScreenOpsBridge(RSC 스냅샷) 항목 열기 요청을 SPA 라우터로 처리해 워크스페이스 대화를 유지한다.
+  useEffect(() => {
+    const onNav = (e: Event) => {
+      const href = (e as CustomEvent<unknown>).detail
+      if (typeof href === 'string' && href.startsWith('/')) {
+        e.preventDefault()
+        router.push(href)
+      }
+    }
+    window.addEventListener('dflow:navigate', onNav)
+    return () => window.removeEventListener('dflow:navigate', onNav)
+  }, [router])
+
   // 워크스페이스가 바뀔 때만 대화 세션을 초기화한다(테넌트 격리). 같은 워크스페이스 내 화면/프로젝트 이동은 대화를 유지한다.
   useEffect(() => {
     if (contextKey.current === workspaceSessionKey) return

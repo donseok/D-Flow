@@ -5,6 +5,7 @@ import { executePortalQuery, PORTAL_ACTIONS, type PortalAction } from '@/lib/ai/
 import { serverTranslator } from '@/lib/i18n/server'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 60
 
 const ACTION_SET: ReadonlySet<string> = new Set(PORTAL_ACTIONS)
 

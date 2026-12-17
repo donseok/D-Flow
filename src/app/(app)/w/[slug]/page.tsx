@@ -132,10 +132,10 @@ export default async function WorkspaceHome({ params, searchParams }: { params: 
         workspaceName: ws.name,
         workspaceSlug: ws.slug,
         tab,
-        mine: summary.mine.ok ? summary.mine.count : null,
-        review: summary.review.ok ? summary.review.count : null,
-        dueToday: summary.dueToday.ok ? summary.dueToday.count : null,
-        overdue: summary.overdue.ok ? summary.overdue.count : null,
+        mine: summary?.mine?.ok ? summary.mine.count : null,
+        review: summary?.review?.ok ? summary.review.count : null,
+        dueToday: summary?.dueToday?.ok ? summary.dueToday.count : null,
+        overdue: summary?.overdue?.ok ? summary.overdue.count : null,
         activeWidgets: home.slots.filter((s) => s.state === 'show').map((s) => s.id),
       })} />
       {!cfg.ok && <div className="mb-4"><StatusMessage kind="partial_error" compact title={t('pages.home.widgetConfigFailed')} action={settingsAction} /></div>}

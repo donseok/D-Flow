@@ -9,6 +9,7 @@ import { serverTranslator } from '@/lib/i18n/server'
 import type { ServerDictKey } from '@/lib/i18n/serverDict'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 60
 
 const ERROR_KEYS: Readonly<Record<AgentErrorCode, ServerDictKey>> = {
   no_llm: 'srv.api.chatAgent.noLlm',
@@ -64,6 +65,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(reply, { headers: { 'Cache-Control': 'no-store' } })
     } catch (e) {
       if (e instanceof AgentStepError) {
+        if (e.status >= 500) {
+          console.error('[assistant] /api/chat/agent/step 실패:', e.code, e.status, e.message)
+        }
         const msg = e.code === 'daily_limit'
           ? t('srv.api.chatAgent.dailyLimit').replace('{limit}', '500')
           : t(ERROR_KEYS[e.code])

@@ -1,6 +1,6 @@
 import 'server-only'
 import { llmConfig, type LlmConfig } from '@/lib/ai/provider'
-import { geminiGenerationConfig } from '@/lib/ai/llm'
+import { geminiFallbackModels, geminiGenerationConfig } from '@/lib/ai/llm'
 import { ChatImageValidationError, parseDataUrlImages, type ChatImage } from '@/lib/ai/chat/images'
 import { stripThoughtTags } from '@/lib/ai/chat/thoughts'
 import { fetchWithRetry } from '@/lib/ai/util'
@@ -180,9 +180,19 @@ export function parseAgentRequest(raw: unknown): {
         if (c.input !== undefined && c.input !== null && !isRecord(c.input)) {
           throw new AgentStepError('invalid_request', 400)
         }
+        if (c.thoughtSignature !== undefined && c.thoughtSignature !== null) {
+          if (typeof c.thoughtSignature !== 'string' || c.thoughtSignature.length > 32_768) {
+            throw new AgentStepError('invalid_request', 400)
+          }
+        }
         if (waiting.has(c.id)) throw new AgentStepError('invalid_request', 400)
         waiting.add(c.id)
-        calls.push({ id: c.id, name: c.name, input: isRecord(c.input) ? c.input : {} })
+        calls.push({
+          id: c.id,
+          name: c.name,
+          input: isRecord(c.input) ? c.input : {},
+          ...(typeof c.thoughtSignature === 'string' && c.thoughtSignature ? { thoughtSignature: c.thoughtSignature } : {}),
+        })
       }
       out.push({ role: 'assistant', text, toolCalls: calls })
     } else if (role === 'tool') {
@@ -237,7 +247,13 @@ export function needsAutoThinking(messages: readonly ParsedAgentMessage[]): bool
   return failures >= THINKING_AFTER_FAILURES
 }
 
-function normalizeToolCall(call: { id: string; name: string; input: Record<string, unknown>; invalidArgs?: boolean }): AgentToolCall {
+function normalizeToolCall(call: {
+  id: string
+  name: string
+  input: Record<string, unknown>
+  invalidArgs?: boolean
+  thoughtSignature?: string
+}): AgentToolCall {
   const name = call.name?.trim() || 'unknown'
   const required = requiredArgumentOf(name)
   const value = required ? call.input[required] : null
@@ -250,6 +266,7 @@ function normalizeToolCall(call: { id: string; name: string; input: Record<strin
     name,
     input: call.input,
     invalid: call.invalidArgs === true || missing,
+    ...(call.thoughtSignature ? { thoughtSignature: call.thoughtSignature } : {}),
   }
 }
 
@@ -263,9 +280,34 @@ function isLocalOpenAiEndpoint(baseUrl: string): boolean {
   return !/^https?:\/\/api\.openai\.com(\/|$)/i.test(baseUrl)
 }
 
-async function callGeminiStep(
-  cfg: LlmConfig, system: string, messages: readonly ParsedAgentMessage[], thinking: boolean,
-): Promise<ProviderRawReply> {
+const GEMINI_SKIP_THOUGHT_SIG = 'skip_thought_signature_validator'
+
+function geminiToolDeclarations() {
+  // Gemini v1beta FunctionDeclaration 은 properties 가 비어 있는 type: 'object' 를 400 으로 거절한다.
+  // show_ui 의 ui 인자는 자유 열 구조(ResultTable rows 등)를 담으므로 Gemini 선언에서는 JSON 문자열(string)로 받고,
+  // a2ui.ts parseA2uiSpec 이 문자열·객체 모두 안전하게 파싱한다.
+  return AGENT_TOOLS.map(t => ({
+    name: t.name,
+    description: t.description,
+    parameters: t.name === TOOL_UI
+      ? {
+          type: 'object',
+          properties: {
+            ui: {
+              type: 'string',
+              description: '작은 화면 정의 JSON 문자열: {"kind":"PickList"|"FormCard"|"ResultTable",...}',
+            },
+          },
+          required: ['ui'],
+        }
+      : t.parameters,
+  }))
+}
+
+async function callGeminiOneModel(
+  cfg: LlmConfig, model: string, system: string, messages: readonly ParsedAgentMessage[], thinking: boolean,
+): Promise<{ reply: ProviderRawReply; model: string }> {
+  const isGemini3 = /^gemini-3/.test(model)
   const toolNameById = new Map<string, string>()
   const contents = messages.map(m => {
     if (m.role === 'user') {
@@ -276,10 +318,15 @@ async function callGeminiStep(
     if (m.role === 'assistant') {
       const parts: Record<string, unknown>[] = []
       if (m.text) parts.push({ text: m.text })
-      for (const c of m.toolCalls) {
+      const anySig = m.toolCalls.some(c => Boolean(c.thoughtSignature))
+      m.toolCalls.forEach((c, idx) => {
         toolNameById.set(c.id, c.name)
-        parts.push({ functionCall: { name: c.name, args: c.input } })
-      }
+        const sig = c.thoughtSignature ?? (isGemini3 && !anySig && idx === 0 ? GEMINI_SKIP_THOUGHT_SIG : undefined)
+        parts.push({
+          functionCall: { name: c.name, args: c.input },
+          ...(sig ? { thoughtSignature: sig } : {}),
+        })
+      })
       return { role: 'model', parts: parts.length ? parts : [{ text: '' }] }
     }
     return {
@@ -296,27 +343,36 @@ async function callGeminiStep(
   const body = {
     system_instruction: { parts: [{ text: system }] },
     contents,
-    tools: [{
-      functionDeclarations: AGENT_TOOLS.map(t => ({
-        name: t.name, description: t.description, parameters: t.parameters,
-      })),
-    }],
-    generationConfig: geminiGenerationConfig(cfg.model, cfg.maxOutputTokens ?? 4096, thinking),
+    tools: [{ functionDeclarations: geminiToolDeclarations() }],
+    generationConfig: geminiGenerationConfig(model, cfg.maxOutputTokens ?? 4096, thinking),
   }
 
   const res = await fetchWithRetry(
-    signal => fetch(`${cfg.baseUrl}/models/${cfg.model}:generateContent`, {
+    signal => fetch(`${cfg.baseUrl}/models/${model}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.apiKey! },
       body: JSON.stringify(body),
       signal: cfg.signal ? AbortSignal.any([cfg.signal, signal]) : signal,
     }),
-    { timeoutMs: thinking ? 120_000 : 60_000, retries: 1, retryRateLimit: true },
+    { timeoutMs: thinking ? 50_000 : 28_000, retries: 1, retryRateLimit: true },
   )
-  if (!res.ok) throw new Error(`Gemini ${res.status}`)
+  if (!res.ok) {
+    const detail = (await res.text().catch(() => '')).slice(0, 400)
+    const err = new Error(`Gemini(${model}) ${res.status}${detail ? `: ${detail}` : ''}`)
+    ;(err as Error & { httpStatus?: number }).httpStatus = res.status
+    throw err
+  }
   const json = await res.json() as {
     candidates?: {
-      content?: { parts?: { text?: string; thought?: boolean; functionCall?: { name?: string; args?: unknown } }[] }
+      content?: {
+        parts?: {
+          text?: string
+          thought?: boolean
+          thoughtSignature?: string
+          thought_signature?: string
+          functionCall?: { name?: string; args?: unknown }
+        }[]
+      }
       finishReason?: string
     }[]
   }
@@ -329,19 +385,48 @@ async function callGeminiStep(
     if (typeof p.text === 'string') textParts.push(p.text)
     if (p.functionCall) {
       const args = p.functionCall.args
+      const sig = typeof p.thoughtSignature === 'string'
+        ? p.thoughtSignature
+        : typeof p.thought_signature === 'string'
+          ? p.thought_signature
+          : undefined
       toolCalls.push(normalizeToolCall({
         id: `gem_${idx}_${Date.now().toString(36)}`,
         name: p.functionCall.name ?? 'unknown',
         input: isRecord(args) ? args : {},
         invalidArgs: args !== undefined && !isRecord(args),
+        thoughtSignature: sig,
       }))
     }
   })
   return {
-    text: textParts.join('').trim(),
-    toolCalls,
-    truncated: cand?.finishReason === 'MAX_TOKENS',
+    model,
+    reply: {
+      text: textParts.join('').trim(),
+      toolCalls,
+      truncated: cand?.finishReason === 'MAX_TOKENS',
+    },
   }
+}
+
+async function callGeminiStep(
+  cfg: LlmConfig, system: string, messages: readonly ParsedAgentMessage[], thinking: boolean,
+): Promise<{ reply: ProviderRawReply; model: string }> {
+  const models = cfg.explicit ? [cfg.model] : [cfg.model, ...geminiFallbackModels(cfg.model)]
+  let lastErr: unknown = null
+  for (let i = 0; i < models.length; i += 1) {
+    const model = models[i]
+    try {
+      return await callGeminiOneModel(cfg, model, system, messages, thinking)
+    } catch (e) {
+      lastErr = e
+      const status = (e as { httpStatus?: number } | null)?.httpStatus
+      const retryable = status === 429 || status === 404 || (status !== undefined && status >= 500) || (e instanceof Error && e.name === 'AbortError')
+      if (!retryable || i === models.length - 1) throw e
+      console.warn(`[assistant] agent Gemini ${model} 실패(${status ?? 'timeout'}) → 다음 폴백 모델 시도`)
+    }
+  }
+  throw lastErr ?? new Error('Gemini 호출 실패')
 }
 
 async function callOpenAiStep(
@@ -392,9 +477,12 @@ async function callOpenAiStep(
       body: JSON.stringify(body),
       signal: cfg.signal ? AbortSignal.any([cfg.signal, signal]) : signal,
     }),
-    { timeoutMs: thinking ? 120_000 : 60_000, retries: 1, retryRateLimit: true },
+    { timeoutMs: thinking ? 50_000 : 28_000, retries: 1, retryRateLimit: true },
   )
-  if (!res.ok) throw new Error(`OpenAI ${res.status}`)
+  if (!res.ok) {
+    const detail = (await res.text().catch(() => '')).slice(0, 400)
+    throw new Error(`OpenAI ${res.status}${detail ? `: ${detail}` : ''}`)
+  }
   const json = await res.json() as {
     choices?: {
       finish_reason?: string
@@ -476,12 +564,15 @@ async function callClaudeStep(
       }),
       signal: cfg.signal ? AbortSignal.any([cfg.signal, signal]) : signal,
     }),
-    { timeoutMs: useThinking ? 120_000 : 60_000, retries: 1, retryRateLimit: true },
+    { timeoutMs: useThinking ? 50_000 : 28_000, retries: 1, retryRateLimit: true },
   )
 
   let res = await post(thinking)
   if (!res.ok && res.status === 400 && thinking) res = await post(false)
-  if (!res.ok) throw new Error(`Claude ${res.status}`)
+  if (!res.ok) {
+    const detail = (await res.text().catch(() => '')).slice(0, 400)
+    throw new Error(`Claude ${res.status}${detail ? `: ${detail}` : ''}`)
+  }
   const json = await res.json() as {
     stop_reason?: string
     content?: { type: string; text?: string; id?: string; name?: string; input?: unknown }[]
@@ -527,15 +618,23 @@ export async function executeAgentStep(userId: string, rawBody: unknown): Promis
   const system = lastCall ? `${AGENT_SYSTEM_PROMPT}${AGENT_LAST_CALL_NOTE}` : AGENT_SYSTEM_PROMPT
 
   let rawReply: ProviderRawReply
+  let usedModel = cfg.model
   try {
-    rawReply = cfg.provider === 'anthropic'
-      ? await callClaudeStep(cfg, system, req.messages, thinking)
-      : cfg.provider === 'openai'
-        ? await callOpenAiStep(cfg, system, req.messages, thinking)
-        : await callGeminiStep(cfg, system, req.messages, thinking)
+    if (cfg.provider === 'anthropic') {
+      rawReply = await callClaudeStep(cfg, system, req.messages, thinking)
+    } else if (cfg.provider === 'openai') {
+      rawReply = await callOpenAiStep(cfg, system, req.messages, thinking)
+    } else {
+      const gem = await callGeminiStep(cfg, system, req.messages, thinking)
+      rawReply = gem.reply
+      usedModel = gem.model
+    }
   } catch (e) {
-    if (e instanceof Error && e.name === 'AbortError') throw new AgentStepError('timeout', 504)
-    throw new AgentStepError('unreachable', 502, e instanceof Error ? e.message : undefined)
+    const errName = (e as { name?: string } | null)?.name
+    if (errName === 'AbortError' || errName === 'TimeoutError') {
+      throw new AgentStepError('timeout', 504, e instanceof Error ? e.message : 'timeout')
+    }
+    throw new AgentStepError('unreachable', 502, e instanceof Error ? e.message : String(e))
   }
 
   const text = stripThoughtTags(rawReply.text, thinking)
@@ -550,7 +649,7 @@ export async function executeAgentStep(userId: string, rawBody: unknown): Promis
     toolCalls,
     finish,
     thinking,
-    modelLabel: cfg.model,
+    modelLabel: usedModel,
     remainingToday: quota.remaining,
   }
 }
