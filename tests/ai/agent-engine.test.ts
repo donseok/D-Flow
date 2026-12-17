@@ -6,7 +6,7 @@ import { confirmAnswer, isUiCancelWord, parseA2uiSpec } from '@/lib/ai/agent/a2u
 import { chatHtml, chatFileName } from '@/lib/ai/agent/chat-export'
 import { buildFeedbackPayload, didWork, shouldAskFeedback } from '@/lib/ai/agent/feedback'
 import { fitSize, prepareImages } from '@/lib/ai/agent/image-input'
-import { runMenuCli } from '@/lib/ai/agent/menu-cli'
+import { findProjectRef, resolveProjectSection, runMenuCli } from '@/lib/ai/agent/menu-cli'
 import { runAgentTurn } from '@/lib/ai/agent/loop'
 import { runScreenCode } from '@/lib/ai/agent/code-runner'
 import { screenOpsStore } from '@/lib/screen-ops'
@@ -134,6 +134,58 @@ describe('AI 도우미 순수 엔진 & 샌드박스', () => {
     expect(openPage).toHaveBeenCalledTimes(1)
     const missing = await runMenuCli('menu open secret.admin', { groups, t: k => k, openPage, searchHelp: async () => [] })
     expect(missing.error).toBe(true)
+
+    // 접근 가능한 프로젝트 + 내 계정·도움말 노출 및 프로젝트 섹션 해석
+    const projects = [
+      { id: 'proj-alpha', name: '스마트팩토리 MES' },
+      { id: 'proj-beta', name: '품질 ERP' },
+    ]
+    const foundProj = await runMenuCli('menu find 스마트팩토리', { groups, projects, t: k => k, openPage, searchHelp: async () => [] })
+    expect(foundProj.content).toContain('proj.proj-alpha')
+    expect(foundProj.content).toContain('/p/proj-alpha/dashboard')
+    const foundAccount = await runMenuCli('menu find 계정', { groups, projects, t: k => k, openPage, searchHelp: async () => [] })
+    expect(foundAccount.content).toContain('global.account')
+    expect(findProjectRef(projects, '스마트팩토리')?.id).toBe('proj-alpha')
+    expect(findProjectRef(projects, 'proj-beta')?.id).toBe('proj-beta')
+    expect(resolveProjectSection('이슈')).toBe('issues')
+    expect(resolveProjectSection('작업계획')).toBe('wbs')
+    expect(resolveProjectSection('칸반')).toBe('kanban')
+    expect(resolveProjectSection(undefined)).toBe('dashboard')
+  })
+
+  it('code-runner 는 screen.portal · searchMinutes · readMinute · openProject 를 안전하게 호출한다', async () => {
+    const portalQuery = vi.fn(async (action: string, params?: Record<string, unknown>) => ({ action, params, ok: true }))
+    const openProject = vi.fn(async (ref: string, section?: string) => ({ ok: true, href: `/p/${ref}/${section ?? 'dashboard'}` }))
+    const res = await runScreenCode('portal-ops', {
+      getPathname: () => '/w/acme/minutes/min-99',
+      getScreenTitle: () => '회의록 상세',
+      openMenu: async () => ({ ok: false }),
+      queryData: async () => '',
+      portalQuery,
+      openProject,
+      getCurrentMinuteId: () => 'min-99',
+      wbsCommand: async () => ({ ok: false, message: '' }),
+      askConfirm: async () => true,
+      isAutoRun: () => false,
+      approvedSet: new Set(),
+      onChanges: () => {},
+      signal: new AbortController().signal,
+      openChannel: fakeChannel((toHost, onHost) => {
+        onHost(m => {
+          const msg = m as Record<string, unknown>
+          if (msg.t === 'run') toHost({ t: 'call', id: 1, name: 'portal', args: ['issues', { status: 'open' }] })
+          else if (msg.t === 'ret' && msg.id === 1) toHost({ t: 'call', id: 2, name: 'searchMinutes', args: ['결제', { limit: 5 }] })
+          else if (msg.t === 'ret' && msg.id === 2) toHost({ t: 'call', id: 3, name: 'readMinute', args: [] })
+          else if (msg.t === 'ret' && msg.id === 3) toHost({ t: 'call', id: 4, name: 'openProject', args: ['스마트팩토리', 'issues'] })
+          else if (msg.t === 'ret' && msg.id === 4) toHost({ t: 'done', json: JSON.stringify(msg.value) })
+        })
+      }),
+    })
+    expect(res.error).toBe(false)
+    expect(portalQuery).toHaveBeenNthCalledWith(1, 'issues', { status: 'open' })
+    expect(portalQuery).toHaveBeenNthCalledWith(2, 'minutes_search', { limit: 5, query: '결제' })
+    expect(portalQuery).toHaveBeenNthCalledWith(3, 'minute_detail', { minuteId: 'min-99' })
+    expect(openProject).toHaveBeenCalledWith('스마트팩토리', 'issues')
   })
 
   it('code-runner 는 confirm 단추를 확인 카드로 묻고, autoRun 이 켜지면 바로 누르며, undo 를 기록한다', async () => {

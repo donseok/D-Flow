@@ -22,6 +22,7 @@ import { IconAgentView, IconApprove, IconChat, IconFloorView, IconLaneView } fro
 import { OfficeChatterContext } from './SeatSpeech'
 import { RosterBoard, rosterHero, useRoster } from './RosterBoard'
 import { AgentFrame, type HeroTile } from '@/components/agent-hub/AgentFrame'
+import { agentOfficeScreenAdapter, useScreenOps } from '@/lib/screen-ops'
 import css from './seatmap.module.css'
 
 function findSeat(map: Seatmap, orderId: string | null): { seat: Seat; floorName: string; zoneLabel: string } | null {
@@ -102,6 +103,34 @@ export function SeatmapView({ initial, pollMs = 30_000, projectId, projectName, 
       return next
     })
   }, [])
+
+  const officeAdapter = useMemo(
+    () => agentOfficeScreenAdapter({
+      view,
+      setView: pickView,
+      withDone,
+      setWithDone: next => {
+        setWithDone(next)
+        try { window.localStorage.setItem(DONE_KEY, next ? '1' : '0') } catch { /* ignore */ }
+      },
+      seats: map.floors.flatMap(f =>
+        f.zones.flatMap(z =>
+          z.seats.map(s => ({
+            orderId: s.orderId,
+            code: s.code,
+            name: s.name,
+            state: s.state,
+            agent: s.agent,
+            progress: s.progress,
+            floorName: f.name,
+          })),
+        ),
+      ),
+      selectOrder: id => setSelected(id),
+    }),
+    [view, pickView, withDone, map.floors],
+  )
+  useScreenOps(officeAdapter)
 
   /** force = 사람이 부른 갱신(범위 전환·결재 직후). 자동 폴링만 양보한다 — 결재 뒤 갱신이 폴링과
    *  겹쳤다고 건너뛰면 처리는 됐는데 화면이 최대 30초 옛 상태로 남아 사용자가 다시 누르게 된다. */

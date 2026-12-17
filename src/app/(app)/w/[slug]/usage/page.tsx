@@ -27,6 +27,8 @@ import { requireModulePage } from '@/lib/modules/pageGate'
 import { getWorkspaceConfig } from '@/lib/settings/workspaceConfig'
 import { requireCalendar } from '@/lib/calendar/load'
 import { wsHref } from '@/lib/workspace/paths'
+import { ScreenOpsBridge } from '@/components/chat/ScreenOpsBridge'
+import { usageSnapshot } from '@/lib/screen-ops/snapshots'
 
 export const dynamic = 'force-dynamic' // 접속 지표는 항상 최신이어야 한다
 /** 탭 제목 — 사전에서 꺼낸다('사용 현황') */
@@ -90,6 +92,15 @@ export default async function UsagePage({ params, searchParams }: {
     <PageFrame header={<PageHeader title={t('nav.usage')} />}>
       {/* 본문이 제 폭을 안다(usage.module.css) — 지표·두 카드의 열 수가 뷰포트가 아니라 이 폭을 따른다(2026-12-17 반응형 점검) */}
       <div className={`${styles.body} space-y-6 pb-6`}>
+        <ScreenOpsBridge {...usageSnapshot({
+          periodDays: period,
+          from,
+          to: today,
+          totalEvents: summary.totalEvents,
+          activeUsers: summary.activeUsers,
+          todayUsers: summary.todayUsers,
+          ranks: ranks.map((r) => ({ menuKey: r.menuKey, events: r.events, users: r.activeUsers })),
+        })} />
         <UsageScopeChip workspaceName={scope.ws.name} />
         {/* 안내 글과 기간 전환 — 자리가 모자라면 전환이 다음 줄로 간다. 한 줄에 묶어 두면 폰에서 안내 글이 75~145px 기둥으로 눌렸다 */}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">

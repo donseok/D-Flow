@@ -14,7 +14,22 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
-import { X, Sparkles, CalendarDays, ChevronDown, ChevronUp, Loader2 } from 'lucide-react'
+import {
+  AlertTriangle,
+  ArrowUp,
+  ArrowUpRight,
+  CalendarDays,
+  ChevronDown,
+  ChevronUp,
+  Cpu,
+  Download,
+  Loader2,
+  Sparkles,
+  SquarePen,
+  Terminal,
+  X,
+  Zap,
+} from 'lucide-react'
 import { RightRail, useRailHost, useRightRailOptional, useShellSidebarWidth } from '@/components/app/RightRail'
 import { useShellScope } from '@/components/app/ShellScope'
 import { SegmentedTabs } from '@/components/ui/SegmentedTabs'
@@ -54,7 +69,7 @@ import { confirmAnswer, isUiCancelWord, type A2uiSpec } from '@/lib/ai/agent/a2u
 import { downloadChat, type ExportChatItem } from '@/lib/ai/agent/chat-export'
 import { buildFeedbackPayload, didWork, shouldAskFeedback, type FeedbackSource } from '@/lib/ai/agent/feedback'
 import { IMAGES_MAX, prepareImages, type PreparedImage } from '@/lib/ai/agent/image-input'
-import { flattenMenuEntries, runMenuCli, type MenuEntry } from '@/lib/ai/agent/menu-cli'
+import { findProjectRef, flattenMenuEntries, resolveProjectSection, runMenuCli, type MenuEntry } from '@/lib/ai/agent/menu-cli'
 import { runScreenCode, type ConfirmRequest } from '@/lib/ai/agent/code-runner'
 import { runAgentTurn, type AgentPhase } from '@/lib/ai/agent/loop'
 import type { AgentCapabilities, AgentStepReply, TurnRecord } from '@/lib/ai/agent/types'
@@ -107,6 +122,7 @@ interface Msg {
 interface ChatModel { id: number; name: string; model: string }
 interface BotContext {
   models?: ChatModel[]
+  minutesEnabled?: boolean
   agent?: AgentCapabilities
   currentProject: { id: string; name: string; taskCount: number; donePct: number } | null
   totalProjects: number
@@ -249,16 +265,22 @@ export function useAiRailButton(): ReactNode | null {
   const rail = useRightRailOptional()
   const { t } = useLocale()
   if (!rail?.aiAvailable) return null
+  const active = rail.occupant === 'ai'
   return (
     <button
       type="button"
       data-ai-open
       aria-label={t('chat.open')}
-      aria-expanded={rail.occupant === 'ai'}
-      onClick={() => (rail.occupant === 'ai' ? rail.close('ai') : rail.open('ai'))}
-      className="flex h-9 w-9 items-center justify-center rounded-(--radius-control) text-fg-secondary hover:bg-surface-hover hover:text-fg"
+      aria-expanded={active}
+      onClick={() => (active ? rail.close('ai') : rail.open('ai'))}
+      className={`inline-flex h-8 items-center gap-1.5 rounded-(--radius-control) border px-2.5 text-xs font-semibold transition duration-(--motion-fast) ${
+        active
+          ? 'border-action/30 bg-action-soft text-action'
+          : 'border-border bg-surface text-fg-secondary hover:border-border-input hover:bg-surface-hover hover:text-fg'
+      }`}
     >
-      <RobotMascot className="h-6 w-6" label={t('chat.open')} />
+      <RobotMascot className="h-4.5 w-4.5 shrink-0" label={t('chat.open')} />
+      <span>{t('chat.panel.aiBadge')}</span>
     </button>
   )
 }
@@ -275,6 +297,7 @@ export function AssistantChat() {
   const shellScope = useShellScope()
   const projectList = shellScope?.projects ?? []
   const currentProjectName = projectList.find(p => p.id === currentProjectId)?.name ?? null
+  const scopeWorkspaceId = currentWorkspaceId ?? shellScope?.workspace?.id ?? null
 
   const rail = useRightRailOptional()
   const railHost = useRailHost()
@@ -358,9 +381,12 @@ export function AssistantChat() {
   const thinkingRef = useRef(thinking)
   thinkingRef.current = thinking
 
-  const { meeting, launch, mode, target, selection, setFilter, selectMode, archiveLabel } =
-    useAssistantScope(currentWorkspaceId, available === true)
-  const enabled = available === true || !!meeting
+  const { meeting, pageMeeting, showArchiveFilters, launch, mode, target, selection, setFilter, selectMode, archiveLabel } =
+    useAssistantScope(scopeWorkspaceId, available === true, {
+      minutesEnabled: ctx?.minutesEnabled,
+      projects: projectList,
+    })
+  const enabled = available === true || !!pageMeeting
   const [models, setModels] = useState<ChatModel[]>([])
   const [model, setModel] = useState('')
   const requestHeaders = useMemo<Record<string, string>>(() => {
@@ -370,8 +396,11 @@ export function AssistantChat() {
     return headers
   }, [model, thinking])
 
-  const scopeKey = JSON.stringify([currentProjectId, currentWorkspaceId, meeting?.workspaceId, meeting?.minuteId])
-  const threadKey = JSON.stringify([scopeKey, target, model])
+  // 세션 경계는 워크스페이스 단위 — 같은 워크스페이스 안에서 프로젝트·화면·회의록을 이동해도 대화와 실행 중인 에이전트가 유지된다.
+  const resolvedWorkspaceId = scopeWorkspaceId ?? pageMeeting?.workspaceId ?? null
+  const workspaceSessionKey = JSON.stringify([resolvedWorkspaceId])
+  const scopeKey = JSON.stringify([currentProjectId, resolvedWorkspaceId, pageMeeting?.workspaceId, pageMeeting?.minuteId])
+  const threadKey = JSON.stringify([workspaceSessionKey, target, model])
   const threads = useRef(new Map<string, SavedThread>())
   const fetchedKey = useRef<string | null>(null)
   const contextKey = useRef<string | null>(null)
@@ -404,8 +433,24 @@ export function AssistantChat() {
     const found = entries.find(e => e.id === activeId)
     return found?.title ?? currentProjectName ?? t('nav.allProjects')
   }, [shellScope?.groups, pageContext.pathname, currentProjectName, t])
-  const latestNavRef = useRef({ pathname: pageContext.pathname, screenName: currentScreenName, groups: shellScope?.groups ?? [] })
-  latestNavRef.current = { pathname: pageContext.pathname, screenName: currentScreenName, groups: shellScope?.groups ?? [] }
+  const latestNavRef = useRef({
+    pathname: pageContext.pathname,
+    screenName: currentScreenName,
+    groups: shellScope?.groups ?? [],
+    projects: projectList,
+    projectId: currentProjectId,
+    workspaceId: resolvedWorkspaceId,
+    minuteId: pageMeeting?.minuteId ?? null,
+  })
+  latestNavRef.current = {
+    pathname: pageContext.pathname,
+    screenName: currentScreenName,
+    groups: shellScope?.groups ?? [],
+    projects: projectList,
+    projectId: currentProjectId,
+    workspaceId: resolvedWorkspaceId,
+    minuteId: pageMeeting?.minuteId ?? null,
+  }
 
   // 글로벌 음성 단축키(Ctrl+Shift+Space)
   useEffect(() => {
@@ -421,10 +466,10 @@ export function AssistantChat() {
     return () => window.removeEventListener('keydown', onKey)
   }, [enabled, open])
 
-  // 워크스페이스·프로젝트·문서 변경 시 세션 초기화
+  // 워크스페이스가 바뀔 때만 대화 세션을 초기화한다(테넌트 격리). 같은 워크스페이스 내 화면/프로젝트 이동은 대화를 유지한다.
   useEffect(() => {
-    if (contextKey.current === scopeKey) return
-    contextKey.current = scopeKey
+    if (contextKey.current === workspaceSessionKey) return
+    contextKey.current = workspaceSessionKey
     threads.current.clear()
     loadedKeyRef.current = null
     fetchedKey.current = null
@@ -442,7 +487,7 @@ export function AssistantChat() {
     genRef.current += 1
     streamAbortRef.current?.abort()
     streamAbortRef.current = null
-  }, [scopeKey])
+  }, [workspaceSessionKey])
 
   // 모델·탭·필터 변경 시 스레드 분리 보관
   useEffect(() => {
@@ -472,7 +517,7 @@ export function AssistantChat() {
   }, [open, threadKey, messages])
 
   // 컨텍스트 및 모델 목록 로드
-  const meetingWorkspace = meeting?.workspaceId
+  const meetingWorkspace = pageMeeting?.workspaceId
   const bootstrapKey = available ? scopeQuery : meetingWorkspace
   useEffect(() => {
     if (!open || !bootstrapKey || available === null || (!currentProjectId && !currentWorkspaceId && !meetingWorkspace)) return
@@ -488,7 +533,7 @@ export function AssistantChat() {
     load
       .then(r => (r.ok ? (r.json() as Promise<BotContext>) : null))
       .then(c => {
-        if (fetchedKey.current !== bootstrapKey || contextKey.current !== scopeKey) return
+        if (fetchedKey.current !== bootstrapKey || contextKey.current !== workspaceSessionKey) return
         if (!c) { fetchedKey.current = null; return }
         setModels(c.models ?? [])
         setCtx(available ? c : null)
@@ -496,7 +541,7 @@ export function AssistantChat() {
       .catch(() => {
         if (fetchedKey.current === bootstrapKey) fetchedKey.current = null
       })
-  }, [open, bootstrapKey, available, scopeQuery, currentProjectId, currentWorkspaceId, meetingWorkspace, scopeKey])
+  }, [open, bootstrapKey, available, scopeQuery, currentProjectId, currentWorkspaceId, meetingWorkspace, workspaceSessionKey])
 
   useEffect(() => () => streamAbortRef.current?.abort(), [])
 
@@ -1016,8 +1061,8 @@ export function AssistantChat() {
               headers: requestHeaders,
               signal: abortController.signal,
               body: JSON.stringify({
-                projectId: currentProjectId,
-                workspaceId: currentWorkspaceId,
+                projectId: latestNavRef.current.projectId,
+                workspaceId: latestNavRef.current.workspaceId,
                 turnId,
                 stepNo,
                 pagePath: latestNavRef.current.pathname,
@@ -1034,6 +1079,7 @@ export function AssistantChat() {
           },
           runMenu: cmd => runMenuCli(cmd, {
             groups: latestNavRef.current.groups,
+            projects: latestNavRef.current.projects,
             t,
             openPage: navigateAndWait,
             searchHelp: async q => {
@@ -1046,13 +1092,46 @@ export function AssistantChat() {
           runCode: code => runScreenCode(code, {
             getPathname: () => latestNavRef.current.pathname,
             getScreenTitle: () => latestNavRef.current.screenName,
+            getCurrentMinuteId: () => {
+              if (latestNavRef.current.minuteId) return latestNavRef.current.minuteId
+              const m = /^(?:\/w\/[^/]+)?\/minutes\/([^/?#]+)/.exec(latestNavRef.current.pathname)
+              return m ? m[1] : null
+            },
             openMenu: async idOrName => {
-              const entries = flattenMenuEntries(latestNavRef.current.groups, t)
+              const entries = flattenMenuEntries(latestNavRef.current.groups, t, latestNavRef.current.projects)
               const norm = (s: string) => s.toLowerCase().replace(/\s+/g, '')
               const found = entries.find(e => e.id === idOrName || norm(e.title) === norm(idOrName) || e.id.split('.')[1]?.toLowerCase() === idOrName.toLowerCase())
               if (!found) return { ok: false, error: t('chat.screen.none') }
               const opened = await navigateAndWait(found)
               return { ...opened, title: found.title }
+            },
+            openProject: async (projectIdOrName, section) => {
+              const found = findProjectRef(latestNavRef.current.projects, projectIdOrName)
+              if (!found) return { ok: false, error: t('chat.screen.none') }
+              const seg = resolveProjectSection(section)
+              const href = `/p/${found.id}/${seg}`
+              const opened = await navigateAndWait({ id: `proj.${found.id}.${seg}`, title: found.name, href, group: 'projects' })
+              return { ...opened, title: found.name }
+            },
+            portalQuery: async (action, params) => {
+              const res = await fetch('/api/chat/agent/portal', {
+                method: 'POST',
+                headers: requestHeaders,
+                signal: abortController.signal,
+                body: JSON.stringify({
+                  projectId: latestNavRef.current.projectId,
+                  workspaceId: latestNavRef.current.workspaceId,
+                  action,
+                  params,
+                }),
+              })
+              if (!res.ok) {
+                const err = (await res.json().catch(() => ({}))) as { error?: string }
+                throw new Error(err.error ?? t('chat.error.generic'))
+              }
+              const data = (await res.json()) as { ok: boolean; data?: unknown; error?: string }
+              if (!data.ok) throw new Error(data.error ?? t('chat.error.generic'))
+              return data.data
             },
             queryData: q => queryDflowData(q, abortController.signal),
             wbsCommand: async cmd => {
@@ -1060,7 +1139,7 @@ export function AssistantChat() {
                 method: 'POST',
                 headers: requestHeaders,
                 signal: abortController.signal,
-                body: JSON.stringify({ projectId: currentProjectId, workspaceId: currentWorkspaceId, message: cmd }),
+                body: JSON.stringify({ projectId: latestNavRef.current.projectId, workspaceId: latestNavRef.current.workspaceId, message: cmd }),
               })
               if (!res.ok) return { ok: false, message: t('chat.error.generic') }
               const proposal = (await res.json()) as CommandProposal
@@ -1168,7 +1247,7 @@ export function AssistantChat() {
     setMessages(prev => prev.map(m => (m.id === msgId ? { ...m, feedback: { ...m.feedback, status: 'sending', error: undefined } } : m)))
     try {
       const payload = buildFeedbackPayload({
-        workspaceId: currentWorkspaceId,
+        workspaceId: resolvedWorkspaceId,
         projectId: currentProjectId,
         turnId: targetMsg.turnId ?? `t_${msgId}`,
         mode,
@@ -1200,7 +1279,7 @@ export function AssistantChat() {
     } catch {
       setMessages(prev => prev.map(m => (m.id === msgId ? { ...m, feedback: { ...m.feedback, status: 'failed' } } : m)))
     }
-  }, [messages, currentWorkspaceId, currentProjectId, mode, models, model])
+  }, [messages, resolvedWorkspaceId, currentProjectId, mode, models, model])
 
   const handleDownload = useCallback(() => {
     if (messages.length === 0) return
@@ -1380,48 +1459,58 @@ export function AssistantChat() {
   const lastMsgId = messages[messages.length - 1]?.id
 
   const panelHeader = (withCollapse: boolean) => (
-    <header className="flex items-center gap-2 border-b border-border bg-surface-raised px-3.5 py-3 text-fg">
+    <header className="flex min-h-12 shrink-0 items-center gap-2 border-b border-border bg-surface px-3 py-2 text-fg">
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-(--radius-control) border border-action/15 bg-action-soft">
+        <RobotMascot className="h-5 w-5" label={assistantName} />
+      </span>
       <div className="min-w-0 flex-1">
-        <div className="text-[15px] font-bold leading-tight">{t('chat.panel.title')}</div>
-        <div className="truncate text-xs text-fg-muted" title={subtitle}>{subtitle}</div>
+        <div className="text-sm font-bold leading-tight tracking-tight text-fg">{t('chat.panel.title')}</div>
+        <div className="truncate text-meta leading-tight text-fg-muted" title={subtitle}>{subtitle}</div>
       </div>
-      <button
-        type="button"
-        onClick={handleDownload}
-        disabled={loading || messages.length === 0}
-        data-testid="chat-download"
-        className="shrink-0 rounded-(--radius-control) border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-fg-secondary transition hover:bg-surface-hover hover:text-fg disabled:opacity-40"
-      >
-        {t('chat.panel.download')}
-      </button>
-      <button
-        type="button"
-        onClick={reset}
-        disabled={loading || messages.length === 0}
-        aria-label={t('chat.reset')}
-        data-testid="chat-new"
-        className="shrink-0 rounded-(--radius-control) border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-fg-secondary transition hover:bg-surface-hover hover:text-fg disabled:opacity-40"
-      >
-        {t('chat.panel.newChat')}
-      </button>
-      {withCollapse && (
+      <div className="flex shrink-0 items-center gap-1">
         <button
           type="button"
-          onClick={() => setCollapsed(true)}
-          aria-label={t('chat.collapse')}
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-(--radius-control) text-fg-secondary transition hover:bg-surface-hover hover:text-fg"
+          onClick={handleDownload}
+          disabled={loading || messages.length === 0}
+          data-testid="chat-download"
+          title={t('chat.panel.download')}
+          className="inline-flex h-7 items-center gap-1 rounded-(--radius-control) border border-border bg-surface px-2 text-xs font-medium text-fg-secondary transition duration-(--motion-fast) hover:border-border-input hover:bg-surface-hover hover:text-fg disabled:opacity-40"
         >
-          <ChevronDown className="h-4 w-4" />
+          <Download className="h-3.5 w-3.5 shrink-0" aria-hidden />
+          <span>{t('chat.panel.download')}</span>
         </button>
-      )}
-      <button
-        type="button"
-        onClick={close}
-        aria-label={t('common.close')}
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-(--radius-control) text-fg-secondary transition hover:bg-surface-hover hover:text-fg"
-      >
-        <X className="h-4 w-4" />
-      </button>
+        <button
+          type="button"
+          onClick={reset}
+          disabled={loading || messages.length === 0}
+          aria-label={t('chat.reset')}
+          data-testid="chat-new"
+          title={t('chat.panel.newChat')}
+          className="inline-flex h-7 items-center gap-1 rounded-(--radius-control) border border-border bg-surface px-2 text-xs font-medium text-fg-secondary transition duration-(--motion-fast) hover:border-border-input hover:bg-surface-hover hover:text-fg disabled:opacity-40"
+        >
+          <SquarePen className="h-3.5 w-3.5 shrink-0" aria-hidden />
+          <span>{t('chat.panel.newChat')}</span>
+        </button>
+        <span className="mx-0.5 h-4 w-px bg-border" aria-hidden />
+        {withCollapse && (
+          <button
+            type="button"
+            onClick={() => setCollapsed(true)}
+            aria-label={t('chat.collapse')}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-(--radius-control) text-fg-secondary transition duration-(--motion-fast) hover:bg-surface-hover hover:text-fg"
+          >
+            <ChevronDown className="h-4 w-4" />
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={close}
+          aria-label={t('common.close')}
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-(--radius-control) text-fg-secondary transition duration-(--motion-fast) hover:bg-surface-hover hover:text-fg"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
     </header>
   )
 
@@ -1449,69 +1538,116 @@ export function AssistantChat() {
         />
       )}
       {meeting && tabs.length > 1 && (
-        <div className="shrink-0 overflow-x-auto border-b border-border px-3 py-2">
+        <div className="shrink-0 overflow-x-auto border-b border-border bg-surface px-3 py-2">
           <SegmentedTabs tabs={tabs} value={mode} onChange={selectMode} size="sm" label={t('chat.scope')} />
         </div>
       )}
 
       {/* 대화 로그 */}
-      <div ref={scrollRef} aria-live="polite" className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-canvas px-4 py-4">
-        {mode === 'archive' && meeting?.minuteId && (
-          <ArchiveFilters key={scopeKey} meeting={meeting} selection={selection} onChange={setFilter} />
-        )}
-
-        {/* 프로액티브 인사이트 */}
-        {mode === 'work' && ctx?.currentProject && (
-          <div className="rounded-2xl border border-border-focus/40 bg-action-soft/50 p-3.5">
-            <div className="flex items-center gap-1.5 text-[13px] font-semibold text-action">
-              <Sparkles className="h-4 w-4" /> {t('chat.insight.title')}
-            </div>
-            <p className="mt-1.5 text-[13px] leading-5 text-fg-secondary">
-              {ctx.weekStartCount > 0
-                ? `${t('chat.insight.weekPrefix')}${ctx.weekStartCount}${t('chat.insight.weekSuffix')}`
-                : t('chat.insight.none')}
-            </p>
-            <div className="mt-2.5 flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={() => void send('이번 주 시작 작업 알려줘', { skipImages: true })}
-                disabled={loading}
-                className="inline-flex items-center gap-1 rounded-full bg-action px-3 py-1.5 text-xs font-medium text-action-fg transition hover:bg-action-hover disabled:opacity-50"
-              >
-                <CalendarDays className="h-3.5 w-3.5" /> {t('chat.chip.weekStartPrefix')}
-                {ctx.weekStartCount}
-                {t('chat.chip.weekStartSuffix')}
-              </button>
-              <button
-                type="button"
-                onClick={() => void send('주간 요약', { skipImages: true })}
-                disabled={loading}
-                className="rounded-full border border-border bg-surface px-3 py-1.5 text-xs font-medium text-fg-secondary transition hover:border-border-focus hover:text-action disabled:opacity-50"
-              >
-                {t('chat.chip.weeklySummary')}
-              </button>
-            </div>
+      <div ref={scrollRef} aria-live="polite" className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-canvas px-3.5 py-3.5">
+        {mode === 'archive' && showArchiveFilters && meeting && (
+          <div className="rounded-(--radius-panel) border border-border bg-surface p-2.5 shadow-(--shadow-card)">
+            <ArchiveFilters key={scopeKey} meeting={meeting} selection={selection} onChange={setFilter} />
           </div>
         )}
 
-        {/* 빈 대화 안내 & 빠른 질문 칩 */}
+        {/* 빈 대화 안내(D-Flow 카드 + 현황 지표 + 프로액티브 인사이트 + 빠른 질문) */}
         {messages.length === 0 && (
           <div className="space-y-3">
-            <div className="whitespace-pre-wrap text-[13px] leading-relaxed text-fg-secondary">
-              {greeting}
+            <div className="rounded-(--radius-panel) border border-border bg-surface p-4 shadow-(--shadow-card)">
+              <div className="flex items-start gap-2.5">
+                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-(--radius-control) border border-action/15 bg-action-soft text-action">
+                  <Sparkles className="h-4 w-4" aria-hidden />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-semibold tracking-tight text-fg">
+                    {mode === 'work' ? t('chat.welcome.greeting') : subtitle}
+                  </div>
+                  <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-fg-secondary">
+                    {mode === 'work' ? t('chat.panel.emptyGuide') : greeting}
+                  </p>
+                </div>
+              </div>
+
+              {mode === 'work' && ctx?.currentProject && (
+                <div className="mt-3 rounded-(--radius-control) border border-border bg-canvas/80 p-2.5">
+                  <div className="flex items-center justify-between gap-2 text-meta">
+                    <span className="truncate font-semibold text-fg">{ctx.currentProject.name}</span>
+                    {ctx.totalProjects > 1 && (
+                      <span className="shrink-0 rounded-md bg-surface px-1.5 py-0.5 text-meta font-medium text-fg-secondary">
+                        {t('chat.panel.statProjects')} {ctx.totalProjects}
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-2 grid grid-cols-2 gap-2 tabular-nums">
+                    <div className="rounded-(--radius-control) border border-border/80 bg-surface px-2.5 py-1.5">
+                      <div className="text-meta text-fg-muted">{t('chat.panel.statTasks')}</div>
+                      <div className="text-sm font-bold text-fg">
+                        {ctx.currentProject.taskCount}{t('chat.welcome.tasksSuffix')}
+                      </div>
+                    </div>
+                    <div className="rounded-(--radius-control) border border-border/80 bg-surface px-2.5 py-1.5">
+                      <div className="text-meta text-fg-muted">{t('chat.panel.statProgress')}</div>
+                      <div className="text-sm font-bold text-action">
+                        {ctx.currentProject.donePct}{t('chat.welcome.progressSuffix')}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {mode === 'work' && ctx?.currentProject && (
+                <div className="mt-3 border-t border-border/80 pt-3">
+                  <div className="flex items-center gap-1.5 text-meta font-semibold text-action">
+                    <Sparkles className="h-3.5 w-3.5" aria-hidden />
+                    <span>{t('chat.insight.title')}</span>
+                  </div>
+                  <p className="mt-1 text-xs leading-relaxed text-fg-secondary">
+                    {ctx.weekStartCount > 0
+                      ? `${t('chat.insight.weekPrefix')}${ctx.weekStartCount}${t('chat.insight.weekSuffix')}`
+                      : t('chat.insight.none')}
+                  </p>
+                  <div className="mt-2.5 flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => void send('이번 주 시작 작업 알려줘', { skipImages: true })}
+                      disabled={loading}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-(--radius-control) bg-action px-3 text-xs font-semibold text-action-fg transition duration-(--motion-fast) hover:bg-action-hover active:bg-action-pressed disabled:opacity-50"
+                    >
+                      <CalendarDays className="h-3.5 w-3.5" aria-hidden />
+                      {t('chat.chip.weekStartPrefix')}
+                      {ctx.weekStartCount}
+                      {t('chat.chip.weekStartSuffix')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void send('주간 요약', { skipImages: true })}
+                      disabled={loading}
+                      className="inline-flex h-8 items-center rounded-(--radius-control) border border-border bg-surface px-3 text-xs font-medium text-fg transition duration-(--motion-fast) hover:border-border-input hover:bg-surface-hover disabled:opacity-50"
+                    >
+                      {t('chat.chip.weeklySummary')}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
-            <div className="flex flex-wrap gap-1.5">
-              {quickSuggestions.map(q => (
-                <button
-                  type="button"
-                  key={q}
-                  onClick={() => void send(q, { skipImages: true })}
-                  disabled={loading}
-                  className="rounded-full border border-border bg-surface px-3 py-1.5 text-xs text-fg-secondary transition hover:border-border-focus hover:text-action disabled:opacity-50"
-                >
-                  {SUGGESTION_LABEL_KEY[q] ? t(SUGGESTION_LABEL_KEY[q]) : q}
-                </button>
-              ))}
+
+            <div className="space-y-2">
+              <div className="px-0.5 text-meta font-semibold text-fg-muted">{t('chat.panel.quickTitle')}</div>
+              <div className="grid grid-cols-1 gap-1.5">
+                {quickSuggestions.map(q => (
+                  <button
+                    type="button"
+                    key={q}
+                    onClick={() => void send(q, { skipImages: true })}
+                    disabled={loading}
+                    className="group flex items-center justify-between gap-2 rounded-(--radius-control) border border-border bg-surface px-3 py-2 text-left text-xs font-medium text-fg-secondary shadow-(--shadow-card) transition duration-(--motion-fast) hover:border-action/40 hover:bg-action-soft/40 hover:text-action disabled:opacity-50"
+                  >
+                    <span className="min-w-0 truncate">{SUGGESTION_LABEL_KEY[q] ? t(SUGGESTION_LABEL_KEY[q]) : q}</span>
+                    <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-fg-muted transition group-hover:text-action" aria-hidden />
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         )}
@@ -1520,11 +1656,12 @@ export function AssistantChat() {
         {messages.map(m => {
           if (m.kind === 'code') {
             return (
-              <details key={m.id} className="rounded-xl border border-border bg-surface px-3 py-2 text-xs text-fg-secondary">
-                <summary className="cursor-pointer font-medium text-fg-secondary hover:text-fg">
-                  {t('chat.panel.codeSummary')}
+              <details key={m.id} className="rounded-(--radius-control) border border-border bg-surface px-3 py-2 text-xs text-fg-secondary shadow-(--shadow-card)">
+                <summary className="flex cursor-pointer list-none items-center gap-1.5 font-medium text-fg-secondary transition hover:text-fg">
+                  <Terminal className="h-3.5 w-3.5 shrink-0 text-fg-muted" aria-hidden />
+                  <span>{t('chat.panel.codeSummary')}</span>
                 </summary>
-                <pre className="mt-2 overflow-x-auto whitespace-pre-wrap rounded-lg bg-canvas p-2 font-mono text-xs text-fg">
+                <pre className="mt-2 overflow-x-auto whitespace-pre-wrap rounded-(--radius-control) border border-border/80 bg-canvas p-2.5 font-mono text-xs leading-5 text-fg">
                   {m.content}
                 </pre>
               </details>
@@ -1553,7 +1690,7 @@ export function AssistantChat() {
             const canRetry = m.id === lastMsgId && !loading && lastQuestionRef.current != null
             return (
               <div key={m.id} className="space-y-1.5">
-                <div data-chat-role="assistant" role="alert" className="rounded-2xl border border-danger/40 bg-danger-weak px-3.5 py-2.5 text-[13px] text-danger">
+                <div data-chat-role="assistant" role="alert" className="rounded-(--radius-panel) border border-danger/35 bg-danger-weak px-3.5 py-2.5 text-[13px] text-danger">
                   {m.content}
                 </div>
                 {canRetry && (
@@ -1564,7 +1701,7 @@ export function AssistantChat() {
                       const prev = lastQuestionRef.current
                       if (prev) void send(prev.text, { reuseImages: prev.images })
                     }}
-                    className="rounded-lg border border-danger/40 bg-surface px-2.5 py-1 text-xs font-medium text-danger hover:bg-danger-weak"
+                    className="rounded-(--radius-control) border border-danger/40 bg-surface px-2.5 py-1 text-xs font-medium text-danger transition hover:bg-danger-weak"
                   >
                     {t('chat.panel.retryLabel')}
                   </button>
@@ -1580,7 +1717,7 @@ export function AssistantChat() {
               content={m.content}
               images={m.images}
               links={m.links}
-              linkMinutes={mode === 'archive'}
+              linkMinutes
               sources={m.sources}
               asOf={m.asOf}
               asOfTimezone={m.asOfTimezone}
@@ -1612,22 +1749,27 @@ export function AssistantChat() {
             role="alertdialog"
             aria-label={t('chat.panel.confirmAria')}
             data-testid="chat-confirm"
-            className="rounded-2xl border border-warning/50 bg-warning-weak p-3.5 text-[13px] text-fg"
+            className="rounded-(--radius-panel) border border-warning/40 border-l-[3px] border-l-warning bg-surface p-3.5 text-[13px] text-fg shadow-(--shadow-card)"
           >
-            <div className="whitespace-pre-wrap leading-relaxed">{confirm.text}</div>
-            {confirm.note && <p className="mt-1.5 text-xs text-fg-secondary">{confirm.note}</p>}
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
+              <div className="min-w-0 flex-1">
+                <div className="whitespace-pre-wrap leading-relaxed">{confirm.text}</div>
+                {confirm.note && <p className="mt-1.5 text-xs text-fg-secondary">{confirm.note}</p>}
+              </div>
+            </div>
             <div className="mt-3 flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={confirm.onNo}
-                className="rounded-(--radius-control) border border-border bg-surface px-3 py-1.5 text-xs font-medium text-fg-secondary hover:bg-surface-hover"
+                className="h-8 rounded-(--radius-control) border border-border bg-surface px-3 text-xs font-medium text-fg-secondary transition hover:border-border-input hover:bg-surface-hover hover:text-fg"
               >
                 {t('chat.panel.confirmNo')}
               </button>
               <button
                 type="button"
                 onClick={confirm.onYes}
-                className="rounded-(--radius-control) bg-action px-3 py-1.5 text-xs font-medium text-action-fg hover:bg-action-hover"
+                className="h-8 rounded-(--radius-control) bg-action px-3 text-xs font-semibold text-action-fg transition hover:bg-action-hover active:bg-action-pressed"
               >
                 {t('chat.panel.confirmYes')}
               </button>
@@ -1638,42 +1780,43 @@ export function AssistantChat() {
 
       {/* 진행 상태 줄 + 멈춤 단추 */}
       {loading && (
-        <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border bg-surface-subtle px-3.5 py-2 text-xs text-fg-secondary">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border bg-surface-subtle/80 px-3.5 py-2 text-xs text-fg-secondary">
           <span className="flex min-w-0 items-center gap-2">
             <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-action" aria-hidden />
-            <span role="status" className="truncate">{streamStatus ?? t('chat.panel.phase.ai')}</span>
-            {elapsedLabel && <span className="shrink-0 text-fg-muted">{elapsedLabel}</span>}
+            <span role="status" className="truncate font-medium">{streamStatus ?? t('chat.panel.phase.ai')}</span>
+            {elapsedLabel && <span className="shrink-0 tabular-nums text-fg-muted">{elapsedLabel}</span>}
           </span>
           <button
             type="button"
             onClick={stop}
             aria-label={t('chat.stop')}
             data-testid="chat-stop"
-            className="shrink-0 rounded-(--radius-control) border border-border bg-surface px-2.5 py-1 text-xs font-medium text-fg hover:bg-surface-hover"
+            className="shrink-0 rounded-(--radius-control) border border-border bg-surface px-2.5 py-1 text-xs font-medium text-fg transition hover:border-border-input hover:bg-surface-hover"
           >
             {t('chat.panel.stopLabel')}
           </button>
         </div>
       )}
 
-      {/* 입력 영역 */}
+      {/* 입력 영역 — D-Flow 통합 컴포저 */}
       <footer
         onDragOver={onDragOver}
         onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false) }}
         onDrop={onDrop}
         data-dropping={dropping || undefined}
-        className={`shrink-0 border-t border-border bg-surface px-3 py-3 transition ${dropping ? 'bg-action-soft/40' : ''}`}
+        className="shrink-0 border-t border-border bg-surface px-3 py-2.5"
       >
         {(models.length > 0 || model) && (
-          <label className="mb-2 flex items-center gap-2 text-xs text-fg-secondary">
-            <span className="shrink-0">{t('chat.model')}</span>
+          <label className="mb-2 flex items-center gap-1.5 text-meta text-fg-secondary">
+            <Cpu className="h-3.5 w-3.5 shrink-0 text-fg-muted" aria-hidden />
+            <span className="shrink-0 font-medium">{t('chat.model')}</span>
             <select
               aria-label={t('chat.model')}
               title={t('chat.model.hint')}
               value={model}
               onChange={e => setModel(e.target.value)}
               disabled={loading}
-              className="min-w-0 flex-1 truncate rounded-lg border border-border bg-canvas px-2 py-1.5 text-xs text-fg"
+              className="h-7 min-w-0 flex-1 truncate rounded-(--radius-control) border border-border bg-canvas px-2 text-xs text-fg outline-none transition hover:border-border-input focus:border-border-focus focus:ring-2 focus:ring-border-focus/20"
             >
               <option value="">{t('chat.model.default')}</option>
               {model && !models.some(m => String(m.id) === model) && (
@@ -1687,7 +1830,7 @@ export function AssistantChat() {
         {draftImages.length > 0 && (
           <ul aria-label={t('chat.panel.thumbsAria')} data-testid="chat-images" className="mb-2 flex flex-wrap gap-2">
             {draftImages.map(img => (
-              <li key={img.id} className="relative h-14 w-14 overflow-hidden rounded-lg border border-border bg-canvas">
+              <li key={img.id} className="relative h-14 w-14 overflow-hidden rounded-(--radius-control) border border-border bg-canvas">
                 {/* eslint-disable-next-line @next/next/no-img-element -- 로컬 data URL 미리보기 */}
                 <img src={img.dataUrl} alt={img.name} title={img.name} draggable={false} className="h-full w-full object-cover" />
                 <button
@@ -1695,7 +1838,7 @@ export function AssistantChat() {
                   disabled={loading}
                   aria-label={t('chat.panel.removeImage').replace('{name}', () => img.name)}
                   onClick={() => removeImage(img.id)}
-                  className="absolute right-0.5 top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-surface/90 text-fg hover:bg-danger hover:text-danger-fg"
+                  className="absolute right-0.5 top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-surface/90 text-fg shadow-(--shadow-card) transition hover:bg-danger hover:text-danger-fg"
                 >
                   <X className="h-3 w-3" />
                 </button>
@@ -1704,120 +1847,129 @@ export function AssistantChat() {
           </ul>
         )}
 
-        {imageError && <div role="alert" data-testid="chat-image-error" className="mb-2 text-xs text-danger">{imageError}</div>}
-        {voiceError && <div role="alert" data-testid="chat-voice-error" className="mb-2 text-xs text-danger">{voiceError}</div>}
+        {imageError && <div role="alert" data-testid="chat-image-error" className="mb-1.5 text-meta text-danger">{imageError}</div>}
+        {voiceError && <div role="alert" data-testid="chat-voice-error" className="mb-1.5 text-meta text-danger">{voiceError}</div>}
         {confirm && confirmHint && (
-          <div role="alert" data-testid="chat-confirm-hint" className="mb-2 text-xs text-danger">
+          <div role="alert" data-testid="chat-confirm-hint" className="mb-1.5 text-meta text-danger">
             {t('chat.panel.confirmHint')}
           </div>
         )}
 
-        <textarea
-          ref={inputRef}
-          data-autofocus
-          data-testid="chat-input"
-          value={input}
-          onChange={onInputChange}
-          onKeyDown={onInputKey}
-          onCompositionStart={cutVoice}
-          onPaste={onPaste}
-          rows={3}
-          maxLength={MAX_INPUT_LENGTH}
-          placeholder={t('chat.inputPlaceholder')}
-          aria-label={t('chat.inputAria')}
-          className="max-h-36 min-h-[72px] w-full resize-none rounded-xl border border-border-input bg-canvas px-3 py-2.5 text-sm text-fg outline-none transition placeholder:text-fg-muted focus:border-action focus:ring-2 focus:ring-border-focus"
-        />
+        <div
+          className={`overflow-hidden rounded-(--radius-panel) border bg-surface shadow-(--shadow-card) transition duration-(--motion-fast) focus-within:border-border-focus focus-within:ring-2 focus-within:ring-border-focus/20 ${
+            dropping ? 'border-action bg-action-soft/30 ring-2 ring-action/20' : 'border-border-input'
+          }`}
+        >
+          <textarea
+            ref={inputRef}
+            data-autofocus
+            data-testid="chat-input"
+            value={input}
+            onChange={onInputChange}
+            onKeyDown={onInputKey}
+            onCompositionStart={cutVoice}
+            onPaste={onPaste}
+            rows={2}
+            maxLength={MAX_INPUT_LENGTH}
+            placeholder={t('chat.inputPlaceholder')}
+            aria-label={t('chat.inputAria')}
+            className="block max-h-36 min-h-[58px] w-full resize-none bg-transparent px-3 pb-1.5 pt-2.5 text-sm leading-relaxed text-fg outline-none placeholder:text-fg-muted"
+          />
 
-        {/* 하단 도구 줄: [생각] [자동] ... [마이크] [보내기] */}
-        <div className="mt-2 flex items-center gap-1.5">
-          <button
-            type="button"
-            aria-pressed={thinking}
-            title={t('chat.panel.thinkingTip')}
-            disabled={loading}
-            onClick={toggleThinking}
-            data-testid="chat-thinking"
-            className={`rounded-(--radius-control) border px-2.5 py-1.5 text-xs font-medium transition disabled:opacity-50 ${
-              thinking
-                ? 'border-action bg-action-soft text-action'
-                : 'border-border bg-surface text-fg-secondary hover:bg-surface-hover hover:text-fg'
-            }`}
-          >
-            {t('chat.panel.thinking')}
-          </button>
-          <button
-            type="button"
-            aria-pressed={autoRun}
-            title={t('chat.panel.autoRunTip')}
-            onClick={toggleAutoRun}
-            data-testid="chat-auto-run"
-            className={`rounded-(--radius-control) border px-2.5 py-1.5 text-xs font-medium transition ${
-              autoRun
-                ? 'border-warning bg-warning-weak text-warning'
-                : 'border-border bg-surface text-fg-secondary hover:bg-surface-hover hover:text-fg'
-            }`}
-          >
-            {t('chat.panel.autoRun')}
-          </button>
+          {/* 하단 도구 줄: [생각] [자동] ... [마이크] [보내기] */}
+          <div className="flex items-center gap-1.5 border-t border-border/60 bg-surface-subtle/40 px-2 py-1.5">
+            <button
+              type="button"
+              aria-pressed={thinking}
+              title={t('chat.panel.thinkingTip')}
+              disabled={loading}
+              onClick={toggleThinking}
+              data-testid="chat-thinking"
+              className={`inline-flex h-7 items-center gap-1 rounded-(--radius-control) border px-2 text-xs font-medium transition duration-(--motion-fast) disabled:opacity-50 ${
+                thinking
+                  ? 'border-action/40 bg-action-soft text-action'
+                  : 'border-border bg-surface text-fg-secondary hover:border-border-input hover:bg-surface-hover hover:text-fg'
+              }`}
+            >
+              <Sparkles className="h-3 w-3 shrink-0" aria-hidden />
+              <span>{t('chat.panel.thinking')}</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={autoRun}
+              title={t('chat.panel.autoRunTip')}
+              onClick={toggleAutoRun}
+              data-testid="chat-auto-run"
+              className={`inline-flex h-7 items-center gap-1 rounded-(--radius-control) border px-2 text-xs font-medium transition duration-(--motion-fast) ${
+                autoRun
+                  ? 'border-warning/40 bg-warning-weak text-warning'
+                  : 'border-border bg-surface text-fg-secondary hover:border-border-input hover:bg-surface-hover hover:text-fg'
+              }`}
+            >
+              <Zap className="h-3 w-3 shrink-0" aria-hidden />
+              <span>{t('chat.panel.autoRun')}</span>
+            </button>
 
-          <span className="min-w-0 flex-1 truncate text-right text-xs text-fg-muted" data-testid="chat-composer-note">
-            {input.length > MAX_INPUT_LENGTH * 0.9
-              ? t('chat.panel.remainingChars').replace('{n}', String(MAX_INPUT_LENGTH - input.length))
-              : listening
-                ? t('chat.panel.voiceListeningNote').replace('{sec}', String(Math.round(VOICE_AUTO_SEND_MS / 1000)))
-                : ''}
-          </span>
+            <span className="min-w-0 flex-1 truncate text-right text-meta text-fg-muted" data-testid="chat-composer-note">
+              {input.length > MAX_INPUT_LENGTH * 0.9
+                ? t('chat.panel.remainingChars').replace('{n}', String(MAX_INPUT_LENGTH - input.length))
+                : listening
+                  ? t('chat.panel.voiceListeningNote').replace('{sec}', String(Math.round(VOICE_AUTO_SEND_MS / 1000)))
+                  : ''}
+            </span>
 
-          <VoiceInputButton
-            ref={voiceRef}
-            silenceMs={VOICE_AUTO_SEND_MS}
-            shortcutLabel={VOICE_SHORTCUT_LABEL}
-            disabled={loading && !confirm}
-            onSilence={() => { silenceRef.current = true }}
-            onStart={() => {
-              voiceBaseRef.current = input
-              spokenRef.current = null
-              silenceRef.current = false
-              setListening(true)
-              setVoiceError(null)
-            }}
-            onInterim={spoken => {
-              const base = voiceBaseRef.current
-              if (base == null) return
-              const next = appendSpokenText(base, spoken, MAX_INPUT_LENGTH)
-              spokenRef.current = next
-              setInput(next)
-            }}
-            onFinal={spoken => {
-              const base = voiceBaseRef.current
-              if (base != null) {
+            <VoiceInputButton
+              ref={voiceRef}
+              silenceMs={VOICE_AUTO_SEND_MS}
+              shortcutLabel={VOICE_SHORTCUT_LABEL}
+              disabled={loading && !confirm}
+              onSilence={() => { silenceRef.current = true }}
+              onStart={() => {
+                voiceBaseRef.current = input
+                spokenRef.current = null
+                silenceRef.current = false
+                setListening(true)
+                setVoiceError(null)
+              }}
+              onInterim={spoken => {
+                const base = voiceBaseRef.current
+                if (base == null) return
                 const next = appendSpokenText(base, spoken, MAX_INPUT_LENGTH)
                 spokenRef.current = next
                 setInput(next)
-              }
-              voiceBaseRef.current = null
-            }}
-            onEnd={() => {
-              voiceBaseRef.current = null
-              setListening(false)
-              const spokenToSend = silenceRef.current ? spokenRef.current : null
-              silenceRef.current = false
-              spokenRef.current = null
-              if (spokenToSend) void send(spokenToSend)
-            }}
-            onError={setVoiceError}
-          />
+              }}
+              onFinal={spoken => {
+                const base = voiceBaseRef.current
+                if (base != null) {
+                  const next = appendSpokenText(base, spoken, MAX_INPUT_LENGTH)
+                  spokenRef.current = next
+                  setInput(next)
+                }
+                voiceBaseRef.current = null
+              }}
+              onEnd={() => {
+                voiceBaseRef.current = null
+                setListening(false)
+                const spokenToSend = silenceRef.current ? spokenRef.current : null
+                silenceRef.current = false
+                spokenRef.current = null
+                if (spokenToSend) void send(spokenToSend)
+              }}
+              onError={setVoiceError}
+            />
 
-          <button
-            type="button"
-            onClick={() => void send(input)}
-            disabled={(loading && !confirm) || !input.trim()}
-            aria-label={t('chat.send')}
-            data-testid="chat-send"
-            className="shrink-0 rounded-(--radius-control) bg-action px-3.5 py-1.5 text-xs font-semibold text-action-fg transition hover:bg-action-hover disabled:opacity-40"
-          >
-            {t('chat.panel.sendLabel')}
-          </button>
+            <button
+              type="button"
+              onClick={() => void send(input)}
+              disabled={(loading && !confirm) || !input.trim()}
+              aria-label={t('chat.send')}
+              data-testid="chat-send"
+              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-(--radius-control) bg-action px-2.5 text-xs font-semibold text-action-fg transition duration-(--motion-fast) hover:bg-action-hover active:bg-action-pressed disabled:opacity-40"
+            >
+              <span>{t('chat.panel.sendLabel')}</span>
+              <ArrowUp className="h-3.5 w-3.5" aria-hidden />
+            </button>
+          </div>
         </div>
       </footer>
     </div>
@@ -1872,8 +2024,8 @@ export function AssistantChat() {
         <div
           role="dialog"
           aria-label={t('chat.dialog')}
-          className="fixed bottom-16 right-5 z-(--z-rail) flex h-[min(720px,calc(100dvh-5.25rem))] w-[min(420px,calc(100vw-2rem))] flex-col overflow-hidden rounded-3xl border border-border bg-surface"
-          style={{ boxShadow: 'var(--shadow-xl)' }}
+          className="fixed bottom-16 right-5 z-(--z-rail) flex h-[min(720px,calc(100dvh-5.25rem))] w-[min(420px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-border bg-surface"
+          style={{ boxShadow: 'var(--shadow-modal)' }}
         >
           {panelHeader(true)}
           {panelBody}
@@ -1923,10 +2075,10 @@ function Bubble({
   return (
     <div data-chat-role={role} className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
       <div
-        className={`max-w-[92%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed ${
+        className={`max-w-[94%] rounded-(--radius-panel) px-3.5 py-2.5 text-[13px] leading-relaxed shadow-(--shadow-card) ${
           isUser
-            ? 'rounded-br-md bg-action text-action-fg whitespace-pre-wrap [overflow-wrap:anywhere]'
-            : 'rounded-bl-md border border-border bg-surface text-fg'
+            ? 'rounded-br-sm bg-action text-action-fg whitespace-pre-wrap [overflow-wrap:anywhere]'
+            : 'rounded-bl-sm border border-border bg-surface text-fg'
         }`}
       >
         {localImages.length > 0 && (
@@ -1944,26 +2096,27 @@ function Bubble({
           <A2uiCard spec={ui} locked={uiLocked} lockedNote={uiNote} onSubmit={onUiSubmit} onCancel={onUiCancel} />
         )}
         {!isUser && links?.filter(link => isSafeInternalBotHref(link.href)).map(link => (
-          <a key={link.href} href={link.href} className="mt-2 block rounded-lg border border-border bg-canvas px-3 py-2 text-xs text-action hover:underline">
-            {link.title}
+          <a key={link.href} href={link.href} className="mt-2 flex items-center justify-between gap-2 rounded-(--radius-control) border border-border bg-canvas px-3 py-2 text-xs font-medium text-action transition hover:border-action/40 hover:bg-action-soft/40">
+            <span className="truncate">{link.title}</span>
+            <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden />
           </a>
         ))}
         {!isUser && (safeSources.length > 0 || (asOf && asOfTimezone) || truncated) && (
-          <div className="mt-2 border-t border-border pt-2 text-meta text-fg-muted">
+          <div className="mt-2.5 border-t border-border/70 pt-2 text-meta text-fg-muted">
             {visibleSources.length > 0 && (
               <div className="flex flex-wrap gap-1.5" aria-label={t('chat.sources.aria')}>
                 {visibleSources.map(source => (
                   <a
                     key={source.id}
                     href={source.href}
-                    className="max-w-full truncate rounded-full border border-border-focus/40 bg-canvas px-2 py-1 text-action transition hover:border-action hover:underline"
+                    className="max-w-full truncate rounded-(--radius-control) border border-action/25 bg-action-soft/40 px-2 py-0.5 font-medium text-action transition hover:border-action hover:bg-action-soft"
                     title={source.excerpt ?? source.title}
                   >
                     {source.id} · {source.title}
                   </a>
                 ))}
                 {hiddenSourceCount > 0 && (
-                  <span className="rounded-full border border-border px-2 py-1">
+                  <span className="rounded-(--radius-control) border border-border bg-surface-subtle px-2 py-0.5">
                     {t('chat.sources.more').replace('{n}', String(hiddenSourceCount))}
                   </span>
                 )}
@@ -1984,9 +2137,10 @@ function Bubble({
                 key={idx}
                 type="button"
                 onClick={() => onSuggest(s)}
-                className="rounded-full border border-border bg-canvas px-2.5 py-1 text-xs text-fg-secondary transition hover:border-border-focus hover:text-action"
+                className="inline-flex items-center gap-1 rounded-(--radius-control) border border-border bg-surface-subtle/60 px-2.5 py-1 text-xs font-medium text-fg-secondary transition duration-(--motion-fast) hover:border-action/40 hover:bg-action-soft/60 hover:text-action"
               >
-                {s}
+                <span>{s}</span>
+                <ArrowUpRight className="h-3 w-3 shrink-0 opacity-60" aria-hidden />
               </button>
             ))}
           </div>
@@ -2017,27 +2171,27 @@ function ProposalCard({
   const disabled = msg.proposalState !== 'pending'
   return (
     <div className="flex justify-start">
-      <div className="max-w-[92%] rounded-2xl rounded-bl-md border border-border-focus/30 bg-action-soft/50 px-3.5 py-2.5 text-[13px] leading-relaxed text-fg">
+      <div className="max-w-[94%] rounded-(--radius-panel) rounded-bl-sm border border-action/25 bg-surface px-3.5 py-2.5 text-[13px] leading-relaxed text-fg shadow-(--shadow-card)">
         {p.kind === 'proposal' ? (
           <>
-            <div className="font-medium">{p.target.name}</div>
-            <div className="mt-0.5 text-xs text-fg-secondary">
+            <div className="font-semibold text-fg">{p.target.name}</div>
+            <div className="mt-0.5 text-meta text-fg-secondary">
               {t('chat.proposal.target').replace('{group}', () => p.target.phaseName).replace('{owners}', () => p.target.ownersText)}
             </div>
-            <ul className="mt-1.5 space-y-0.5">
+            <ul className="mt-2 space-y-1">
               {p.changes.map(c => (
-                <li key={c.field}>
+                <li key={c.field} className="text-xs">
                   {c.label}: <span className="line-through opacity-60">{c.before}</span>
                   {' → '}<span className="font-semibold text-action">{c.after}</span>
                 </li>
               ))}
             </ul>
-            <div className="mt-2 flex gap-1.5">
+            <div className="mt-2.5 flex gap-1.5">
               <button
                 type="button"
                 onClick={() => onApply(msg.id, p)}
                 disabled={disabled}
-                className="inline-flex items-center gap-1 rounded-full bg-action px-3 py-1.5 text-xs font-medium text-action-fg transition hover:bg-action-hover disabled:opacity-50"
+                className="inline-flex h-7 items-center gap-1 rounded-(--radius-control) bg-action px-3 text-xs font-semibold text-action-fg transition hover:bg-action-hover disabled:opacity-50"
               >
                 {t('chat.proposal.apply')}
               </button>
@@ -2045,13 +2199,13 @@ function ProposalCard({
                 type="button"
                 onClick={() => onCancel(msg.id)}
                 disabled={disabled}
-                className="rounded-full border border-border bg-surface px-3 py-1.5 text-xs text-fg-secondary transition hover:border-border-focus disabled:opacity-50"
+                className="inline-flex h-7 items-center rounded-(--radius-control) border border-border bg-surface px-3 text-xs font-medium text-fg-secondary transition hover:border-border-input hover:bg-surface-hover disabled:opacity-50"
               >
                 {t('common.cancel')}
               </button>
             </div>
-            {msg.proposalState === 'applied' && <div className="mt-1.5 text-xs text-fg-muted">{t('chat.proposal.applied')}</div>}
-            {msg.proposalState === 'cancelled' && <div className="mt-1.5 text-xs text-fg-muted">{t('chat.proposal.cancelled')}</div>}
+            {msg.proposalState === 'applied' && <div className="mt-1.5 text-meta text-fg-muted">{t('chat.proposal.applied')}</div>}
+            {msg.proposalState === 'cancelled' && <div className="mt-1.5 text-meta text-fg-muted">{t('chat.proposal.cancelled')}</div>}
           </>
         ) : (
           <div className="flex flex-wrap gap-1.5">
@@ -2061,7 +2215,7 @@ function ProposalCard({
                 key={c.id}
                 onClick={() => onPick(msg, c)}
                 disabled={disabled}
-                className="rounded-full border border-border bg-surface px-3 py-1.5 text-xs text-fg-secondary transition hover:border-border-focus hover:text-action disabled:opacity-50"
+                className="rounded-(--radius-control) border border-border bg-canvas px-2.5 py-1.5 text-xs font-medium text-fg-secondary transition hover:border-action/40 hover:bg-action-soft/40 hover:text-action disabled:opacity-50"
               >
                 {c.name} <span className="opacity-60">({c.phaseName})</span>
               </button>
@@ -2076,18 +2230,18 @@ function ProposalCard({
 function TypingBubble({ message, elapsed }: { message?: string | null; elapsed?: string }) {
   return (
     <div className="flex justify-start">
-      <div className="rounded-2xl rounded-bl-md border border-border bg-surface px-4 py-3">
+      <div className="rounded-(--radius-panel) rounded-bl-sm border border-border bg-surface px-3.5 py-2.5 shadow-(--shadow-card)">
         <div className="flex items-center gap-1">
           {[0, 1, 2].map(i => (
             <span
               key={i}
-              className="h-1.5 w-1.5 animate-bounce rounded-full bg-fg-muted"
+              className="h-1.5 w-1.5 animate-bounce rounded-full bg-action/70"
               style={{ animationDelay: `${i * 0.15}s` }}
             />
           ))}
         </div>
         {(message || elapsed) && (
-          <div className="mt-1.5 max-w-64 text-meta text-fg-muted">
+          <div className="mt-1.5 max-w-64 text-meta tabular-nums text-fg-muted">
             {message}{elapsed ? ` · ${elapsed}` : ''}
           </div>
         )}

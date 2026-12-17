@@ -1,5 +1,5 @@
 /**
- * run_code 도구 실행기 — 격리 샌드박스(iframe+Worker)와 D-Flow screen-ops 를 연결한다.
+ * run_code 도구 실행기 — 격리 샌드박스(iframe+Worker)와 D-Flow screen-ops 및 포털 통합 조회기를 연결한다.
  * - fillField 는 예약했다가 실행 완료 또는 press 직전에 일괄 적용하고, 되돌리기(undo) 스택을 쌓는다.
  * - confirm 성격의 단추(저장·삭제·등록 등)는 autoRun 이 꺼져 있고 처음 누르는 작업이면 확인 카드로 사용자 승인을 받는다.
  */
@@ -20,6 +20,7 @@ const ROWS_MAX = 50_000
 
 const FUNCTIONS = [
   'open',
+  'openProject',
   'state',
   'rows',
   'setFilter',
@@ -29,12 +30,16 @@ const FUNCTIONS = [
   'fillField',
   'buttons',
   'press',
+  'portal',
+  'searchMinutes',
+  'readMinute',
   'queryData',
   'wbsCommand',
 ] as const
 
 const CALL_LIMITS: Readonly<Record<string, number>> = {
-  open: 2,
+  open: 3,
+  openProject: 3,
   state: 20,
   rows: 20,
   setFilter: 15,
@@ -44,6 +49,9 @@ const CALL_LIMITS: Readonly<Record<string, number>> = {
   fillField: 500,
   buttons: 20,
   press: 10,
+  portal: 10,
+  searchMinutes: 6,
+  readMinute: 6,
   queryData: 4,
   wbsCommand: 5,
 }
@@ -57,7 +65,10 @@ export interface ConfirmRequest {
 export interface CodeRunnerDeps {
   getPathname: () => string
   getScreenTitle: () => string
+  getCurrentMinuteId?: () => string | null
   openMenu: (idOrName: string) => Promise<{ ok: boolean; title?: string; error?: string; screen?: string | null }>
+  openProject?: (projectIdOrName: string, section?: string) => Promise<{ ok: boolean; title?: string; error?: string; screen?: string | null }>
+  portalQuery?: (action: string, params: Record<string, unknown>) => Promise<unknown>
   queryData: (question: string) => Promise<string>
   wbsCommand: (command: string) => Promise<{ ok: boolean; message: string; changes?: ScreenChange[] }>
   askConfirm: (req: ConfirmRequest) => Promise<boolean>
@@ -137,6 +148,18 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
           return describeCurrentScreen(deps.getPathname(), deps.getScreenTitle())
         }
 
+        case 'openProject': {
+          const target = typeof args[0] === 'string' ? args[0].trim() : ''
+          const section = typeof args[1] === 'string' ? args[1].trim() : undefined
+          if (!target) throw new Error('열 프로젝트 이름이나 ID 를 적으세요.')
+          if (!deps.openProject) throw new Error('프로젝트 이동을 지원하지 않는 환경입니다.')
+          const res = await deps.openProject(target, section)
+          if (!res.ok) throw new Error(res.error ?? '프로젝트를 열지 못했습니다.')
+          screenChanged = true
+          doneNotes.push(`${res.title ?? target} 열기`)
+          return describeCurrentScreen(deps.getPathname(), deps.getScreenTitle())
+        }
+
         case 'state':
           return describeCurrentScreen(deps.getPathname(), deps.getScreenTitle())
 
@@ -190,7 +213,6 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
           if (!res.ok) throw new Error(res.message)
           screenChanged = true
           doneNotes.push('입력 폼 열기')
-          // 모달이 마운트될 한 프레임 대기
           await new Promise(r => setTimeout(r, 40))
           return { ok: true, message: res.message, state: describeCurrentScreen(deps.getPathname(), deps.getScreenTitle()) }
         }
@@ -214,7 +236,6 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
           const why = typeof opts.why === 'string' ? opts.why.trim().slice(0, 200) : ''
           if (!idOrLabel) throw new Error('누를 단추 이름이나 id 를 적으세요.')
 
-          // 예약된 값 입력을 누르기 전에 먼저 반영한다.
           const flushed = await flushPendingFills()
           if (!flushed.ok) throw new Error(flushed.error)
           await new Promise(r => setTimeout(r, 40))
@@ -258,6 +279,33 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
           }
         }
 
+        case 'portal': {
+          const action = typeof args[0] === 'string' ? args[0].trim() : ''
+          const params = args[1] && typeof args[1] === 'object' && !Array.isArray(args[1])
+            ? (args[1] as Record<string, unknown>)
+            : {}
+          if (!action) throw new Error('portal(action, params?) 형식으로 호출하세요.')
+          if (!deps.portalQuery) throw new Error('포털 통합 조회 브리지가 연결되어 있지 않습니다.')
+          return await deps.portalQuery(action, params)
+        }
+
+        case 'searchMinutes': {
+          const query = typeof args[0] === 'string' ? args[0].trim() : ''
+          const filters = args[1] && typeof args[1] === 'object' && !Array.isArray(args[1])
+            ? (args[1] as Record<string, unknown>)
+            : {}
+          if (!deps.portalQuery) throw new Error('회의록 검색 브리지가 연결되어 있지 않습니다.')
+          return await deps.portalQuery('minutes_search', { ...filters, ...(query ? { query } : {}) })
+        }
+
+        case 'readMinute': {
+          const explicit = typeof args[0] === 'string' && args[0].trim() ? args[0].trim() : null
+          const minuteId = explicit ?? deps.getCurrentMinuteId?.() ?? null
+          if (!minuteId) throw new Error('읽을 회의록 ID 를 적거나 회의록 상세 화면에서 호출하세요.')
+          if (!deps.portalQuery) throw new Error('회의록 상세 조회 브리지가 연결되어 있지 않습니다.')
+          return await deps.portalQuery('minute_detail', { minuteId })
+        }
+
         case 'queryData': {
           const q = typeof args[0] === 'string' ? args[0].trim() : ''
           if (!q) throw new Error('조회할 질문 문장을 적으세요.')
@@ -290,7 +338,6 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
     }
   }
 
-  // 코드가 정상 종료된 뒤 남은 예약 fillField 를 일괄 반영한다.
   const flushed = await flushPendingFills()
   if (!flushed.ok) {
     if (allChanges.length > 0) deps.onChanges(allChanges)

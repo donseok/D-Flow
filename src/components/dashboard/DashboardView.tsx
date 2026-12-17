@@ -28,6 +28,8 @@ import { IssueTrendCard } from './IssueTrendCard'
 import { IssueQueueCard } from './IssueQueueCard'
 import styles from './dashboard.module.css'
 import type { IssueStatusDef, MeetingCategoryDef, SeverityDef } from '@/lib/settings/vocab'
+import { ScreenOpsBridge } from '@/components/chat/ScreenOpsBridge'
+import { dashboardSnapshot } from '@/lib/screen-ops/snapshots'
 
 /** 경영진·관리자 대시보드 — 읽기 순서(2026-08-28 재배치): 어디까지 왔나(요약·마일스톤·S-Curve·팀별)
  *  → 앞으로 뭐가 있나(회의) → 이슈가 어떤 상태인가(현황·추이) → 맨 아래 조치 큐(WBS 큐·이슈 큐, 사용자 요청).
@@ -137,7 +139,7 @@ export async function DashboardView({
       opts: { subActTeamOrder: teamOrderMap(activeCodes(teams)) },
     })
     // 계획이 0 이면 편차는 null — SPI 카드가 SPI 와 같은 '—' 로 보인다(BUG-34)
-    return { variance: varianceOrNull(actual, planned), trend }
+    return { actual, planned, variance: varianceOrNull(actual, planned), trend }
   })() : null
   // 마일스톤 = WBS 리프 + 마일스톤 일자를 체크한 공지(0091). 공지도 타임라인의 시계(today = base_date 우선)를
   // 쓴다 — 한 카드에서 오늘 선과 D-day 가 두 시계로 갈리지 않게. 경영진 요약의 '다음 마일스톤' 타일은 WBS 만(현행 유지).
@@ -150,9 +152,22 @@ export async function DashboardView({
   // 사유는 사전 문구 — 로더의 ERR_* 상수는 로그용이라 화면에 그대로 싣지 않는다.
   const issuesError = <LoadErrorNotice message={tr('common.loadFailed.issues')} />
 
+  const openIssueCount = modules.issues && issues ? issues.filter((i) => i.status !== 'resolved').length : null
+
   return (
     // 카드 격자의 열 수는 이 상자의 폭을 따른다(dashboard.module.css — 2026-12-17 반응형 점검: 레일이 붙어 본문이 좁아져도 두 열이 눌리지 않게)
     <div className={`${styles.board} space-y-5`}>
+      <ScreenOpsBridge {...dashboardSnapshot({
+        projectId,
+        projectName,
+        today,
+        actualPct: wbs?.actual ?? null,
+        plannedPct: wbs?.planned ?? null,
+        variance: wbs?.variance ?? null,
+        spi: wbs?.trend.currentSpi ?? null,
+        milestones: milestones.map((m) => ({ id: m.id, label: m.name, date: m.date, status: m.status })),
+        openIssueCount,
+      })} />
       {/* 게시중 공지 1건 — WBS 없이도 보인다(경영진 요약에서 분리). */}
       {modules.announcements && (announcements === null
         ? <LoadErrorNotice message={tr('common.loadFailed.announcements')} />

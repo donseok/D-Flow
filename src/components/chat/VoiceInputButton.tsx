@@ -59,13 +59,13 @@ export const VoiceInputButton = forwardRef<VoiceInputButtonHandle, VoiceInputBut
       data-listening={listening || undefined}
       data-testid="chat-voice"
       onClick={toggle}
-      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-(--radius-control) transition disabled:opacity-40 ${
+      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-(--radius-control) transition disabled:opacity-40 ${
         listening
           ? 'animate-pulse bg-danger text-danger-fg'
           : 'text-fg-secondary hover:bg-surface-hover hover:text-fg'
       }`}
     >
-      <Mic className="h-4 w-4" aria-hidden />
+      <Mic className="h-3.5 w-3.5" aria-hidden />
     </button>
   )
 })

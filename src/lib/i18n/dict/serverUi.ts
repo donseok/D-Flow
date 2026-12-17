@@ -717,6 +717,8 @@ export const serverUiKo = {
   'srv.api.chatAgent.timeout': 'AI 서버의 응답이 늦습니다. 다시 시도해 주세요.',
   'srv.api.chatAgent.emptyReply': 'AI 가 답을 주지 않았습니다. 다시 시도해 주세요.',
   'srv.api.chatAgent.toolResultTooLong': '도구 결과가 너무 깁니다.',
+  'srv.api.chatAgent.portalUnknownAction': '지원하지 않는 포털 조회 요청입니다.',
+  'srv.api.chatAgent.portalQueryFailed': '포털 데이터를 조회하지 못했습니다.',
   'srv.api.chatFeedback.invalidScore': '만족도는 1~5 사이여야 합니다.',
   'srv.api.chatFeedback.invalidSource': '만족도 경로가 올바르지 않습니다.',
   'srv.api.chatFeedback.invalidTurnId': 'turnId 가 올바르지 않습니다.',

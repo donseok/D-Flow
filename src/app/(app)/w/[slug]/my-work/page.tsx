@@ -11,6 +11,8 @@ import { StatusMessage } from '@/components/ui/StatusMessage'
 import { buttonClass } from '@/components/ui/buttonStyles'
 import { t } from '@/lib/i18n/dict'
 import { koTranslate } from '@/lib/i18n/translate'
+import { ScreenOpsBridge } from '@/components/chat/ScreenOpsBridge'
+import { myWorkSnapshot } from '@/lib/screen-ops/snapshots'
 
 /** 탭 제목 — 사전에서 꺼낸다('내 업무') */
 export async function generateMetadata() { return { title: t('nav.myWork') } } // 레이아웃 템플릿이 ' · {워크스페이스} | {제품}' 을 붙인다(V6)
@@ -87,6 +89,11 @@ export default async function MyWorkPage({
         </div>
       }
     >
+      <ScreenOpsBridge {...myWorkSnapshot({
+        tab,
+        reviewCount,
+        rows: res?.ok ? res.rows : [],
+      })} />
       {tab === 'inbox' ? (
         <MyWorkInboxView />
       ) : res?.ok ? (

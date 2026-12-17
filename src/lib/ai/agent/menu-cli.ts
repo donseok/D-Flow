@@ -1,5 +1,6 @@
 /**
- * menu_cli 도구 실행기 — 셸이 이미 권한·모듈을 적용해 내려준 NavGroup 목록과 매뉴얼 검색 API 만 사용한다.
+ * menu_cli 도구 실행기 — 셸이 이미 권한·모듈을 적용해 내려준 NavGroup 목록,
+ * 접근 가능한 프로젝트 목록, 공통 전역 화면, 매뉴얼 검색 API 를 사용한다.
  */
 import type { NavGroup } from '@/lib/nav/registry'
 import type { DictKey } from '@/lib/i18n/dict'
@@ -13,22 +14,106 @@ export interface MenuEntry {
   group: string
 }
 
+export interface PortalProjectRef {
+  id: string
+  name: string
+}
+
 export interface MenuCliDeps {
   groups: readonly NavGroup[]
+  projects?: readonly PortalProjectRef[]
   t: (key: DictKey) => string
   openPage: (entry: MenuEntry) => Promise<{ ok: boolean; error?: string; screen?: string | null }>
   searchHelp: (query: string) => Promise<ManualHit[]>
 }
 
-export function flattenMenuEntries(groups: readonly NavGroup[], t: (key: DictKey) => string): MenuEntry[] {
-  return groups.flatMap(g =>
-    g.items.map(item => ({
-      id: item.id,
-      title: typeof item.label === 'string' ? item.label : t(item.label.key),
-      href: item.href,
-      group: g.group,
-    })),
-  )
+const PROJECT_SECTIONS: Readonly<Record<string, string>> = {
+  dashboard: 'dashboard',
+  대시보드: 'dashboard',
+  개요: 'dashboard',
+  wbs: 'wbs',
+  간트: 'wbs',
+  작업: 'wbs',
+  작업계획: 'wbs',
+  일정: 'wbs',
+  kanban: 'kanban',
+  칸반: 'kanban',
+  issues: 'issues',
+  이슈: 'issues',
+  weekly: 'weekly',
+  주간: 'weekly',
+  주간보고: 'weekly',
+  meetings: 'meetings',
+  회의: 'meetings',
+  wiki: 'wiki',
+  위키: 'wiki',
+  announcements: 'announcements',
+  공지: 'announcements',
+  공지사항: 'announcements',
+  attendance: 'attendance',
+  근태: 'attendance',
+  members: 'members',
+  멤버: 'members',
+  명단: 'members',
+  팀원: 'members',
+  agents: 'agents',
+  에이전트: 'agents',
+  office: 'agents/office',
+  오피스: 'agents/office',
+  import: 'import',
+  가져오기: 'import',
+  settings: 'settings',
+  설정: 'settings',
+}
+
+export function resolveProjectSection(section?: string): string {
+  if (!section) return 'dashboard'
+  const key = section.trim().toLowerCase().replace(/\s+/g, '')
+  return PROJECT_SECTIONS[key] ?? 'dashboard'
+}
+
+export function flattenMenuEntries(
+  groups: readonly NavGroup[],
+  t: (key: DictKey) => string,
+  projects?: readonly PortalProjectRef[],
+): MenuEntry[] {
+  const seen = new Set<string>()
+  const out: MenuEntry[] = []
+  const push = (entry: MenuEntry) => {
+    const key = `${entry.id}|${entry.href}`
+    if (seen.has(key)) return
+    seen.add(key)
+    out.push(entry)
+  }
+
+  for (const g of groups) {
+    for (const item of g.items) {
+      push({
+        id: item.id,
+        title: typeof item.label === 'string' ? item.label : t(item.label.key),
+        href: item.href,
+        group: g.group,
+      })
+    }
+  }
+
+  for (const p of projects ?? []) {
+    push({
+      id: `proj.${p.id}`,
+      title: `프로젝트: ${p.name}`,
+      href: `/p/${p.id}/dashboard`,
+      group: 'projects',
+    })
+  }
+
+  if (!out.some(e => e.href === '/account')) {
+    push({ id: 'global.account', title: '내 계정', href: '/account', group: 'global' })
+  }
+  if (!out.some(e => e.href === '/help')) {
+    push({ id: 'global.help', title: '도움말', href: '/help', group: 'global' })
+  }
+
+  return out
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, '')
@@ -41,9 +126,19 @@ export function findMenuEntries(entries: readonly MenuEntry[], query: string): M
   )
 }
 
+export function findProjectRef(projects: readonly PortalProjectRef[], query: string): PortalProjectRef | null {
+  const q = norm(query)
+  if (!q) return null
+  return (
+    projects.find(p => p.id === query.trim() || norm(p.name) === q)
+    ?? projects.find(p => norm(p.name).includes(q))
+    ?? null
+  )
+}
+
 export async function runMenuCli(rawCommand: string, deps: MenuCliDeps): Promise<ToolOutcome> {
   const cmd = rawCommand.trim()
-  const entries = flattenMenuEntries(deps.groups, deps.t)
+  const entries = flattenMenuEntries(deps.groups, deps.t, deps.projects)
 
   if (/^menu\s+list\b/i.test(cmd)) {
     const filter = cmd.replace(/^menu\s+list\s*/i, '').trim()

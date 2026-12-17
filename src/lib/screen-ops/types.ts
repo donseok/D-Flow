@@ -72,7 +72,7 @@ export interface ScreenStateDesc {
   title: string
   path: string
   view?: string
-  stats?: Record<string, string | number>
+  stats?: Record<string, string | number | boolean | null>
   filters: readonly ScreenFilterDesc[]
   tables: readonly ScreenTableDesc[]
   forms: readonly ScreenFormDesc[]
@@ -90,7 +90,7 @@ export interface ScreenAdapter {
   screenId: string
   title: string
   getView?: () => string | undefined
-  getStats?: () => Record<string, string | number> | undefined
+  getStats?: () => Record<string, string | number | boolean | null> | undefined
   getFilters?: () => readonly ScreenFilterDesc[]
   setFilter?: (patch: Record<string, unknown>) => ScreenActionResult | Promise<ScreenActionResult>
   resetFilters?: () => ScreenActionResult | Promise<ScreenActionResult>

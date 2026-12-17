@@ -27,6 +27,7 @@ import { StageLabelsProvider } from '@/components/wbs/StageLabelsProvider'
 import { ProgressLensOverlay } from '@/components/wbs/WbsProgressLens'
 import { useProgressLens } from '@/components/wbs/useProgressLens'
 import { useRightRailOptional } from '@/components/app/RightRail'
+import { agentHubScreenAdapter, useScreenOps } from '@/lib/screen-ops'
 import { trapTab } from '@/components/app/focusTrap'
 import type { StageLabels } from '@/lib/settings/defs/project'
 import { RosterLoadError } from '@/components/members/RosterLoadError'
@@ -100,6 +101,42 @@ export function AgentHubView({ initial, wbs, me = null, timeZone, showTimeZone =
   const [nowMs, setNowMs] = useState(() => Date.parse(initial.fetchedAt))
   // 이름 클릭으로 연 상세 패널 대상 — WBS 항목 id.
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const agentHubAdapter = useMemo(
+    () => agentHubScreenAdapter({
+      filter,
+      setFilter: v => setFilter(v as HubFilter),
+      filterOptions: [
+        { value: 'all', label: 'all' },
+        { value: 'mine', label: 'mine' },
+        { value: 'delegated', label: 'delegated' },
+        { value: 'working', label: 'working' },
+        { value: 'waiting', label: 'waiting' },
+      ],
+      counters: hub.counters,
+      rows: hub.rows.map(r => ({
+        itemId: r.itemId,
+        code: r.code,
+        name: r.name,
+        delegated: r.delegated,
+        stage: r.stage,
+        status: r.order?.state ?? (r.done ? 'done' : 'idle'),
+        agent: r.order?.agent ?? null,
+        done: r.done,
+      })),
+      approvals: hub.queue.map(a => ({
+        orderId: a.orderId,
+        itemId: a.itemId,
+        code: a.code,
+        name: a.name,
+        agent: a.agent,
+        summary: a.summary,
+        canApprove: a.canApprove,
+      })),
+      openDetail: id => setSelectedId(id),
+    }),
+    [filter, hub.counters, hub.rows, hub.queue],
+  )
+  useScreenOps(agentHubAdapter)
   // 표·승인 큐에서 현재 편집 중인 행·활동(프롬프트·사유·위임 변경) — 타 접속자에게 행 단위 편집자 배지로 전파한다.
   const [tableActivity, setTableActivity] = useState<{ itemId: string; activity: HubActivityKind } | null>(null)
   const [queueActivity, setQueueActivity] = useState<{ itemId: string; activity: HubActivityKind } | null>(null)

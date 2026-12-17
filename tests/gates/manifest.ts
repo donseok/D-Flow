@@ -351,6 +351,7 @@ const MINUTES_EXT = 'tests/minutes/external-api.test.ts'
 
 export const ROUTE_GATES: Readonly<Record<string, GateEntry>> = {
   [`${R('brand/[workspaceId]/[slot]')}#GET`]: nul('session', '로그인·워크스페이스 소속 확인 뒤 현재 로고만 RLS 읽기'),
+  [`${R('chat/agent/portal')}#POST`]: sess('chatbot', 'tests/api/chat-portal-route.test.ts', '로그인 — 프로젝트 또는 요청의 workspaceId 로 chatbot 관문 뒤 포털 도메인별 모듈·RLS 읽기'),
   [`${R('chat/agent/step')}#POST`]: sess('chatbot', 'tests/api/chat-agent-route.test.ts', '로그인 — 프로젝트 또는 요청의 workspaceId 로 chatbot 관문(D26, 과제 34)'),
   [`${R('chat/command')}#POST`]: sess('chatbot', 'tests/api/chat-command-gate.test.ts', '로그인 — 프로젝트 화면 전용(프로젝트 없으면 안내문). 함께 실은 workspaceId 는 그 프로젝트의 것이어야(과제 34)'),
   [`${R('chat/context')}#GET`]: sess('chatbot', LEGACY_CHAT, '로그인 — 프로젝트면 그 프로젝트(함께 실은 workspaceId 는 그 프로젝트의 것이어야), 아니면 요청의 workspaceId(소속 확인 — 플랫폼 관리자는 실재 확인), 둘 다 없으면 400(D26, 과제 34). ?probe=1 은 관문만(P12)'),

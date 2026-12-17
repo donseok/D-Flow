@@ -26,6 +26,8 @@ import { PortalSummary } from '@/components/portal/PortalSummary'
 import { WidgetSlotView, safe, type HomeTab, type QuickLink, type WidgetCtx, type WidgetData } from '@/components/portal/PortalWidgets'
 import { HomeGrid } from '@/components/portal/HomeGrid'
 import { HomeEditButton } from '@/components/portal/HomeEditButton'
+import { ScreenOpsBridge } from '@/components/chat/ScreenOpsBridge'
+import { workspaceHomeSnapshot } from '@/lib/screen-ops/snapshots'
 
 /** 탭 제목 — 사전에서 꺼낸다('홈') */
 export async function generateMetadata() { return { title: t('nav.home') } }   // 레이아웃 템플릿이 ' · {워크스페이스} | {제품}' 을 붙인다(V6)
@@ -126,6 +128,16 @@ export default async function WorkspaceHome({ params, searchParams }: { params: 
   const settingsAction = wsAdmin ? { label: t('pages.home.toSettings'), href: `${wsHref(ws.slug, 'settings')}#workspace-menu` } : undefined
   return (
     <PageFrame width="portal" header={<PageHeader title={t('portalUi.overview.title')} meta={meta} primaryAction={<HomeEditButton canEdit={prefs !== null} />} />}>
+      <ScreenOpsBridge {...workspaceHomeSnapshot({
+        workspaceName: ws.name,
+        workspaceSlug: ws.slug,
+        tab,
+        mine: summary.mine.ok ? summary.mine.count : null,
+        review: summary.review.ok ? summary.review.count : null,
+        dueToday: summary.dueToday.ok ? summary.dueToday.count : null,
+        overdue: summary.overdue.ok ? summary.overdue.count : null,
+        activeWidgets: home.slots.filter((s) => s.state === 'show').map((s) => s.id),
+      })} />
       {!cfg.ok && <div className="mb-4"><StatusMessage kind="partial_error" compact title={t('pages.home.widgetConfigFailed')} action={settingsAction} /></div>}
       {prefs === null && <div className="mb-4"><StatusMessage kind="partial_error" compact title={t('pages.home.prefsFailed')} detail={t('pages.home.prefsFailedDetail')} /></div>}
       {mods.ok && mods.partial && <div className="mb-4"><StatusMessage kind="partial_error" compact title={t('pages.home.modulesPartial')} /></div>}

@@ -18,6 +18,8 @@ import { viewTimezone } from '@/lib/calendar/viewZone'
 import { ConfigLoadError } from '@/components/settings/ConfigLoadError'
 import { requireModulePage } from '@/lib/modules/pageGate'
 import { wsHref } from '@/lib/workspace/paths'
+import { ScreenOpsBridge } from '@/components/chat/ScreenOpsBridge'
+import { portfolioSnapshot } from '@/lib/screen-ops/snapshots'
 
 export const dynamic = 'force-dynamic' // 워크스페이스 비교 화면은 항상 최신이어야 한다
 /** 탭 제목 — 사전에서 꺼낸다('포트폴리오') */
@@ -53,6 +55,27 @@ export default async function PortfolioPage({ params }: { params: Promise<{ slug
     <PageFrame header={<PageHeader title={t('nav.portfolio')} />}>
       {/* 본문이 제 폭을 안다(portfolio.module.css) — 지표 카드의 열 수가 뷰포트가 아니라 이 폭을 따른다(2026-12-17 반응형 점검) */}
       <div className={`${styles.body} space-y-6 pb-6`}>
+        <ScreenOpsBridge {...portfolioSnapshot({
+          today: realToday,
+          totals: model.totals,
+          rows: model.rows.map((r) => ({
+            projectId: r.projectId,
+            name: r.name,
+            lifecycle: r.lifecycle,
+            actualPct: r.exec?.progress.actual ?? null,
+            plannedPct: r.exec?.progress.planned ?? null,
+            spi: r.spi,
+            riskCount: r.riskCount,
+          })),
+          milestones: model.milestones.map((m) => ({
+            id: m.id,
+            projectId: m.projectId,
+            projectName: m.projectName,
+            label: m.name,
+            date: m.date,
+            status: m.status,
+          })),
+        })} />
         {listDegraded && (
           <div className="rounded-xl border border-danger/40 bg-danger-weak px-4 py-3 text-xs font-medium text-danger">
             {t('pf.listDegraded')}

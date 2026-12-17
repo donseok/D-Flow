@@ -30,6 +30,7 @@ import { SheetCell, type BatchChip, type CellStatus } from './SheetCell'
 import { ConflictResolver } from '@/components/ui/ConflictResolver'
 import { editSessionStore, type EditStatus } from '@/lib/sync/editSession'
 import { useBotPageContext } from '@/components/chat/BotPageContextProvider'
+import { useScreenOps, weeklyScreenAdapter } from '@/lib/screen-ops'
 import {
   buildWeeklyRewriteSelection, prepareApplicableWeeklyRewriteEdits, type WeeklyRewriteTarget,
 } from '@/lib/domain/weeklyRewrite'
@@ -98,6 +99,27 @@ export function WeeklySheetView({
   const { toast } = useToast()
   const { t } = useLocale()
   const [rows, setRows] = useState<WeeklySheetRow[]>(() => normalizeRows(initialRows))
+  const weeklyAdapter = useMemo(
+    () => weeklyScreenAdapter({
+      weekStart,
+      weekLabel,
+      weekTitle,
+      prevWeek,
+      nextWeek,
+      hasReport: !!report,
+      columns: COLS,
+      rows: rows.map(r => {
+        const out: Record<string, unknown> = { id: r.id, area: rowLabel(r, areas) }
+        for (const k of cellKeys) {
+          out[k] = (r as unknown as Record<string, unknown>)[weeklyField(k)] ?? ''
+        }
+        return out
+      }),
+      goWeek: w => router.push(`/p/${projectId}/weekly?week=${encodeURIComponent(w)}`),
+    }),
+    [weekStart, weekLabel, weekTitle, prevWeek, nextWeek, report, COLS, rows, areas, cellKeys, router, projectId],
+  )
+  useScreenOps(weeklyAdapter)
   const fieldScope = useCustomFieldScope()
   const customDefs = useMemo(() => fieldScope?.defs ?? [], [fieldScope?.defs])
   const customListDefs = useMemo(

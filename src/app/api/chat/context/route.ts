@@ -4,6 +4,7 @@ import { visibleChapters } from '@/lib/manual/chapters'
 import { normalizeQuery, searchManual } from '@/lib/manual/search'
 import { listChatModels } from '@/lib/ai/llm-override'
 import { aiAvailable } from '@/lib/modules/aiAvailable'
+import { moduleSetFor } from '@/lib/modules/gate'
 import { NextRequest, NextResponse } from 'next/server'
 import { getSession } from '@/lib/auth'
 import { legacyChatProjectGate } from '@/lib/ai/legacyChatGate'
@@ -38,14 +39,16 @@ export async function GET(req: NextRequest) {
     const aiScope = projectId
       ? (mod.workspaceId ? { workspaceId: mod.workspaceId, projectId } : { projectId })
       : (mod.workspaceId ? { workspaceId: mod.workspaceId } : null)
-    const [ctx, models, canUseAi] = await Promise.all([
+    const [ctx, models, canUseAi, wsModules] = await Promise.all([
       buildBotContext(projectId, mod.workspaceId),
       listChatModels(),
       aiScope ? aiAvailable(aiScope, { module: 'chatbot' }) : Promise.resolve(false),
+      mod.workspaceId ? moduleSetFor({ workspaceId: mod.workspaceId }).catch(() => new Set<string>()) : Promise.resolve(new Set<string>()),
     ])
     return NextResponse.json({
       ...ctx,
       models,
+      minutesEnabled: wsModules.has('minutes'),
       agent: {
         enabled: canUseAi,
         thinkingSelectable: true,

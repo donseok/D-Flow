@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { KeyRound, Mail, User as UserIcon } from 'lucide-react'
 import { PageFrame } from '@/components/app/PageFrame'
 import { PageHeader } from '@/components/app/PageHeader'
@@ -11,6 +11,7 @@ import { NotifPrefsSection } from './NotifPrefsSection'
 import { ChangePasswordModal } from '@/components/account/ChangePasswordModal'
 import { MyTokensSection } from '@/components/account/MyTokensSection'
 import { useLocale } from '@/components/providers/LocaleProvider'
+import { accountScreenAdapter, useScreenOps } from '@/lib/screen-ops'
 
 /**
  * 내 계정 — 결정 D. 구획: 프로필 정보 · 비밀번호 변경 · 알림 유형 토글(SPU1, 개정 §4.10) · PAT 발급/관리.
@@ -34,6 +35,17 @@ export function AccountView({ email, displayName, projects, currentWorkspace = n
 }) {
   const [pwOpen, setPwOpen] = useState(false)
   const { t } = useLocale()
+  const accountAdapter = useMemo(
+    () => accountScreenAdapter({
+      displayName,
+      email,
+      workspaceName: currentWorkspace?.name ?? null,
+      projectCount: projects.length,
+      openPasswordModal: () => setPwOpen(true),
+    }),
+    [displayName, email, currentWorkspace?.name, projects.length],
+  )
+  useScreenOps(accountAdapter)
 
   return (
     <PageFrame header={<PageHeader title={t('account.title')} />}>

@@ -2,7 +2,7 @@
 
 // 팀 기준정보 관리 테이블 — AccountsManager 와 동일한 카드·버튼·칩 컨벤션.
 // 삭제 버튼은 의도적으로 없다: 비활성화가 삭제(데이터 보존, 사용자 결정 2026-07-24).
-import { useState, useTransition } from 'react'
+import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowDown, ArrowUp, Eye, EyeOff, Merge, Power, Users } from 'lucide-react'
 import { addTeam, changeTeamCode, mergeTeams, previewTeamMerge, updateTeam } from '@/app/actions/teams'
@@ -14,6 +14,7 @@ import { TeamAddForm, EMPTY_TEAM_DRAFT, type TeamDraft } from '@/components/sett
 import { TeamColorPicker } from '@/components/settings/TeamColorPicker'
 import { TeamCodeCell } from '@/components/settings/TeamCodeCell'
 import { TeamMergeDialog } from '@/components/settings/TeamMergeDialog'
+import { teamsScreenAdapter, useScreenOps } from '@/lib/screen-ops'
 
 export interface AdminTeamRow {
   id: string
@@ -38,6 +39,11 @@ export function TeamsManager({ teams, workspaceId }: {
   const [pending, startTransition] = useTransition()
   // 합치기 모달의 원본 팀 — 한 번에 한 팀만
   const [merging, setMerging] = useState<AdminTeamRow | null>(null)
+  const teamsAdapter = useMemo(
+    () => teamsScreenAdapter({ rows: teams.map(t => ({ id: t.id, code: t.code, name: t.name, active: t.active })) }),
+    [teams],
+  )
+  useScreenOps(teamsAdapter)
 
   function run(fn: () => Promise<{ ok: boolean; error?: string }>) {
     setError(null)

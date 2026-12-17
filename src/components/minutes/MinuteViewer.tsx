@@ -46,6 +46,7 @@ import { MinuteBodyEditModal } from './MinuteBodyEditModal'
 import { MinuteShareModal } from './MinuteShareModal'
 import { useOpenMeetingAssistant } from '@/components/chat/MeetingAssistant'
 import { MinuteChatPanel } from './MinuteChatPanel'
+import { minuteDetailScreenAdapter, useScreenOps } from '@/lib/screen-ops'
 import { MinuteInsightCard } from './MinuteInsightCard'
 import { MinuteToc } from './MinuteToc'
 import { useMinuteTocSpy } from './useMinuteTocSpy'
@@ -168,7 +169,10 @@ export function MinuteViewer({
   const [confirmOpen, setConfirmOpen] = useState(false)
   const fs = useMinuteFontSize({ initial: initialFontSize })
   const bodyFile = historicalVersion ? null : files.find(f => f.role === 'body') ?? null
-  const attachments = historicalVersion ? [] : files.filter(f => f.role === 'attachment')
+  const attachments = useMemo(
+    () => (historicalVersion ? [] : files.filter(f => f.role === 'attachment')),
+    [historicalVersion, files],
+  )
   // breadcrumb 세그먼트 — 루트가 팀 코드면 접는다. 바로 왼쪽 배지가 이미 같은 글자를
   // 보여주고 있어 'MES [MES › 생산계획]' 이 되고, 한 행에 넣으면 그 폭이 제목을 밀어낸다.
   // 팀 루트에 바로 꽂힌 회의록(경로 1칸)은 접으면 남는 게 없으므로 그대로 둔다.
@@ -359,6 +363,23 @@ export function MinuteViewer({
     () => visibleInsights(annotations.insights, blocks, bodyHash),
     [annotations.insights, blocks, bodyHash],
   )
+  const minuteDetailAdapter = useMemo(
+    () => minuteDetailScreenAdapter({
+      minuteId: minute.id,
+      title: minute.title,
+      minuteDate: minute.minuteDate,
+      teamCode: minute.teamCode,
+      bodyMd: minute.bodyMd,
+      insights: insights.map(ins => ({ kind: ins.kind, label: ins.label, blockIndex: ins.blockIndex })),
+      files: attachments.map(f => ({ id: f.id, fileName: f.fileName, size: f.size ?? 0 })),
+      linkedIssues: activeLinkedIssues.map(li => ({ id: li.linkId, issueId: li.issueId, title: li.title, status: li.status })),
+      linkedWbs: activeLinkedWbs.map(lw => ({ id: lw.linkId, wbsItemId: lw.itemId, code: lw.code, name: lw.name })),
+      openEditBody: canManage && !historicalVersion && !minute.archivedAt ? () => setBodyEditOpen(true) : null,
+      openShare: !historicalVersion && !minute.archivedAt ? () => setShareOpen(true) : null,
+    }),
+    [minute.id, minute.title, minute.minuteDate, minute.teamCode, minute.bodyMd, minute.archivedAt, insights, attachments, activeLinkedIssues, activeLinkedWbs, canManage, historicalVersion],
+  )
+  useScreenOps(minuteDetailAdapter)
   // 한꺼번에 등록의 원천(설계 §3.2) — 지금 본문의 「액션」 요약이 붙은 문단, 문단 순서(같은 위치에 붙는 순서다). insights 는 이미
   // visibleInsights(본문 hash·문단 hash·렌더·(문단, kind) 중복 제거)를 거쳤다. 제목 줄은 뺀다 — 준비 액션이 제목 줄이 섞인 묶음을 통째로
   // 거부한다. 앵커는 한 건 등록과 같고 kind 만 'action'(DB 가 같은 문단의 action 연결 중복을 막는다)

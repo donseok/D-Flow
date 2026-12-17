@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { UserPlus } from 'lucide-react'
 import { upsertRosterMember } from '@/app/actions/roster'
@@ -8,6 +8,7 @@ import type { RosterMember } from '@/lib/data/memberSelect'
 import { isAdminAccessRole, type EffectiveRoleView, type ProjectActorView } from '@/lib/domain/authz'
 import { canGrantAdmin, emptyDraft, ERR_DUPLICATE_EMAIL, findRosterByEmail, rosterDraftErrorText, validateDraft } from '@/lib/domain/roster'
 import { useBotPageContext } from '@/components/chat/BotPageContextProvider'
+import { membersScreenAdapter, useScreenOps } from '@/lib/screen-ops'
 import { RosterEditRow, RosterReadRow, ROSTER_COLUMNS } from './RosterRow'
 import type { TeamOption } from './TeamMultiSelect'
 import { useLocale } from '@/components/providers/LocaleProvider'
@@ -44,6 +45,21 @@ export function RosterManager({ projectId, rows, teamOptions, actorView, canEdit
   const [sameNameAck, setSameNameAck] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
   useBotPageContext({ domain: 'members', projectId })
+  const membersAdapter = useMemo(
+    () => membersScreenAdapter({
+      rows: rows.map(r => ({
+        id: r.id,
+        name: r.name,
+        email: r.email ?? null,
+        teams: r.teams.map(tm => tm.code).join(', '),
+        role: r.roleLabel ?? null,
+        accessRole: r.accessRole ?? null,
+        active: r.active,
+      })),
+    }),
+    [rows],
+  )
+  useScreenOps(membersAdapter)
 
   function add(e: React.FormEvent) {
     e.preventDefault()

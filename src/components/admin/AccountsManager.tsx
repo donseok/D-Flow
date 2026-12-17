@@ -21,6 +21,7 @@ import { TOUCH_TARGET } from '@/components/ui/touchTarget'
 import type { DictKey } from '@/lib/i18n/dict'
 import { ACCOUNT_ROLES, type AccountRole } from '@/lib/domain/accounts'
 import { isValidEmail } from '@/lib/domain/validate'
+import { accountsScreenAdapter, useScreenOps } from '@/lib/screen-ops'
 
 // accounts.ts 의 ERR_SELF_PLATFORM 원문('use server' 모듈이라 상수를 공유하지 못한다 — 바꾸면 둘 다).
 const SELF_PLATFORM_HINT_KEY = 'wsAccounts.selfPlatformHint' satisfies DictKey
@@ -68,6 +69,16 @@ export function AccountsManager({ accounts, projectId, workspaceId, projects, ca
   const [resetting, setResetting] = useState<AccountRow | null>(null)
   const [removing, setRemoving] = useState<AccountRow | null>(null)
   const { t } = useLocale()
+
+  useScreenOps(accountsScreenAdapter({
+    rows: accounts.map((a) => ({
+      id: a.id,
+      name: a.name,
+      email: a.email,
+      workspaceRole: a.workspaceRole ?? '',
+      accessRole: accountRole(a),
+    })),
+  }))
 
   return (
     <div className="card overflow-hidden">

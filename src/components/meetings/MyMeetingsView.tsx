@@ -19,6 +19,7 @@ import { currentRuleDay } from '@/lib/domain/calendar'
 import { MeetingDetailModal } from './MeetingDetailModal'
 import { fetchMyMeetings } from '@/app/actions/meetings'
 import { useBotPageContext } from '@/components/chat/BotPageContextProvider'
+import { myMeetingsScreenAdapter, useScreenOps } from '@/lib/screen-ops'
 import { formatYearMonth } from '@/lib/i18n/format'
 
 type ViewKey = 'calendar' | 'list'
@@ -200,6 +201,27 @@ export function MyMeetingsView({
     [filteredMeetings, data.exceptions, gridStart, gridEnd, isStale],
   )
   const listRows = useMemo(() => sortOccurrences(occurrences).sort((a, b) => a.occurrenceDate.localeCompare(b.occurrenceDate)), [occurrences])
+  const myMeetingsAdapter = useMemo(
+    () => myMeetingsScreenAdapter({
+      view,
+      setView,
+      yearMonth: `${year}-${String(month0 + 1).padStart(2, '0')}`,
+      rows: listRows.map(o => ({
+        key: `${o.seriesId}:${o.occurrenceDate}`,
+        date: o.occurrenceDate,
+        time: o.startTime ?? '',
+        title: o.title,
+        projectName: o.projectName ?? '',
+        location: o.location ?? '',
+      })),
+      openOccurrence: key => {
+        const hit = listRows.find(o => `${o.seriesId}:${o.occurrenceDate}` === key)
+        if (hit) setDetailOcc(hit)
+      },
+    }),
+    [view, year, month0, listRows],
+  )
+  useScreenOps(myMeetingsAdapter)
 
   function shift(delta: number) {
     const base = new Date(Date.UTC(year, month0 + delta, 1))

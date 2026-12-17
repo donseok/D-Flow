@@ -8,10 +8,10 @@ function InlineRuns({ runs, linkMinutes }: { runs: readonly ChatInline[]; linkMi
   return (
     <>
       {runs.map((run, idx) => {
-        if (run.kind === 'bold') return <strong key={idx} className="font-semibold">{run.text}</strong>
+        if (run.kind === 'bold') return <strong key={idx} className="font-semibold text-fg">{run.text}</strong>
         if (run.kind === 'code') {
           return (
-            <code key={idx} className="rounded bg-surface-subtle px-1 py-0.5 font-mono text-xs text-fg">
+            <code key={idx} className="rounded bg-surface-subtle px-1.5 py-0.5 font-mono text-[12px] text-fg">
               {run.text}
             </code>
           )
@@ -26,23 +26,23 @@ export function ChatText({ text, linkMinutes }: { text: string; linkMinutes?: bo
   const blocks = parseChatText(text)
   if (blocks.length === 0) return null
   return (
-    <div className="space-y-2 text-[13px] leading-relaxed [overflow-wrap:anywhere]">
+    <div className="space-y-2.5 text-[13px] leading-relaxed [overflow-wrap:anywhere]">
       {blocks.map((b, i) => {
         if (b.kind === 'pre') {
           return (
-            <pre key={i} className="overflow-x-auto rounded-lg border border-border bg-surface p-2.5 font-mono text-xs leading-5 text-fg">
+            <pre key={i} className="overflow-x-auto rounded-(--radius-control) border border-border bg-canvas p-2.5 font-mono text-xs leading-5 text-fg">
               {b.text}
             </pre>
           )
         }
         if (b.kind === 'table') {
           return (
-            <div key={i} className="overflow-x-auto rounded-lg border border-border bg-surface">
-              <table className="w-full border-collapse text-left text-xs">
-                <thead className="bg-surface-subtle text-fg-secondary">
+            <div key={i} className="overflow-x-auto rounded-(--radius-control) border border-border bg-surface">
+              <table className="w-full border-collapse text-left text-xs tabular-nums">
+                <thead className="bg-surface-subtle text-fg">
                   <tr>
                     {b.head.map((cell, ci) => (
-                      <th key={ci} className="border-b border-border px-2.5 py-1.5 font-semibold">
+                      <th key={ci} className="whitespace-nowrap border-b border-border px-2.5 py-1.5 text-meta font-semibold text-fg">
                         <InlineRuns runs={cell} linkMinutes={linkMinutes} />
                       </th>
                     ))}
@@ -50,9 +50,9 @@ export function ChatText({ text, linkMinutes }: { text: string; linkMinutes?: bo
                 </thead>
                 <tbody>
                   {b.rows.map((row, ri) => (
-                    <tr key={ri} className="border-b border-border last:border-b-0">
+                    <tr key={ri} className="border-b border-border/80 transition-colors last:border-b-0 hover:bg-surface-hover/60">
                       {row.map((cell, ci) => (
-                        <td key={ci} className="px-2.5 py-1.5 text-fg">
+                        <td key={ci} className="px-2.5 py-1.5 align-top text-fg-secondary [word-break:keep-all]">
                           <InlineRuns runs={cell} linkMinutes={linkMinutes} />
                         </td>
                       ))}
@@ -66,7 +66,7 @@ export function ChatText({ text, linkMinutes }: { text: string; linkMinutes?: bo
         if (b.kind === 'ul' || b.kind === 'ol') {
           const Tag = b.kind
           return (
-            <Tag key={i} className={`${b.kind === 'ul' ? 'list-disc' : 'list-decimal'} space-y-1 pl-4`}>
+            <Tag key={i} className={`${b.kind === 'ul' ? 'list-disc' : 'list-decimal'} space-y-1 pl-4 marker:text-fg-muted`}>
               {b.items.map((item, li) => (
                 <li key={li}><InlineRuns runs={item} linkMinutes={linkMinutes} /></li>
               ))}
