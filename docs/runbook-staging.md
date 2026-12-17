@@ -73,7 +73,7 @@ npm run dev:bootstrap     # db:reset은 계정도 지운다 — 첫 슈퍼유저
 | Vercel | 팀 `leedonseoks-projects`(Hobby) · 프로젝트 `d-flow` · https://d-flow-eight.vercel.app · 리전 `icn1` |
 | 배포 | GitHub `donseok/D-Flow` 연결 — `main` push = 운영 배포, 그 밖의 브랜치 push = Preview 배포 |
 | Supabase | `dflow-prod` · ref `aivjcfoeshnhqdrfteyq` · 조직 `dflow-staging`(무료 플랜) · 서울 |
-| 스키마 | 기준선 + 0001~0061 (첫 배포 0058, 0059 `workspace_mail_settings` 2026-10-15, 0060 `weekly_columns`·0061 `minute_wbs_links` — 2026-10-28 Management API 조회로 적용 확인) |
+| 스키마 | 기준선 + 0001~0064 (첫 배포 0058, 0059 `workspace_mail_settings`, 0060 `weekly_columns`, 0061 `minute_wbs_links`, 0062~, 0063 `chat_models`, 0064 `ai_chat_feedback`) |
 
 비밀값(DB 비밀번호·`CRON_SECRET`)은 리포에 없다 — 배포한 사람의 PC 와 Vercel 환경변수에만 있다.
 
@@ -84,6 +84,8 @@ npm run dev:bootstrap     # db:reset은 계정도 지운다 — 첫 슈퍼유저
 **에이전트 API(2026-10-19)**: Vercel `d-flow` 의 **Production** 환경에 `AGENT_API_ENABLED=true` 를 추가했다. 개인 액세스 토큰 발급과
 에이전트 외부 API를 활성화하는 서버 설정이며, 변경 후 새 운영 배포가 필요하다. 인증은 발급한 PAT 를 사용하고 `AGENT_API_SECRET` 은 사용하지 않는다.
 토큰 발급은 기존 워크스페이스 소속·`agents` 모듈 검사, API 사용은 토큰 스코프·프로젝트 권한 검사를 그대로 따른다. Preview·Development 환경에는 추가하지 않았다.
+
+**포털 AI 도우미(2026-12-17)**: Vercel `d-flow` 의 **Production** 환경에 `CHAT_V2_ENABLED=true`, `CHAT_V2_PLANNER_ENABLED=true`, `CHAT_V2_LLM_SYNTHESIS_ENABLED=true` 를 추가해 전 포털 `chatbot` 모듈을 활성화했다. 모델 선택 목록은 `llm_profiles.chat_enabled`(`/admin/llm-config`)로 관리한다. Preview·Development 환경에는 추가하지 않았다.
 
 **메일 발송(2026-10-15)**: 회의 안내·초대 메일은 워크스페이스 설정 › 메일 발송에 저장한 계정으로 나간다(표 `workspace_mail_settings`, 0059 — service_role 전용,
 비밀번호는 평문 저장이고 지키는 것은 권한뿐이다). 우선순위는 워크스페이스 설정 → env `SMTP_*` → 미설정이다. 운영에는 `SMTP_*` 를 넣지 않았으므로
