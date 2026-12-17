@@ -164,6 +164,14 @@ export const PORTRAIT_POOL: readonly PortraitProfile[] = [
     id: 'p34', // 미소 (초코 브라운 풀뱅 롱 스트레이트 · 페리윙클 라일락 브이넥 니트)
     work: '/agent-portraits/p34-work.webp',
   },
+  {
+    id: 'p35', // 채린 (코퍼 브라운 반묶음 번 · 모브 플럼 가디건 · 아이보리 티)
+    work: '/agent-portraits/p35-work.webp',
+  },
+  {
+    id: 'p36', // 다현 (다크 브라운 레이어드 단발 · 헤더 그레이 하프집 카라 니트 · 화이트 이어버드)
+    work: '/agent-portraits/p36-work.webp',
+  },
 ]
 
 const LEGACY_INDEX: Record<CharacterName, number> = {
