@@ -202,9 +202,11 @@ export function StageCreditSlider({ projectId, initial, initialPolicy = null, ed
       <div data-credit-table="default" className="rounded-[10px] border border-border bg-surface">
         {/* ── 슬라이더 ── */}
         {/* touch-none 은 핸들에만 — 띠 전체에 두면 폰에서 띠 위에서 시작한 세로 밀기가 화면을 굴리지 않았다(2026-12-17 반응형 점검) */}
-        <div className="relative select-none px-7 pb-[34px] pt-[50px]">
+        {/* 좌우 여백은 폰(640 미만)에서 20px — 트랙이 약 190px 인 320 폰에서 이웃 값 칸이 3px 겹쳤다(2026-12-17 반응형 점검). 양 끝 값 칸(2.75em)의 반이 여백에 든다.
+            값 줄(left·right)과 트랙 여백(px)은 늘 같은 값이어야 값이 핸들 위에 선다 */}
+        <div className="relative select-none px-5 pb-[34px] pt-[50px] sm:px-7">
           {/* 값 — 핸들 바로 위. 핸들과 형제로 두어야 숫자를 눌러도 드래그가 걸리지 않는다. */}
-          <div className="pointer-events-none absolute left-7 right-7 top-2.5 h-[38px]">
+          <div className="pointer-events-none absolute left-5 right-5 top-2.5 h-[38px] sm:left-7 sm:right-7">
             {CREDIT_KEYS.map(key => (
               <div key={key} data-credit-label={key}
                 className="pointer-events-auto absolute top-0 flex -translate-x-1/2 flex-col items-center"
