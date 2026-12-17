@@ -18,7 +18,6 @@ import {
   AlertTriangle,
   ArrowUp,
   ArrowUpRight,
-  CalendarDays,
   ChevronDown,
   ChevronUp,
   Download,
@@ -149,7 +148,6 @@ const VOICE_SHORTCUT_LABEL = 'Ctrl+Shift+Space'
 const MAX_INPUT_LENGTH = 2_000
 const RESIZE_KEY_STEP = 16
 
-type T = (k: DictKey) => string
 
 // 빠른 질문 칩의 표시 라벨 매핑 — 전송 문구(한국어, 서버 인텐트 매칭용)는 그대로 두고 표시만 번역한다.
 const SUGGESTION_LABEL_KEY: Record<string, DictKey> = {
@@ -196,23 +194,6 @@ function pastedImages(data: DataTransfer): File[] {
 
 function hasFiles(e: DragEvent): boolean {
   return Array.from(e.dataTransfer.types).includes('Files')
-}
-
-function welcomeText(ctx: BotContext | null, t: T): string {
-  if (!ctx) return `${t('chat.welcome.greeting')}\n${t('chat.panel.emptyGuide')}`
-  const lines = [t('chat.welcome.greeting'), t('chat.panel.emptyGuide')]
-  if (ctx.currentProject) {
-    lines.push(`${t('chat.welcome.currentProject')}: "${ctx.currentProject.name}"`)
-    lines.push(
-      `${t('chat.welcome.tasksPrefix')}${ctx.currentProject.taskCount}${t('chat.welcome.tasksSuffix')} | ${t('chat.welcome.progressPrefix')}${ctx.currentProject.donePct}${t('chat.welcome.progressSuffix')}`,
-    )
-  }
-  if (ctx.totalProjects === 1) {
-    lines.push(t('chat.welcome.singleProject'))
-  } else if (ctx.totalProjects > 1) {
-    lines.push(`${t('chat.welcome.totalPrefix')}${ctx.totalProjects}${t('chat.welcome.totalSuffix')}`)
-  }
-  return lines.join('\n')
 }
 
 function useMinWidth(rem: number): boolean {
@@ -1448,18 +1429,15 @@ export function AssistantChat({ model = '' }: { model?: string }) {
   if (!enabled) return null
 
   const question = PAGE_QUESTION[pageContext.domain]
-  const quickSuggestions = pageMeeting?.minuteId
-    ? [t('chat.suggestion.summary'), t('chat.suggestion.decisions'), t('chat.suggestion.actions')]
-    : pageMeeting
-      ? [t('chat.suggestion.archive'), t('chat.suggestion.actions')]
-      : [...new Set([...(question ? [t(question)] : []), ...QUICK_SUGGESTIONS, t('chat.screen.help')])]
+  const quickQuestion = pageMeeting?.minuteId ? t('chat.suggestion.summary')
+    : pageMeeting ? t('chat.suggestion.archive')
+    : question ? t(question) : QUICK_SUGGESTIONS[0]
 
   const subtitle = mode === 'doc'
     ? pageMeeting?.title || t('min.chat.scope.doc')
     : mode === 'archive'
       ? t('min.chat.scope.all')
       : `${t('chat.panel.screenPrefix')}${currentScreenName}`
-  const greeting = mode === 'doc' ? t('chat.doc.ask') : mode === 'archive' ? t('chat.archive.ask') : welcomeText(ctx, t)
 
   const lastTalk = [...messages].reverse().find(m => m.kind !== 'code' && m.kind !== 'changes')
   const suggestMsgId = !loading && lastTalk?.role === 'assistant' && lastTalk.kind !== 'error' ? lastTalk.id : null
@@ -1549,100 +1527,59 @@ export function AssistantChat({ model = '' }: { model?: string }) {
         {/* 빈 대화 안내(D-Flow 카드 + 현황 지표 + 프로액티브 인사이트 + 빠른 질문) */}
         {messages.length === 0 && (
           <div className="space-y-3">
-            <div className="rounded-(--radius-panel) border border-border bg-surface p-4 shadow-(--shadow-card)">
-              <div className="flex items-start gap-2.5">
-                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-(--radius-control) border border-action/15 bg-action-soft text-action">
-                  <Sparkles className="h-4 w-4" aria-hidden />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="text-sm font-semibold tracking-tight text-fg">
-                    {mode === 'work' ? t('chat.welcome.greeting') : subtitle}
+            {mode === 'work' && ctx?.currentProject && (
+              <div className="mt-3 rounded-(--radius-control) border border-border bg-canvas/80 p-2.5">
+                <div className="flex items-center justify-between gap-2 text-meta">
+                  <span className="truncate font-semibold text-fg">{ctx.currentProject.name}</span>
+                  {ctx.totalProjects > 1 && (
+                    <span className="shrink-0 rounded-md bg-surface px-1.5 py-0.5 text-meta font-medium text-fg-secondary">
+                      {t('chat.panel.statProjects')} {ctx.totalProjects}
+                    </span>
+                  )}
+                </div>
+                <div className="mt-2 grid grid-cols-2 gap-2 tabular-nums">
+                  <div className="rounded-(--radius-control) border border-border/80 bg-surface px-2.5 py-1.5">
+                    <div className="text-meta text-fg-muted">{t('chat.panel.statTasks')}</div>
+                    <div className="text-sm font-bold text-fg">
+                      {ctx.currentProject.taskCount}{t('chat.welcome.tasksSuffix')}
+                    </div>
                   </div>
-                  <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-fg-secondary">
-                    {mode !== 'work' ? greeting : !model && ctx?.agent?.enabled === false
-                      ? t('chat.model.required') : t('chat.panel.emptyGuide')}
-                  </p>
+                  <div className="rounded-(--radius-control) border border-border/80 bg-surface px-2.5 py-1.5">
+                    <div className="text-meta text-fg-muted">{t('chat.panel.statProgress')}</div>
+                    <div className="text-sm font-bold text-action">
+                      {ctx.currentProject.donePct}{t('chat.welcome.progressSuffix')}
+                    </div>
+                  </div>
                 </div>
               </div>
+            )}
 
-              {mode === 'work' && ctx?.currentProject && (
-                <div className="mt-3 rounded-(--radius-control) border border-border bg-canvas/80 p-2.5">
-                  <div className="flex items-center justify-between gap-2 text-meta">
-                    <span className="truncate font-semibold text-fg">{ctx.currentProject.name}</span>
-                    {ctx.totalProjects > 1 && (
-                      <span className="shrink-0 rounded-md bg-surface px-1.5 py-0.5 text-meta font-medium text-fg-secondary">
-                        {t('chat.panel.statProjects')} {ctx.totalProjects}
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-2 grid grid-cols-2 gap-2 tabular-nums">
-                    <div className="rounded-(--radius-control) border border-border/80 bg-surface px-2.5 py-1.5">
-                      <div className="text-meta text-fg-muted">{t('chat.panel.statTasks')}</div>
-                      <div className="text-sm font-bold text-fg">
-                        {ctx.currentProject.taskCount}{t('chat.welcome.tasksSuffix')}
-                      </div>
-                    </div>
-                    <div className="rounded-(--radius-control) border border-border/80 bg-surface px-2.5 py-1.5">
-                      <div className="text-meta text-fg-muted">{t('chat.panel.statProgress')}</div>
-                      <div className="text-sm font-bold text-action">
-                        {ctx.currentProject.donePct}{t('chat.welcome.progressSuffix')}
-                      </div>
-                    </div>
-                  </div>
+            {mode === 'work' && ctx?.currentProject && (
+              <div className="mt-3 border-t border-border/80 pt-3">
+                <div className="flex items-center gap-1.5 text-meta font-semibold text-action">
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden />
+                  <span>{t('chat.insight.title')}</span>
                 </div>
-              )}
-
-              {mode === 'work' && ctx?.currentProject && (
-                <div className="mt-3 border-t border-border/80 pt-3">
-                  <div className="flex items-center gap-1.5 text-meta font-semibold text-action">
-                    <Sparkles className="h-3.5 w-3.5" aria-hidden />
-                    <span>{t('chat.insight.title')}</span>
-                  </div>
-                  <p className="mt-1 text-xs leading-relaxed text-fg-secondary">
-                    {ctx.weekStartCount > 0
-                      ? `${t('chat.insight.weekPrefix')}${ctx.weekStartCount}${t('chat.insight.weekSuffix')}`
-                      : t('chat.insight.none')}
-                  </p>
-                  <div className="mt-2.5 flex flex-wrap gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => void send('이번 주 시작 작업 알려줘', { skipImages: true })}
-                      disabled={loading}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-(--radius-control) bg-action px-3 text-xs font-semibold text-action-fg transition duration-(--motion-fast) hover:bg-action-hover active:bg-action-pressed disabled:opacity-50"
-                    >
-                      <CalendarDays className="h-3.5 w-3.5" aria-hidden />
-                      {t('chat.chip.weekStartPrefix')}
-                      {ctx.weekStartCount}
-                      {t('chat.chip.weekStartSuffix')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void send('주간 요약', { skipImages: true })}
-                      disabled={loading}
-                      className="inline-flex h-8 items-center rounded-(--radius-control) border border-border bg-surface px-3 text-xs font-medium text-fg transition duration-(--motion-fast) hover:border-border-input hover:bg-surface-hover disabled:opacity-50"
-                    >
-                      {t('chat.chip.weeklySummary')}
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
+                <p className="mt-1 text-xs leading-relaxed text-fg-secondary">
+                  {ctx.weekStartCount > 0
+                    ? `${t('chat.insight.weekPrefix')}${ctx.weekStartCount}${t('chat.insight.weekSuffix')}`
+                    : t('chat.insight.none')}
+                </p>
+              </div>
+            )}
 
             <div className="space-y-2">
               <div className="px-0.5 text-meta font-semibold text-fg-muted">{t('chat.panel.quickTitle')}</div>
               <div className="grid grid-cols-1 gap-1.5">
-                {quickSuggestions.map(q => (
                   <button
                     type="button"
-                    key={q}
-                    onClick={() => void send(q, { skipImages: true })}
+                    onClick={() => void send(quickQuestion, { skipImages: true })}
                     disabled={loading}
                     className="group flex items-center justify-between gap-2 rounded-(--radius-control) border border-border bg-surface px-3 py-2 text-left text-xs font-medium text-fg-secondary shadow-(--shadow-card) transition duration-(--motion-fast) hover:border-action/40 hover:bg-action-soft/40 hover:text-action disabled:opacity-50"
                   >
-                    <span className="min-w-0 truncate">{SUGGESTION_LABEL_KEY[q] ? t(SUGGESTION_LABEL_KEY[q]) : q}</span>
+                    <span className="min-w-0 truncate">{SUGGESTION_LABEL_KEY[quickQuestion] ? t(SUGGESTION_LABEL_KEY[quickQuestion]) : quickQuestion}</span>
                     <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-fg-muted transition group-hover:text-action" aria-hidden />
                   </button>
-                ))}
               </div>
             </div>
           </div>
