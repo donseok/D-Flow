@@ -32,7 +32,8 @@ export function ShareViewer({ minuteDate, teamCode, title, bodyMd }: {
     <main className="app-main h-dvh bg-canvas">
       {/* 목차 칸을 붙일지는 이 틀의 폭으로 고른다(minuteViewer.module.css — 뷰어와 같은 60rem 기준, 2026-12-17 반응형 점검) */}
       <div className={`flex w-full flex-col gap-4 px-4 pb-6 sm:px-5 lg:px-7 ${layout.shareFrame}`}>
-        <StickyPageHead>
+        {/* 회의록 보기와 같이 높이 600 미만에서는 머리를 붙이지 않는다(2026-12-17 사용자 결정) */}
+        <StickyPageHead unpinBelow={600}>
           <div className="card flex flex-wrap items-center gap-3 p-4">
             <BrandGlyph size={28} />
             <span className="text-sm tabular-nums text-fg-secondary">{minuteDate}</span>

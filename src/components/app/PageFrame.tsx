@@ -3,8 +3,10 @@ import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 
 const WIDTH = { portal: 'max-w-[1440px]', doc: 'max-w-[760px]', form: 'max-w-[800px]', full: '' } as const
 
-/** 문서형 머리와 도구 줄. main 하나가 스크롤하며, 본문 안 고정 요소와 초점 이동은 실제로 고정된 높이만큼 내려간다. */
-export function StickyPageHead({ children, toolbar }: { children: ReactNode; toolbar?: ReactNode }) {
+/** 문서형 머리와 도구 줄. main 하나가 스크롤하며, 본문 안 고정 요소와 초점 이동은 실제로 고정된 높이만큼 내려간다.
+ *  unpinBelow — 화면(창) 높이가 이 값(px)보다 낮으면 머리를 붙이지 않는다. 회의록 보기의 머리가 가장 작은 폰(320×568)에서 화면의 36%를
+ *  늘 차지해서, 읽는 화면은 낮은 화면에서 머리를 풀기로 했다(2026-12-17 사용자 결정 — 600). */
+export function StickyPageHead({ children, toolbar, unpinBelow }: { children: ReactNode; toolbar?: ReactNode; unpinBelow?: number }) {
   const headRef = useRef<HTMLDivElement>(null)
   const barRef = useRef<HTMLDivElement>(null)
   const hasToolbar = !!toolbar
@@ -25,7 +27,8 @@ export function StickyPageHead({ children, toolbar }: { children: ReactNode; too
       // 가로 폰·확대 등에서 본문이 가려지면 아래쪽 줄부터 스크롤에 돌려준다. 짧은 화면(480 미만 — 가로로 든 폰)은 3분의 1, 그 밖은 42% 까지만 붙인다 —
       // 2분의 1이면 제목·도구 줄이 남은 자리의 절반을 늘 차지했다(전역 바까지 치면 화면의 절반 가까이 — 2026-12-17 반응형 점검)
       const h = main?.clientHeight ?? 0
-      const limit = h ? (h < 480 ? h / 3 : h * 0.42) : Infinity
+      const low = unpinBelow !== undefined && window.innerHeight < unpinBelow
+      const limit = low ? -1 : h ? (h < 480 ? h / 3 : h * 0.42) : Infinity
       let height = 0, pinned = 0
       for (const row of rows) {
         height += heights.get(row) ?? 0
@@ -45,7 +48,7 @@ export function StickyPageHead({ children, toolbar }: { children: ReactNode; too
       root.style.removeProperty('--frame-sticky-top')
       main?.style.removeProperty('--main-scroll-pad')
     }
-  }, [hasToolbar])
+  }, [hasToolbar, unpinBelow])
   return (
     <>
       <div ref={headRef} data-frame-head className="sticky top-0 z-(--z-sticky) shrink-0 bg-canvas">{children}</div>

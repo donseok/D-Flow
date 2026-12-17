@@ -1230,8 +1230,8 @@ export function MinuteViewer({
     <>
     <div className={layout.frame}>
     <div className={`flex flex-col gap-3 ${layout.viewer}`}>
-      {/* 메타 헤더 — 메타·액션 단일 행(접기 없음). 좁은 폭에서만 wrap */}
-      <StickyPageHead>
+      {/* 메타 헤더 — 메타·액션 단일 행(접기 없음). 좁은 폭에서만 wrap. 높이 600 미만(작은 폰·가로로 든 폰)에서는 붙이지 않는다 — 읽는 자리가 먼저다(2026-12-17 사용자 결정) */}
+      <StickyPageHead unpinBelow={600}>
         <div className="card space-y-2 px-4 py-2">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             {/* -my-1 py-1 — 누르는 자리 28px, 줄 높이는 그대로 */}
