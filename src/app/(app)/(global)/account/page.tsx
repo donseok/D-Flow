@@ -1,3 +1,4 @@
+import { AssistantModelSetting } from '@/components/settings/AssistantModelSetting'
 import { getSession } from '@/lib/auth'
 import { displayNameFrom } from '@/lib/domain/display-name'
 import { listProjectsWithState } from '@/app/actions/project'
@@ -32,6 +33,7 @@ export default async function AccountPage() {
 
   return (
     <AccountView
+      assistantSettings={user ? <AssistantModelSetting account={acc} /> : null}
       email={email}
       displayName={displayName}
       projects={projectState.projects.map(p => ({ id: p.id, name: p.name, workspace_id: p.workspace_id }))}

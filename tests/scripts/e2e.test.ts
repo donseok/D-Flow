@@ -1106,7 +1106,7 @@ describe('재점검 보강 — 순수 조각', () => {
     expect(settingDef('workspace', 'notify.policy')?.explicit).toBeUndefined()   // 지울 수 있는 키여야 되돌리기가 된다
   })
   it('securityHeaderProblems — 앱이 실제로 싣는 헤더 구성을 통과하고, 빠지거나 약해지면 그 헤더를 짚는다', () => {
-    const build = (cspMode?: string) => buildSecurityHeaders({ appEnv: 'development', dev: false, supabaseUrl: 'http://127.0.0.1:54521', cspMode }).at(-1)!
+    const build = (cspMode?: string) => buildSecurityHeaders({ appEnv: 'development', dev: false, supabaseUrl: 'http://127.0.0.1:54521', cspMode }).find(rule => rule.source === '/:path*')!
     const of = (pairs: { key: string; value: string }[]) => new Headers(pairs.map((h) => [h.key, h.value] as [string, string]))
     const names = (pairs: { key: string; value: string }[]) => securityHeaderProblems(of(pairs)).map((x) => x.split(' ')[0])
     // 기본 구성(강제 — CSP_MODE 없음): 자원 정책이 강제 헤더 하나에 실리고 보고 전용 헤더는 없다

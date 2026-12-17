@@ -6,7 +6,7 @@ const U = (n: number) => `00000000-0000-0000-7e57-0000000016${String(40 + n).pad
 
 /** UiPrefs 의 키 전부 — 타입이 새 키를 얻으면 이 목록을 고치라고 컴파일러가 알린다(Record<keyof UiPrefs, true>) */
 const ALL: Record<keyof UiPrefs, true> = {
-  sidebarCollapsed: true, dashSections: true, minutesView: true, minuteFontSize: true, minutesExplorerLayout: true,
+  chatModelId: true, sidebarCollapsed: true, dashSections: true, minutesView: true, minuteFontSize: true, minutesExplorerLayout: true,
   wbsHideDone: true, wbsOutline: true, wbsGanttScale: true, notif: true,
   startPage: true, favoriteProjectIds: true, recentProjects: true, notifRead: true,
   projectsView: true, portalHiddenWidgets: true, portalLayout: true, portalMemo: true,
@@ -24,6 +24,15 @@ describe('두 목록 — 서로소이고 합집합 = UiPrefs 키', () => {
 })
 
 describe('splitPrefs', () => {
+  it('답변 모델은 계정에만 저장하고 기본값으로 되돌릴 수 있다', () => {
+    for (const chatModelId of [7, null]) {
+      expect(splitPrefs({ chatModelId })).toEqual({ account: { chatModelId }, workspace: {}, dropped: [] })
+      expect(mergePrefs({ chatModelId }, {})).toEqual({ chatModelId })
+    }
+    for (const chatModelId of [0, -1, 1.2, Number.MAX_SAFE_INTEGER + 1]) {
+      expect(splitPrefs({ chatModelId }).dropped).toEqual(['chatModelId'])
+    }
+  })
   it('계정·워크스페이스로 가르고 은퇴·모르는 키는 버린다', () => {
     expect(splitPrefs({ projectsView: 'cards', startPage: 'my_work', ...({ heroCollapsed: true, theme: 'dark', evil: 1 } as object) } as Partial<UiPrefs>))
       .toEqual({ account: { projectsView: 'cards' }, workspace: { startPage: 'my_work' }, dropped: ['heroCollapsed', 'theme', 'evil'] })

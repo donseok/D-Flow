@@ -1,4 +1,4 @@
-import { SANDBOX_ATTRIBUTE, SANDBOX_FRAME_HTML } from './frame-source'
+import { SANDBOX_ATTRIBUTE } from './frame-source'
 import {
   SANDBOX_DEFAULT_LIMITS,
   type RunInSandboxOptions,
@@ -49,7 +49,7 @@ export function openSandboxFrame(): Promise<SandboxChannel> {
       reject(new Error('코드 실행 자리를 열지 못했습니다.'))
     }, READY_TIMEOUT_MS)
     window.addEventListener('message', handle)
-    frame.srcdoc = SANDBOX_FRAME_HTML
+    frame.src = '/api/chat/sandbox'
     document.body.append(frame)
   })
 }

@@ -356,6 +356,7 @@ export const ROUTE_GATES: Readonly<Record<string, GateEntry>> = {
   [`${R('chat/command')}#POST`]: sess('chatbot', 'tests/api/chat-command-gate.test.ts', '로그인 — 프로젝트 화면 전용(프로젝트 없으면 안내문). 함께 실은 workspaceId 는 그 프로젝트의 것이어야(과제 34)'),
   [`${R('chat/context')}#GET`]: sess('chatbot', LEGACY_CHAT, '로그인 — 프로젝트면 그 프로젝트(함께 실은 workspaceId 는 그 프로젝트의 것이어야), 아니면 요청의 workspaceId(소속 확인 — 플랫폼 관리자는 실재 확인), 둘 다 없으면 400(D26, 과제 34). ?probe=1 은 관문만(P12)'),
   [`${R('chat/feedback')}#POST`]: sess('chatbot', 'tests/api/chat-feedback-route.test.ts', '로그인 — 프로젝트 또는 요청의 workspaceId 로 chatbot 관문 뒤 본인 행 RLS 저장'),
+  [`${R('chat/sandbox')}#GET`]: nul('public', '고정된 격리 실행 문서만 반환하며 사용자 데이터와 DB에 접근하지 않는다'),
   [`${R('chat/health')}#GET`]: nul('superuser'),
   [`${R('chat/reindex')}#POST`]: { guard: 'projectAdmin', module: 'chatbot', delegatedTo: 'tests/api/chat-reindex.test.ts' },
   [`${R('chat')}#POST`]: sess('chatbot', LEGACY_CHAT),
@@ -410,6 +411,7 @@ export const ROUTE_GATES: Readonly<Record<string, GateEntry>> = {
 
 /** 접두는 모듈을 가리키지만 라우트 단 관문이 맞지 않는 경로 — 모듈 판정을 null 로 덮는다(닫힌 목록, 사유 필수) */
 export const ROUTE_MODULE_OVERRIDES: Readonly<Record<string, string>> = {
+  '/api/chat/sandbox': '격리 프레임의 정적 HTML 문서',
   '/api/chat/health': '플랫폼 진단(슈퍼유저) — 대상 워크스페이스가 없다',
   '/api/wiki/reindex': '플랫폼 운영(슈퍼유저, 실제로는 챗 색인 잡 현황) — 대상 워크스페이스가 없다',
   '/api/cron/ai-index': '워커 — 잡마다 moduleState 로 판정(D16)',

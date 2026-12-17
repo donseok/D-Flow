@@ -134,7 +134,7 @@ export const PERMISSIONS_POLICY = [
 export const HSTS_VALUE = 'max-age=63072000; includeSubDomains'
 
 /**
- * next.config.ts 의 headers() 결과. 규칙은 전 경로에 걸고, 뒤 규칙이 앞 규칙의 같은 헤더를 덮지 않게 한 규칙에 한 번씩만 적는다.
+ * next.config.ts 의 headers() 결과. 규칙은 전 경로에 걸고, 코드 실행용 문서만 프레임과 스크립트 정책을 별도로 제한한다.
  * 기존 두 규칙(스테이징의 X-Robots-Tag, 프로덕션의 x-vercel-skip-toolbar)은 조건·값 그대로 둔다.
  */
 export function buildSecurityHeaders(env: SecurityHeaderEnv): HeaderRule[] {
@@ -159,6 +159,14 @@ export function buildSecurityHeaders(env: SecurityHeaderEnv): HeaderRule[] {
       { key: 'Reporting-Endpoints', value: REPORTING_ENDPOINTS_VALUE },
       // HSTS 는 프로덕션에서만 — 로컬·미리보기·평문 HTTP 리허설 호스트를 https 로 묶지 않는다
       ...(env.appEnv === 'production' ? [{ key: 'Strict-Transport-Security', value: HSTS_VALUE }] : []),
+    ],
+  })
+  // Next의 정적 헤더가 라우트 응답보다 우선하므로 이 문서의 정책도 여기서 지정한다.
+  rules.push({
+    source: '/api/chat/sandbox',
+    headers: [
+      { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+      { key: CSP_HEADER, value: "sandbox allow-scripts; frame-ancestors 'self'; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob:; base-uri 'none'; form-action 'none'" },
     ],
   })
   return rules

@@ -11,7 +11,7 @@ const NONCE = 'q83vEjRWeJCrze8SNFZ4kA=='
 const SB = 'https://abcdefghijklmnopqrst.supabase.co'
 const flat = (env: Parameters<typeof buildSecurityHeaders>[0]) => {
   const out = new Map<string, string>()
-  for (const rule of buildSecurityHeaders(env)) for (const h of rule.headers) {
+  for (const rule of buildSecurityHeaders(env).filter(r => r.source === '/:path*')) for (const h of rule.headers) {
     expect(out.has(h.key), `${h.key} 가 두 규칙에 있다`).toBe(false)
     out.set(h.key, h.value)
   }
@@ -19,8 +19,19 @@ const flat = (env: Parameters<typeof buildSecurityHeaders>[0]) => {
 }
 
 describe('buildSecurityHeaders', () => {
-  it('모든 규칙은 전 경로에 건다', () => {
-    for (const rule of buildSecurityHeaders({ appEnv: 'production', staging: '1', supabaseUrl: SB })) expect(rule.source).toBe('/:path*')
+  it('격리 문서에만 동일 출처 프레임과 Blob Worker를 허용한다', () => {
+    for (const cspMode of ['enforce', 'report']) {
+      const rules = buildSecurityHeaders({ appEnv: 'production', staging: '1', supabaseUrl: SB, cspMode })
+      expect(rules.filter(r => r.source !== '/:path*')).toEqual([rules.at(-1)])
+      const frame = rules.at(-1)!
+      expect(frame.source).toBe('/api/chat/sandbox')
+      const headers = new Map(frame.headers.map(h => [h.key, h.value]))
+      expect(headers.get('X-Frame-Options')).toBe('SAMEORIGIN')
+      const policy = headers.get('Content-Security-Policy')
+      expect(policy).toContain("sandbox allow-scripts; frame-ancestors 'self'; default-src 'none'")
+      expect(policy).toContain('worker-src blob:')
+      expect(policy).not.toContain('allow-same-origin')
+    }
   })
   it('어느 환경이든 기본 보안 헤더 넷과 프레임 차단이 있다', () => {
     const h = flat({})

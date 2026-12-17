@@ -1,9 +1,12 @@
 // chat 화면 사전 — 이 파일은 chat 영역 담당만 수정한다.
 export const chatKo = {
+  'chat.model.required': '기본 AI 모델을 사용할 수 없어 기본 조회만 가능합니다. 회의록 통합 검색과 코드 실행을 사용하려면 내 계정의 AI 도우미에서 답변 모델을 선택해 주세요. 목록이 비어 있으면 관리자에게 모델 등록을 요청해 주세요.',
+  'chat.model.empty': '관리자가 채팅을 허용한 Claude, OpenAI, Gemini 등의 모델이 여기에 표시됩니다.',
+  'chat.model.error': '모델 설정을 불러오거나 저장하지 못했습니다. 다시 시도해 주세요.',
   'chat.model': '답변 모델',
   'chat.model.default': '기본 모델',
   'chat.model.unavailable': '선택한 모델 사용 불가',
-  'chat.model.hint': '모델마다 대화를 따로 보관합니다.',
+  'chat.model.hint': '모든 워크스페이스에 적용되는 개인 설정입니다. 모델마다 대화를 따로 보관합니다.',
   'chat.stop': '답변 중지',
   'chat.scope': '질문 범위',
   'chat.scope.work': '포털 전체',

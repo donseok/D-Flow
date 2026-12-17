@@ -314,7 +314,7 @@ export const serverUiKo = {
   'srv.llmConfig.profileSameNameAlreadyExists': '이미 같은 이름의 프로필이 있습니다',
   'srv.llmConfig.providerNotValid': '유효하지 않은 provider입니다',
   'srv.llmConfig.savedButCouldNotApplied': '저장은 됐지만 즉시 반영에 실패했습니다 — 최대 1분 내 자동 반영됩니다.',
-  'srv.llmConfig.unavailable': '선택한 모델을 사용할 수 없습니다. 기본 모델을 선택하거나 목록을 새로 고쳐 주세요.',
+  'srv.llmConfig.unavailable': '선택한 모델을 사용할 수 없습니다. 내 계정의 AI 도우미 설정에서 다른 답변 모델을 선택해 주세요.',
   'srv.llmConfig.selectPreset': '프리셋을 선택하세요',
   'srv.llmConfig.settingsNotValid': '유효하지 않은 설정입니다',
   // src/app/actions/mailSettings.ts·src/lib/mail/errors.ts — 워크스페이스 메일 설정(테스트 발송 결과·SMTP 오류)

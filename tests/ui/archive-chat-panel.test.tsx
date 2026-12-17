@@ -22,8 +22,11 @@ describe('보관함과 통합 어시스턴트', () => {
     const fetcher = vi.fn(async (url: string, opts?: RequestInit) => {
       if (url.includes('probe')) return new Response(null, { status })
       if (url.includes('/chat/context') || JSON.parse(String(opts?.body)).mode === 'models') {
-        return Response.json({ models: [{ id: 9, name: 'Test', model: 'test' }] })
+        return Response.json({ agent: { enabled: true }, models: [{ id: 9, name: 'Test', model: 'test' }] })
       }
+      if (url === '/api/chat/agent/step') return Response.json({
+        text: '/minutes/12345678-1234-1234-1234-123456789abc', toolCalls: [], finish: 'stop',
+      })
       return new Response('/minutes/12345678-1234-1234-1234-123456789abc')
     })
     vi.stubGlobal('fetch', fetcher)
@@ -40,14 +43,20 @@ describe('보관함과 통합 어시스턴트', () => {
       const button = (key: string) => [...host.querySelectorAll('button')].find(b => b.textContent === key)!
       await act(async () => button('min.chat.archive.title').click())
       expect(host.querySelectorAll('[role="dialog"]')).toHaveLength(1)
-      expect(host.querySelector('[aria-label="chat.model"]')).toBeTruthy()
-      expect(!!button('chat.scope.work')).toBe(status === 200)
+      expect(host.querySelector('[aria-label="chat.model"]')).toBeNull()
+      expect(button('chat.scope.work')).toBeUndefined()
       await act(async () => button('chat.suggestion.archive').click())
       const [url, options] = fetcher.mock.calls.at(-1)!
-      expect(url).toBe('/api/minutes/chat')
-      expect(JSON.parse(String(options?.body))).toMatchObject({
-        mode: 'archive', workspaceId: 'ws-1', filters: { team: 'QA', from: '2026-11-01', to: '2026-11-30' },
-      })
+      const body = JSON.parse(String(options?.body))
+      const filters = { team: 'QA', from: '2026-11-01', to: '2026-11-30' }
+      expect(body.workspaceId).toBe('ws-1')
+      if (status === 200) {
+        expect(url).toBe('/api/chat/agent/step')
+        expect(body.messages.at(-1).text).toContain(JSON.stringify(filters))
+      } else {
+        expect(url).toBe('/api/minutes/chat')
+        expect(body).toMatchObject({ mode: 'archive', filters })
+      }
       expect(host.querySelector('a[href^="/minutes/"]')).toBeTruthy()
       await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) })
       expect(host.querySelector('[role="dialog"]')).toBeNull()

@@ -1,3 +1,4 @@
+import { AssistantModelSetting } from '@/components/settings/AssistantModelSetting'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { Settings2, Palette, Mail, Menu, History, CalendarDays, Paperclip, FolderTree, KeyRound, ShieldCheck, Bell, Send } from 'lucide-react'
@@ -114,10 +115,11 @@ export default async function WorkspaceSettingsPage({ params }: { params: Promis
             invalidReason={config.keys['branding.accent'].status === 'invalid' ? config.keys['branding.accent'].error : undefined} /></HelpField>
         </div>
       </SectionCard>
-      <SectionCard id="workspace-modules" searchText={access.isSuperuser ? 'modules.allowed ai.enabled integrations api 연동 자격증명' : 'ai.enabled integrations api 연동 자격증명'}
+      <SectionCard id="workspace-modules" searchText={access.isSuperuser ? 'modules.allowed ai.enabled 답변 모델 Claude OpenAI Gemini integrations api 연동 자격증명' : 'ai.enabled 답변 모델 Claude OpenAI Gemini integrations api 연동 자격증명'}
         eyebrow={t('pages.wsSettings.nav.modulesAi')} title={t(access.isSuperuser ? 'pages.wsSettings.modulesTitleSuperuser' : 'pages.wsSettings.modulesTitle')} icon={Settings2}>
         <div className="space-y-5">
           <WorkspaceFieldsEditor workspaceId={access.id} revision={config.revision} fields={[field(config, 'ai.enabled')]} />
+          <AssistantModelSetting />
           {access.isSuperuser ? (
             <HelpField topic="workspace.modules-allowed" className="border-t border-border pt-4">
               <div className="mb-2 flex items-center gap-2"><h4 className="text-sm font-semibold text-fg">{t('settings.modules.allowed.label')}</h4><HelpButton /></div>

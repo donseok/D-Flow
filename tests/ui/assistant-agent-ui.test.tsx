@@ -82,20 +82,6 @@ describe('통합 AI 도우미 UI(dmes-standard 동등 기능)', () => {
           agent: { enabled: true, thinkingSelectable: true, imageInput: true, feedbackRate: 0 },
         })
       }
-      if (url.startsWith('/api/minutes/filters')) {
-        return Response.json({ teams: ['공통'], folders: ['정기회의'] })
-      }
-      if (url === '/api/minutes/chat') {
-        const encoder = new TextEncoder()
-        const stream = new ReadableStream({
-          start(controller) {
-            controller.enqueue(encoder.encode('data: {"delta":"회의록 아카이브 답변입니다."}\n\n'))
-            controller.enqueue(encoder.encode('data: {"done":true}\n\n'))
-            controller.close()
-          },
-        })
-        return new Response(stream, { headers: { 'Content-Type': 'text/event-stream' } })
-      }
       if (url === '/api/chat/agent/step') {
         const callIndex = fetchMock.mock.calls.filter(c => c[0] === '/api/chat/agent/step').length
         if (callIndex === 1) {
@@ -143,7 +129,7 @@ describe('통합 AI 도우미 UI(dmes-standard 동등 기능)', () => {
     vi.unstubAllGlobals()
   })
 
-  it('내려받기·새 대화·생각·자동·마이크·모델 선택·추천 질문·A2UI 표·만족도 평가가 동작한다', async () => {
+  it('내려받기·새 대화·생각·자동·마이크·설정 모델 적용·추천 질문·A2UI 표·만족도 평가가 동작한다', async () => {
     await act(async () => {
       root.render(
         <ShellScopeProvider>
@@ -155,7 +141,7 @@ describe('통합 AI 도우미 UI(dmes-standard 동등 기능)', () => {
             persist={false}
           />
           <BotPageContextProvider>
-            <AssistantChat />
+            <AssistantChat model="1" />
           </BotPageContextProvider>
         </ShellScopeProvider>,
       )
@@ -169,18 +155,14 @@ describe('통합 AI 도우미 UI(dmes-standard 동등 기능)', () => {
     expect(container.querySelector('[data-testid="chat-new"]')).toBeTruthy()
     expect(container.querySelector('[data-testid="chat-voice"]')).toBeTruthy()
 
-    // [생각]·[자동] 토글 & 모델 선택
+    // [생각]·[자동] 토글 & 설정 모델 적용
     const thinkBtn = container.querySelector<HTMLButtonElement>('[data-testid="chat-thinking"]')!
     const autoBtn = container.querySelector<HTMLButtonElement>('[data-testid="chat-auto-run"]')!
     await act(async () => { thinkBtn.click(); autoBtn.click() })
     expect(thinkBtn.getAttribute('aria-pressed')).toBe('true')
     expect(autoBtn.getAttribute('aria-pressed')).toBe('true')
 
-    const select = container.querySelector<HTMLSelectElement>('[aria-label="답변 모델"]')!
-    await act(async () => {
-      select.value = '1'
-      select.dispatchEvent(new Event('change', { bubbles: true }))
-    })
+    expect(container.querySelector('[aria-label="답변 모델"]')).toBeNull()
 
     // 질문 전송 → /api/chat/agent/step 호출(모델·생각 헤더 전달) + 추천 질문 칩 표시
     await act(async () => { setTextarea(container.querySelector('textarea')!, '이슈 현황 요약해줘') })
@@ -210,7 +192,7 @@ describe('통합 AI 도우미 UI(dmes-standard 동등 기능)', () => {
     expect(container.querySelector('[data-testid="chat-feedback-sent"]')).toBeTruthy()
   })
 
-  it('포털 전역에서 전체 회의록 탭을 쓸 수 있고, 같은 워크스페이스 이동 시 대화가 유지되며 워크스페이스 변경 시 초기화된다', async () => {
+  it('별도 탭 없이 회의록을 질문하고, 같은 워크스페이스 이동 시 대화가 유지되며 워크스페이스 변경 시 초기화된다', async () => {
     const renderWith = async (wsId: string, projectId: string) => {
       await act(async () => {
         root.render(
@@ -233,10 +215,7 @@ describe('통합 AI 도우미 UI(dmes-standard 동등 기능)', () => {
     await renderWith('ws-1', PROJECT_ID)
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="AI 어시스턴트 열기"]')!.click())
 
-    // 회의록 페이지가 아니어도 minutesEnabled=true 면 [포털 전체] + [전체 회의록] 탭이 노출된다
-    const tabs = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
-    expect(tabs.map(t => t.textContent?.trim())).toEqual(['포털 전체', '전체 회의록'])
-    expect(tabs[0].getAttribute('aria-selected')).toBe('true')
+    expect(container.querySelector('[role="tab"]')).toBeNull()
 
     // 포털 전체에서 대화 진행
     await act(async () => { setTextarea(container.querySelector('textarea')!, '프로젝트 현황 알려줘') })
@@ -247,20 +226,18 @@ describe('통합 AI 도우미 UI(dmes-standard 동등 기능)', () => {
     await renderWith('ws-1', PROJECT_ID_2)
     expect(container.textContent).toContain('이슈 요약입니다.')
 
-    // 전체 회의록 탭 전환 후 질문 → /api/minutes/chat (mode: archive) 호출
-    const archiveTab = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(t => t.textContent?.includes('전체 회의록'))!
-    await act(async () => { archiveTab.click() })
-    expect(archiveTab.getAttribute('aria-selected')).toBe('true')
     await act(async () => { setTextarea(container.querySelector('textarea')!, '결제 결정사항 찾아줘') })
     await act(async () => { container.querySelector<HTMLButtonElement>('[data-testid="chat-send"]')!.click() })
-    const archiveCall = fetchMock.mock.calls.find(c => c[0] === '/api/minutes/chat')
-    expect(archiveCall).toBeTruthy()
-    expect(JSON.parse(String(archiveCall![1].body))).toMatchObject({ mode: 'archive', workspaceId: 'ws-1' })
-    expect(container.textContent).toContain('회의록 아카이브 답변입니다.')
+    const turns = fetchMock.mock.calls.filter(c => c[0] === '/api/chat/agent/step')
+    expect(turns).toHaveLength(2)
+    const body = JSON.parse(turns[1][1].body)
+    expect(body.messages.at(-1).text).toContain('결제 결정사항 찾아줘')
+    expect(body.messages[0].text).toContain('프로젝트 현황 알려줘')
+    expect(fetchMock.mock.calls.some(c => c[0] === '/api/minutes/chat')).toBe(false)
 
     // 다른 워크스페이스로 전환하면 테넌트 격리를 위해 대화가 초기화된다
     await renderWith('ws-2', PROJECT_ID)
     expect(container.textContent).not.toContain('이슈 요약입니다.')
-    expect(container.textContent).not.toContain('회의록 아카이브 답변입니다.')
+    expect(container.textContent).not.toContain('결제 결정사항 찾아줘')
   })
 })

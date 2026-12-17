@@ -195,6 +195,7 @@ export interface MeetingAttendeeInfo {
 
 /** 계정별로 동기화되는 전역 UI 설정. 각 키는 서버에 없을 수 있음(부분 저장). */
 export interface UiPrefs {
+  chatModelId?: number | null
   sidebarCollapsed?: boolean
   dashSections?: string[]   // 대시보드 상세 아코디언에서 펼쳐 둔 그룹 id
   minutesView?: 'list' | 'calendar' | 'tree'   // 회의록 보관함 뷰 토글

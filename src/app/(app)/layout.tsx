@@ -34,7 +34,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               <UsageTracker />
               <a href="#main-content" className="fixed left-4 top-3 z-(--z-skip) -translate-y-20 rounded-(--radius-control) bg-action px-4 py-2 text-sm font-semibold text-action-fg transition focus:translate-y-0">{(await serverTranslator())('shell.skipToMain')}</a>
               {children}
-              <AssistantChat />
+              <AssistantChat model={String(prefs.chatModelId ?? '')} />
             </ShellStateProvider>
           </BotPageContextProvider>
         </RightRailProvider>

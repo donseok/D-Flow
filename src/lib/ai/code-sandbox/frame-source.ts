@@ -51,6 +51,7 @@ self.onmessage = async (event) => {
 
 export const SANDBOX_FRAME_HTML = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}"><script>
 (() => {
+  if (parent === window) return;
   const source = ${JSON.stringify(SANDBOX_WORKER_SOURCE).replace(/</g, '\\u003c')};
   const up = (m) => parent.postMessage(m, "*");
   let worker = null;

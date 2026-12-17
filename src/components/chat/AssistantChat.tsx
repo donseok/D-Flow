@@ -21,7 +21,6 @@ import {
   CalendarDays,
   ChevronDown,
   ChevronUp,
-  Cpu,
   Download,
   Loader2,
   Sparkles,
@@ -32,10 +31,7 @@ import {
 } from 'lucide-react'
 import { RightRail, useRailHost, useRightRailOptional, useShellSidebarWidth } from '@/components/app/RightRail'
 import { useShellScope } from '@/components/app/ShellScope'
-import { SegmentedTabs } from '@/components/ui/SegmentedTabs'
-import { ArchiveFilters } from './ArchiveFilters'
 import { useAssistantScope } from './useAssistantScope'
-import type { AssistantMode } from './MeetingAssistant'
 import { RobotMascot } from './RobotMascot'
 import { ChatText } from './ChatText'
 import { A2uiCard } from './A2uiCard'
@@ -285,7 +281,7 @@ export function useAiRailButton(): ReactNode | null {
   )
 }
 
-export function AssistantChat() {
+export function AssistantChat({ model = '' }: { model?: string }) {
   const { t } = useLocale()
   const assistantName = ASSISTANT_NAME.ko
   const router = useRouter()
@@ -381,14 +377,9 @@ export function AssistantChat() {
   const thinkingRef = useRef(thinking)
   thinkingRef.current = thinking
 
-  const { meeting, pageMeeting, showArchiveFilters, launch, mode, target, selection, setFilter, selectMode, archiveLabel } =
-    useAssistantScope(scopeWorkspaceId, available === true, {
-      minutesEnabled: ctx?.minutesEnabled,
-      projects: projectList,
-    })
+  const { pageMeeting, launch, mode, target } = useAssistantScope(scopeWorkspaceId, available !== false)
   const enabled = available === true || !!pageMeeting
   const [models, setModels] = useState<ChatModel[]>([])
-  const [model, setModel] = useState('')
   const requestHeaders = useMemo<Record<string, string>>(() => {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
     if (model) headers['X-DFlow-Model'] = model
@@ -399,7 +390,6 @@ export function AssistantChat() {
   // 세션 경계는 워크스페이스 단위 — 같은 워크스페이스 안에서 프로젝트·화면·회의록을 이동해도 대화와 실행 중인 에이전트가 유지된다.
   const resolvedWorkspaceId = scopeWorkspaceId ?? pageMeeting?.workspaceId ?? null
   const workspaceSessionKey = JSON.stringify([resolvedWorkspaceId])
-  const scopeKey = JSON.stringify([currentProjectId, resolvedWorkspaceId, pageMeeting?.workspaceId, pageMeeting?.minuteId])
   const threadKey = JSON.stringify([workspaceSessionKey, target, model])
   const threads = useRef(new Map<string, SavedThread>())
   const fetchedKey = useRef<string | null>(null)
@@ -441,6 +431,8 @@ export function AssistantChat() {
     projectId: currentProjectId,
     workspaceId: resolvedWorkspaceId,
     minuteId: pageMeeting?.minuteId ?? null,
+    archiveFilters: pageMeeting && !pageMeeting.minuteId
+      ? { team: pageMeeting.team, from: pageMeeting.from, to: pageMeeting.to } : null,
   })
   latestNavRef.current = {
     pathname: pageContext.pathname,
@@ -450,6 +442,8 @@ export function AssistantChat() {
     projectId: currentProjectId,
     workspaceId: resolvedWorkspaceId,
     minuteId: pageMeeting?.minuteId ?? null,
+    archiveFilters: pageMeeting && !pageMeeting.minuteId
+      ? { team: pageMeeting.team, from: pageMeeting.from, to: pageMeeting.to } : null,
   }
 
   // 글로벌 음성 단축키(Ctrl+Shift+Space)
@@ -502,7 +496,7 @@ export function AssistantChat() {
     streamAbortRef.current = null
   }, [workspaceSessionKey])
 
-  // 모델·탭·필터 변경 시 스레드 분리 보관
+  // 모델·접근 범위 변경 시 스레드 분리 보관
   useEffect(() => {
     if (!open || loadedKeyRef.current === threadKey) return
     const previous = loadedKeyRef.current
@@ -868,7 +862,8 @@ export function AssistantChat() {
         return
       }
 
-      const useAgent = !target && ctx?.agent?.enabled === true
+      // 선택 모델은 서버의 요청별 검증을 거친다. 기본 모델이 없는 경우에도 요청할 수 있다.
+      const useAgent = !target && (!!model || !ctx || ctx.agent?.enabled === true)
 
       // 기존 결정형/레거시 경로(에이전트 미활성화 또는 단위 테스트 목)
       if (!useAgent) {
@@ -1062,7 +1057,11 @@ export function AssistantChat() {
           history: agentHistoryRef.current,
           images: imageDataUrls,
           signal: abortController.signal,
-          describe: () => JSON.stringify(describeCurrentScreen(latestNavRef.current.pathname, latestNavRef.current.screenName)),
+          describe: () => JSON.stringify({
+            ...describeCurrentScreen(latestNavRef.current.pathname, latestNavRef.current.screenName),
+            minuteId: latestNavRef.current.minuteId,
+            archiveFilters: latestNavRef.current.archiveFilters,
+          }),
           onPhase: phase => {
             if (genRef.current !== gen) return
             const effective = phase === 'ai' && thinkingRef.current ? 'think' : phase
@@ -1237,7 +1236,7 @@ export function AssistantChat() {
     },
     [
       confirm, cutVoice, clearInput, loading, liveUiId, lockUiCard, t, draftImages, messages,
-      target, currentProjectId, currentWorkspaceId, ctx?.agent?.enabled, ctx?.agent?.feedbackRate,
+      target, currentProjectId, currentWorkspaceId, ctx, model,
       pageContext, shellScope?.groups, requestProposal, scopeQuery, requestHeaders,
       handleModelUnavailable, available, navigateAndWait, queryDflowData, askConfirm, router,
     ],
@@ -1448,22 +1447,17 @@ export function AssistantChat() {
 
   if (!enabled) return null
 
-  const tabs: { key: AssistantMode; label: string }[] = []
-  if (available) tabs.push({ key: 'work', label: t('chat.scope.work') })
-  if (meeting?.minuteId) tabs.push({ key: 'doc', label: t('min.chat.scope.doc') })
-  if (meeting) tabs.push({ key: 'archive', label: t('min.chat.scope.all') })
-
   const question = PAGE_QUESTION[pageContext.domain]
-  const quickSuggestions = mode === 'doc'
+  const quickSuggestions = pageMeeting?.minuteId
     ? [t('chat.suggestion.summary'), t('chat.suggestion.decisions'), t('chat.suggestion.actions')]
-    : mode === 'archive'
+    : pageMeeting
       ? [t('chat.suggestion.archive'), t('chat.suggestion.actions')]
       : [...new Set([...(question ? [t(question)] : []), ...QUICK_SUGGESTIONS, t('chat.screen.help')])]
 
   const subtitle = mode === 'doc'
-    ? meeting?.title || t('min.chat.scope.doc')
+    ? pageMeeting?.title || t('min.chat.scope.doc')
     : mode === 'archive'
-      ? archiveLabel || t('min.chat.scope.all')
+      ? t('min.chat.scope.all')
       : `${t('chat.panel.screenPrefix')}${currentScreenName}`
   const greeting = mode === 'doc' ? t('chat.doc.ask') : mode === 'archive' ? t('chat.archive.ask') : welcomeText(ctx, t)
 
@@ -1550,20 +1544,8 @@ export function AssistantChat() {
           }`}
         />
       )}
-      {meeting && tabs.length > 1 && (
-        <div className="shrink-0 overflow-x-auto border-b border-border bg-surface px-3 py-2">
-          <SegmentedTabs tabs={tabs} value={mode} onChange={selectMode} size="sm" label={t('chat.scope')} />
-        </div>
-      )}
-
       {/* 대화 로그 */}
       <div ref={scrollRef} aria-live="polite" className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-canvas px-3.5 py-3.5">
-        {mode === 'archive' && showArchiveFilters && meeting && (
-          <div className="rounded-(--radius-panel) border border-border bg-surface p-2.5 shadow-(--shadow-card)">
-            <ArchiveFilters key={scopeKey} meeting={meeting} selection={selection} onChange={setFilter} />
-          </div>
-        )}
-
         {/* 빈 대화 안내(D-Flow 카드 + 현황 지표 + 프로액티브 인사이트 + 빠른 질문) */}
         {messages.length === 0 && (
           <div className="space-y-3">
@@ -1577,7 +1559,8 @@ export function AssistantChat() {
                     {mode === 'work' ? t('chat.welcome.greeting') : subtitle}
                   </div>
                   <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-fg-secondary">
-                    {mode === 'work' ? t('chat.panel.emptyGuide') : greeting}
+                    {mode !== 'work' ? greeting : !model && ctx?.agent?.enabled === false
+                      ? t('chat.model.required') : t('chat.panel.emptyGuide')}
                   </p>
                 </div>
               </div>
@@ -1819,27 +1802,6 @@ export function AssistantChat() {
         data-dropping={dropping || undefined}
         className="shrink-0 border-t border-border bg-surface px-3 py-2.5"
       >
-        {(models.length > 0 || model) && (
-          <label className="mb-2 flex items-center gap-1.5 text-meta text-fg-secondary">
-            <Cpu className="h-3.5 w-3.5 shrink-0 text-fg-muted" aria-hidden />
-            <span className="shrink-0 font-medium">{t('chat.model')}</span>
-            <select
-              aria-label={t('chat.model')}
-              title={t('chat.model.hint')}
-              value={model}
-              onChange={e => setModel(e.target.value)}
-              disabled={loading}
-              className="h-7 min-w-0 flex-1 truncate rounded-(--radius-control) border border-border bg-canvas px-2 text-xs text-fg outline-none transition hover:border-border-input focus:border-border-focus focus:ring-2 focus:ring-border-focus/20"
-            >
-              <option value="">{t('chat.model.default')}</option>
-              {model && !models.some(m => String(m.id) === model) && (
-                <option value={model} disabled>{t('chat.model.unavailable')}</option>
-              )}
-              {models.map(m => <option key={m.id} value={m.id}>{m.name} · {m.model}</option>)}
-            </select>
-          </label>
-        )}
-
         {draftImages.length > 0 && (
           <ul aria-label={t('chat.panel.thumbsAria')} data-testid="chat-images" className="mb-2 flex flex-wrap gap-2">
             {draftImages.map(img => (

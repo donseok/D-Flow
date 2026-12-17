@@ -1,3 +1,4 @@
+import { AssistantModelSetting } from '@/components/settings/AssistantModelSetting'
 import { WeeklyColumnsEditor } from '@/components/settings/WeeklyColumnsEditor'
 import type { ReactNode } from 'react'
 import Link from 'next/link'
@@ -478,7 +479,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
         </SectionCard>
       {/* ── AI 어시스턴트 의미검색 색인 ── */}
         <SectionCard
-        searchText="ai.enabled 색인 재색인"
+        searchText="ai.enabled 답변 모델 Claude OpenAI Gemini 색인 재색인"
         title={t('settings.assistantTitle')} help="project.assistant-index"
         icon={Sparkles}
         actions={
@@ -490,6 +491,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
           </div>
         }
       >
+        <AssistantModelSetting />
         <p className="-mt-2 text-xs leading-5 text-fg-secondary">
           {t('settings.assistantDesc1')}<span className="font-medium text-pending">{t('settings.assistantDescBadge')}</span>{t('settings.assistantDesc2')}
           <br />

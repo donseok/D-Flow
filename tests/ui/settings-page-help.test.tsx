@@ -8,6 +8,8 @@ import { makeAdminActor } from '../fixtures/actor'
 import { makeProjectConfig } from '../helpers/projectConfigFixture'
 import { HELP_TOPICS, helpBodyId, type HelpTopicId } from '@/lib/settings/helpTopics'
 
+// jsdom의 클라이언트 렌더는 비동기 서버 컴포넌트를 직접 실행할 수 없다.
+vi.mock('@/components/settings/AssistantModelSetting', () => ({ AssistantModelSetting: () => null }))
 vi.mock('server-only', () => ({}))
 vi.mock('@/lib/teams/source', async () => (await import('../helpers/teams-source-mock')).teamsSourceMock())
 vi.mock('@/lib/data/projectSetup', () => ({ loadProjectSetupSteps: vi.fn(async () => null) }))
