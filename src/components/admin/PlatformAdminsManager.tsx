@@ -1,5 +1,6 @@
 'use client'
 
+import { LockReasons } from './LockReasons'
 import { useEffect, useId, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -68,6 +69,7 @@ export function PlatformAdminsManager({ rows, currentUserId, accountsHref, timeZ
                         <ShieldOff className="h-3.5 w-3.5" />{t('platformAdmins.unset')}
                       </button>
                     </div>
+                    <LockReasons reasons={[isSelf && t('wsAccounts.selfPlatformHint')]} />
                   </td>
                 </tr>
               )

@@ -132,8 +132,15 @@ describe('AccountsManager', () => {
       render([account({ passwordReset: verdict })], false)
       expect(reset('u-alice').disabled).toBe(true)
       expect(reset('u-alice').title).toBe(reason)
+      // 풍선 글은 폰에서 볼 수 없다 — 같은 사유를 행 아래 글로도 둔다(터치 기기에서만 보인다, 2026-12-17 사용자 결정)
+      expect(row('u-alice').querySelector('[data-lock-reasons]')?.textContent).toContain(reason)
       await click(reset('u-alice'))
       expect(document.body.textContent).not.toContain('임시 비밀번호')
+    })
+
+    it('잠긴 곳이 없는 행에는 사유 글이 없다', () => {
+      render([account()], false)
+      expect(row('u-alice').querySelector('[data-lock-reasons]')).toBeNull()
     })
 
     it('비밀번호 재설정: 열린 행은 resetPassword(workspaceId, userId, 임시값) 을 부르고 값을 한 번 보여 준다', async () => {
@@ -158,6 +165,7 @@ describe('AccountsManager', () => {
       render([account({ removal: verdict })], false)
       expect(remove('u-alice').disabled).toBe(true)
       expect(remove('u-alice').title).toBe(reason)
+      expect(row('u-alice').querySelector('[data-lock-reasons]')?.textContent).toContain(reason)
       await click(remove('u-alice'))
       expect(previewWorkspaceMemberRemoval).not.toHaveBeenCalled()
     })
@@ -271,6 +279,7 @@ describe('AccountsManager', () => {
     const self = row('u-bob').querySelector<HTMLButtonElement>('[data-platform-admin-toggle]')!
     expect(self.disabled).toBe(true)
     expect(self.title).toBe('본인의 플랫폼 관리자 권한은 스스로 해제할 수 없습니다. 다른 슈퍼유저에게 요청하세요.')
+    expect(row('u-bob').querySelector('[data-lock-reasons]')?.textContent).toContain('본인의 플랫폼 관리자 권한은 스스로 해제할 수 없습니다.')
     await click(self)
     expect(setPlatformAdmin).not.toHaveBeenCalled()
     expect(row('u-alice').querySelector<HTMLButtonElement>('[data-platform-admin-toggle]')!.disabled).toBe(false)

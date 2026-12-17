@@ -1,5 +1,6 @@
 'use client'
 
+import { LockReasons } from './LockReasons'
 import { useEffect, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -178,6 +179,10 @@ export function AccountsManager({ accounts, projectId, workspaceId, projects, ca
                           <UserMinus className="h-3.5 w-3.5" />{t('wsAccounts.remove')}
                         </button>
                       </div>
+                      <LockReasons reasons={[
+                        a.passwordReset !== 'ok' && t(`wsAccounts.reset.${a.passwordReset}` as DictKey),
+                        a.removal !== 'ok' && t(`wsAccounts.remove.${a.removal}` as DictKey),
+                      ]} />
                     </td>
                   </tr>
                 ))}
@@ -253,6 +258,7 @@ function PlatformAdminCell({ account, isSelf }: { account: AccountRow; isSelf: b
     >
       <ShieldCheck className="h-3 w-3" />{account.isPlatformAdmin ? t('wsAccounts.platformAdmin') : t('wsAccounts.platform.assign')}
     </button>
+    <LockReasons reasons={[selfLocked && t(SELF_PLATFORM_HINT_KEY)]} />
     <Modal
       open={confirming}
       onClose={() => { if (!pending) setConfirming(false) }}

@@ -1,0 +1,8 @@
+/* 관리 화면의 잠긴 단추 사유(LockReasons) — 풍선 글(title)은 마우스가 없는 폰에서 볼 수 없어서, 터치 기기에서만 행 아래 작은 글로 보인다
+   (2026-12-17 사용자 결정). PC 는 지금처럼 풍선 글이다. display 는 여기서만 바꾼다 — Tailwind 의 미디어 변형 display 유틸은
+   반응형 안전망(globals.css 끝의 unlayered 규칙)에 져서 동작하지 않는다(CLAUDE.md CSS 절). 시험: tests/css/lock-reasons.test.ts */
+.reasons { display: none; }
+@media (hover: none) {
+  /* 관리 표는 칸을 꺾지 않는다(whitespace-nowrap) — 사유 글은 꺾어야 옆 칸(만든 날)을 덮지 않는다. 폭은 18rem 까지, 표는 감싼 상자가 옆으로 민다 */
+  .reasons { display: block; margin-top: 0.25rem; max-width: 18rem; margin-left: auto; text-align: right; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
+}
