@@ -87,6 +87,27 @@ describe('SettingsShell — 개정 §5.9.3 모양(스펙 §6.4)', () => {
     expect(two).toMatch(/\.toc \{[^}]*max-height: calc\(100dvh - var\(--frame-sticky-top\) - 5rem\)[^}]*overflow-y: auto/)
     expect(two).toMatch(/\.tocNav \{[^}]*flex-direction: column/)
   })
+  it('낮은 창(높이 30rem 이하)에서는 저장 바가 붙지 않으므로 자리를 예약하지 않는다 — 창이 다시 높아지면 예약한다(2026-12-17 사용자 결정)', () => {
+    const listeners: Array<() => void> = []
+    let low = true
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      get matches() { return q === '(max-height: 30rem)' && low }, media: q,
+      addEventListener: (_: string, fn: () => void) => listeners.push(fn), removeEventListener() {},
+    }))
+    try {
+      const { container, unmount } = render(<main><SettingsShell items={items}>{body}</SettingsShell></main>)
+      act(() => roCb!([{ target: container.querySelector('[data-save-bar]')!, contentRect: { height: 57.2 } }]))
+      const main = container.querySelector('main')!
+      const root = main.firstElementChild as HTMLElement
+      expect(root.style.getPropertyValue('--settings-save-bar-h')).toBe('0px')
+      expect(main.style.scrollPaddingBottom).toBe('')
+      low = false
+      act(() => { for (const fn of listeners) fn() })
+      expect(root.style.getPropertyValue('--settings-save-bar-h')).toBe('58px')
+      expect(main.style.scrollPaddingBottom).toBe('66px')
+      unmount()
+    } finally { vi.unstubAllGlobals() }
+  })
   it('서버 children이 그대로여도 동적으로 생긴 바를 관찰하고 제거 뒤 예약을 회수한다', async () => {
     function Form() {
       const [open, setOpen] = useState(false)
@@ -121,6 +142,12 @@ describe('SettingsSaveBar', () => {
     const h = renderToStaticMarkup(<SettingsSaveBar summary="변경 2개"><button type="button">저장</button></SettingsSaveBar>)
     expect(h).toContain('data-save-bar'); expect(h).toMatch(/class="[^"]*\bsticky\b[^"]*\bbottom-0\b/); expect(h).toContain('z-10')
     expect(h).not.toContain('z-['); expect(h).toContain('변경 2개'); expect(h).toContain('bg-surface')
+  })
+  it('낮은 창(높이 30rem 이하 — 가로로 든 폰)에서는 붙지 않고 편집기 끝에 놓인다 — 아래 덮개도 없앤다(2026-12-17 사용자 결정)', () => {
+    const h = renderToStaticMarkup(<SettingsSaveBar><button type="button">저장</button></SettingsSaveBar>)
+    // static 이 아니라 relative — 덮개(after:absolute)의 기준 상자가 바 밖으로 가지 않게
+    expect(h).toContain('[@media(max-height:30rem)]:relative')
+    expect(h).toContain('[@media(max-height:30rem)]:after:content-none')
   })
   it('저장 알림(notice)은 바 안 요약 자리에 성공 톤으로 — 있으면 요약 대신(u3-3 리뷰 P2-2)', () => {
     const on = renderToStaticMarkup(<SettingsSaveBar notice="저장했습니다." summary="변경 2개"><button type="button">저장</button></SettingsSaveBar>)

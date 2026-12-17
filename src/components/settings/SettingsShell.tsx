@@ -77,10 +77,12 @@ export function SettingsShell({ items, children }: { items: SettingsNavItem[]; c
     const previousPadding = main?.style.scrollPaddingBottom ?? ''
     const bars = new Set<Element>()
     const heights = new Map<Element, number>()
+    // 낮은 창(높이 30rem 이하)에서는 저장 바가 붙지 않는다(SettingsSaveBar) — 예약하면 본문 끝에 빈자리만 남는다. 창 높이가 경계를 넘으면 다시 계산한다
+    const lowQuery = typeof window.matchMedia === 'function' ? window.matchMedia('(max-height: 30rem)') : null
     const reserve = () => {
-      const h = Math.ceil(Math.max(0, ...heights.values()))
+      const h = lowQuery?.matches ? 0 : Math.ceil(Math.max(0, ...heights.values()))
       root.current?.style.setProperty('--settings-save-bar-h', `${h}px`)
-      if (main) main.style.scrollPaddingBottom = bars.size ? `${h + 8}px` : previousPadding
+      if (main) main.style.scrollPaddingBottom = bars.size && h ? `${h + 8}px` : previousPadding
     }
     const ro = new ResizeObserver((entries) => {
       for (const e of entries) {
@@ -100,7 +102,11 @@ export function SettingsShell({ items, children }: { items: SettingsNavItem[]; c
     sync()
     const mo = new MutationObserver(sync)
     mo.observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-save-bar'] })
-    return () => { mo.disconnect(); ro.disconnect(); if (main) main.style.scrollPaddingBottom = previousPadding }
+    lowQuery?.addEventListener?.('change', reserve)
+    return () => {
+      mo.disconnect(); ro.disconnect(); lowQuery?.removeEventListener?.('change', reserve)
+      if (main) main.style.scrollPaddingBottom = previousPadding
+    }
   }, [children])
 
   return <HelpPanelContext.Provider value={help}><div ref={root} style={{ '--settings-save-bar-h': '0px' } as CSSProperties} className={helpStyles.shell}><div className={`${helpStyles.grid} grid items-start gap-6`}>

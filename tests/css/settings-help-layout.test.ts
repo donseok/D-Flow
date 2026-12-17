@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest'
 
 const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ')
 const css = read('src/components/settings/help/help.module.css')
-const wide = /@container settings \(min-width: 81rem\) \{(.*)\}\s*$/.exec(css)?.[1] ?? ''
+const wide = /@container settings \(min-width: 81rem\) \{(.*?\})\s*\}/.exec(css)?.[1] ?? ''
+const low = /@media \(max-height: 30rem\) \{(.*?\})\s*\}/.exec(css)?.[1] ?? ''
 
 describe('설정 도움말의 배치', () => {
   it('본문 800 을 지키고도 자리가 남을 때(208+24+800+24+240=1296)만 셋째 칸을 둔다', () => {
@@ -35,5 +36,9 @@ describe('설정 도움말의 배치', () => {
     expect(wide).toContain('.cardTopic > .marker {')
     expect(css).not.toMatch(/(^|[\s,}])section\b/)
   })
-  it('칸 안에 스크롤을 두지 않는다', () => { expect(css).not.toMatch(/overflow(-y)?: (auto|scroll)/) })
+  it('칸은 낮은 창(높이 30rem 이하)에서만 제 안에서 스크롤한다 — 그보다 높으면 스크롤을 두지 않는다(2026-12-17 사용자 결정)', () => {
+    // 아주 낮고 넓은 창에서 붙어 있는 칸의 아래쪽이 잘려 읽을 수 없었다. 목차(SettingsShell.module.css)와 같은 높이 계산
+    expect(low).toMatch(/\.panel \{[^}]*max-height: calc\(100dvh - var\(--frame-sticky-top\) - 5rem\)[^}]*overflow-y: auto/)
+    expect(css.replace(low, '')).not.toMatch(/overflow(-y)?: (auto|scroll)/)
+  })
 })

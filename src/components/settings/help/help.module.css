@@ -31,3 +31,9 @@
   .cardTopic > .marker { top: 1.25rem; bottom: 1.25rem; left: -1px; }
   .button, .inline { display: none; }
 }
+
+/* 낮은 창(높이 30rem 이하 — 가로로 든 폰·아주 낮은 창)에서는 붙어 있는 칸이 창보다 길어 아래쪽이 잘렸다 — 그때만 칸 안에서 스크롤한다
+   (2026-12-17 사용자 결정). 높이 계산은 목차(../SettingsShell.module.css)와 같다. 칸이 숨은 좁은 배치에서는 아무 일도 하지 않는다 */
+@media (max-height: 30rem) {
+  .panel { max-height: calc(100dvh - var(--frame-sticky-top) - 5rem); overflow-y: auto; overscroll-behavior: contain; }
+}
