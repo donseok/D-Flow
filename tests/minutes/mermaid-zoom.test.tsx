@@ -10,6 +10,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -89,5 +91,17 @@ describe('회의록 Mermaid 크게 보기', () => {
     await renderView()
     expect(zoomButton()).toBeNull()
     expect(container.querySelector('code.language-mermaid')).not.toBeNull()
+  })
+})
+
+describe('크게 보기 CSS', () => {
+  const css = readFileSync(join(process.cwd(), 'src/app/globals.css'), 'utf8')
+  it('그림 바깥 svg 하나에만 원래 폭을 준다 — 자손 선택자면 그림 안의 아이콘 svg(architecture 등)까지 812px 로 늘어난다', () => {
+    expect(css).toMatch(/\.minutes-mermaid-zoom > svg \{/)
+    expect(css).not.toMatch(/\.minutes-mermaid-zoom svg \{/)
+  })
+  it('세로 스크롤은 대화상자 본문 하나에 맡긴다 — 안쪽에도 높이 상한을 두면 폰에서 스크롤이 두 겹이 된다', () => {
+    const rule = /\.minutes-mermaid-zoom \{([^}]*)\}/.exec(css)?.[1] ?? ''
+    expect(rule).not.toMatch(/max-height/)
   })
 })

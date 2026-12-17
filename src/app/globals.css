@@ -307,8 +307,8 @@ textarea {
   .minutes-md .minutes-mermaid-canvas { @apply overflow-x-auto; }
   .minutes-md .minutes-mermaid-canvas > svg { @apply mx-auto block h-auto max-w-full; }
   /* 크게 보기(MarkdownView 의 MermaidZoom) — 대화상자는 .minutes-md 밖(portal)이다. 원래 폭으로 그리고 상자가 옆·아래로 민다 */
-  .minutes-mermaid-zoom { max-height: 70dvh; }
-  .minutes-mermaid-zoom svg { display: block; margin-inline: auto; height: auto; width: var(--mermaid-natural-w, auto); max-width: none !important; }
+  /* 세로 스크롤은 대화상자 본문(max-h 70vh)에 맡긴다 — 여기에도 상한을 두면 폰에서 스크롤이 두 겹이 된다. 바깥 svg 만(> svg) — 그림 안의 아이콘 svg 는 그대로 */
+  .minutes-mermaid-zoom > svg { display: block; margin-inline: auto; height: auto; width: var(--mermaid-natural-w, auto); max-width: none !important; }
   .minutes-md .minutes-mermaid-loading { @apply min-h-28 bg-surface-subtle; }
   .minutes-md table { @apply w-full border-collapse; font-size: 0.93em; margin: 0.85em 0; }
   /* 표 감싸개(MarkdownView·ManualArticle 의 table 오버라이드) — 바깥 상자는 블록 앵커·마킹(data-mblock·배지)을 받고, 안쪽 상자가 옆으로 민다.

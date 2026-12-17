@@ -66,7 +66,8 @@ export function mermaidNaturalWidth(svg: string): string | null {
   return fromBox ? `${fromBox[1]}px` : null
 }
 
-/** 같은 svg 를 문서에 두 번 넣으면 id(마커·clipPath·스타일 선택자)가 겹친다 — mermaid 는 모든 내부 id 를 렌더 id 로 시작하므로 그 접두를 바꾼다 */
+/** 같은 svg 를 문서에 두 번 넣으면 id(마커·clipPath·스타일 선택자)가 겹친다 — url()·선택자로 참조되는 id 는 렌더 id 를 품으므로 그것을 모두 바꾼다.
+ *  렌더 id 가 없는 id(일부 노드 id·sankey 그라디언트)는 그대로 겹치지만 내용이 같아 그림은 같다 */
 export function reidMermaidSvg(svg: string, id: string, nextId: string): string {
   return svg.split(id).join(nextId)
 }
