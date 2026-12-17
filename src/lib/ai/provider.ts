@@ -46,9 +46,10 @@ function envLlmConfig(): LlmConfig {
     provider: 'gemini',
     apiKey: process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY,
     baseUrl: process.env.GEMINI_BASE_URL || DEFAULT_GEMINI_BASE_URL,
-    // 공식 모델 문서(2026-10-11 확인): 3.8 Flash는 low/medium/high를 지원하며 minimal은 미지원.
-    // https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash
-    // llm.ts의 3.x 요청 파라미터를 유지한다. 별칭 대신 모델 ID를 고정한다.
+    // 공식 모델 문서(2026-12-17 확인): Gemini 4 Hydrogen(3.8 Flash 후속, 무료 티어 지원)은
+    // low/medium/high/xhigh를 지원하며 minimal은 미지원(기본값 high).
+    // https://ai.google.dev/gemini-api/docs/models
+    // llm.ts의 3.x/4.x 요청 파라미터(thinkingLevel)를 유지한다. 별칭 대신 모델 ID를 고정한다.
     model: process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL,
   }
 }

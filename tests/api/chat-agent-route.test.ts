@@ -129,7 +129,7 @@ describe('/api/chat/agent/step', () => {
 
   it('Gemini 와 Claude 공급자에서도 도구 호출과 텍스트 응답을 변환한다', async () => {
     mocks.llmConfig.mockReturnValue({
-      provider: 'gemini', apiKey: 'g-key', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', model: 'gemini-3.8-flash',
+      provider: 'gemini', apiKey: 'g-key', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', model: 'gemini-4-hydrogen',
     })
     vi.mocked(fetch).mockResolvedValueOnce(Response.json({
       candidates: [{
@@ -165,15 +165,15 @@ describe('/api/chat/agent/step', () => {
     })
   })
 
-  it('Gemini 3.x 는 비어 있는 OBJECT 스키마 없이 show_ui 를 선언하고, thoughtSignature 를 왕복 보존하며, 429/503 시 폴백 모델로 전환한다', async () => {
+  it('Gemini 3.x/4.x 는 비어 있는 OBJECT 스키마 없이 show_ui 를 선언하고, thoughtSignature 를 왕복 보존하며, 429/503 시 폴백 모델로 전환한다', async () => {
     mocks.llmConfig.mockReturnValue({
       provider: 'gemini',
       apiKey: 'g-key',
       baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
-      model: 'gemini-3.8-flash',
+      model: 'gemini-4-hydrogen',
     })
 
-    // Step 1: 주 모델 429 → 폴백 모델(gemini-3.5-flash-lite)로 자동 전환 + thoughtSignature 수신
+    // Step 1: 주 모델 429 → 폴백 모델(gemini-3.8-flash)로 자동 전환 + thoughtSignature 수신
     vi.mocked(fetch)
       .mockResolvedValueOnce(new Response('quota exceeded', { status: 429 }))
       .mockResolvedValueOnce(Response.json({
@@ -194,7 +194,7 @@ describe('/api/chat/agent/step', () => {
     }))
     expect(step1.status).toBe(200)
     const d1 = await step1.json()
-    expect(d1.modelLabel).toBe('gemini-3.5-flash-lite')
+    expect(d1.modelLabel).toBe('gemini-3.8-flash')
     expect(d1.toolCalls[0]).toMatchObject({
       name: 'run_code',
       thoughtSignature: 'opaque_sig_step1',
@@ -233,7 +233,7 @@ describe('/api/chat/agent/step', () => {
       thoughtSignature: 'opaque_sig_step1',
     })
 
-    // 타 공급자에서 넘어온 서명 없는 과거 도구 호출은 Gemini 3.x 에서 skip_thought_signature_validator 로 안전 처리된다
+    // 타 공급자에서 넘어온 서명 없는 과거 도구 호출은 Gemini 3.x/4.x 에서 skip_thought_signature_validator 로 안전 처리된다
     vi.mocked(fetch).mockResolvedValueOnce(Response.json({
       candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '계속 답변합니다.' }] } }],
     }))

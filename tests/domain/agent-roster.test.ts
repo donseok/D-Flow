@@ -84,6 +84,7 @@ describe('modelBadge 등급 — 제조사 라인업 안에서 4단계', () => {
   it('다른 제조사', () => {
     expect(['gpt-5-pro', 'gpt-5-codex', 'gpt-5-mini', 'gpt-5-nano'].map(tier)).toEqual([1, 2, 3, 4])
     expect(['gemini-ultra', 'gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'].map(tier)).toEqual([1, 2, 3, 4])
+    expect(['gemini-4-carbon', 'gemini-4-neon', 'gemini-4-hydrogen', 'gemini-3.5-flash-lite'].map(tier)).toEqual([1, 2, 3, 4])
     expect(['grok-4-heavy', 'grok-4', 'grok-4-fast', 'grok-3-mini'].map(tier)).toEqual([1, 2, 3, 4])
     expect(['mistral-large', 'devstral-medium', 'mistral-small', 'ministral-8b'].map(tier)).toEqual([1, 2, 3, 4])
     expect(['llama-3.1-405b', 'llama-3.3-70b', 'llama-3.1-8b', 'llama-3.2-3b'].map(tier)).toEqual([1, 2, 3, 4])

@@ -307,7 +307,7 @@ function geminiToolDeclarations() {
 async function callGeminiOneModel(
   cfg: LlmConfig, model: string, system: string, messages: readonly ParsedAgentMessage[], thinking: boolean,
 ): Promise<{ reply: ProviderRawReply; model: string }> {
-  const isGemini3 = /^gemini-3/.test(model)
+  const needsThoughtSig = /^gemini-[3-9]/.test(model)
   const toolNameById = new Map<string, string>()
   const contents = messages.map(m => {
     if (m.role === 'user') {
@@ -321,7 +321,7 @@ async function callGeminiOneModel(
       const anySig = m.toolCalls.some(c => Boolean(c.thoughtSignature))
       m.toolCalls.forEach((c, idx) => {
         toolNameById.set(c.id, c.name)
-        const sig = c.thoughtSignature ?? (isGemini3 && !anySig && idx === 0 ? GEMINI_SKIP_THOUGHT_SIG : undefined)
+        const sig = c.thoughtSignature ?? (needsThoughtSig && !anySig && idx === 0 ? GEMINI_SKIP_THOUGHT_SIG : undefined)
         parts.push({
           functionCall: { name: c.name, args: c.input },
           ...(sig ? { thoughtSignature: sig } : {}),

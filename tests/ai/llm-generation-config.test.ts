@@ -55,8 +55,8 @@ afterEach(() => {
 })
 
 describe('geminiGenerationConfig — 모델 세대별 전송 파라미터', () => {
-  // 3.8은 2026-10-11부터 기본 모델이다. 여기가 깨지면 전 AI 경로의 출력 성격이 바뀐다.
-  for (const model of ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite']) {
+  // 4 Hydrogen 은 2026-12-17부터 기본 모델이다. 여기가 깨지면 전 AI 경로의 출력 성격이 바뀐다.
+  for (const model of ['gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-carbon', 'gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite']) {
     it(`${model}: temperature·topP·topK 를 보내지 않고 thinkingLevel 로만 제어한다`, async () => {
       const cfg = await sentConfigFor(model)
       expect(cfg.temperature).toBeUndefined()
@@ -69,9 +69,28 @@ describe('geminiGenerationConfig — 모델 세대별 전송 파라미터', () =
     })
   }
 
-  it('3.8은 minimal을 지원하지 않으므로 thinkingLevel을 minimal로 보내지 않는다', async () => {
-    const cfg = await sentConfigFor('gemini-3.8-flash')
+  it('4 Hydrogen 은 minimal 을 지원하지 않으므로 thinkingLevel 을 minimal 로 보내지 않는다', async () => {
+    const cfg = await sentConfigFor('gemini-4-hydrogen')
     expect(cfg.thinkingConfig?.thinkingLevel).not.toBe('minimal')
+  })
+
+  it('응답 parts 에 thought: true 파트가 섞여 와도 최종 답변에서 제외한다', async () => {
+    vi.stubEnv('GEMINI_MODEL', 'gemini-4-hydrogen')
+    fetchMock.mockResolvedValue(new Response(
+      JSON.stringify({
+        candidates: [{
+          content: { parts: [{ thought: true, text: '내부 추론' }, { text: '최종 답변' }] },
+          finishReason: 'STOP',
+        }],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    ))
+    const answer = await generateAnswer('시스템', [{ role: 'user', content: '질문' }], {
+      allowModelFallback: false,
+      retries: 0,
+      retryRateLimit: false,
+    })
+    expect(answer).toBe('최종 답변')
   })
 
   it('gemini-2.x: thinkingLevel 미지원(400) → thinkingBudget 0 + 샘플링 파라미터 유지', async () => {

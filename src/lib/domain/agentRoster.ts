@@ -154,7 +154,7 @@ const VENDORS: ReadonlyArray<{ vendor: ModelVendor; re: RegExp; color: string; m
 const TIER_RULES: Partial<Record<ModelVendor, ReadonlyArray<[RegExp, ModelTier]>>> = {
   claude: [[/fable/i, 1], [/opus/i, 2], [/sonnet/i, 3], [/haiku/i, 4]],
   openai: [[/nano/i, 4], [/mini/i, 3], [/-pro\b|\bpro\b/i, 1], [/gpt|codex|\bo\d/i, 2]],
-  gemini: [[/ultra|deep-?think/i, 1], [/flash-?lite|nano/i, 4], [/flash/i, 3], [/pro/i, 2]],
+  gemini: [[/ultra|deep-?think|carbon/i, 1], [/flash-?lite|nano/i, 4], [/flash|hydrogen/i, 3], [/pro|neon/i, 2]],
   grok: [[/heavy/i, 1], [/mini/i, 4], [/fast/i, 3], [/grok/i, 2]],
   mistral: [[/ministral|tiny/i, 4], [/large/i, 1], [/medium|codestral|devstral/i, 2], [/small/i, 3]],
   deepseek: [[/r\d|reason/i, 1], [/lite/i, 3], [/v\d|chat|coder/i, 2]],

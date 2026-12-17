@@ -364,7 +364,10 @@ export async function testLlmConnection(
             headers: { 'Content-Type': 'application/json', 'x-goog-api-key': token ?? '' },
             body: JSON.stringify({
               contents: [{ role: 'user', parts: [{ text: 'ping' }] }],
-              generationConfig: { maxOutputTokens: 8 },
+              // Gemini 4 Hydrogen 은 기본 thinkingLevel 이 high 라 ping 연결 점검에 low 를 명시해 지연을 줄인다.
+              generationConfig: /^gemini-[3-9]/.test(model)
+                ? { maxOutputTokens: 8, thinkingConfig: { thinkingLevel: 'low' } }
+                : { maxOutputTokens: 8 },
             }),
             signal: controller.signal,
           })

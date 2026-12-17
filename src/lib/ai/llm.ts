@@ -24,7 +24,7 @@ export interface GenerateAnswerOptions {
 }
 
 interface GeminiResp {
-  candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[]
+  candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] }; finishReason?: string }[]
 }
 interface OpenAIResp {
   choices?: { message?: { content?: string } }[]
@@ -54,15 +54,13 @@ export async function generateAnswer(
 
 /**
  * 429(무료 쿼터)·5xx 로 주 모델이 답을 못 줄 때 순서대로 시도할 폴백 모델.
- * 무료 티어 쿼터는 모델별로 별도 버킷이라, 주 모델(gemini-3.8-flash)이 분당 한도에
- * 걸려도 아래 모델들은 여유가 있다(2026-08-18 두 모델 모두 thinkingLevel 포함 200 확인).
- * - gemini-3.5-flash-lite: 3.x 세대(thinkingLevel 분기). 최저 단가·최저 지연이라 1순위 폴백.
- * - gemini-3.6-flash: 3.x 세대. 3.7 과 동급 품질·동일 단가의 직전 안정판.
- * 둘 다 stable 이다 — 종전 폴백이던 gemini-3.1-flash-lite 는 2027-05-07 셧다운 예정(대체가 곧
- * 3.5-flash-lite)이고, gemini-3-flash-preview 는 preview 라 예고 없이 회수될 수 있어 교체했다.
+ * 무료 티어 쿼터는 모델별로 별도 버킷이라, 주 모델(gemini-4-hydrogen)이 분당 한도에
+ * 걸려도 아래 모델들은 여유가 있다(두 모델 모두 thinkingLevel 포함 안정판).
+ * - gemini-3.8-flash: 직전 주력 안정판(3.x 세대). 4 Hydrogen 과 근접한 품질의 1순위 폴백.
+ * - gemini-3.5-flash-lite: 3.x 세대(thinkingLevel 분기). 최저 단가·최저 지연이라 2순위 폴백.
  * GEMINI_FALLBACK_MODELS(콤마 구분)로 오버라이드, 빈 문자열이면 폴백 없음.
  */
-const DEFAULT_GEMINI_FALLBACKS = ['gemini-3.5-flash-lite', 'gemini-3.6-flash']
+const DEFAULT_GEMINI_FALLBACKS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite']
 
 /**
  * 주 모델을 뺀 폴백 목록. 진단 화면이 "429 때 무엇이 대신 답하는가"를 보여줘야 해서 export 한다 —
@@ -84,9 +82,10 @@ function geminiModelChain(primary: string): string[] {
 
 /**
  * 모델 세대별 generationConfig.
- * - Gemini 3.x(및 -latest 별칭): temperature/topP 를 보내지 않는다 — 공식 마이그레이션 가이드가
+ * - Gemini 3.x/4.x(및 -latest 별칭): temperature/topP 를 보내지 않는다 — 공식 마이그레이션 가이드가
  *   제거를 명시(1.0 미만이면 루핑·품질 저하 경고). thinking 은 thinkingLevel 로만 제어
- *   (thinkingBudget 과 혼용 시 오류). RAG 근거 요약엔 심층 추론이 불필요해 low 로 고정.
+ *   (thinkingBudget 과 혼용 시 오류). Gemini 4 Hydrogen 은 기본값이 high 이므로 일반 RAG 근거 요약엔
+ *   불필요한 지연을 막기 위해 low 로 명시 고정한다(심층 추론 요청 시에만 high).
  * - Gemini 2.x Flash 계열: thinkingLevel 미지원(400) → thinkingBudget:0 으로 thinking 차단.
  *   단 2.5 Pro 는 thinking 비활성화 자체가 불가(0 을 보내면 400) → thinkingConfig 미첨부.
  * - gemma 등 비-gemini 모델: thinkingConfig 미지원(400) → 미첨부.
@@ -194,7 +193,7 @@ async function geminiChatOne(
   const json = (await res.json()) as GeminiResp
   const cand = json.candidates?.[0]
   const parts = cand?.content?.parts ?? []
-  const text = parts.map(p => p.text ?? '').join('').trim()
+  const text = parts.filter(p => !p.thought).map(p => p.text ?? '').join('').trim()
   // 답변 없이 MAX_TOKENS 면 thinking 이 출력 예산을 소진한 것 — 조용한 '항상 폴백' 회귀의 조기 신호.
   if (!text && cand?.finishReason === 'MAX_TOKENS')
     console.warn(`[assistant] ${cfg.model} 답변이 MAX_TOKENS 로 비어 있음 — thinking 예산 잠식 의심`)
@@ -320,7 +319,7 @@ async function* geminiStreamOne(cfg: LlmConfig, system: string, messages: ChatMe
       if (!p || p === '[DONE]') continue
       try {
         const j = JSON.parse(p) as GeminiResp
-        const t = (j.candidates?.[0]?.content?.parts ?? []).map(x => x.text ?? '').join('')
+        const t = (j.candidates?.[0]?.content?.parts ?? []).filter(x => !x.thought).map(x => x.text ?? '').join('')
         if (t) {
           yielded = true
           yield t
