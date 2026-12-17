@@ -1,50 +1,62 @@
 # 반응형 다지기 — 계획과 진행 기록
 
-> 본 작업은 끝나 운영에 나갔다(2026-12-17 06:22, `main` = `c742d083`, 운영 스모크·CI 통과). 이 문서는 무엇을 왜 어떻게 했는지와
-> 남은 일을 함께 적는다 — 다른 PC 에서 이어 갈 때 이 파일 하나로 시작할 수 있게 한다. 남은 일은 바로 아래 「다음 작업」.
+> 본 작업은 끝나 운영에 나갔다(2026-12-17 06:22, `main` = `c742d083`, 운영 스모크·CI 통과). 같은 날 회사 PC 에서 남은 일을 이어 했다
+> (브랜치 `ui/responsive-followups` — 아래 「2026-12-17 이어 한 것」). 이 문서는 무엇을 왜 어떻게 했는지와 남은 일을 함께 적는다 —
+> 다른 PC 에서 이어 갈 때 이 파일 하나로 시작할 수 있게 한다. 남은 일은 바로 아래 「다음 작업」.
 
 ## 다음 작업 (다른 PC 에서 이어서)
 
 ### 시작하기
 
 ```bash
-git switch main && git pull                      # c742d083 이후. ui/responsive-hardening 은 main 에 ff 머지됐다(지워도 된다)
+git switch main && git pull
 npm install                                      # pre-push 훅 연결도 여기서
 npm run db:start && npm run env:local            # 로컬 스택 — 그 PC 에 계정이 없으면 npm run dev:bootstrap
-AUDIT_EMAIL=<로컬 계정> node scripts/seed-layout-stress.mjs     # 시험 프로젝트(멱등). 끝 줄 JSON 의 projectId·minuteId·wikiTopicId 를 적어 둔다
-NEXT_PUBLIC_APP_URL=http://localhost:3101 npm run dev -- -p 3101   # 점검 도구의 기본 주소
-AUDIT_EMAIL=<로컬 계정> AUDIT_PASSWORD=<비밀번호> npm run audit:responsive -- \
+AUDIT_EMAIL=<로컬 계정> node scripts/seed-layout-stress.mjs     # 시험 프로젝트(멱등). 끝 줄 JSON 의 projectId·minuteId·wikiTopicId·shareToken·inviteToken 을 적어 둔다
+# 점검 도구의 기본 주소. 초대 대상(invite)은 허용 도메인이 있어야 "유효한 초대"가 나온다 — 로컬 워크스페이스의 기본값은 비어 있다
+INVITE_ALLOWED_DOMAINS=example.com NEXT_PUBLIC_APP_URL=http://localhost:3101 npm run dev -- -p 3101
+#   여러 화면을 잴 때는 dev 서버가 화면마다 컴파일하느라 시간 초과가 난다 — npm run build 뒤 npx next start -p 3101 (같은 env) 로 잰다
+AUDIT_EMAIL=<로컬 계정> AUDIT_PASSWORD=<비밀번호> AUDIT_SHARE_TOKEN=<shareToken> AUDIT_INVITE_TOKEN=<inviteToken> npm run audit:responsive -- \
   --project <projectId> --minute <minuteId> --topic <wikiTopicId> \
   --states scripts/responsive-audit.states.json --only <화면 id> --widths 320,390,768,1440 --out <폴더>
-#   창 크기 바꾸기는 --mode resize. 전부 재기는 --only·--widths 를 빼고 --concurrency 3(이 PC 에서 약 12분)
+#   창 크기 바꾸기는 --mode resize. 전부 재기는 --only·--widths 를 빼고 --concurrency 3(약 12분)
+#   1920s(1920×480 — 아주 낮고 넓은 창)는 --widths 로 고를 때만 잰다
 ```
 
-비밀번호는 명령줄 대신 파일(`set -a; . <파일>; set +a`)로 넘기면 셸 기록에 남지 않는다. 화면 UI 를 고치면 브랜치(`ui/<주제>`)로 하고
-커밋에 `Preview-checked: local …` 트레일러를 단다(CLAUDE.md 「브랜치」).
+비밀번호는 명령줄 대신 파일(`set -a; . <파일>; set +a`)로 넘기면 셸 기록에 남지 않는다. zsh 는 따옴표 없는 변수를 낱말로 쪼개지 않는다 —
+인자를 변수 하나에 모아 넘기면 점검 도구가 "모르는 인자"로 멈춘다. 화면 UI 를 고치면 브랜치(`ui/<주제>`)로 하고 커밋에
+`Preview-checked: local …` 트레일러를 단다(CLAUDE.md 「브랜치」).
 
 ### 할 일 — 위에서부터
 
-1. [ ] **실제 폰에서 보기**(iOS·안드로이드) — 헤드리스 크롬으로 흉내만 냈다. 특히 iOS 날짜 입력 폭, 화상 키보드가 뜬 대화상자(새 회의·공지 작성·근태 등록),
-       회의록 문단 길게 눌러 고르기(선택 풍선), 폰 달력의 점 요약 → 칸 누르기, 작업 계획 이름 열 손잡이 끌기. 이상하면 화면·기기·방향을 적는다.
-2. [ ] **known-good 표시** — 운영 화면을 보고 괜찮으면 `SMOKE_URL=https://d-flow-eight.vercel.app npm run mark:good`. 한 번도 돌려 본 적 없는
+1. [ ] **운영 배포 뒤 사이드바 "펼침" 저장값 정리**(배포 직후에 바로 — 사이에 사이드바를 바꾼 계정은 그 값이 남는다) — 사용자 결정(2026-12-17 「지운다」). `ui/responsive-followups` 가 운영에 나간 **뒤에** 돌린다
+       (먼저 돌리면 옛 코드가 브라우저에 남은 '0' 을 다시 서버로 보낸다). `PROD_REF=<ref> node scripts/prefs-sidebar-cleanup.mjs --target prod` 로
+       세고, 사용자 확인 뒤 `--apply`(대상 id 를 `~/D-Flow-backup/<날짜>-sidebar-pref-cleanup/` 에 남기고 ref 를 다시 입력해야 지운다). 되돌리기는 백업 파일 머리의 SQL.
+2. [ ] **실제 폰에서 보기**(iOS·안드로이드) — 헤드리스 크롬으로 흉내만 냈다. 특히 iOS 날짜 입력 폭, 화상 키보드가 뜬 대화상자(새 회의·공지 작성·근태 등록),
+       회의록 문단 길게 눌러 고르기(선택 풍선), 폰 달력의 점 요약 → 칸 누르기, 작업 계획 이름 열 손잡이 끌기, 회의록 그림 「크게 보기」, 관리 화면의 잠긴 행 사유 글
+       (터치 기기에서만 보인다 — 점검 도구는 폰 폭에서 hover: none 을 흉내 내지만 실제 기기의 판정은 따로 본다). 이상하면 화면·기기·방향을 적는다.
+3. [ ] **known-good 표시** — 운영 화면을 보고 괜찮으면 `SMOKE_URL=https://d-flow-eight.vercel.app npm run mark:good`. 한 번도 돌려 본 적 없는
        스크립트라(`scripts/mark-good.mjs`) 먼저 읽고 돌린다.
-3. [ ] **결정 → 반영**(아래 「남기는 것 › 결정이 필요한 것」) — 사용자가 정하면 고친다:
-   - 버그로 "펼침"이 저장된 계정의 사이드바 저장값 정리(운영 데이터 일괄 수정이라 정리 스크립트·확인 절차가 필요)
-   - 가장 작은 폰(320×568)에서 회의록 보기 머리를 고정할지(지금 36%)
-   - 설정 저장 줄을 낮은 화면(30rem 이하)에서 풀지 — 고친다면 `SettingsSaveBar.tsx`
-   - 설정 도움말 패널을 아주 낮은 창에서 스크롤하게 할지(`settings-help-layout.test.ts` 가 막고 있다)
-   - 관리 화면 잠긴 행 사유를 폰에서도 보이게(문구·디자인)
-   - 전역 바의 늦은 이동(AI 단추가 붙으며 검색 칸이 약 42px 이동)을 자리 예약으로 막을지
-4. [ ] **회의록 Mermaid 그림 눌러 크게 보기** — 폰에서 그림 글자가 3~6px. 공용 `MarkdownView` 에서 그림을 누르면 `Modal`(lg)에 원래 크기로,
-       본문은 `overflow-auto`. 결정 없이 할 수 있는 개선 중 효과가 가장 크다.
-5. [ ] **못 잰 두 화면을 재게 하기** — 시험 데이터에 공유 토큰·초대 토큰을 더해(`seed-layout-stress.mjs`, 로컬 전용) 점검 도구의
-       `share-minute`·`invite` 대상을 잰다. 지금은 코드로만 확인했다.
-6. [ ] **작은 손질(선택)**
-   - 작업 계획 머리의 단계 단추(1~5) 터치 20×24 — 남은 유일한 점검 경고. 머리 폭을 늘리거나 단추를 메뉴로 묶을지 정해야 한다
-   - 설정 단계 크레딧 슬라이더: 320 에서 기본값 입력 상자가 약 3px 겹친다(360 부터는 괜찮다)
-   - `tests/css/settings-classes.test.ts` 에 정의 없는 클래스(`app-select`·`btn-secondary`·`btn-danger`)가 설정 화면에 다시 들어오지 않게 막는 검사
-   - 공용 Button 에 "꺼진 이유는 화면 낭독기에만" 선택지 — 즐겨찾기 20개 한도 문구가 별마다 되풀이된다(드문 상태)
-7. [ ] **새 화면을 만들 때** — 점검 도구의 `TARGETS`(scripts/responsive-audit.mjs)와 상태 목록에 더하고, 커밋 전에 그 화면만 재 본다.
+4. [ ] **남은 결정** — 묻지 않고 권고 기본값으로 둔 것(바꾸려면 말만 하면 된다)
+   - 전역 바의 늦은 이동(AI 단추가 붙으며 검색 칸이 약 42px 이동) — **그대로 둔다**. 창 크기 바꾸기 점검의 "배치 다름"이 이것과 동기화 시각 글자 폭에서만 나온다
+   - 작업 계획 머리의 단계 단추(1~5) 터치 20×24 — **그대로 둔다**(머리 폭을 늘리거나 메뉴로 묶는 것은 디자인 결정)
+   - 공용 Button 의 "사유는 화면 낭독기에만" 선택지 — **만들지 않는다**(잠긴 사유를 폰에서도 글로 보이게 한 결정과 반대 방향)
+5. [ ] **새 화면을 만들 때** — 점검 도구의 `TARGETS`(scripts/responsive-audit.mjs)와 상태 목록에 더하고, 커밋 전에 그 화면만 재 본다.
+
+### 2026-12-17 이어 한 것 (회사 PC, 브랜치 `ui/responsive-followups`)
+
+사용자 결정(2026-12-17 09:2x): 사이드바 저장값 「지운다」 · 회의록 머리 「작은 화면만 풀기」 · 낮은 설정 창 「둘 다 풀기」 · 잠긴 이유 「폰에선 행 아래 글로」.
+
+| 무엇 | 고친 것 | 확인 |
+|---|---|---|
+| 회의록 Mermaid 그림이 폰에서 글자 3~6px | 그림 아래 「크게 보기」 → 대화상자에 원래 폭으로, 상자 안에서 밀어 본다. 대화상자 쪽 svg 는 id 접두를 바꿔 넣는다(마커·스타일 겹침) | `tests/minutes/mermaid-zoom.test.tsx`, 점검 상태 `mermaid-zoom` 5개 폭 fail 0 |
+| 공유 회의록·초대 화면을 못 쟀다 | 시험 데이터에 공유 토큰·유효한 초대(sha256)를 더함. 초대는 dev 서버 env `INVITE_ALLOWED_DOMAINS=example.com` | 두 화면 16개 폭·창 크기 바꾸기 fail 0 |
+| 회의록 머리가 320×568 에서 화면의 36% | `StickyPageHead` 의 `unpinBelow` — 회의록 보기·공유 회의록은 창 높이 600 미만에서 붙이지 않는다 | `tests/components/sticky-page-head-unpin.test.tsx`, 16개 폭 fail 0 |
+| 낮은 창(높이 30rem 이하)의 설정 저장 줄·도움말 칸 | 저장 줄은 붙이지 않고(relative, 아래 덮개 없음) 셸은 자리 예약을 0 으로. 도움말 칸은 그 높이에서만 안에서 스크롤 | `settings-shell`·`settings-help-layout` 시험 |
+| 관리 화면 잠긴 단추의 사유가 풍선 글뿐 | `LockReasons` — 터치 기기(hover: none)에서만 행 아래 작은 글(계정 관리의 비밀번호 재설정·제거·플랫폼 관리자, 플랫폼 관리자 목록) | `accounts-manager`·`lock-reasons` 시험 |
+| 사이드바 "펼침"이 지워도 되살아남 | 백필은 사용자가 직접 고른 값(`dflow-sidebar-chosen`)만. 서버·브라우저 모두 고른 값이 없으면 남은 지금 상태(`dflow-sidebar`)를 지운다. 운영 정리 스크립트 | `prefs-sync-mount`·`sidebar-chosen` 시험, 로컬 리허설 |
+| 설정에 정의 없는 클래스 재유입 | `settings-classes.test.ts` 에 app-*·btn-* 검사(주석 제외) | 옛 판으로 대 보면 세 클래스를 잡는다 |
+| 크레딧 슬라이더 값 칸이 320 에서 3px 겹침 | 폰(640 미만)에서 좌우 여백 20px | 점검 p-settings 320 |
 
 ## 요청
 
@@ -163,6 +175,8 @@ AUDIT_EMAIL=<로컬 계정> AUDIT_PASSWORD=<비밀번호> node scripts/responsiv
 ## 남기는 것
 
 ### 결정이 필요한 것
+
+> 2026-12-17 결정됨 — 아래 여섯 가운데 넷은 사용자가 정해 반영했고, 전역 바의 늦은 이동은 그대로 둔다(위 「이어 한 것」·「할 일 4」). 아래는 그때의 근거로 남긴다.
 
 - **이미 "펼침"이 저장된 계정의 사이드바** — 버그로 저장된 값과 사용자가 직접 고른 값을 가를 수 없어 그대로 둔다. 되돌리려면 한 번 정리(예: 모든 계정의 sidebarCollapsed=false 를 지워 "폭이 정함"으로)가 필요하다.
 - **회의록 보기의 고정 머리(320×568 폰)** — 머리를 402px → 202px 로 줄여 이제 고정된다(화면의 36%). 뒤로 링크가 늘 보이는 대신 읽는 자리가 준다. 가장 작은 폰에서만 머리를 풀지.
