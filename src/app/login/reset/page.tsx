@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { AuthCard, authInput, authLabel } from '@/components/login/AuthCard'
+import { CheckCircle2, Loader2 } from 'lucide-react'
+import { AuthCard, AuthErrorAlert, authLabel, authLink } from '@/components/login/AuthCard'
+import { PasswordInput } from '@/components/login/PasswordInput'
 import { useLocale } from '@/components/providers/LocaleProvider'
 import { StatusMessage } from '@/components/ui/StatusMessage'
 import { buttonClass } from '@/components/ui/buttonStyles'
@@ -15,16 +17,9 @@ import { createBrowserClient } from '@/lib/supabase/client'
 type Phase = 'checking' | 'ready' | 'expired' | 'invalid' | 'done'
 
 /**
- * 새 비밀번호 설정 — 재설정 메일의 링크가 돌아오는 화면. 링크의 결과는 주소의 조각(#…)에 있다(src/lib/auth/recoveryLink.ts).
- * ① 조각에서 재설정 토큰을 읽어 세션으로 바꾼다(setSession) ② 토큰을 주소에서 지운다(기록·뒤로가기에 남지 않게) ③ 새 비밀번호를 받는다(updateUser).
- * 재설정 토큰 없이 열면 폼을 보이지 않는다 — 이미 로그인한 사람이 이 주소로 "현재 비밀번호 확인 없는 변경"을 하지 못하게
- * (그 길은 계정 화면의 비밀번호 변경이고 현재 비밀번호를 다시 묻는다).
- * 비밀번호 규칙은 관리자 재설정·계정 생성과 같은 함수(isValidPassword — 8자 이상)다.
- * ④ 바꾼 뒤 이 사용자의 **다른** 세션을 끊는다(signOut scope 'others' — 방금 만든 세션은 남긴다). 재설정은 "누가 내 계정을 쓰고 있다"의 대응이기도 해서
- * 옛 비밀번호로 열린 세션이 남으면 안 된다. 인증 서버도 비밀번호 변경 때 다른 세션을 지우지만(버전에 기대는 동작) 여기서 명시로 한 번 더 한다.
- * 끊지 못해도 재설정은 성공이다(비밀번호는 이미 바뀌었다) — 완료 화면이 그 사실을 알린다.
- * 한계: 끊기는 것은 갱신 토큰이다. 이미 발급된 access token 은 미들웨어가 서명만 로컬 검증(getClaims·JWKS)하므로 만료(Auth 의 jwt_expiry — 기본 1시간)
- * 전까지는 다른 기기에서 계속 통과한다(docs/runbook-selfhost.md '비밀번호 재설정 뒤의 세션').
+ * 새 비밀번호 설정 — 재설정 메일의 링크가 돌아오는 화면. 링크의 결과는 주소의 조각에 있다(src/lib/auth/recoveryLink.ts).
+ * ① 조각에서 재설정 토큰을 읽어 세션으로 바꾼다(setSession) ② 토큰을 주소에서 지운다 ③ 새 비밀번호를 받는다(updateUser).
+ * ④ 바꾼 뒤 이 사용자의 다른 세션을 끊는다(signOut scope 'others').
  */
 export default function ResetPassword() {
   const { t } = useLocale()
@@ -87,7 +82,14 @@ export default function ResetPassword() {
   }
 
   if (phase === 'checking') {
-    return <AuthCard title={t('reset.title')}><p role="status" className="text-body text-fg-muted">{t('reset.checking')}</p></AuthCard>
+    return (
+      <AuthCard title={t('reset.title')}>
+        <div className="flex items-center gap-2.5 py-2 text-body text-fg-muted">
+          <Loader2 className="h-4 w-4 shrink-0 animate-spin text-action" aria-hidden="true" />
+          <p role="status">{t('reset.checking')}</p>
+        </div>
+      </AuthCard>
+    )
   }
   if (phase === 'expired' || phase === 'invalid') {
     const key = phase === 'expired' ? 'reset.expired' : 'reset.invalid'
@@ -97,7 +99,7 @@ export default function ResetPassword() {
           <StatusMessage kind="partial_error" title={t(`${key}Title` as DictKey)} detail={t(key as DictKey)} />
           <Link href="/login/forgot" className={`${buttonClass('primary')} h-11 w-full`}>{t('reset.requestAgain')}</Link>
           <p className="text-center text-meta">
-            <Link href="/login" className="font-semibold text-action underline underline-offset-2 hover:text-action-hover">{t('forgot.back')}</Link>
+            <Link href="/login" className={authLink}>{t('forgot.back')}</Link>
           </p>
         </div>
       </AuthCard>
@@ -107,33 +109,69 @@ export default function ResetPassword() {
     return (
       <AuthCard title={t('reset.title')}>
         <div data-reset-state="done" className="space-y-4">
+          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-success-weak text-success">
+            <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+          </div>
           <p role="status" className="text-section text-fg">{t('reset.doneTitle')}</p>
-          <p className="text-body text-fg-secondary">{t('reset.done')}</p>
+          <p className="break-keep text-body text-fg-secondary">{t('reset.done')}</p>
           {othersLeft && <StatusMessage kind="partial_error" title={t('reset.othersLeftTitle')} detail={t('reset.othersLeft')} />}
           {/* 같은 브라우저의 직전 사용자 화면이 라우터 캐시에 남아 있을 수 있다 — 로그인과 같이 새로 고친다 */}
-          <button type="button" className="btn btn-primary h-11 w-full" onClick={() => { router.push('/'); router.refresh() }}>
+          <button type="button" className="btn btn-primary h-12 w-full text-[15px] font-semibold tracking-[-0.015em]" onClick={() => { router.push('/'); router.refresh() }}>
             {t('reset.continue')}
           </button>
         </div>
       </AuthCard>
     )
   }
+  const lengthOk = isValidPassword(password)
   return (
     <AuthCard title={t('reset.title')} lead={t('reset.lead')}>
       <form onSubmit={submit} className="space-y-4" noValidate data-reset-state="ready">
         <div>
           <label htmlFor="reset-password" className={authLabel}>{t('reset.newPassword')}</label>
-          <input id="reset-password" type="password" autoComplete="new-password" className={authInput}
-            value={password} onChange={(e) => setPassword(e.target.value)} aria-invalid={!!error} required autoFocus />
+          <PasswordInput
+            id="reset-password"
+            value={password}
+            onChange={(nextValue) => {
+              setPassword(nextValue)
+              if (error) setError(null)
+            }}
+            autoComplete="new-password"
+            hasError={!!error}
+            describedBy={error ? 'reset-error' : undefined}
+            autoFocus
+            disabled={pending}
+          />
+          <p className={`mt-1.5 inline-flex items-center gap-1.5 text-meta font-medium transition-colors duration-(--motion-fast) ${lengthOk ? 'text-success' : 'text-fg-muted'}`}>
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{t('reset.rule.minLength')}</span>
+          </p>
         </div>
         <div>
           <label htmlFor="reset-confirm" className={authLabel}>{t('reset.confirmPassword')}</label>
-          <input id="reset-confirm" type="password" autoComplete="new-password" className={authInput}
-            value={confirm} onChange={(e) => setConfirm(e.target.value)} aria-invalid={!!error} required />
+          <PasswordInput
+            id="reset-confirm"
+            value={confirm}
+            onChange={(nextValue) => {
+              setConfirm(nextValue)
+              if (error) setError(null)
+            }}
+            autoComplete="new-password"
+            hasError={!!error}
+            describedBy={error ? 'reset-error' : undefined}
+            disabled={pending}
+          />
         </div>
-        {error && <p role="alert" className="text-sm font-medium text-danger">{error}</p>}
-        <button type="submit" disabled={pending} className="btn btn-primary h-11 w-full">
-          {pending ? t('reset.submitting') : t('reset.submit')}
+        {error && <AuthErrorAlert id="reset-error" message={error} />}
+        <button type="submit" disabled={pending} aria-busy={pending || undefined} className="btn btn-primary h-12 w-full text-[15px] font-semibold tracking-[-0.015em] [@media(max-height:30rem)]:h-11">
+          {pending ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              {t('reset.submitting')}
+            </>
+          ) : (
+            t('reset.submit')
+          )}
         </button>
       </form>
     </AuthCard>

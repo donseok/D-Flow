@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { Loader2, Mail, MailCheck } from 'lucide-react'
 import { requestPasswordReset } from '@/app/actions/passwordReset'
-import { AuthCard, authInput, authLabel, authLink } from '@/components/login/AuthCard'
+import { AuthCard, AuthErrorAlert, authInput, authInputError, authLabel, authLink } from '@/components/login/AuthCard'
 import { useLoginEnv } from '@/components/login/LoginEnv'
 import { useLocale } from '@/components/providers/LocaleProvider'
 import { StatusMessage } from '@/components/ui/StatusMessage'
@@ -67,8 +68,11 @@ export default function ForgotPassword() {
     return (
       <AuthCard title={t('forgot.title')}>
         <div className="space-y-4" data-forgot-sent>
+          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-success-weak text-success">
+            <MailCheck className="h-5 w-5" aria-hidden="true" />
+          </div>
           <p role="status" className="text-section text-fg">{t('forgot.sentTitle')}</p>
-          <p className="text-body text-fg-secondary">{t('forgot.sent')}</p>
+          <p className="break-keep text-body text-fg-secondary">{t('forgot.sent')}</p>
           <button type="button" className="btn btn-ghost h-11 w-full" disabled={lock > 0} onClick={() => { setSent(false); setEmail('') }}>
             {t('forgot.again')}{lock > 0 ? ` (${lock})` : ''}
           </button>
@@ -83,14 +87,42 @@ export default function ForgotPassword() {
       <form onSubmit={submit} className="space-y-4" noValidate>
         <div>
           <label htmlFor="forgot-email" className={authLabel}>{t('login.email')}</label>
-          <input
-            id="forgot-email" type="email" autoComplete="email" placeholder="user@example.com" className={authInput}
-            value={email} onChange={(e) => setEmail(e.target.value)} aria-invalid={!!error} required autoFocus
-          />
+          <div className="group relative">
+            <Mail
+              className={`pointer-events-none absolute left-3.5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 transition-colors duration-(--motion-fast) ${
+                error ? 'text-danger group-focus-within:text-action' : 'text-fg-muted group-focus-within:text-action'
+              }`}
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+            <input
+              id="forgot-email"
+              type="email"
+              autoComplete="email"
+              placeholder="user@example.com"
+              className={`${authInput} ${error ? authInputError : ''} pl-11 pr-4`}
+              value={email}
+              onChange={(e) => {
+                setEmail(e.target.value)
+                if (error) setError(null)
+              }}
+              aria-invalid={!!error}
+              aria-describedby={error ? 'forgot-error' : undefined}
+              required
+              autoFocus
+            />
+          </div>
         </div>
-        {error && <p role="alert" className="text-sm font-medium text-danger">{error}</p>}
-        <button type="submit" disabled={pending || lock > 0} className="btn btn-primary h-11 w-full">
-          {pending ? t('forgot.submitting') : t('forgot.submit')}
+        {error && <AuthErrorAlert id="forgot-error" message={error} />}
+        <button type="submit" disabled={pending || lock > 0} aria-busy={pending || undefined} className="btn btn-primary h-12 w-full text-[15px] font-semibold tracking-[-0.015em] [@media(max-height:30rem)]:h-11">
+          {pending ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              {t('forgot.submitting')}
+            </>
+          ) : (
+            t('forgot.submit')
+          )}
         </button>
         {back}
       </form>
