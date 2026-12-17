@@ -37,13 +37,15 @@ export default async function ProjectsPage({ params, searchParams }: {
   const q = sp.q?.trim() || undefined, favoritesOnly = sp.fav === '1'
   // 모르는 ?status= 는 '전체'로 읽되 주소에서도 걷는다 — 남겨 두면 전체 목록에 없는 필터가 걸린 주소가 공유된다(2026-10-12 UAT QRY-01)
   if (sp.status !== undefined && !status) redirect(wsHref(ws.slug, 'projects', { q, fav: favoritesOnly ? '1' : undefined, new: sp.new === '1' ? '1' : undefined }))
-  const [res, acc, wsPrefs] = await Promise.all([
+  const admin = isWorkspaceAdmin(actor, ws.id)
+  const [res, acc, candidates, wsPrefs] = await Promise.all([
     getProjectRows(ws.id, actor, { q, status, favoritesOnly, cursor: sp.cursor ?? null, limit: 50, t: koTranslate }),
     getAccountPrefs(),
+    admin ? listWorkspaceProjects(ws.id, actor) : null,
     getWorkspacePrefs(ws.id, { strict: true }).catch((e: unknown) => { console.error('[projects] 즐겨찾기 조회 실패', e); return null }),
   ])
-  const canCreate = isWorkspaceAdmin(actor, ws.id) && res.ok
-  const copy = canCreate ? await listWorkspaceProjects(ws.id, actor) : null
+  const canCreate = admin && res.ok
+  const copy = canCreate ? candidates : null
   const create = canCreate ? <NewProjectModal workspaceId={ws.id} workspaceName={ws.name} copyCandidates={copy?.ok ? copy.rows.map(p => ({ id: p.id, name: p.name })) : []} defaultOpen={sp.new === '1'} /> : undefined
   const view = acc.projectsView
   const keep = { q, status, fav: favoritesOnly ? '1' : undefined }

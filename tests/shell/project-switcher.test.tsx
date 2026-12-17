@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { act } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from './_dom'
 const h = vi.hoisted(() => ({ push: vi.fn(), toast: vi.fn(), pathname: '/p/p1/issues', search: 'view=board&q=x' }))
@@ -40,6 +41,27 @@ describe('ProjectSwitcher(★6, D41)', () => {
     fireEvent.focus(screen.getByRole('combobox'))
     const box = screen.getByRole('listbox').textContent ?? ''
     expect(box).toContain('프로젝트 목록을 불러오지 못했습니다'); expect(box).not.toContain('일치하는 프로젝트가 없습니다')
+  })
+  it('스쳐 간 항목은 건너뛰고, 가리킨 항목의 전환 요청을 클릭에서 재사용한다', async () => {
+    vi.useFakeTimers()
+    try {
+      fetchMock().mockResolvedValue({ ok: true, json: async () => ({ href: '/p/p2/issues', fallbackModule: null }) })
+      render(<ProjectSwitcher currentProjectId="p1" projects={projects} favoriteIds={[]} />)
+      fireEvent.focus(screen.getByRole('combobox'))
+      const [first, second] = screen.getAllByRole('option')
+      act(() => first.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })))
+      act(() => first.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })))
+      await vi.advanceTimersByTimeAsync(200)
+      expect(fetchMock()).not.toHaveBeenCalled()
+      act(() => second.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })))
+      await vi.advanceTimersByTimeAsync(150)
+      expect(fetchMock()).toHaveBeenCalledTimes(1)
+      expect(h.push).not.toHaveBeenCalled()
+      fireEvent.mouseDown(second)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(h.push).toHaveBeenCalledWith('/p/p2/issues')
+      expect(fetchMock()).toHaveBeenCalledTimes(1)
+    } finally { vi.useRealTimers() }
   })
   it('Enter — 전환 라우트 → push, 꺼진 모듈이면 토스트', async () => {
     fetchMock().mockResolvedValue({ ok: true, json: async () => ({ href: '/p/p2/dashboard', fallbackModule: 'issues' }) })

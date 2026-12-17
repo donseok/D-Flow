@@ -7,6 +7,7 @@
  * (레이아웃이) 자기 판정을 한다. 비공개 판정은 권한 조회와 병렬(요청 캐시)이다.
  */
 import { type NextRequest, NextResponse } from 'next/server'
+import { withRequestCache } from '@/lib/server/requestCache'
 import { unstable_rethrow } from 'next/navigation'
 import { getActorViewState } from '@/lib/authz'
 import { getHiddenProjectIds } from '@/lib/authz/visibility'
@@ -20,6 +21,10 @@ export const dynamic = 'force-dynamic'
 const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
 
 export async function GET(req: NextRequest) {
+  return withRequestCache(() => resolveTarget(req))
+}
+
+async function resolveTarget(req: NextRequest) {
   const sp = req.nextUrl.searchParams
   const pid = (sp.get('project') ?? '').toLowerCase()
   const path = sp.get('path') ?? ''

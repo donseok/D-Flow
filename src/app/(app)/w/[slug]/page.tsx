@@ -44,33 +44,35 @@ export default async function WorkspaceHome({ params, searchParams }: { params: 
   const scope = await loadWorkspaceScope(slug)                                   // 첫 await — 비소속 404
   const ws = scope.ws
   const now = new Date()
-  const [{ tab: rawTab, due }, tz] = await Promise.all([
+  const actor = scope.actor
+  const [{ tab: rawTab, due }, tz, homeInputs] = await Promise.all([
     searchParams,
     viewTimezone(ws.id).catch((e: unknown) => {
       console.error('[home] 워크스페이스 달력 조회 실패 — 머리의 날짜를 그리지 않는다', ws.id, e instanceof Error ? e.message : e)
       return { ok: false as const }
     }),
+    // 날짜를 기다리지 않고 업무 요약을 시작한다. 권한 조회가 실패한 경우에는 실행하지 않는다.
+    actor ? Promise.all([
+      getWorkspaceConfig(ws.id).then((c) => ({ ok: true as const, value: valueOf(c, 'portal.widgets') as PortalWidgetSetting })).catch((e: unknown) => {
+        console.error('[home] portal.widgets 읽기 실패 — 기본 배치로 그린다', ws.id, e instanceof Error ? e.message : e)
+        return { ok: false as const }
+      }),
+      getWorkspacePrefs(ws.id, { strict: true }).catch(() => null),
+      workspaceModuleSets(ws.id, actor),
+      getPortalSummary(ws.id, actor, { now, t: koTranslate }),
+    ]) : null,
   ])
   const date = tz.ok ? portalDateLabel(now, tz.timeZone) : null
   const meta = date && tz.ok
     ? t('pages.home.meta').replace('{date}', date).replace('{tz}', tz.timeZone)
     : t('pages.home.metaNoTz')     // 다른 시간대로 날짜를 지어내지 않는다
   const header = <PageHeader title={t('portalUi.overview.title')} meta={meta} />
-  const actor = scope.actor
-  if (!actor) {
+  if (!actor || !homeInputs) {
     return <PageFrame width="portal" header={header}>
       <StatusMessage kind="partial_error" blocking title={t('pages.home.noActor')} detail={t('pages.common.refreshLater')} />
     </PageFrame>                                                                  // 열화 — 로더를 부르지 않는다(fail-closed)
   }
-  const [cfg, prefs, mods, summary] = await Promise.all([
-    getWorkspaceConfig(ws.id).then((c) => ({ ok: true as const, value: valueOf(c, 'portal.widgets') as PortalWidgetSetting })).catch((e: unknown) => {
-      console.error('[home] portal.widgets 읽기 실패 — 기본 배치로 그린다', ws.id, e instanceof Error ? e.message : e)
-      return { ok: false as const }
-    }),
-    getWorkspacePrefs(ws.id, { strict: true }).catch(() => null),
-    workspaceModuleSets(ws.id, actor),
-    getPortalSummary(ws.id, actor, { now, t: koTranslate }),
-  ])
+  const [cfg, prefs, mods, summary] = homeInputs
   // 검토자(W11·R9 ①) — 합집합을 못 읽으면 관리자 여부는 '모름'(null). 검토 대기 수는 요약과 같은 원천(왕복이 늘지 않는다)
   const adminOfAgentsProject = mods.ok ? [...mods.sets].some(([pid, s]) => s.has('agents') && isProjectAdmin(actor, pid)) : null
   const reviewer = isPortalReviewer({ adminOfAgentsProject, reviewCount: summary.review.ok ? summary.review.count : null })

@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import { issueAreasOf } from '@/lib/domain/issueAreas'
 import { notFound } from 'next/navigation'
 import { toCalendarInput } from '@/lib/calendar/load'
@@ -97,7 +98,7 @@ export default async function Dashboard({ params }: { params: Promise<{ projectI
 
   // 준비 체크리스트의 한 줄 배너(첫 사용 흐름) — 프로젝트 관리자에게만. 단계 상태는 설정 화면과 같은 로더·같은 판정이다(전제: 관리자 확인 뒤).
   // 작업 계획 항목 수는 방금 읽은 트리의 최상위 수로 넘긴다(1개 이상인지만 본다). 남은 단계가 없거나 사용자가 닫았으면 배너가 스스로 숨는다
-  const setupSteps = canManage && membership ? await loadProjectSetupSteps(pc.cfg, {
+  const setupSteps = canManage && membership ? loadProjectSetupSteps(pc.cfg, {
     project: project ? { name: project.name ?? null, startDate: project.start_date ?? null, endDate: project.end_date ?? null } : null,
     weeklyEnabled: mods.has('weekly'),
     wbsItems: items.length,
@@ -105,8 +106,11 @@ export default async function Dashboard({ params }: { params: Promise<{ projectI
 
   return (
     <ProjectPageShell hero={hero}>
-      {setupSteps && membership && <ProjectSetupChecklist key={`${membership.userId}:${projectId}`} variant="banner"
-        projectId={projectId} userId={membership.userId} steps={setupSteps} />}
+      {setupSteps && membership && (
+        <Suspense fallback={null}>
+          <SetupBanner projectId={projectId} userId={membership.userId} pending={setupSteps} />
+        </Suspense>
+      )}
       {!keywords.ok && <ConfigLoadError error={keywords.error} keyName={keywords.key} kind={keywords.kind}
         isAdmin={canManage} settingsHref={`/p/${projectId}/settings`} />}
       {!categories.ok && <ConfigLoadError error={categories.error} keyName={categories.key} kind={categories.kind}
@@ -146,4 +150,15 @@ export default async function Dashboard({ params }: { params: Promise<{ projectI
       <WbsRealtimeRefresh projectId={projectId} />
     </ProjectPageShell>
   )
+}
+
+// 명단·초대 건수가 늦어도 대시보드 본문은 먼저 보낸다.
+async function SetupBanner({ projectId, userId, pending }: {
+  projectId: string
+  userId: string
+  pending: ReturnType<typeof loadProjectSetupSteps>
+}) {
+  const steps = await pending
+  return steps && <ProjectSetupChecklist key={`${userId}:${projectId}`} variant="banner"
+    projectId={projectId} userId={userId} steps={steps} />
 }

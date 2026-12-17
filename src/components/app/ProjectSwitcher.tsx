@@ -1,5 +1,5 @@
 'use client'
-import { useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ChevronsUpDown } from 'lucide-react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useToast } from '@/components/ui/Toast'
@@ -45,13 +45,45 @@ export function ProjectSwitcher({ currentProjectId, projects, favoriteIds, proje
   const flat = sections.flatMap((s) => s.items.map((p) => ({ section: s.label, p })))
   const optId = (i: number) => `${listId}-o${i}`
 
+  function targetUrl(p: ShellProject) {
+    const query = sp.toString() ? `?${sp.toString()}` : ''
+    return `/api/nav/switch-target?project=${encodeURIComponent(p.id)}&path=${encodeURIComponent(pathname)}&query=${encodeURIComponent(query)}`
+  }
+
+  // 목록을 훑을 때는 요청하지 않는다. 같은 경로·쿼리의 선택 한 번만 진행 중인 조회를 이어받는다.
+  const [hover, setHover] = useState<string | null>(null)
+  const pending = useRef<{ url: string; started: number; response: Promise<Response> } | null>(null)
+  useEffect(() => {
+    if (!open || !hover) return
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      const response = fetch(hover, { cache: 'no-store', signal: controller.signal })
+      pending.current = { url: hover, started: Date.now(), response }
+      void response.then(res => {
+        if (!res.ok && pending.current?.response === response) pending.current = null
+      }, () => {
+        if (pending.current?.response === response) pending.current = null
+      })
+    }, 150)
+    return () => {
+      clearTimeout(timer)
+      if (pending.current?.url === hover) {
+        pending.current = null
+        controller.abort()
+      }
+    }
+  }, [open, hover])
+
   async function choose(p: ShellProject) {
+    const url = targetUrl(p)
+    const ready = pending.current
+    const reuse = ready?.url === url && Date.now() - ready.started < 3000
+    if (reuse) pending.current = null
+    setHover(null)
     setOpen(false)
     onChosen?.()
-    const query = sp.toString() ? `?${sp.toString()}` : ''
-    const url = `/api/nav/switch-target?project=${encodeURIComponent(p.id)}&path=${encodeURIComponent(pathname)}&query=${encodeURIComponent(query)}`
     try {
-      const res = await fetch(url, { cache: 'no-store' })
+      const res = await (reuse ? ready.response : fetch(url, { cache: 'no-store' }))
       // 404 = 숨김·워크스페이스 밖(존재 은닉) — 설정 판독 실패로 알리지 않고 이동하지 않는다. 401 = 세션 만료 → 로그인(Z8)
       if (res.status === 404) { toast({ title: t('shell.switcher.cannotOpen'), variant: 'info' }); return }
       if (res.status === 401) { router.push('/login'); return }
@@ -78,7 +110,7 @@ export function ProjectSwitcher({ currentProjectId, projects, favoriteIds, proje
     else if (e.key === 'Home') { e.preventDefault(); setOpen(true); setActive(0) }
     else if (e.key === 'End') { e.preventDefault(); setOpen(true); setActive(last) }
     else if (e.key === 'Enter') { e.preventDefault(); if (!open) { setOpen(true); return } const hit = flat[active]; if (hit) void choose(hit.p) }
-    else if (e.key === 'Escape') { if (open) e.stopPropagation(); setOpen(false) }
+    else if (e.key === 'Escape') { if (open) e.stopPropagation(); setHover(null); setOpen(false) }
   }
   let n = -1
   return (
@@ -86,7 +118,7 @@ export function ProjectSwitcher({ currentProjectId, projects, favoriteIds, proje
       <input role="combobox" aria-expanded={open} aria-controls={listId} aria-autocomplete="list"
         aria-activedescendant={open && flat.length ? optId(Math.min(active, last)) : undefined} aria-label={t('shell.switcher.label')}
         value={q} placeholder={currentProjectId ? byId.get(currentProjectId)?.name ?? t('nav.project') : t('nav.project')}
-        onFocus={() => setOpen(true)} onBlur={() => setOpen(false)} onChange={(e) => { setQ(e.target.value); setOpen(true); setActive(0) }} onKeyDown={onKey}
+        onFocus={() => setOpen(true)} onBlur={() => { setOpen(false); setHover(null) }} onChange={(e) => { setHover(null); setQ(e.target.value); setOpen(true); setActive(0) }} onKeyDown={onKey}
         autoFocus={inPopover}
         className="h-9 w-full rounded-(--radius-control) border border-border-input bg-surface px-3 text-control" />
       {open && (
@@ -100,7 +132,9 @@ export function ProjectSwitcher({ currentProjectId, projects, favoriteIds, proje
             <div key={s.label} role="group" aria-label={s.label}>
               <div aria-hidden className="px-2 pb-0.5 pt-2 text-meta font-semibold text-fg-secondary">{s.label}</div>
               {s.items.map((p) => { n += 1; const i = n; return (
-                <div key={`${s.label}-${p.id}`} id={optId(i)} role="option" aria-selected={i === active} onMouseDown={(e) => { e.preventDefault(); void choose(p) }}
+                <div key={`${s.label}-${p.id}`} id={optId(i)} role="option"
+                  onMouseEnter={() => setHover(targetUrl(p))} onMouseLeave={() => setHover(null)}
+                  aria-selected={i === active} onMouseDown={(e) => { e.preventDefault(); void choose(p) }}
                   className={`flex cursor-pointer items-center rounded-(--radius-control) px-2 py-1.5 text-control ${i === active ? 'bg-surface-selected' : ''}`}>
                   {/* 상태는 보이지 않는다 — 셸 목록은 진척을 읽지 않는 가벼운 조회라 날짜만으로 낸 상태가 프로젝트 목록·홈(WBS 진척 먼저)과 어긋났다(BUG-35 의 남은 불일치).
                       전환기는 이름으로 고르는 자리다. 상태는 프로젝트 목록에서 본다 */}

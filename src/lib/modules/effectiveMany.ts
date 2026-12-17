@@ -24,16 +24,19 @@ export async function effectiveModulesMany(
   const ids = [...new Set(projectIds)]
   if (ids.length === 0) return { sets: new Map(), failed: [] }
   const client = opts?.client ?? (await createServerClient())
-  const ws = await getWorkspaceConfig(workspaceId, { client })                 // 실패는 throw — 호출부가 원천 실패로 받는다
+  const [ws, batches] = await Promise.all([
+    getWorkspaceConfig(workspaceId, { client }),
+    // id 목록은 200개씩 나눠 묻는다(요청 URL 길이 — 프로젝트가 수백 개여도 한 URL 에 싣지 않는다). 각 조각은 끝까지(D51)
+    Promise.all(Array.from({ length: Math.ceil(ids.length / ID_CHUNK) }, (_, i) => ids.slice(i * ID_CHUNK, (i + 1) * ID_CHUNK)).map((part) =>
+      fetchAllPages<Row>('프로젝트 설정(여러 프로젝트)', (from, to) => client.from('project_settings')
+        .select('project_id, values, projects!inner(workspace_id)', { count: 'exact' })
+        .in('project_id', part).order('project_id').range(from, to) as unknown as PromiseLike<{ data: Row[] | null; error: { message: string } | null; count: number | null }>))),
+  ])
+  const rows = batches.flat()
   const allowed = new Set(valueOf(ws, 'modules.allowed'))
   let optional = MODULES.filter((m) => !m.core && m.envAvailable() && allowed.has(m.id)).map((m) => m.id)
   if (valueOf(ws, 'ai.enabled') === false) optional = optional.filter((id) => !AI_MODULES.includes(id))
 
-  // id 목록은 200개씩 나눠 묻는다(요청 URL 길이 — 프로젝트가 수백 개여도 한 URL 에 싣지 않는다). 각 조각은 끝까지(D51)
-  const rows = (await Promise.all(Array.from({ length: Math.ceil(ids.length / ID_CHUNK) }, (_, i) => ids.slice(i * ID_CHUNK, (i + 1) * ID_CHUNK)).map((part) =>
-    fetchAllPages<Row>('프로젝트 설정(여러 프로젝트)', (from, to) => client.from('project_settings')
-      .select('project_id, values, projects!inner(workspace_id)', { count: 'exact' })
-      .in('project_id', part).order('project_id').range(from, to) as unknown as PromiseLike<{ data: Row[] | null; error: { message: string } | null; count: number | null }>)))).flat()
   const byId = new Map(rows.map((r) => [r.project_id, r]))
   const sets = new Map<string, ReadonlySet<ModuleId>>()
   const failed: string[] = []

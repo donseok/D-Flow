@@ -421,9 +421,11 @@ export const listWorkspaceProjects = cache(async (workspaceId: string, actor: Ac
   Promise<{ ok: true; rows: ShellProject[] } | { ok: false; error: string }> => {
   try {
     const client = opts.client ?? (await createServerClient())
-    const rows = await page<PRow>('워크스페이스 프로젝트', (f, t) => client.from('projects')
-      .select('id, name, start_date, end_date, is_private', { count: 'exact' }).eq('workspace_id', workspaceId).order('name').order('id').range(f, t))
-    const today = await workspaceToday(client, workspaceId, opts.now ?? new Date())   // 못 읽으면 상태만 모름(목록은 그린다)
+    const [rows, today] = await Promise.all([
+      page<PRow>('워크스페이스 프로젝트', (f, t) => client.from('projects')
+        .select('id, name, start_date, end_date, is_private', { count: 'exact' }).eq('workspace_id', workspaceId).order('name').order('id').range(f, t)),
+      workspaceToday(client, workspaceId, opts.now ?? new Date()),
+    ])
     return { ok: true, rows: rows.filter((p) => canSeeProject(actor, p)).map((p) => ({
       id: p.id, name: p.name, status: today === null ? 'unknown' : projectLifecycleStatus(p.start_date, p.end_date, today, null), isAdmin: isProjectAdmin(actor, p.id),
     })) }

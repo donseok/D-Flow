@@ -1,4 +1,5 @@
 'use server'
+import { cache } from 'react'
 import { createServerClient } from '@/lib/supabase/server'
 import { getSession } from '@/lib/auth'
 import { getActor } from '@/lib/authz'
@@ -9,13 +10,23 @@ import type { UiPrefs } from '@/lib/domain/types'
 import { NOTIFICATION_CATALOG } from '@/lib/domain/inbox'
 import { RECENT_MAX, RETIRED_PREF_KEYS, mergePrefs, pushRecent, splitPrefs } from '@/lib/prefs/split'
 
+// 같은 렌더의 셸·페이지·위젯은 원본 조회만 공유한다. strict 오류 처리와 저장 전 읽기는 독립적이다.
+const readWorkspace = cache(async (userId: string, workspaceId: string) => {
+  const sb = await createServerClient()
+  return sb.from('user_preferences').select('prefs').eq('user_id', userId).eq('workspace_id', workspaceId).maybeSingle()
+})
+
+const readAccount = cache(async (userId: string) => {
+  const sb = await createServerClient()
+  return sb.from('account_preferences').select('prefs').eq('user_id', userId).maybeSingle()
+})
+
 /** 계정 범위 개인 설정(account_preferences 자기 행 — SP3b D9). 비로그인·행 없음은 {}. 표시용이라 조회 실패는 로그 + {} */
 export async function getAccountPrefs(opts: { strict?: boolean } = {}): Promise<UiPrefs> {
   // getSession 은 요청 단위 cache() — 레이아웃 렌더에서 다른 조회들과 세션 확인을 공유한다.
   const u = await getSession()
   if (!u) return {}
-  const sb = await createServerClient()
-  const { data, error } = await sb.from('account_preferences').select('prefs').eq('user_id', u.id).maybeSingle()
+  const { data, error } = await readAccount(u.id)
   if (error) {
     console.error('[getAccountPrefs] 조회 실패:', error.message)
     // 지금 값을 보여 주고 바꾸게 하는 화면(계정의 알림 토글)은 조회 실패를 기본값으로 그리면 안 된다(getWorkspacePrefs 의 strict 와 같다)
@@ -30,8 +41,7 @@ export async function getAccountPrefs(opts: { strict?: boolean } = {}): Promise<
 export async function getWorkspacePrefs(workspaceId: string, opts: { strict?: boolean } = {}): Promise<UiPrefs> {
   const u = await getSession()
   if (!u || typeof workspaceId !== 'string' || !UUID_RE.test(workspaceId)) return {}
-  const sb = await createServerClient()
-  const { data, error } = await sb.from('user_preferences').select('prefs').eq('user_id', u.id).eq('workspace_id', workspaceId).maybeSingle()
+  const { data, error } = await readWorkspace(u.id, workspaceId)
   if (error) {
     console.error('[getWorkspacePrefs] 조회 실패:', workspaceId, error.message)
     // 목록 필터와 기존 숨김 목록을 바탕으로 저장하는 조작은 조회 실패를 빈 설정으로 취급하면 안 된다.
