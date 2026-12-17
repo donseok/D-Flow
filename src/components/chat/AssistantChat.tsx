@@ -846,19 +846,23 @@ export function AssistantChat({ model = '' }: { model?: string }) {
       // 선택 모델은 서버의 요청별 검증을 거친다. 기본 모델이 없는 경우에도 요청할 수 있다.
       const useAgent = !target && (!!model || !ctx || ctx.agent?.enabled === true)
 
-      // 기존 결정형/레거시 경로(에이전트 미활성화 또는 단위 테스트 목)
-      if (!useAgent) {
-        const screen = target ? null : screenRequest(text, pageContext.pathname, shellScope?.groups ?? [], t)
-        if (screen?.kind === 'navigate') {
+      const screen = target || attached.length ? null : screenRequest(text, pageContext.pathname, shellScope?.groups ?? [], t)
+      if (screen?.kind === 'navigate' && (screen.links.length || !useAgent || /(?:메뉴|페이지)/.test(text))) {
+        const destination = screen.links.length === 1 ? screen.links[0] : null
+        if (destination && isSafeInternalBotHref(destination.href)) {
+          router.push(destination.href)
+          setMessages(prev => [...prev, { id: nextId(), kind: 'assistant', role: 'assistant', content: `${destination.title} 화면으로 이동합니다.` }])
+        } else {
           setMessages(prev => [...prev, {
-            id: nextId(),
-            kind: 'assistant',
-            role: 'assistant',
-            links: screen.links,
+            id: nextId(), kind: 'assistant', role: 'assistant', links: screen.links,
             content: t(screen.links.length ? 'chat.screen.open' : 'chat.screen.none'),
           }])
-          return
         }
+        return
+      }
+
+      // 기존 결정형/레거시 경로(에이전트 미활성화 또는 단위 테스트 목)
+      if (!useAgent) {
         if (!screen && !target && isCommandUtterance(text)) {
           const outcome = await requestProposal(text)
           if (outcome !== 'not_command') return

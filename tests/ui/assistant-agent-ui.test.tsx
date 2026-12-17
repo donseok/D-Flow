@@ -32,6 +32,7 @@ const PROJECT_ID_2 = '22345678-1234-1234-1234-123456789abc'
 const GROUPS: NavGroup[] = [{
   group: 'p.plan',
   items: [
+    { id: 'p.agents', href: `/p/${PROJECT_ID}/agents/office`, label: '에이전트', icon: 'Bot' },
     { id: 'p.issues', href: `/p/${PROJECT_ID}/issues`, label: '이슈', icon: 'CircleAlert' },
     { id: 'p.wbs', href: `/p/${PROJECT_ID}/wbs`, label: '작업 계획', icon: 'ListTree' },
   ],
@@ -163,6 +164,11 @@ describe('통합 AI 도우미 UI(dmes-standard 동등 기능)', () => {
     expect(autoBtn.getAttribute('aria-pressed')).toBe('true')
 
     expect(container.querySelector('[aria-label="답변 모델"]')).toBeNull()
+
+    await act(async () => { setTextarea(container.querySelector('textarea')!, '에이전트 메뉴로 넘어가줘.') })
+    await act(async () => { container.querySelector<HTMLButtonElement>('[data-testid="chat-send"]')!.click() })
+    expect(pushMock).toHaveBeenCalledWith(`/p/${PROJECT_ID}/agents/office`)
+    expect(fetchMock.mock.calls.some(c => c[0] === '/api/chat/agent/step')).toBe(false)
 
     // 질문 전송 → /api/chat/agent/step 호출(모델·생각 헤더 전달) + 추천 질문 칩 표시
     await act(async () => { setTextarea(container.querySelector('textarea')!, '이슈 현황 요약해줘') })

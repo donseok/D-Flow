@@ -11,7 +11,7 @@ export function screenRequest(
 ): { kind: 'help'; query: string } | { kind: 'navigate'; links: AssistantLink[] } | null {
   if (text.length > 120) return null
   const help = text.match(/^(.*?)\s*(?:사용법|사용 방법|도움말|매뉴얼)(?:을?\s*(?:알려|보여|찾아)\s*(?:줘|주세요))?[?.!]*$/)
-  const move = text.match(/^(.+?)\s*(?:화면|메뉴|페이지)?\s*(?:으로|로|을|를)?\s*(?:(?:이동(?:해)?|열어)\s*(?:줘|주세요)?|가\s*(?:줘|주세요))[.!]*$/)
+  const move = text.match(/^(.+?)\s*(?:화면|메뉴|페이지)?\s*(?:으로|로|을|를)?\s*(?:(?:이동(?:해)?|열어)\s*(?:줘|주세요)?|(?:넘어가|가)\s*(?:줘|주세요))[.!]*$/)
   if (!help && !move) return null
   const items = groups.flatMap(g => g.items.map(item => ({
     id: item.id, title: typeof item.label === 'string' ? item.label : t(item.label.key), href: item.href,
