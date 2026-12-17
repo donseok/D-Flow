@@ -67,13 +67,13 @@ describe('AssistantChat — 레일 이관(D33·D56)', () => {
     render(<RightRailProvider><Bar /><RailApi /><Scoped><BotPageContextProvider><AssistantChat /></BotPageContextProvider></Scoped></RightRailProvider>)
     await waitFor(() => expect(aiButton()).not.toBeNull())
     fireEvent.click(aiButton()!)
-    await waitFor(() => expect(panelInRail()?.textContent).toContain('chat.welcome.greeting'))
+    await waitFor(() => expect(panelInRail()?.textContent).toContain('chat.panel.quickTitle'))
     const ctxCalls = () => (global.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.filter((c) => !String(c[0]).includes('probe=1')).length
     expect(ctxCalls()).toBe(1)
     act(() => rail!.close())
     await waitFor(() => expect(panelInRail()).toBeNull())
     fireEvent.click(aiButton()!)
-    await waitFor(() => expect(panelInRail()?.textContent).toContain('chat.welcome.greeting'))
+    await waitFor(() => expect(panelInRail()?.textContent).toContain('chat.panel.quickTitle'))
     expect(ctxCalls()).toBe(1)                     // 다시 불러오지 않았다 — 대화 상태 보존
   })
   it('⑤ 레일 자리가 없으면(옛 셸) 넓어도 FAB·옛 패널 그대로', async () => {
