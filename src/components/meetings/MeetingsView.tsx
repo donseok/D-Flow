@@ -17,6 +17,7 @@ import { currentRuleDay } from '@/lib/domain/calendar'
 import { MeetingFormModal } from './MeetingFormModal'
 import { MeetingDetailModal } from './MeetingDetailModal'
 import { useBotPageContext } from '@/components/chat/BotPageContextProvider'
+import { meetingsScreenAdapter, useScreenOps } from '@/lib/screen-ops'
 import { formatYearMonth } from '@/lib/i18n/format'
 
 const ISO_DAY_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -152,6 +153,28 @@ export function MeetingsView({
   }
   const onSaved = () => { setFormOpen(false); setEditing(null); router.refresh() }
   const openEditFromDetail = (m: Meeting) => { closeDetail(); setEditing(m); setFormOpen(true) }
+
+  useScreenOps(meetingsScreenAdapter({
+    view,
+    setView,
+    year,
+    month0,
+    shiftMonth: shift,
+    rows: listRows.map(o => ({
+      key: `${o.seriesId}:${o.occurrenceDate}`,
+      title: o.title,
+      date: o.occurrenceDate,
+      startTime: o.startTime ?? '',
+      endTime: o.endTime ?? '',
+      category: o.category ?? null,
+      location: o.location ?? null,
+    })),
+    openDetail: key => {
+      const occ = listRows.find(o => `${o.seriesId}:${o.occurrenceDate}` === key || o.seriesId === key)
+      if (occ) openDetail(occ)
+    },
+    openCreate: canEdit ? () => { setEditing(null); setFormOpen(true) } : null,
+  }))
 
   return (
     <div className="space-y-4">

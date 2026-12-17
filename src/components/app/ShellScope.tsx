@@ -9,10 +9,11 @@
  * 서버도 실제 소속일 때만 방문·워크스페이스 키를 쓴다(saveUiPrefs — 플랫폼 관리자 승계 없음, AA6). 두 겹이다.
  */
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import type { NavGroup } from '@/lib/nav/registry'
 import { queueProjectVisit } from '@/lib/prefs/debouncedSave'
 import { SLUG_RE, WS_COOKIE, type WorkspaceRef } from '@/lib/workspace/constants'
 
-export interface ShellScopeState { workspace: WorkspaceRef | null; projectId: string | null; projects: { id: string; name: string }[] }
+export interface ShellScopeState { groups?: NavGroup[]; workspace: WorkspaceRef | null; projectId: string | null; projects: { id: string; name: string }[] }
 const Store = createContext<{ state: ShellScopeState | null; publish: (s: ShellScopeState | null) => void } | null>(null)
 
 export function ShellScopeProvider({ children }: { children: React.ReactNode }) {
@@ -26,14 +27,15 @@ function readCookie(name: string): string | undefined {
   return document.cookie.split('; ').find((c) => c.startsWith(`${name}=`))?.slice(name.length + 1)
 }
 
-export function ShellScope({ workspace, projectId, projects, persist = true }: ShellScopeState & { persist?: boolean }) {
+export function ShellScope({ workspace, projectId, projects, groups, persist = true }: ShellScopeState & { persist?: boolean }) {
   const store = useContext(Store)
   const publish = store?.publish
+  const menuKey = JSON.stringify(groups)
   const projectsKey = projects.map((p) => `${p.id}:${p.name}`).join(',')
   useEffect(() => {
-    publish?.({ workspace, projectId, projects })
+    publish?.({ workspace, projectId, projects, groups })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 게시는 범위가 바뀔 때만(목록은 id·이름 열로 비교)
-  }, [publish, workspace?.id, workspace?.slug, workspace?.name, projectId, projectsKey])
+  }, [publish, workspace?.id, workspace?.slug, workspace?.name, projectId, projectsKey, menuKey])
   // 범위를 떠나면 해제한다(Z7) — (global) 화면이 직전 워크스페이스·프로젝트를 지금 범위로 보지 않게(벨 합산·봇 문맥·사용 기록).
   // 범위 레이아웃끼리의 교체는 언마운트와 새 게시가 한 커밋이라 새 범위로 끝난다
   useEffect(() => () => { publish?.(null) }, [publish])

@@ -1,3 +1,4 @@
+import { withChatModel } from '@/lib/ai/chat-model'
 import { NextRequest, NextResponse } from 'next/server'
 import { getSession } from '@/lib/auth'
 import { legacyChatProjectGate } from '@/lib/ai/legacyChatGate'
@@ -31,11 +32,13 @@ export async function POST(req: NextRequest) {
   const mod = await requireScopedSessionModule({ projectId, workspaceId: body.workspaceId }, 'chatbot')
   if (!mod.ok) return NextResponse.json({ error: mod.error }, { status: mod.status })
 
-  try {
-    const result = await answerQuestion({ projectId, workspaceId: mod.workspaceId, message, history })   // 답의 원천·AI 판정도 그 범위(CC2·CC3)
-    return NextResponse.json(result)
-  } catch (e) {
-    console.error('[assistant] /api/chat 오류:', e)
-    return NextResponse.json({ error: t('err.errorOccurredWhileGeneratingAnswer') }, { status: 500 })
-  }
+  return withChatModel(req, t, async () => {
+    try {
+      const result = await answerQuestion({ projectId, workspaceId: mod.workspaceId, message, history })   // 답의 원천·AI 판정도 그 범위(CC2·CC3)
+      return NextResponse.json(result)
+    } catch (e) {
+      console.error('[assistant] /api/chat 오류:', e)
+      return NextResponse.json({ error: t('err.errorOccurredWhileGeneratingAnswer') }, { status: 500 })
+    }
+  })
 }

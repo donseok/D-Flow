@@ -1,9 +1,13 @@
 import { llmConfig, type LlmConfig } from './provider'
+import { claudeChat, claudeStream } from './claude'
+import type { ChatImage } from './chat/images'
+import { stripThoughtTags } from './chat/thoughts'
 import { fetchWithRetry } from './util'
 
 export interface ChatMessage {
   role: 'user' | 'assistant'
   content: string
+  images?: ChatImage[]
 }
 
 /**
@@ -16,6 +20,7 @@ export interface GenerateAnswerOptions {
   allowModelFallback?: boolean
   retries?: number
   retryRateLimit?: boolean
+  thinking?: boolean
 }
 
 interface GeminiResp {
@@ -37,6 +42,7 @@ export async function generateAnswer(
   const cfg = llmConfig()
   if (!cfg.apiKey) return null
   try {
+    if (cfg.provider === 'anthropic') return await claudeChat(cfg, system, messages, options)
     return cfg.provider === 'openai'
       ? await openaiChat(cfg, system, messages, options)
       : await geminiChat(cfg, system, messages, options)
@@ -87,16 +93,42 @@ function geminiModelChain(primary: string): string[] {
  * - maxOutputTokens 는 thinking 토큰과의 '합산 상한'으로 동작한다. 1200 이던 시절 thinking 이
  *   예산을 소진해 답변이 MAX_TOKENS 로 잘리는 것을 실측 확인(2.5/3.5 공통) → 4096 으로 여유.
  */
-function geminiGenerationConfig(model: string, maxOutputTokens = 4096): Record<string, unknown> {
+function geminiParts(m: ChatMessage): Record<string, unknown>[] {
+  const parts: Record<string, unknown>[] = [{ text: m.content }]
+  if (m.images?.length) {
+    for (const img of m.images) {
+      parts.push({ inline_data: { mime_type: img.mediaType, data: img.data } })
+    }
+  }
+  return parts
+}
+
+function openaiContent(m: ChatMessage): string | Record<string, unknown>[] {
+  if (!m.images?.length) return m.content
+  return [
+    { type: 'text', text: m.content },
+    ...m.images.map(img => ({
+      type: 'image_url',
+      image_url: { url: `data:${img.mediaType};base64,${img.data}` },
+    })),
+  ]
+}
+
+function isLocalOpenAiEndpoint(baseUrl: string): boolean {
+  return !/^https?:\/\/api\.openai\.com(\/|$)/i.test(baseUrl)
+}
+
+export function geminiGenerationConfig(model: string, maxOutputTokens = 4096, thinking = false): Record<string, unknown> {
+  const effectiveMax = thinking ? Math.max(maxOutputTokens, 8192) : maxOutputTokens
   if (/^gemini-2\./.test(model)) {
-    const cfg: Record<string, unknown> = { temperature: 0.3, topP: 0.9, maxOutputTokens }
-    if (!model.includes('pro')) cfg.thinkingConfig = { thinkingBudget: 0 }
+    const cfg: Record<string, unknown> = { temperature: 0.3, topP: 0.9, maxOutputTokens: effectiveMax }
+    if (!model.includes('pro')) cfg.thinkingConfig = { thinkingBudget: thinking ? 4096 : 0 }
     return cfg
   }
   if (/^gemini-/.test(model)) {
-    return { maxOutputTokens, thinkingConfig: { thinkingLevel: 'low' } }
+    return { maxOutputTokens: effectiveMax, thinkingConfig: { thinkingLevel: thinking ? 'high' : 'low' } }
   }
-  return { temperature: 0.3, topP: 0.9, maxOutputTokens }
+  return { temperature: 0.3, topP: 0.9, maxOutputTokens: effectiveMax }
 }
 
 /** 주 모델 실패(429/5xx/빈 답변) 시 폴백 체인을 순서대로 시도. 전부 실패해야 상위 폴백으로. */
@@ -107,7 +139,7 @@ async function geminiChat(
   options: GenerateAnswerOptions,
 ): Promise<string | null> {
   let lastErr: unknown = null
-  const models = options.allowModelFallback === false ? [cfg.model] : geminiModelChain(cfg.model)
+  const models = cfg.explicit || options.allowModelFallback === false ? [cfg.model] : geminiModelChain(cfg.model)
   for (const model of models) {
     try {
       const text = await geminiChatOne({ ...cfg, model }, system, messages, options)
@@ -128,16 +160,18 @@ async function geminiChatOne(
   messages: ChatMessage[],
   options: GenerateAnswerOptions,
 ): Promise<string | null> {
+  const thinking = options.thinking ?? cfg.thinking ?? false
   const url = `${cfg.baseUrl}/models/${cfg.model}:generateContent`
   const body = {
     system_instruction: { parts: [{ text: system }] },
     contents: messages.map(m => ({
       role: m.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: m.content }],
+      parts: geminiParts(m),
     })),
     generationConfig: geminiGenerationConfig(
       cfg.model,
       options.maxOutputTokens ?? cfg.maxOutputTokens ?? 4096,
+      thinking,
     ),
   }
   // 비스트리밍은 전체 생성이 끝나야 응답이 오므로, maxOutputTokens 4096 완주를 감안해 타임아웃 상향.
@@ -148,7 +182,7 @@ async function geminiChatOne(
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.apiKey! },
         body: JSON.stringify(body),
-        signal,
+        signal: cfg.signal ? AbortSignal.any([cfg.signal, signal]) : signal,
       }),
     {
       timeoutMs: options.timeoutMs ?? 50_000,
@@ -173,31 +207,33 @@ async function openaiChat(
   messages: ChatMessage[],
   options: GenerateAnswerOptions,
 ): Promise<string | null> {
+  const thinking = options.thinking ?? cfg.thinking ?? false
   const url = `${cfg.baseUrl}/chat/completions`
   const maxOutputTokens = options.maxOutputTokens ?? cfg.maxOutputTokens
   const body = {
     model: cfg.model,
     temperature: 0.3,
     // 프로필에 '최대 출력 토큰'이 지정된 경우에만 보낸다 — 미지정 시 서버 기본값을 그대로 쓴다.
-    ...(maxOutputTokens ? { max_tokens: maxOutputTokens } : {}),
-    messages: [{ role: 'system', content: system }, ...messages.map(m => ({ role: m.role, content: m.content }))],
+    ...(maxOutputTokens ? { max_tokens: thinking ? Math.max(maxOutputTokens, 8192) : maxOutputTokens } : {}),
+    ...(thinking && isLocalOpenAiEndpoint(cfg.baseUrl) ? { chat_template_kwargs: { enable_thinking: true } } : {}),
+    messages: [{ role: 'system', content: system }, ...messages.map(m => ({ role: m.role, content: openaiContent(m) }))],
   }
   const res = await fetchWithRetry(
     signal => fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.apiKey}` },
         body: JSON.stringify(body),
-        signal,
+        signal: cfg.signal ? AbortSignal.any([cfg.signal, signal]) : signal,
       }),
     {
-      timeoutMs: options.timeoutMs,
+      timeoutMs: options.timeoutMs ?? (thinking ? 120_000 : undefined),
       retries: options.retries ?? 1,
       retryRateLimit: options.retryRateLimit ?? true,
     },
   )
   if (!res.ok) throw new Error(`OpenAI ${res.status}: ${(await res.text()).slice(0, 300)}`)
   const json = (await res.json()) as OpenAIResp
-  return (json.choices?.[0]?.message?.content ?? '').trim() || null
+  return stripThoughtTags((json.choices?.[0]?.message?.content ?? '').trim(), thinking) || null
 }
 
 /**
@@ -210,6 +246,7 @@ export async function generateAnswerStream(
 ): Promise<AsyncGenerator<string> | null> {
   const cfg = llmConfig()
   if (!cfg.apiKey) return null
+  if (cfg.provider === 'anthropic') return claudeStream(cfg, system, messages)
   return cfg.provider === 'openai' ? openaiStream(cfg, system, messages) : geminiStream(cfg, system, messages)
 }
 
@@ -232,7 +269,7 @@ export function drainSse(buffer: string): { payloads: string[]; rest: string } {
  */
 async function* geminiStream(cfg: LlmConfig, system: string, messages: ChatMessage[]): AsyncGenerator<string> {
   let lastErr: unknown = null
-  for (const model of geminiModelChain(cfg.model)) {
+  for (const model of cfg.explicit ? [cfg.model] : geminiModelChain(cfg.model)) {
     let yielded = false
     try {
       for await (const chunk of geminiStreamOne({ ...cfg, model }, system, messages)) {
@@ -252,18 +289,19 @@ async function* geminiStream(cfg: LlmConfig, system: string, messages: ChatMessa
 }
 
 async function* geminiStreamOne(cfg: LlmConfig, system: string, messages: ChatMessage[]): AsyncGenerator<string> {
+  const thinking = cfg.thinking ?? false
   const url = `${cfg.baseUrl}/models/${cfg.model}:streamGenerateContent?alt=sse`
   const body = {
     system_instruction: { parts: [{ text: system }] },
-    contents: messages.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })),
-    generationConfig: geminiGenerationConfig(cfg.model, cfg.maxOutputTokens),
+    contents: messages.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: geminiParts(m) })),
+    generationConfig: geminiGenerationConfig(cfg.model, cfg.maxOutputTokens, thinking),
   }
   const res = await fetchWithRetry(signal =>
     fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.apiKey! },
       body: JSON.stringify(body),
-      signal,
+      signal: cfg.signal ? AbortSignal.any([cfg.signal, signal]) : signal,
     }),
   )
   if (!res.ok || !res.body)
@@ -302,19 +340,21 @@ interface OpenAIDelta {
 }
 
 async function* openaiStream(cfg: LlmConfig, system: string, messages: ChatMessage[]): AsyncGenerator<string> {
+  const thinking = cfg.thinking ?? false
   const body = {
     model: cfg.model,
     temperature: 0.3,
-    ...(cfg.maxOutputTokens ? { max_tokens: cfg.maxOutputTokens } : {}),
+    ...(cfg.maxOutputTokens ? { max_tokens: thinking ? Math.max(cfg.maxOutputTokens, 8192) : cfg.maxOutputTokens } : {}),
+    ...(thinking && isLocalOpenAiEndpoint(cfg.baseUrl) ? { chat_template_kwargs: { enable_thinking: true } } : {}),
     stream: true,
-    messages: [{ role: 'system', content: system }, ...messages.map(m => ({ role: m.role, content: m.content }))],
+    messages: [{ role: 'system', content: system }, ...messages.map(m => ({ role: m.role, content: openaiContent(m) }))],
   }
   const res = await fetchWithRetry(signal =>
     fetch(`${cfg.baseUrl}/chat/completions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.apiKey}` },
       body: JSON.stringify(body),
-      signal,
+      signal: cfg.signal ? AbortSignal.any([cfg.signal, signal]) : signal,
     }),
   )
   if (!res.ok || !res.body) throw new Error(`OpenAI stream ${res.status}`)

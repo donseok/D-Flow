@@ -1,4 +1,4 @@
-// 떠 있는 층의 z 토큰(SP3b 스펙 D56·§4.5, 계획 판정 Q32) — 모달·토스트·툴팁·보관 챗(모달과 같은 층)은 임의 z-[…] 대신 사다리를 쓴다.
+// 떠 있는 층의 z 토큰(SP3b 스펙 D56·§4.5, 계획 판정 Q32) — 모달·토스트·툴팁은 임의 z-[…] 대신 사다리를 쓴다.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -10,7 +10,7 @@ describe('층 토큰', () => {
     ['src/components/ui/Modal.tsx', 'z-(--z-modal)'],
     ['src/components/ui/Toast.tsx', 'z-(--z-toast)'],
     ['src/components/ui/Tooltip.tsx', 'z-(--z-toast)'],
-    ['src/components/minutes/ArchiveChatPanel.tsx', 'z-(--z-modal)'],
+    ['src/components/chat/AssistantChat.tsx', 'z-(--z-rail)'],
   ])('%s — %s, z-[…] 없음', (f, token) => {
     const t = read(f)
     expect(t).toContain(token)

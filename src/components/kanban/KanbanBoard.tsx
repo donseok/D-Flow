@@ -31,6 +31,7 @@ import { ConflictResolver } from '@/components/ui/ConflictResolver'
 import { KanbanCard } from './KanbanCard'
 import { ProgressPopover } from './ProgressPopover'
 import { useBotPageContext } from '@/components/chat/BotPageContextProvider'
+import { kanbanScreenAdapter, useScreenOps } from '@/lib/screen-ops'
 
 type Mode = 'progress' | 'flow' | 'phase' | 'owner'
 
@@ -258,6 +259,28 @@ export function KanbanBoard({
       return { ...col, cards, count: cards.length }
     })
   }, [baseColumns, lens, quick, query, myTeams, today, teamLabelOf])
+
+  useScreenOps(kanbanScreenAdapter({
+    mode,
+    setMode,
+    lens,
+    setLens,
+    query,
+    setQuery,
+    quick,
+    setQuick,
+    cards: columns.flatMap(col => col.cards.map(card => ({
+      id: card.id,
+      code: card.code,
+      name: card.name,
+      column: col.title,
+      status: card.status,
+      actualPct: card.rolledActualPct,
+      plannedPct: card.plannedPct,
+      owners: card.owners.map(o => teamLabelOf(o.team)).join(', '),
+      plannedEnd: card.plannedEnd,
+    }))),
+  }))
 
   // 데이터는 있으나(items.length>0) 렌즈/빠른필터/검색으로 모든 컬럼이 걸러진 상태 — 데이터 0건과 구분해 안내한다.
   const filteredEmpty = items.length > 0 && columns.every(c => c.cards.length === 0)

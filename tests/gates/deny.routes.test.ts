@@ -160,8 +160,8 @@ function clientProblems(key: string, sites: readonly GateSite[]): string[] {
 type BranchGate = { reason: string; gated: Readonly<Record<string, string>>; ungated?: Readonly<Record<string, string>>; core?: string }
 const BRANCH_GATE: Readonly<Record<string, BranchGate>> = {
   'src/app/api/minutes/chat/route.ts#POST': {
-    reason: '두 모드의 판정 범위가 다르다 — 문서 모드는 회의록 행의 워크스페이스(resolveScope 뒤), 보관함 모드는 요청의 워크스페이스(소속 확인 — D26, 과제 34). 모드 밖 요청은 400 뿐이라 core 갈래가 없다',
-    gated: { "body.mode === 'doc'": 'doc', "body.mode === 'archive'": 'archive' },
+    reason: '문서 모드는 회의록 행의 워크스페이스(resolveScope 뒤), 보관함과 모델 목록은 요청의 워크스페이스(소속 확인 — D26, 과제 34). 모드 밖 요청은 400 뿐이라 core 갈래가 없다',
+    gated: { "body.mode === 'models'": 'models', "body.mode === 'doc'": 'doc', "body.mode === 'archive'": 'archive' },
     ungated: {
       '!(await getSession())': '로그인 가드',
       '!message': '질문 없음 400',

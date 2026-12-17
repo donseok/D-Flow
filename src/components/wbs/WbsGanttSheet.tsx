@@ -45,6 +45,7 @@ import { PresenceStrip } from '@/components/app/PresenceStrip'
 import { useLocale } from '@/components/providers/LocaleProvider'
 import { useTeamCodes, useTeamLabel, useTeamSlot } from '@/components/app/TeamsProvider'
 import { useBotPageContext } from '@/components/chat/BotPageContextProvider'
+import { useScreenOps, wbsScreenAdapter } from '@/lib/screen-ops'
 import { useRightRailOptional } from '@/components/app/RightRail'
 import { t as translate, type DictKey } from '@/lib/i18n/dict'
 import { wbsFontScaleVariables } from '@/lib/wbsFontScale'
@@ -720,6 +721,27 @@ export function WbsGanttSheet({
     return rows.filter(n => !hideDoneResult.hiddenIds.has(n.id) || hideExempt.has(n.id))
   }, [items, effCollapsed, hideDone, hideDoneResult, hideExempt])
   const allFlatItems = useMemo(() => flatten(items, new Set()), [items])
+  useScreenOps(wbsScreenAdapter({
+    view: timelineFocus ? 'timeline' : 'sheet',
+    hideDone,
+    setHideDone: next => {
+      setHideDone(next)
+      queueUiPref({ wbsHideDone: next })
+    },
+    selectRow: id => setSelectedId(id),
+    rows: flatRows.map(n => ({
+      id: n.id,
+      code: n.code,
+      name: n.name,
+      level: n.depth,
+      status: n.status,
+      plannedStart: n.plannedStart,
+      plannedEnd: n.plannedEnd,
+      plannedPct: n.plannedPct,
+      actualPct: n.rolledActualPct,
+      owners: n.owners.map(o => teamLabelOf(o.team)).join(', '),
+    })),
+  }))
   // 가중치 헤더 밑 합계 — 1레벨(Phase) 가중치의 합. 가중치는 형제 그룹 안에서만 의미가 있어
   // '전체 합'이 성립하는 층은 루트뿐이다(하위까지 더하면 그룹 수만큼 100%가 쌓인다).
   // 100%에서 벗어나면 배분 누락·오타 신호이므로 색으로 구분한다.

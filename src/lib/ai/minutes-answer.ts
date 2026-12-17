@@ -1,4 +1,5 @@
 import { generateAnswerStream, type ChatMessage } from './llm'
+import type { ChatImage } from './chat/images'
 import { hasEmbeddings } from './provider'
 import { embedTexts } from './embeddings'
 import { passesSimilarity } from './similarity'
@@ -64,12 +65,13 @@ function textStream(text: string): ReadableStream<Uint8Array> {
 /** LLM 스트림 + 폴백 + 후미(footer) 부기 — doc/archive 공용. */
 function llmOrFallbackStream(
   system: string, history: ChatMessage[], message: string,
-  fallbackText: string, footer: string, useLLM: boolean,
+  fallbackText: string, footer: string, useLLM: boolean, images?: ChatImage[],
 ): Promise<ReadableStream<Uint8Array>> {
   return (async () => {
     const enc = new TextEncoder()
     if (useLLM) {
-      const iter = await generateAnswerStream(system, [...trimHistory(history), { role: 'user', content: message }])
+      const userMsg: ChatMessage = { role: 'user', content: message, ...(images?.length ? { images } : {}) }
+      const iter = await generateAnswerStream(system, [...trimHistory(history), userMsg])
       if (iter) {
         return new ReadableStream<Uint8Array>({
           async start(controller) {
@@ -96,6 +98,7 @@ export async function streamDocAnswer(input: {
   minuteId: string; message: string; history: ChatMessage[]
   /** 그 회의록의 워크스페이스(라우트의 resolveScope 결과) — 프롬프트의 제품 이름에만 쓴다. 없으면 배포 기본 이름 */
   workspaceId?: string | null
+  images?: ChatImage[]
 }): Promise<ReadableStream<Uint8Array> | null> {
   const sb = await createServerClient() // RLS 적용
   const { data: r } = await sb.from('minutes')
@@ -117,7 +120,7 @@ export async function streamDocAnswer(input: {
   const fallback = hits.length
     ? `문서에서 일치하는 줄이에요:\n${hits.map(h => `• ${h.trim()}`).join('\n')}`
     : 'AI 응답을 사용할 수 없어요. 본문을 직접 확인해 주세요.'
-  return llmOrFallbackStream(system, input.history, input.message, fallback, '', useLLM)
+  return llmOrFallbackStream(system, input.history, input.message, fallback, '', useLLM, input.images)
 }
 
 /** 보관함 모드 — 벡터 검색 + 키워드 정확 일치, 출처 부기. 검색·AI 판정은 그 워크스페이스로(D26 — 라우트가 소속을 확인한 값).
@@ -128,6 +131,7 @@ export async function streamArchiveAnswer(input: {
   message: string; history: ChatMessage[]
   /** folderIds: 선택 폴더의 하위 트리 전체(자기 포함) — 라우트가 검증·확장을 끝낸 값. */
   filters: { team?: TeamCode | null; from?: string | null; to?: string | null; folderIds?: string[] | null }
+  images?: ChatImage[]
 }): Promise<ReadableStream<Uint8Array>> {
   const sb = await createServerClient()
   // 숨김 판정을 검색 전에 — 실패면 여기서 던져 아무 근거도 읽지 않는다(fail-closed)
@@ -212,5 +216,5 @@ export async function streamArchiveAnswer(input: {
   const fallback = sourceRows.length
     ? `관련 회의록이에요:\n${[...new Set(sourceRows.map(r => `• ${minuteHead(r)}`))].join('\n')}`
     : '관련 회의록을 찾지 못했어요. 담당·기간 필터를 넓히거나 다른 표현으로 물어보세요.'
-  return llmOrFallbackStream(system, input.history, input.message, fallback, footer, useLLM)
+  return llmOrFallbackStream(system, input.history, input.message, fallback, footer, useLLM, input.images)
 }

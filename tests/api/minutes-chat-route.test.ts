@@ -189,6 +189,15 @@ describe('/api/minutes/chat archive — 폴더 필터의 담당 루트는 그 �
 
 // minutes 모듈 관문(과제 20) — 두 모드의 판정 범위가 다르다(BRANCH_GATE): 보관함은 세션 유일 워크스페이스, 문서는 회의록 행의 워크스페이스.
 describe('/api/minutes/chat — minutes 모듈 관문(과제 20)', () => {
+  it('모델 목록도 회의록 모듈이 꺼진 범위에서 거부한다', async () => {
+    vi.mocked(requireModule).mockResolvedValueOnce({ ok: false, error: ERR_MODULE_DISABLED })
+    const res = await POST(new NextRequest('http://localhost/api/minutes/chat', {
+      method: 'POST', body: JSON.stringify({ mode: 'models', workspaceId: 'ws-a' }),
+    }))
+    expect(res.status).toBe(404)
+    expect(await res.json()).toEqual({ error: ERR_MODULE_DISABLED })
+    expect(requireModule).toHaveBeenCalledWith({ workspaceId: 'ws-a' }, 'minutes')
+  })
   it('보관함 모드: minutes 가 꺼지면 404 이고 답을 만들지 않는다 — 요청의 워크스페이스로 판정(과제 34)', async () => {
     vi.mocked(requireModule).mockResolvedValueOnce({ ok: false, error: ERR_MODULE_DISABLED })
     const res = await POST(archive({}))

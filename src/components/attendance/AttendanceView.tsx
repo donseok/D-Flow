@@ -27,6 +27,7 @@ import { compareKoreanName } from '@/lib/domain/nameSort'
 import { memberBelongsToTeam, type MemberPickerView } from '@/lib/domain/memberPicker'
 import { upsertAttendance, removeAttendance } from '@/app/actions/attendance'
 import { useBotPageContext } from '@/components/chat/BotPageContextProvider'
+import { attendanceScreenAdapter, useScreenOps } from '@/lib/screen-ops'
 import { useMonthFit, visibleChips } from '@/components/calendar/useMonthFit'
 import { RestDayMark } from '@/components/calendar/RestDayMark'
 import grid from '@/components/calendar/monthGrid.module.css'
@@ -227,6 +228,25 @@ export function AttendanceView({
     setConfirmingDelete(false)
     setOpen(true)
   }
+
+  useScreenOps(attendanceScreenAdapter({
+    view,
+    setView,
+    memberFilter,
+    setMemberFilter,
+    memberOptions: [
+      { value: 'all', label: t('att.allMembers') },
+      ...members.map(m => ({ value: m.id, label: m.name })),
+    ],
+    rows: listRows.map(r => ({
+      id: r.id,
+      date: r.date,
+      member: memberMap.get(r.memberId)?.name ?? '?',
+      type: typeLabel(r.type),
+      note: r.note,
+    })),
+    openCreate: canEdit ? openCreate : null,
+  }))
 
   function openEdit(r: AttendanceRecord) {
     if (!canEdit) return

@@ -17,6 +17,7 @@ export const A_ROW_FILTER: Record<string, string> = {
   agent_work_reports: `t.work_order_id in (select id from public.agent_work_orders where project_id in ${AP})`,
   authz_commands: `t.workspace_id = ${A}`,
   authz_events: `t.workspace_id = ${A}`,
+  ai_chat_feedback: `t.user_id in ${A_ONLY}`,
   ai_documents: `t.workspace_id = ${A}`, ai_index_jobs: `t.workspace_id = ${A}`, announcement_seen: inAP, announcements: inAP,
   area_teams: `t.area_id in (select id from public.project_areas where project_id in ${AP})`,
   attendance_records: inAP,
@@ -101,6 +102,7 @@ export const OWN_INSERT_PROBES: ReadonlyArray<{ table: string; sql: string }> = 
   // A 계정(행 없는 wsAdmin — 고유 위반이 RLS 보다 먼저 나지 않게)의 행을 쓰는 것이고, RLS 거부여야 한다(SP3b D9)
   { table: 'account_preferences', sql: `insert into public.account_preferences (user_id, prefs) values ('${F.users.wsAdmin}', jsonb_build_object('probe', $1::text))` },
   { table: 'user_preferences', sql: `insert into public.user_preferences (user_id, workspace_id, prefs) values ($1, '${F.ws}', '{}')` },
+  { table: 'ai_chat_feedback', sql: `insert into public.ai_chat_feedback (user_id, workspace_id, turn_id, score, source) values ($1, '${F.ws}', 'rls-probe', 5, 'USER')` },
   { table: 'issue_updates', sql: `insert into public.issue_updates (issue_id, project_id, body, author_name, author_user_id) values ('${F.rows.issue}', '${F.projects.a}', 'RLS 침입', 'rls', $1)` },
   // user_id·asked_by 는 컬럼 권한이 없고 기본값이 auth.uid() 다 — 열린 컬럼만 넣는다
   { table: 'wiki_feedback', sql: `insert into public.wiki_feedback (project_id, topic_id, feedback_type, comment) values ('${F.projects.a}', '${F.rows.wikiTopic}', 'helpful', 'RLS ' || $1::text)` },
@@ -123,7 +125,7 @@ export const KNOWN_LEAKS: Record<'bea' | 'ben', readonly string[]> = { bea: [], 
  */
 export const UPDATE_DENIED_BY_GRANT: ReadonlySet<string> = new Set([
   'agent_lead_leases', 'agent_watchers', 'agent_work_orders', 'agent_work_reports',
-  'ai_documents', 'ai_index_jobs', 'area_teams', 'authz_commands', 'authz_events', 'change_logs', 'command_receipts', 'deliverable_attachments', 'form_templates', 'integration_credentials', 'issue_analysis_runs',
+  'ai_chat_feedback', 'ai_documents', 'ai_index_jobs', 'area_teams', 'authz_commands', 'authz_events', 'change_logs', 'command_receipts', 'deliverable_attachments', 'form_templates', 'integration_credentials', 'issue_analysis_runs',
   'issue_assignees', 'issue_attachments', 'issue_links', 'issue_major_processes', 'issue_number_counters',
   'minute_embeddings', 'minute_files', 'minute_highlights', 'minute_insights', 'minute_versions', 'minutes',
   'notification_events', 'notification_recipients', 'platform_admins', 'project_ai_briefs', 'project_areas', 'project_invites',

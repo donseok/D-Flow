@@ -3,6 +3,7 @@ import { chatProjectsIn, gatherKnowledge, type Knowledge } from './knowledge'
 import { retrieveContext, type Match } from './retrieve'
 import { ensureProjectIndexed } from './ensure-index'
 import { generateAnswer, generateAnswerStream, type ChatMessage } from './llm'
+import type { ChatImage } from './chat/images'
 import { aiAvailable, type AiScope } from '@/lib/modules/aiAvailable'
 import { ASSISTANT_NAME } from '@/lib/branding'
 import { productNameFor } from '@/lib/settings/displayBranding'
@@ -15,6 +16,7 @@ export interface AnswerInput {
   workspaceId: string | null
   message: string
   history: ChatMessage[]
+  images?: ChatImage[]
 }
 
 export interface AnswerResult {
@@ -164,7 +166,8 @@ export async function streamAnswer(input: AnswerInput): Promise<ReadableStream<U
 
   if (await aiAvailable(aiScopeOf(input), { module: 'chatbot' })) {
     const system = `${systemFor(await productNameFor(input.workspaceId))}\n\n[데이터]\n${buildDataBlock(knowledge, matches)}`
-    const iter = await generateAnswerStream(system, [...trimHistory(input.history), { role: 'user', content: message }])
+    const userMsg: ChatMessage = { role: 'user', content: message, ...(input.images?.length ? { images: input.images } : {}) }
+    const iter = await generateAnswerStream(system, [...trimHistory(input.history), userMsg])
     if (iter) {
       return new ReadableStream<Uint8Array>({
         async start(controller) {

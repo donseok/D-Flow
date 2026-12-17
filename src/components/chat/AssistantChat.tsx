@@ -1,23 +1,47 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type DragEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
-import { RotateCcw, X, Send, Sparkles, CalendarDays, ChevronDown, ChevronUp } from 'lucide-react'
-import { RightRail, useRailHost, useRightRailOptional } from '@/components/app/RightRail'
+import { X, Sparkles, CalendarDays, ChevronDown, ChevronUp, Loader2 } from 'lucide-react'
+import { RightRail, useRailHost, useRightRailOptional, useShellSidebarWidth } from '@/components/app/RightRail'
 import { useShellScope } from '@/components/app/ShellScope'
+import { SegmentedTabs } from '@/components/ui/SegmentedTabs'
+import { ArchiveFilters } from './ArchiveFilters'
+import { useAssistantScope } from './useAssistantScope'
+import type { AssistantMode } from './MeetingAssistant'
 import { RobotMascot } from './RobotMascot'
+import { ChatText } from './ChatText'
+import { A2uiCard } from './A2uiCard'
+import { FeedbackRow, type FeedbackRating, type FeedbackState } from './FeedbackRow'
+import { ChangesCard } from './ChangesCard'
+import { VoiceInputButton, type VoiceInputButtonHandle } from './VoiceInputButton'
 import { ASSISTANT_NAME } from '@/lib/branding'
 import { useCurrentBotPageContext } from './BotPageContextProvider'
 import { consumeChatNdjson, isSafeInternalBotHref } from './chatStream'
-import { QUICK_SUGGESTIONS } from '@/lib/ai/intent'
-import { parseScopePath } from '@/lib/nav/active'
+import { screenRequest, type AssistantLink } from '@/lib/ai/chat/screen'
+import { splitFollowups } from '@/lib/ai/chat/followups'
+import { activeNavItem, parseScopePath } from '@/lib/nav/active'
 import { useLocale } from '@/components/providers/LocaleProvider'
 import { formatStampIn } from '@/lib/i18n/format'
-import type { DictKey} from '@/lib/i18n/dict'
+import type { DictKey } from '@/lib/i18n/dict'
+import type { ManualHit } from '@/lib/manual/search'
+import { QUICK_SUGGESTIONS } from '@/lib/ai/intent'
 import { isCommandUtterance } from '@/lib/ai/commands/cue'
 import type { CommandProposal, CommandCandidate } from '@/lib/ai/commands/types'
 import type {
+  BotDomain,
   BotSource,
   ChatRequestV2,
   ChatStreamEvent,
@@ -25,25 +49,81 @@ import type {
 } from '@/lib/ai/chat/protocol'
 import { updateActual, updateWbsFields } from '@/app/actions/wbs'
 import { applyCommandProposal } from '@/lib/ai/commands/apply'
+import { describeCurrentScreen, type ScreenChange } from '@/lib/screen-ops'
+import { confirmAnswer, isUiCancelWord, type A2uiSpec } from '@/lib/ai/agent/a2ui'
+import { downloadChat, type ExportChatItem } from '@/lib/ai/agent/chat-export'
+import { buildFeedbackPayload, didWork, shouldAskFeedback, type FeedbackSource } from '@/lib/ai/agent/feedback'
+import { IMAGES_MAX, prepareImages, type PreparedImage } from '@/lib/ai/agent/image-input'
+import { flattenMenuEntries, runMenuCli, type MenuEntry } from '@/lib/ai/agent/menu-cli'
+import { runScreenCode, type ConfirmRequest } from '@/lib/ai/agent/code-runner'
+import { runAgentTurn, type AgentPhase } from '@/lib/ai/agent/loop'
+import type { AgentCapabilities, AgentStepReply, TurnRecord } from '@/lib/ai/agent/types'
+import {
+  AI_AUTORUN_STORAGE_KEY,
+  AI_RAIL_DEFAULT,
+  AI_RAIL_MAX,
+  AI_RAIL_MIN,
+  AI_THINKING_STORAGE_KEY,
+  clampAiRailWidth,
+  readStoredBool,
+  readStoredWidth,
+  writeStoredBool,
+  writeStoredWidth,
+} from '@/lib/ai/agent/panel-width'
 
 type Role = 'user' | 'assistant'
+type MsgKind = 'user' | 'assistant' | 'error' | 'changes' | 'code'
+
 interface Msg {
   id: number
+  kind?: MsgKind
   role: Role
   content: string
-  proposal?: CommandProposal // 있으면 Bubble 대신 ProposalCard 렌더
+  at?: Date
+  screen?: string | null
+  images?: readonly { id: string; name: string; url: string }[]
+  links?: AssistantLink[]
+  proposal?: CommandProposal
+  command?: string
   proposalState?: 'pending' | 'applied' | 'cancelled'
   sources?: BotSource[]
   asOf?: string
-  /** asOf 를 찍을 시간대 — 봇 응답(done)이 실어 온 요청 범위 tz. 없으면(옛 대화 복원 등) '기준' 줄을 그리지 않는다 */
   asOfTimezone?: string
   tools?: string[]
   truncated?: boolean
+  suggestions?: readonly string[]
+  ui?: A2uiSpec
+  uiLocked?: boolean
+  uiNote?: string
+  changes?: readonly ScreenChange[]
+  undone?: boolean
+  changeNote?: string
+  feedback?: FeedbackState
+  turnId?: string
+  question?: string
+  modelLabel?: string
 }
+
+interface ChatModel { id: number; name: string; model: string }
 interface BotContext {
+  models?: ChatModel[]
+  agent?: AgentCapabilities
   currentProject: { id: string; name: string; taskCount: number; donePct: number } | null
   totalProjects: number
   weekStartCount: number
+}
+
+interface ActiveConfirm {
+  text: string
+  note?: string
+  onYes: () => void
+  onNo: () => void
+}
+
+interface SavedThread {
+  messages: Msg[]
+  state: ConversationStateV1
+  agentHistory: TurnRecord[]
 }
 
 const EMPTY_CONVERSATION_STATE: ConversationStateV1 = {
@@ -51,6 +131,11 @@ const EMPTY_CONVERSATION_STATE: ConversationStateV1 = {
   lastEntities: [],
   lastDomains: [],
 }
+
+const VOICE_AUTO_SEND_MS = 3_000
+const VOICE_SHORTCUT_LABEL = 'Ctrl+Shift+Space'
+const MAX_INPUT_LENGTH = 2_000
+const RESIZE_KEY_STEP = 16
 
 type T = (k: DictKey) => string
 
@@ -63,9 +148,47 @@ const SUGGESTION_LABEL_KEY: Record<string, DictKey> = {
   '완료된 작업 목록 보여줘': 'chat.suggestion.doneList',
 }
 
+const PAGE_QUESTION: Partial<Record<BotDomain, DictKey>> = {
+  issues: 'chat.suggestion.issues',
+  meetings: 'chat.suggestion.meetings',
+  attendance: 'chat.suggestion.attendance',
+  announcements: 'chat.suggestion.announcements',
+  weekly: 'chat.chip.weeklySummary',
+  wiki: 'chat.suggestion.wiki',
+  wbs: 'chat.suggestion.delayed',
+  kanban: 'chat.suggestion.byMember',
+}
+
+const PHASE_KEY: Readonly<Record<AgentPhase, DictKey>> = {
+  ai: 'chat.panel.phase.ai',
+  think: 'chat.panel.phase.think',
+  menu: 'chat.panel.phase.menu',
+  help: 'chat.panel.phase.help',
+  code: 'chat.panel.phase.code',
+  confirm: 'chat.panel.phase.confirm',
+}
+
+function appendSpokenText(base: string, spoken: string, maxLength: number): string {
+  const joined = base && !/\s$/.test(base) ? `${base} ${spoken}` : base + spoken
+  return joined.slice(0, maxLength)
+}
+
+function isLocalImage(url: string): boolean {
+  return /^(data:image\/|blob:)/i.test(url)
+}
+
+function pastedImages(data: DataTransfer): File[] {
+  if (data.getData('text/plain')) return []
+  return Array.from(data.files).filter(f => f.type.startsWith('image/'))
+}
+
+function hasFiles(e: DragEvent): boolean {
+  return Array.from(e.dataTransfer.types).includes('Files')
+}
+
 function welcomeText(ctx: BotContext | null, t: T): string {
-  if (!ctx) return `${t('chat.welcome.greeting')}\n${t('chat.welcome.ask')}`
-  const lines = [t('chat.welcome.greeting')]
+  if (!ctx) return `${t('chat.welcome.greeting')}\n${t('chat.panel.emptyGuide')}`
+  const lines = [t('chat.welcome.greeting'), t('chat.panel.emptyGuide')]
   if (ctx.currentProject) {
     lines.push(`${t('chat.welcome.currentProject')}: "${ctx.currentProject.name}"`)
     lines.push(
@@ -73,21 +196,17 @@ function welcomeText(ctx: BotContext | null, t: T): string {
     )
   }
   if (ctx.totalProjects === 1) {
-    // N=1일 때 "전체 1개 프로젝트에 대해서도 질문할 수 있습니다"는 어색하다 — 단일 프로젝트 전용 문구로 대체.
     lines.push(t('chat.welcome.singleProject'))
   } else if (ctx.totalProjects > 1) {
     lines.push(`${t('chat.welcome.totalPrefix')}${ctx.totalProjects}${t('chat.welcome.totalSuffix')}`)
   }
-  lines.push(t('chat.welcome.ask'))
-  lines.push(t('chat.welcome.commandHint'))
   return lines.join('\n')
 }
 
-/** 미디어 쿼리(min-width, rem — CSS 의 lg·xl 과 같은 단위) — SSR·첫 렌더는 false(레일·아이콘은 열린 채로 SSR 하지 않는다 — D55) */
 function useMinWidth(rem: number): boolean {
   const [hit, setHit] = useState(false)
   useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return   // 미디어 쿼리가 없는 환경 = 좁은 화면으로(옛 모양)
+    if (typeof window.matchMedia !== 'function') return
     const mq = window.matchMedia(`(min-width: ${rem}rem)`)
     const on = () => setHit(mq.matches)
     on()
@@ -97,7 +216,6 @@ function useMinWidth(rem: number): boolean {
   return hit
 }
 
-/** 좁은 화면의 FAB 를 가릴 때 — 저장 바([data-save-bar])가 문서에 있거나 가상 키보드가 떠 있다(D33) */
 function useFabSuppressed(active: boolean): boolean {
   const [hidden, setHidden] = useState(false)
   useEffect(() => {
@@ -113,39 +231,46 @@ function useFabSuppressed(active: boolean): boolean {
   return hidden
 }
 
+function useBusySeconds(busy: boolean): number {
+  const [sec, setSec] = useState(0)
+  useEffect(() => {
+    if (!busy) { setSec(0); return }
+    const start = Date.now()
+    const timer = setInterval(() => setSec(Math.floor((Date.now() - start) / 1000)), 1000)
+    return () => clearInterval(timer)
+  }, [busy])
+  return sec
+}
+
 /**
  * 전역 바의 AI 아이콘(1024 이상 — D33). 탐침이 통과했을 때만 버튼을 내고, 누르면 레일 점유자를 'ai' 로 바꾼다.
- * 탐침 결과는 AssistantChat 이 레일 공급자에 싣는다(모듈 수준 상태 없음). 공급자 밖(옛 셸)·탐침 실패·404 면 null.
  */
 export function useAiRailButton(): ReactNode | null {
   const rail = useRightRailOptional()
   const { t } = useLocale()
   if (!rail?.aiAvailable) return null
   return (
-    <button type="button" data-ai-open aria-label={t('chat.open')} aria-expanded={rail.occupant === 'ai'} onClick={() => (rail.occupant === 'ai' ? rail.close('ai') : rail.open('ai'))}
-      className="flex h-9 w-9 items-center justify-center rounded-(--radius-control) text-fg-secondary hover:bg-surface-hover hover:text-fg">
+    <button
+      type="button"
+      data-ai-open
+      aria-label={t('chat.open')}
+      aria-expanded={rail.occupant === 'ai'}
+      onClick={() => (rail.occupant === 'ai' ? rail.close('ai') : rail.open('ai'))}
+      className="flex h-9 w-9 items-center justify-center rounded-(--radius-control) text-fg-secondary hover:bg-surface-hover hover:text-fg"
+    >
       <RobotMascot className="h-6 w-6" label={t('chat.open')} />
     </button>
   )
 }
 
-/**
- * AI 도우미(D33·D56). 1024 이상이고 레일 공급자·레일 자리(#app-rail 또는 WBS 전체 화면 안 자리)가 있으면 우측 레일 점유자 'ai' 로 그리고
- * FAB 를 그리지 않는다(진입은 전역 바 아이콘). 1024 미만이거나 레일 자리가 없으면(옛 셸) 지금의 FAB·떠 있는 패널 — FAB 는 저장 바·가상 키보드가
- * 보이는 동안 그리지 않는다. 대화 상태는 레일 밖(이 컴포넌트)에 있어 레일을 닫았다 열어도, 범위를 바꿔도 남는다.
- * 프로젝트 목록은 게시 저장소(현재 범위 워크스페이스의 가시 프로젝트 — 범위 레이아웃의 <ShellScope>)에서 읽는다.
- */
 export function AssistantChat() {
   const { t } = useLocale()
   const assistantName = ASSISTANT_NAME.ko
   const router = useRouter()
   const pageContext = useCurrentBotPageContext()
   const currentProjectId = pageContext.projectId
-  // 프로젝트 없는 질문의 범위(D26, 과제 34) — 화면 문맥이 셸 범위에서 고른 워크스페이스(프로젝트 화면이면 null). 모든 챗 요청에 싣는다
   const currentWorkspaceId = pageContext.workspaceId ?? null
   const scopeQuery = `projectId=${currentProjectId ?? ''}${currentWorkspaceId ? `&workspaceId=${encodeURIComponent(currentWorkspaceId)}` : ''}`
-  // 보낼 수 있는 요청이 없는 화면 — 범위 경로(/w/·/p/)가 아니고 게시 범위도 없다(소속 0 등. (global) 은 레이아웃이 검증된 쿠키 워크스페이스를
-  // 게시한다 — CC4). 범위 경로의 빈 순간(게시가 한 커밋 늦음)은 여기에 넣지 않는다 — /w/A → /w/B 전환마다 진입점이 깜박이지 않게
   const noScope = !currentProjectId && !currentWorkspaceId && parseScopePath(pageContext.pathname) === null
   const shellScope = useShellScope()
   const projectList = shellScope?.projects ?? []
@@ -153,12 +278,11 @@ export function AssistantChat() {
 
   const rail = useRightRailOptional()
   const railHost = useRailHost()
-  const wide = useMinWidth(64)   // = lg
+  const sidebarWidth = useShellSidebarWidth()
+  const wide = useMinWidth(64)
   const railActive = !!rail && !!railHost && wide
-  // 좁은 화면(레일 아님)에서 WBS 전체 화면이 열려 있으면 그 안의 레일 자리 — 떠 있는 패널을 거기로 포털해 전체 화면(120) 아래로 숨지 않게(AA3, D56)
   const fsHost = !railActive && railHost?.getAttribute('data-rail-host') === 'fullscreen' ? railHost : null
   const [openLocal, setOpenLocal] = useState(false)
-  // 레일 모드의 열림 = 레일 점유자가 'ai'. 옛 모양의 열림 = 이 컴포넌트 상태. 둘은 setOpen 이 같이 맞춘다
   const open = railActive ? rail.occupant === 'ai' : openLocal
   const setOpen = useCallback((v: boolean) => {
     setOpenLocal(v)
@@ -168,17 +292,17 @@ export function AssistantChat() {
   }, [rail])
   const setOpenRef = useRef(setOpen)
   setOpenRef.current = setOpen
-  // 레일을 다른 점유자(인스펙터)가 가져가면 옛 모양 상태도 닫아 둔다 — 좁아졌을 때 패널이 혼자 다시 뜨지 않게
+
   useEffect(() => {
     if (railActive && rail.occupant !== 'ai') setOpenLocal(false)
     if (railActive && rail.occupant === 'ai') setOpenLocal(true)
   }, [railActive, rail?.occupant])
-  // 전체 화면 안(좁은 화면)에서는 툴바 토글이 레일 API 로 연다·닫는다 — 점유자를 따라간다(AA3)
   useEffect(() => {
     if (fsHost && rail) setOpenLocal(rail.occupant === 'ai')
   }, [fsHost, rail, rail?.occupant])
+
   const fabHidden = useFabSuppressed(!railActive && !fsHost)
-  const [collapsed, setCollapsed] = useState(false) // 접힘 = 알약 바만 표시. 대화·스트리밍은 그대로 유지
+  const [collapsed, setCollapsed] = useState(false)
   const [ctx, setCtx] = useState<BotContext | null>(null)
   const [messages, setMessages] = useState<Msg[]>([])
   const [input, setInput] = useState('')
@@ -186,71 +310,209 @@ export function AssistantChat() {
   const [streamStatus, setStreamStatus] = useState<string | null>(null)
   const [available, setAvailable] = useState<boolean | null>(null)
 
+  // 패널 폭·생각·자동 토글(수화 안전: 마운트 후 localStorage 복원)
+  const [railWidth, setRailWidth] = useState(AI_RAIL_DEFAULT)
+  const [dragging, setDragging] = useState(false)
+  const dragRef = useRef<{ x: number; width: number } | null>(null)
+  const [thinking, setThinking] = useState(false)
+  const [autoRun, setAutoRun] = useState(false)
+  useEffect(() => {
+    setRailWidth(clampAiRailWidth(readStoredWidth(), window.innerWidth, sidebarWidth))
+    setThinking(readStoredBool(AI_THINKING_STORAGE_KEY))
+    setAutoRun(readStoredBool(AI_AUTORUN_STORAGE_KEY))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 최초 마운트 시 1회 복원
+  }, [])
+  const toggleThinking = () => {
+    setThinking(prev => {
+      const next = !prev
+      writeStoredBool(AI_THINKING_STORAGE_KEY, next)
+      return next
+    })
+  }
+  const toggleAutoRun = () => {
+    setAutoRun(prev => {
+      const next = !prev
+      writeStoredBool(AI_AUTORUN_STORAGE_KEY, next)
+      return next
+    })
+  }
+
+  // 이미지 첨부·드래그·음성·확인 카드 상태
+  const [draftImages, setDraftImages] = useState<PreparedImage[]>([])
+  const [imageError, setImageError] = useState<string | null>(null)
+  const [dropping, setDropping] = useState(false)
+  const [voiceError, setVoiceError] = useState<string | null>(null)
+  const [listening, setListening] = useState(false)
+  const [confirm, setConfirm] = useState<ActiveConfirm | null>(null)
+  const [confirmHint, setConfirmHint] = useState(false)
+  const voiceRef = useRef<VoiceInputButtonHandle>(null)
+  const voiceBaseRef = useRef<string | null>(null)
+  const spokenRef = useRef<string | null>(null)
+  const silenceRef = useRef(false)
+  const lastQuestionRef = useRef<{ text: string; images: PreparedImage[] } | null>(null)
+  const approvedRef = useRef(new Set<string>())
+  const askedFeedbackRef = useRef(false)
+  const agentHistoryRef = useRef<TurnRecord[]>([])
+  const autoRunRef = useRef(autoRun)
+  autoRunRef.current = autoRun
+  const thinkingRef = useRef(thinking)
+  thinkingRef.current = thinking
+
+  const { meeting, launch, mode, target, selection, setFilter, selectMode, archiveLabel } =
+    useAssistantScope(currentWorkspaceId, available === true)
+  const enabled = available === true || !!meeting
+  const [models, setModels] = useState<ChatModel[]>([])
+  const [model, setModel] = useState('')
+  const requestHeaders = useMemo<Record<string, string>>(() => {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+    if (model) headers['X-DFlow-Model'] = model
+    if (thinking) headers['X-DFlow-Thinking'] = '1'
+    return headers
+  }, [model, thinking])
+
+  const scopeKey = JSON.stringify([currentProjectId, currentWorkspaceId, meeting?.workspaceId, meeting?.minuteId])
+  const threadKey = JSON.stringify([scopeKey, target, model])
+  const threads = useRef(new Map<string, SavedThread>())
+  const fetchedKey = useRef<string | null>(null)
+  const contextKey = useRef<string | null>(null)
+  const lastLaunch = useRef(launch)
+
+  useEffect(() => {
+    if (launch === lastLaunch.current) return
+    lastLaunch.current = launch
+    setCollapsed(false)
+    setOpenRef.current(true)
+  }, [launch])
+
   const idRef = useRef(0)
   const nextId = () => (idRef.current += 1)
   const loadedKeyRef = useRef<string | null>(null)
-  const genRef = useRef(0) // 대화 세대 — 프로젝트 전환 시 증가, 진행 중 요청의 stale 결과를 폐기
+  const genRef = useRef(0)
   const scrollRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
-  const lastCommandRef = useRef<string>('') // disambiguate 후속용 원문 보관
-  const applyingRef = useRef<Set<number>>(new Set()) // 적용 왕복 중 재클릭 무시 — 낙관적 잠금 충돌 버블 오표시 방지
+  const applyingRef = useRef<Set<number>>(new Set())
   const conversationStateRef = useRef<ConversationStateV1>(EMPTY_CONVERSATION_STATE)
   const streamAbortRef = useRef<AbortController | null>(null)
   const fabRef = useRef<HTMLButtonElement | null>(null)
   const wasOpenRef = useRef(false)
 
-  // 패널 열림 + 프로젝트 컨텍스트 부트스트랩 (프로젝트가 바뀌면 새 대화로 갱신)
+  // 현재 화면 이름(헤더 부제 및 화면 설명용)
+  const currentScreenName = useMemo(() => {
+    const groups = shellScope?.groups ?? []
+    const activeId = activeNavItem(pageContext.pathname, groups)
+    const entries = flattenMenuEntries(groups, t)
+    const found = entries.find(e => e.id === activeId)
+    return found?.title ?? currentProjectName ?? t('nav.allProjects')
+  }, [shellScope?.groups, pageContext.pathname, currentProjectName, t])
+  const latestNavRef = useRef({ pathname: pageContext.pathname, screenName: currentScreenName, groups: shellScope?.groups ?? [] })
+  latestNavRef.current = { pathname: pageContext.pathname, screenName: currentScreenName, groups: shellScope?.groups ?? [] }
+
+  // 글로벌 음성 단축키(Ctrl+Shift+Space)
   useEffect(() => {
-    if (!open) return
-    const key = currentProjectId ?? 'none'
-    if (loadedKeyRef.current === key) return // 이미 로드된 대화 → 닫았다 열어도 보존
-    loadedKeyRef.current = key
-    const gen = (genRef.current += 1) // 새 대화 세대 시작
+    if (!enabled) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.shiftKey && e.code === 'Space') {
+        e.preventDefault()
+        if (!open) { setCollapsed(false); setOpenRef.current(true) }
+        setTimeout(() => voiceRef.current?.toggle(), 30)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [enabled, open])
+
+  // 워크스페이스·프로젝트·문서 변경 시 세션 초기화
+  useEffect(() => {
+    if (contextKey.current === scopeKey) return
+    contextKey.current = scopeKey
+    threads.current.clear()
+    loadedKeyRef.current = null
+    fetchedKey.current = null
+    approvedRef.current.clear()
+    askedFeedbackRef.current = false
+    agentHistoryRef.current = []
+    setCtx(null)
+    setMessages([])
+    setInput('')
+    setDraftImages([])
+    setImageError(null)
+    setConfirm(null)
+    setLoading(false)
+    setStreamStatus(null)
+    genRef.current += 1
     streamAbortRef.current?.abort()
     streamAbortRef.current = null
-    conversationStateRef.current = EMPTY_CONVERSATION_STATE
-    // 프로젝트 전환 = 새 대화. 이전 진행 중 send() 의 결과는 세대 불일치로 무시된다.
-    setMessages([])
+  }, [scopeKey])
+
+  // 모델·탭·필터 변경 시 스레드 분리 보관
+  useEffect(() => {
+    if (!open || loadedKeyRef.current === threadKey) return
+    const previous = loadedKeyRef.current
+    if (previous) {
+      threads.current.set(previous, {
+        messages,
+        state: conversationStateRef.current,
+        agentHistory: agentHistoryRef.current,
+      })
+      if (threads.current.size > 12) threads.current.delete(threads.current.keys().next().value!)
+    }
+    loadedKeyRef.current = threadKey
+    genRef.current += 1
+    streamAbortRef.current?.abort()
+    streamAbortRef.current = null
+    const saved = threads.current.get(threadKey)
+    threads.current.delete(threadKey)
+    conversationStateRef.current = saved?.state ?? EMPTY_CONVERSATION_STATE
+    agentHistoryRef.current = saved?.agentHistory ?? []
+    setMessages(saved?.messages ?? [])
+    setConfirm(null)
     setLoading(false)
     setStreamStatus(null)
     setInput('')
-    setCtx(null)
-    // 범위가 없으면 문맥을 묻지 않는다(서버 400) — 일반 환영문
-    if (!currentProjectId && !currentWorkspaceId) {
-      setMessages([{ id: nextId(), role: 'assistant', content: welcomeText(null, t) }])
-      return
-    }
-    fetch(`/api/chat/context?${scopeQuery}`, { cache: 'no-store' })
+  }, [open, threadKey, messages])
+
+  // 컨텍스트 및 모델 목록 로드
+  const meetingWorkspace = meeting?.workspaceId
+  const bootstrapKey = available ? scopeQuery : meetingWorkspace
+  useEffect(() => {
+    if (!open || !bootstrapKey || available === null || (!currentProjectId && !currentWorkspaceId && !meetingWorkspace)) return
+    if (fetchedKey.current === bootstrapKey) return
+    fetchedKey.current = bootstrapKey
+    const load = available
+      ? fetch(`/api/chat/context?${scopeQuery}`, { cache: 'no-store' })
+      : fetch('/api/minutes/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode: 'models', workspaceId: meetingWorkspace }),
+        })
+    load
       .then(r => (r.ok ? (r.json() as Promise<BotContext>) : null))
       .then(c => {
-        if (genRef.current !== gen) return // 그 사이 프로젝트 전환 → 폐기
-        setCtx(c)
-        // 사용자가 그새 질문을 보냈으면(messages 비어있지 않음) 환영문구로 덮어쓰지 않는다.
-        setMessages(prev => (prev.length ? prev : [{ id: nextId(), role: 'assistant', content: welcomeText(c, t) }]))
+        if (fetchedKey.current !== bootstrapKey || contextKey.current !== scopeKey) return
+        if (!c) { fetchedKey.current = null; return }
+        setModels(c.models ?? [])
+        setCtx(available ? c : null)
       })
       .catch(() => {
-        if (genRef.current !== gen) return
-        setMessages(prev => (prev.length ? prev : [{ id: nextId(), role: 'assistant', content: welcomeText(null, t) }]))
+        if (fetchedKey.current === bootstrapKey) fetchedKey.current = null
       })
-    // t는 의도적으로 deps에서 제외 — 값이 바뀌지 않는다(고정 사전).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, currentProjectId])
+  }, [open, bootstrapKey, available, scopeQuery, currentProjectId, currentWorkspaceId, meetingWorkspace, scopeKey])
 
   useEffect(() => () => streamAbortRef.current?.abort(), [])
 
-  // 처음과 프로젝트·워크스페이스 전환 때 모듈 관문만 확인한다. 전환 중에는 이전 판정을 유지한다(404 만 닫는다).
-  // 범위가 없으면 묻지 않는다 — 서버는 400 이고 추측하지 않는다(과제 34). 범위 없는 화면(noScope)이면 진입점을 닫는다(대화 상태는 이 컴포넌트에
-  // 남는다 — 범위가 돌아오면 탐침이 다시 열고 이어진다, CC4). 범위 경로의 빈 순간은 판정을 바꾸지 않는다. 게시가 오면 다시 돈다
+  // 모듈 관문 탐침
   useEffect(() => {
-    if (noScope) { setOpenRef.current(false); setAvailable(false); return }
+    if (noScope) { if (!meetingWorkspace) setOpenRef.current(false); setAvailable(false); return }
     if (!currentProjectId && !currentWorkspaceId) return
     let alive = true
     fetch(`/api/chat/context?${scopeQuery}&probe=1`, { cache: 'no-store' })
-      .then((response) => {
+      .then(response => {
         if (!alive) return
         if (response.status === 404) {
-          streamAbortRef.current?.abort()
-          setOpenRef.current(false)
+          if (!meetingWorkspace) {
+            streamAbortRef.current?.abort()
+            setOpenRef.current(false)
+          }
           setAvailable(false)
         } else {
           setAvailable(true)
@@ -259,67 +521,59 @@ export function AssistantChat() {
       .catch(() => { if (alive) setAvailable(true) })
     return () => { alive = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- scopeQuery 는 두 값에서 만든다
-  }, [currentProjectId, currentWorkspaceId, noScope])
+  }, [currentProjectId, currentWorkspaceId, noScope, meetingWorkspace])
 
-  // 탐침 결과를 레일 공급자에 싣는다 — 전역 바 아이콘(useAiRailButton)·WBS 전체 화면 툴바 토글이 읽는다. 레일 API 로 열 수 있을 때만
-  // (레일로 그리거나, 좁아도 전체 화면 안 자리가 있을 때 — AA3). 그 밖의 좁은 화면은 FAB 가 진입점
   const setAiAvailable = rail?.setAiAvailable
   const viaRailApi = railActive || !!fsHost
-  useEffect(() => { setAiAvailable?.(available === true && viaRailApi) }, [setAiAvailable, available, viaRailApi])
-  // 떠 있는 AI 단추(또는 접힌 바)가 화면 오른쪽 아래를 차지하는 동안 — 본문 끝에 그만큼 자리를 남긴다(globals.css 의 html[data-ai-fab]).
-  // 자리가 없으면 스크롤을 끝까지 내려도 마지막 줄 오른쪽의 단추·쪽 넘김이 이 단추 아래에 남아 누를 수 없었다(2026-12-17 반응형 점검)
-  const fabSpot = available === true && !railActive && !fsHost && !fabHidden && (!open || collapsed)
+  useEffect(() => { setAiAvailable?.(enabled && viaRailApi) }, [setAiAvailable, enabled, viaRailApi])
+
+  const fabSpot = enabled && !railActive && !fsHost && !fabHidden && (!open || collapsed)
   useEffect(() => {
     if (!fabSpot) return
     document.documentElement.setAttribute('data-ai-fab', '')
     return () => document.documentElement.removeAttribute('data-ai-fab')
   }, [fabSpot])
 
-  // 완전 닫기 — 접힘 상태도 리셋해 다음에 열 때는 펼친 상태로 시작
-  const close = useCallback(() => {
+  const stop = useCallback(() => {
+    genRef.current += 1
     streamAbortRef.current?.abort()
     streamAbortRef.current = null
-    setOpen(false)
-    setCollapsed(false)
+    setConfirm(null)
     setLoading(false)
     setStreamStatus(null)
-  }, [setOpen])
+  }, [])
 
-  // 닫힘 시 포커스를 FAB 로 복귀 — 키보드/스크린리더 사용자가 포커스를 잃지 않게(a11y).
-  // FAB 는 닫힌 뒤에야 다시 마운트되므로 렌더 커밋 후 시점(effect)에서 잡아야 한다.
+  const close = useCallback(() => {
+    stop()
+    setOpen(false)
+    setCollapsed(false)
+  }, [setOpen, stop])
+
   useEffect(() => {
-    if (!open && wasOpenRef.current) fabRef.current?.focus()
+    if (!open && wasOpenRef.current) {
+      stop()
+      fabRef.current?.focus()
+    }
     wasOpenRef.current = open
-  }, [open])
+  }, [open, stop])
 
-  // Esc 닫기 (접힘 상태에서도 완전 닫기)
   useEffect(() => {
     if (!open) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close()
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [open, close])
 
-  // 메시지 추가 시 하단 스크롤 + 입력 포커스
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
-  }, [messages, loading])
+  }, [messages, loading, confirm])
   useEffect(() => {
     if (open && !collapsed) inputRef.current?.focus()
   }, [open, collapsed])
-  // 펼칠 때 — 재마운트된 스크롤 컨테이너는 scrollTop 0에서 시작하므로 즉시 맨 아래로
   useEffect(() => {
     if (open && !collapsed) scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight })
   }, [open, collapsed])
 
-  /**
-   * 입력창 비우기 — setInput('') 만으로는 한글 IME 조합 중이던 마지막 글자가 입력창에
-   * 되살아난다: React 상태를 비워도 브라우저의 조합(composition) 버퍼는 살아 있어서,
-   * 다음 커밋 시점에 조합 중이던 글자를 빈 입력창에 다시 써 넣는다(전송 버튼 클릭은
-   * 포커스를 뺏지 않아 조합이 안 끝난 채 남고, Enter 는 조합 확정과 전송이 겹친다).
-   * blur 로 조합을 강제 종료(확정)시킨 뒤 DOM 값까지 직접 비우고 포커스를 되돌린다.
-   * setInput('') 는 마지막에 — blur 가 확정분으로 onChange 를 한 번 더 발화시켜도 덮어쓴다.
-   */
   const clearInput = useCallback(() => {
     const el = inputRef.current
     if (el) {
@@ -331,18 +585,54 @@ export function AssistantChat() {
     setInput('')
   }, [])
 
-  // 명령 제안 요청 — send()의 명령 분기와 후보 칩 선택(pickCandidate)이 공유
+  const cutVoice = useCallback(() => {
+    silenceRef.current = false
+    spokenRef.current = null
+    if (voiceBaseRef.current == null) return
+    voiceBaseRef.current = null
+    voiceRef.current?.stop()
+  }, [])
+
+  const addImages = useCallback(async (files: File[]) => {
+    setImageError(null)
+    const { images, errors } = await prepareImages(files, { existing: draftImages.length, max: IMAGES_MAX })
+    if (images.length > 0) setDraftImages(prev => [...prev, ...images].slice(0, IMAGES_MAX))
+    if (errors.length > 0) setImageError(errors[0])
+  }, [draftImages.length])
+
+  const removeImage = useCallback((id: string) => {
+    setDraftImages(prev => prev.filter(i => i.id !== id))
+    setImageError(null)
+  }, [])
+
+  // WBS 명령 제안 요청
   const requestProposal = useCallback(
     async (message: string, targetId?: string) => {
       const gen = genRef.current
+      const controller = new AbortController()
+      streamAbortRef.current = controller
       setLoading(true)
       try {
         const res = await fetch('/api/chat/command', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: requestHeaders,
+          signal: controller.signal,
           body: JSON.stringify({ projectId: currentProjectId, workspaceId: currentWorkspaceId, message, targetId }),
         })
-        if (!res.ok) return 'not_command' as const // 401/400 등은 스트리밍 경로의 기존 에러 처리로 폴백
+        if (genRef.current !== gen) return 'stale' as const
+        if (!res.ok) {
+          if (res.status === 409) {
+            const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string }
+            if (genRef.current !== gen) return 'stale' as const
+            if (data.code === 'MODEL_UNAVAILABLE') {
+              fetchedKey.current = null
+              setModels(prev => prev.filter(m => String(m.id) !== model))
+              setMessages(prev => [...prev, { id: nextId(), kind: 'error', role: 'assistant', content: data.error ?? t('chat.error.generic') }])
+              return 'handled' as const
+            }
+          }
+          return 'not_command' as const
+        }
         const proposal = (await res.json()) as CommandProposal
         if (genRef.current !== gen) return 'stale' as const
         if (proposal.kind === 'not_command') return 'not_command' as const
@@ -352,210 +642,599 @@ export function AssistantChat() {
           : proposal.kind === 'not_found' ? t('chat.cmd.notFound').replace('{q}', () => proposal.targetQuery)
           : proposal.message
         setMessages(prev => [...prev, {
-          id: nextId(), role: 'assistant', content,
+          id: nextId(),
+          kind: 'assistant',
+          role: 'assistant',
+          content,
           ...(proposal.kind === 'proposal' || proposal.kind === 'disambiguate'
-            ? { proposal, proposalState: 'pending' as const } : {}),
+            ? { proposal, command: message, proposalState: 'pending' as const } : {}),
         }])
         return 'handled' as const
       } catch {
         if (genRef.current !== gen) return 'stale' as const
-        return 'not_command' as const // 명령 경로 실패 → 호출부가 스트리밍으로 폴백
+        return 'not_command' as const
       } finally {
-        if (genRef.current === gen) setLoading(false) // ← 로딩 고착 방지 (stale이면 다른 세대 소유)
+        if (streamAbortRef.current === controller) streamAbortRef.current = null
+        if (genRef.current === gen) setLoading(false)
       }
     },
-    [currentProjectId, currentWorkspaceId, t],
+    [currentProjectId, currentWorkspaceId, model, requestHeaders, t],
   )
 
+  const handleModelUnavailable = useCallback(() => {
+    fetchedKey.current = null
+    setModels(prev => prev.filter(m => String(m.id) !== model))
+  }, [model])
+
+  // 서버 데이터 조회(에이전트 run_code 의 screen.queryData 브리지)
+  const queryDflowData = useCallback(async (question: string, signal: AbortSignal): Promise<string> => {
+    const request: ChatRequestV2 = {
+      projectId: currentProjectId,
+      workspaceId: currentWorkspaceId,
+      message: question,
+      history: [],
+      pageContext,
+      conversationState: conversationStateRef.current,
+    }
+    let res = await fetch('/api/chat/v2/stream', {
+      method: 'POST',
+      headers: { ...requestHeaders, Accept: 'application/x-ndjson' },
+      body: JSON.stringify(request),
+      signal,
+    })
+    if ([404, 405, 501].includes(res.status)) {
+      res = await fetch('/api/chat/stream', {
+        method: 'POST',
+        headers: requestHeaders,
+        body: JSON.stringify({ projectId: currentProjectId, workspaceId: currentWorkspaceId, message: question, history: [] }),
+        signal,
+      })
+    }
+    if (!res.ok || !res.body) {
+      const data = (await res.json().catch(() => ({}))) as { error?: string }
+      return data.error ?? t('chat.error.generic')
+    }
+    const contentType = res.headers?.get('content-type') ?? ''
+    if (contentType.includes('application/x-ndjson')) {
+      let acc = ''
+      await consumeChatNdjson(res.body, ev => {
+        if (ev.type === 'delta') acc += ev.text
+        if (ev.type === 'state') conversationStateRef.current = ev.conversationState
+      })
+      return acc.trim() || t('chat.error.empty')
+    }
+    return (await res.text()).trim() || t('chat.error.empty')
+  }, [currentProjectId, currentWorkspaceId, pageContext, requestHeaders, t])
+
+  // 화면 이동 및 어댑터 안정화 대기
+  const navigateAndWait = useCallback(async (entry: MenuEntry): Promise<{ ok: boolean; error?: string; screen?: string | null }> => {
+    if (!isSafeInternalBotHref(entry.href)) return { ok: false, error: t('chat.screen.none') }
+    router.push(entry.href)
+    await new Promise(r => setTimeout(r, 350))
+    const desc = describeCurrentScreen(entry.href, entry.title)
+    return { ok: true, screen: JSON.stringify(desc) }
+  }, [router, t])
+
+  // 에이전트 확인 카드 프롬프트
+  const askConfirm = useCallback((req: ConfirmRequest, signal: AbortSignal): Promise<boolean> => {
+    return new Promise<boolean>(resolve => {
+      if (signal.aborted) return resolve(false)
+      setStreamStatus(t('chat.panel.phase.confirm'))
+      const finish = (yes: boolean) => {
+        signal.removeEventListener('abort', onAbort)
+        setConfirm(null)
+        resolve(yes)
+      }
+      const onAbort = () => finish(false)
+      signal.addEventListener('abort', onAbort, { once: true })
+      setConfirm({
+        text: req.text,
+        note: req.remember ? t('chat.panel.confirmOnceNote') : req.note,
+        onYes: () => finish(true),
+        onNo: () => finish(false),
+      })
+    })
+  }, [t])
+
+  // 마지막 열린 A2UI 카드 ID
+  const liveUiId = useMemo(() => {
+    const lastTalk = [...messages].reverse().find(m => m.kind !== 'code' && m.kind !== 'changes')
+    return lastTalk && lastTalk.role === 'assistant' && lastTalk.ui && !lastTalk.uiLocked ? lastTalk.id : null
+  }, [messages])
+
+  const lockUiCard = useCallback((msgId: number, note: string) => {
+    setMessages(prev => prev.map(m => (m.id === msgId ? { ...m, uiLocked: true, uiNote: note } : m)))
+  }, [])
+
   const send = useCallback(
-    async (raw: string) => {
+    async (raw: string, opts?: { reuseImages?: PreparedImage[]; skipImages?: boolean }) => {
       const text = raw.trim()
-      if (!text || loading) return
-      const gen = genRef.current // 이 요청이 속한 대화 세대
-      const history = messages.map(m => ({ role: m.role, content: m.content }))
-      setMessages(prev => [...prev, { id: nextId(), role: 'user', content: text }])
-      clearInput()
-      // 범위가 비어 있으면(게시가 한 커밋 늦은 순간 등) 보내지 않는다 — 서버 400 문구('워크스페이스를 지정해야 합니다')는 사용자가 어쩔 수 없는 말이다(CC4)
-      if (!currentProjectId && !currentWorkspaceId) {
-        setMessages(prev => [...prev, { id: nextId(), role: 'assistant', content: t('chat.error.noScope') }])
+      if (!text) return
+
+      // 1) 확인 카드가 떠 있으면 '계속'/'아니요' 로 응답
+      if (confirm) {
+        cutVoice()
+        const ans = confirmAnswer(text)
+        if (!ans) { setConfirmHint(true); return }
+        setConfirmHint(false)
+        setVoiceError(null)
+        clearInput()
+        if (ans === 'yes') confirm.onYes()
+        else confirm.onNo()
         return
       }
-      if (isCommandUtterance(text)) {
-        lastCommandRef.current = text
-        const outcome = await requestProposal(text)
-        if (outcome !== 'not_command') return // handled/stale — 스트리밍 경로 미진입
-        // not_command → 아래 기존 스트리밍 경로 그대로 계속
+      if (loading) return
+
+      // 2) 열린 A2UI 카드에서 '취소'/'그만' 입력 시 카드만 닫기
+      if (liveUiId !== null && isUiCancelWord(text)) {
+        cutVoice()
+        clearInput()
+        lockUiCard(liveUiId, t('chat.panel.a2ui.cancelled'))
+        return
       }
-      setLoading(true)
-      let asstId: number | null = null
-      const abortController = new AbortController()
-      streamAbortRef.current = abortController
-      try {
-        const request: ChatRequestV2 = {
-          projectId: currentProjectId,
-          workspaceId: currentWorkspaceId,
-          message: text,
-          history,
-          pageContext,
-          conversationState: conversationStateRef.current,
-        }
-        let res = await fetch('/api/chat/v2/stream', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/x-ndjson',
-          },
-          body: JSON.stringify(request),
-          signal: abortController.signal,
-        })
-        // 점진 배포 중 v2 라우트가 없는 서버에서는 기존 읽기 챗봇으로 즉시 강등한다.
-        if ([404, 405, 501].includes(res.status)) {
-          res = await fetch('/api/chat/stream', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ projectId: currentProjectId, workspaceId: currentWorkspaceId, message: text, history }),
-            signal: abortController.signal,
-          })
-        }
-        if (!res.ok || !res.body) {
-          const data = (await res.json().catch(() => ({}))) as { error?: string }
-          if (genRef.current !== gen) return
-          setMessages(prev => [...prev, { id: nextId(), role: 'assistant', content: data.error ?? t('chat.error.generic') }])
+
+      cutVoice()
+      setVoiceError(null)
+      setConfirmHint(false)
+      if (liveUiId !== null) lockUiCard(liveUiId, '')
+
+      const gen = genRef.current
+      const attached = opts?.skipImages ? [] : (opts?.reuseImages ?? draftImages)
+      const imageDataUrls = attached.map(img => img.dataUrl)
+      lastQuestionRef.current = { text, images: attached }
+
+      const history = messages
+        .filter(m => m.kind !== 'code' && m.kind !== 'changes' && m.kind !== 'error')
+        .map(m => ({ role: m.role, content: m.content }))
+
+      setMessages(prev => [
+        ...prev,
+        {
+          id: nextId(),
+          kind: 'user',
+          role: 'user',
+          content: text,
+          at: new Date(),
+          screen: latestNavRef.current.screenName,
+          ...(attached.length ? { images: attached.map(i => ({ id: i.id, name: i.name, url: i.dataUrl })) } : {}),
+        },
+      ])
+      clearInput()
+      if (!opts?.reuseImages && attached.length > 0) {
+        setDraftImages([])
+        setImageError(null)
+      }
+
+      if (!target && !currentProjectId && !currentWorkspaceId) {
+        setMessages(prev => [...prev, { id: nextId(), kind: 'error', role: 'assistant', content: t('chat.error.noScope') }])
+        return
+      }
+
+      const useAgent = !target && ctx?.agent?.enabled === true
+
+      // 기존 결정형/레거시 경로(에이전트 미활성화 또는 단위 테스트 목)
+      if (!useAgent) {
+        const screen = target ? null : screenRequest(text, pageContext.pathname, shellScope?.groups ?? [], t)
+        if (screen?.kind === 'navigate') {
+          setMessages(prev => [...prev, {
+            id: nextId(),
+            kind: 'assistant',
+            role: 'assistant',
+            links: screen.links,
+            content: t(screen.links.length ? 'chat.screen.open' : 'chat.screen.none'),
+          }])
           return
         }
-        let acc = ''
-        let sources: BotSource[] = []
-        let asOf: string | undefined
-        let asOfTimezone: string | undefined
-        let tools: string[] | undefined
-        let truncated: boolean | undefined
-
-        const ensureAssistant = () => {
-          if (asstId !== null) return asstId
-          const id = nextId()
-          asstId = id
-          setMessages(prev => [...prev, {
-            id,
-            role: 'assistant',
-            content: acc,
-            ...(sources.length ? { sources } : {}),
-            ...(asOf ? { asOf, asOfTimezone } : {}),
-            ...(tools ? { tools } : {}),
-            ...(truncated !== undefined ? { truncated } : {}),
-          }])
-          return id
-        }
-        const patchAssistant = () => {
-          if (asstId === null) return
-          const id = asstId
-          setMessages(prev => prev.map(m => (m.id === id ? {
-            ...m,
-            content: acc,
-            ...(sources.length ? { sources } : {}),
-            ...(asOf ? { asOf, asOfTimezone } : {}),
-            ...(tools ? { tools } : {}),
-            ...(truncated !== undefined ? { truncated } : {}),
-          } : m)))
-        }
-        const mergeSources = (items: BotSource[]) => {
-          const byId = new Map(sources.map(source => [source.id, source]))
-          for (const source of items) byId.set(source.id, source)
-          sources = [...byId.values()]
-          patchAssistant()
-        }
-        const onEvent = (event: ChatStreamEvent) => {
-          if (genRef.current !== gen) throw new DOMException('Stale chat request', 'AbortError')
-          switch (event.type) {
-            case 'status':
-              setStreamStatus(event.message)
-              break
-            case 'delta':
-              acc += event.text
-              ensureAssistant()
-              patchAssistant()
-              break
-            case 'sources':
-              mergeSources(event.items)
-              break
-            case 'state':
-              conversationStateRef.current = event.conversationState
-              break
-            case 'done':
-              asOf = event.asOf
-              asOfTimezone = event.timezone
-              tools = event.tools
-              truncated = event.truncated
-              patchAssistant()
-              break
-            case 'error':
-              break
-          }
+        if (!screen && !target && isCommandUtterance(text)) {
+          const outcome = await requestProposal(text)
+          if (outcome !== 'not_command') return
         }
 
-        const contentType = res.headers?.get('content-type') ?? ''
-        if (contentType.includes('application/x-ndjson')) {
-          const terminal = await consumeChatNdjson(res.body, onEvent)
-          if (terminal.type === 'error') {
-            setMessages(prev => [...prev, { id: nextId(), role: 'assistant', content: terminal.message }])
-          } else if (asstId === null && genRef.current === gen) {
-            setMessages(prev => [...prev, { id: nextId(), role: 'assistant', content: t('chat.error.empty') }])
+        setLoading(true)
+        let asstId: number | null = null
+        const abortController = new AbortController()
+        streamAbortRef.current = abortController
+        try {
+          if (screen?.kind === 'help') {
+            const query = encodeURIComponent(screen.query)
+            const response = await fetch(`/api/chat/context?${scopeQuery}&help=${query}`, { signal: abortController.signal })
+            if (!response.ok) throw new Error('manual')
+            const { hits } = (await response.json()) as { hits: ManualHit[] }
+            if (genRef.current !== gen) return
+            const links = hits
+              .map(hit => ({
+                title: hit.sectionTitle || hit.chapterTitle,
+                href: `/help/${hit.slug}${hit.sectionId ? '#' + hit.sectionId : ''}`,
+              }))
+              .filter((link, idx, arr) => arr.findIndex(item => item.href === link.href) === idx)
+            if (!links.length) links.push({ title: t('manual.title'), href: '/help' })
+            setMessages(prev => [...prev, {
+              id: nextId(),
+              kind: 'assistant',
+              role: 'assistant',
+              links,
+              content: hits[0]?.excerpt || t('chat.screen.noHelp'),
+            }])
+            return
           }
-        } else {
-          // text/plain 은 구형 스트림 또는 v2 서버의 명시적 하위 호환 응답이다.
-          const reader = res.body.getReader()
-          const decoder = new TextDecoder()
-          while (true) {
-            const { done, value } = await reader.read()
-            if (done) break
-            if (genRef.current !== gen) {
-              await reader.cancel()
-              return
-            }
-            acc += decoder.decode(value, { stream: true })
-            ensureAssistant()
+
+          const request: ChatRequestV2 = {
+            projectId: currentProjectId,
+            workspaceId: currentWorkspaceId,
+            message: text,
+            history,
+            pageContext,
+            conversationState: conversationStateRef.current,
+          }
+          const post = (url: string, body: object, ndjson = false) => fetch(url, {
+            method: 'POST',
+            headers: ndjson ? { ...requestHeaders, Accept: 'application/x-ndjson' } : requestHeaders,
+            body: JSON.stringify(body),
+            signal: abortController.signal,
+          })
+          const imageField = imageDataUrls.length ? { images: imageDataUrls } : {}
+          let res = target
+            ? await post('/api/minutes/chat', { ...target, message: text, history, ...imageField })
+            : await post('/api/chat/v2/stream', request, true)
+          if (!target && [404, 405, 501].includes(res.status)) {
+            res = await post('/api/chat/stream', {
+              projectId: currentProjectId,
+              workspaceId: currentWorkspaceId,
+              message: text,
+              history,
+              ...imageField,
+            })
+          }
+          if (!res.ok || !res.body) {
+            const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string }
+            if (genRef.current !== gen) return
+            if (data.code === 'MODEL_UNAVAILABLE') handleModelUnavailable()
+            setMessages(prev => [...prev, { id: nextId(), kind: 'error', role: 'assistant', content: data.error ?? t('chat.error.generic') }])
+            return
+          }
+
+          let acc = ''
+          let sources: BotSource[] = []
+          let asOf: string | undefined
+          let asOfTimezone: string | undefined
+          let tools: string[] | undefined
+          let truncated: boolean | undefined
+          const turnId = `t_${Date.now().toString(36)}_${nextId()}`
+
+          const ensureAssistant = () => {
+            if (asstId !== null) return asstId
+            const id = nextId()
+            asstId = id
+            setMessages(prev => [...prev, {
+              id,
+              kind: 'assistant',
+              role: 'assistant',
+              content: acc,
+              turnId,
+              question: text,
+              ...(available ? { feedback: {} } : {}),
+              ...(sources.length ? { sources } : {}),
+              ...(asOf ? { asOf, asOfTimezone } : {}),
+              ...(tools ? { tools } : {}),
+              ...(truncated !== undefined ? { truncated } : {}),
+            }])
+            return id
+          }
+          const patchAssistant = () => {
+            if (asstId === null) return
+            const id = asstId
+            const split = splitFollowups(acc)
+            setMessages(prev => prev.map(m => (m.id === id ? {
+              ...m,
+              content: split.text,
+              ...(split.suggestions.length ? { suggestions: split.suggestions } : {}),
+              ...(sources.length ? { sources } : {}),
+              ...(asOf ? { asOf, asOfTimezone } : {}),
+              ...(tools ? { tools } : {}),
+              ...(truncated !== undefined ? { truncated } : {}),
+            } : m)))
+          }
+          const mergeSources = (items: BotSource[]) => {
+            const byId = new Map(sources.map(source => [source.id, source]))
+            for (const source of items) byId.set(source.id, source)
+            sources = [...byId.values()]
             patchAssistant()
           }
-          acc += decoder.decode()
-          patchAssistant()
-          if (asstId === null && genRef.current === gen) {
-            setMessages(prev => [...prev, { id: nextId(), role: 'assistant', content: t('chat.error.empty') }])
+          const onEvent = (event: ChatStreamEvent) => {
+            if (genRef.current !== gen) throw new DOMException('Stale chat request', 'AbortError')
+            switch (event.type) {
+              case 'status': setStreamStatus(event.message); break
+              case 'delta': acc += event.text; ensureAssistant(); patchAssistant(); break
+              case 'sources': mergeSources(event.items); break
+              case 'state': conversationStateRef.current = event.conversationState; break
+              case 'done':
+                asOf = event.asOf; asOfTimezone = event.timezone; tools = event.tools; truncated = event.truncated
+                patchAssistant()
+                break
+              case 'error': break
+            }
           }
+
+          const contentType = res.headers?.get('content-type') ?? ''
+          if (contentType.includes('application/x-ndjson')) {
+            const terminal = await consumeChatNdjson(res.body, onEvent)
+            if (genRef.current !== gen) return
+            if (terminal.type === 'error') {
+              setMessages(prev => [...prev, { id: nextId(), kind: 'error', role: 'assistant', content: terminal.message }])
+            } else if (asstId === null && genRef.current === gen) {
+              setMessages(prev => [...prev, { id: nextId(), kind: 'error', role: 'assistant', content: t('chat.error.empty') }])
+            }
+          } else {
+            const reader = res.body.getReader()
+            const decoder = new TextDecoder()
+            while (true) {
+              const { done, value } = await reader.read()
+              if (done) break
+              if (genRef.current !== gen) { await reader.cancel(); return }
+              acc += decoder.decode(value, { stream: true })
+              ensureAssistant()
+              patchAssistant()
+            }
+            acc += decoder.decode()
+            patchAssistant()
+            if (asstId === null && genRef.current === gen) {
+              setMessages(prev => [...prev, { id: nextId(), kind: 'error', role: 'assistant', content: t('chat.error.empty') }])
+            }
+          }
+        } catch (error) {
+          if (genRef.current !== gen) return
+          if (error instanceof DOMException && error.name === 'AbortError') return
+          setMessages(prev => [...prev, { id: nextId(), kind: 'error', role: 'assistant', content: t('chat.error.retry') }])
+        } finally {
+          if (streamAbortRef.current === abortController) streamAbortRef.current = null
+          if (genRef.current === gen) { setLoading(false); setStreamStatus(null) }
         }
+        return
+      }
+
+      // 3) 풀 에이전트 모드(dmes-standard AI 도우미: menu_cli + run_code 샌드박스 + show_ui + 확인 카드 + 되돌리기 + 추천 질문 + 피드백)
+      setLoading(true)
+      setStreamStatus(t(thinkingRef.current ? 'chat.panel.phase.think' : 'chat.panel.phase.ai'))
+      const abortController = new AbortController()
+      streamAbortRef.current = abortController
+      const turnId = `t_${Date.now().toString(36)}_${nextId()}`
+
+      try {
+        const outcome = await runAgentTurn(text, {
+          history: agentHistoryRef.current,
+          images: imageDataUrls,
+          signal: abortController.signal,
+          describe: () => JSON.stringify(describeCurrentScreen(latestNavRef.current.pathname, latestNavRef.current.screenName)),
+          onPhase: phase => {
+            if (genRef.current !== gen) return
+            const effective = phase === 'ai' && thinkingRef.current ? 'think' : phase
+            setStreamStatus(t(PHASE_KEY[effective]))
+          },
+          step: async (stepMessages, stepNo) => {
+            const res = await fetch('/api/chat/agent/step', {
+              method: 'POST',
+              headers: requestHeaders,
+              signal: abortController.signal,
+              body: JSON.stringify({
+                projectId: currentProjectId,
+                workspaceId: currentWorkspaceId,
+                turnId,
+                stepNo,
+                pagePath: latestNavRef.current.pathname,
+                thinking: thinkingRef.current,
+                messages: stepMessages,
+              }),
+            })
+            if (!res.ok) {
+              const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string }
+              if (data.code === 'MODEL_UNAVAILABLE') handleModelUnavailable()
+              throw new Error(data.error ?? t('chat.error.generic'))
+            }
+            return (await res.json()) as AgentStepReply
+          },
+          runMenu: cmd => runMenuCli(cmd, {
+            groups: latestNavRef.current.groups,
+            t,
+            openPage: navigateAndWait,
+            searchHelp: async q => {
+              const res = await fetch(`/api/chat/context?${scopeQuery}&help=${encodeURIComponent(q)}`, { signal: abortController.signal })
+              if (!res.ok) return []
+              const { hits } = (await res.json()) as { hits: ManualHit[] }
+              return hits
+            },
+          }),
+          runCode: code => runScreenCode(code, {
+            getPathname: () => latestNavRef.current.pathname,
+            getScreenTitle: () => latestNavRef.current.screenName,
+            openMenu: async idOrName => {
+              const entries = flattenMenuEntries(latestNavRef.current.groups, t)
+              const norm = (s: string) => s.toLowerCase().replace(/\s+/g, '')
+              const found = entries.find(e => e.id === idOrName || norm(e.title) === norm(idOrName) || e.id.split('.')[1]?.toLowerCase() === idOrName.toLowerCase())
+              if (!found) return { ok: false, error: t('chat.screen.none') }
+              const opened = await navigateAndWait(found)
+              return { ...opened, title: found.title }
+            },
+            queryData: q => queryDflowData(q, abortController.signal),
+            wbsCommand: async cmd => {
+              const res = await fetch('/api/chat/command', {
+                method: 'POST',
+                headers: requestHeaders,
+                signal: abortController.signal,
+                body: JSON.stringify({ projectId: currentProjectId, workspaceId: currentWorkspaceId, message: cmd }),
+              })
+              if (!res.ok) return { ok: false, message: t('chat.error.generic') }
+              const proposal = (await res.json()) as CommandProposal
+              if (proposal.kind !== 'proposal') {
+                return { ok: false, message: proposal.kind === 'error' ? proposal.message : t('chat.cmd.notFound').replace('{q}', () => cmd) }
+              }
+              const summary = `${proposal.target.name}\n${proposal.changes.map(c => `${c.label}: ${c.before} → ${c.after}`).join('\n')}`
+              const approvalKey = `wbs::${proposal.target.id}`
+              const yes = autoRunRef.current || approvedRef.current.has(approvalKey) || await askConfirm({ text: summary, remember: true }, abortController.signal)
+              if (!yes) return { ok: false, message: t('chat.proposal.cancelled') }
+              approvedRef.current.add(approvalKey)
+              const applied = await applyCommandProposal(proposal, { updateActual, updateWbsFields })
+              if (!applied.ok) {
+                const msg = applied.conflict
+                  ? t('chat.cmd.conflict').replace('{name}', () => proposal.target.name).replace('{latest}', () => applied.latestText ? t('chat.cmd.conflictLatest').replace('{v}', () => applied.latestText) : '')
+                  : (applied.error ?? t('chat.cmd.unknownError'))
+                return { ok: false, message: msg }
+              }
+              router.refresh()
+              return {
+                ok: true,
+                message: t('chat.cmd.applied')
+                  .replace('{name}', () => proposal.target.name)
+                  .replace('{changes}', () => proposal.changes.map(c => `${c.label} ${c.after}`).join(', ')),
+                changes: proposal.changes.map(c => ({ label: `${proposal.target.name} · ${c.label}`, before: c.before, after: c.after, fixed: true })),
+              }
+            },
+            askConfirm: req => askConfirm(req, abortController.signal),
+            isAutoRun: () => autoRunRef.current,
+            approvedSet: approvedRef.current,
+            onCode: ranCode => {
+              if (genRef.current !== gen) return
+              setMessages(prev => [...prev, { id: nextId(), kind: 'code', role: 'assistant', content: ranCode }])
+            },
+            onChanges: changes => {
+              if (genRef.current !== gen) return
+              setMessages(prev => [...prev, { id: nextId(), kind: 'changes', role: 'assistant', content: '', changes }])
+            },
+            signal: abortController.signal,
+          }),
+        })
+
+        if (genRef.current !== gen) return
+        agentHistoryRef.current = [...agentHistoryRef.current, outcome.record].slice(-12)
+
+        if (outcome.kind === 'aborted') return
+        if (outcome.kind === 'error') {
+          setMessages(prev => [...prev, { id: nextId(), kind: 'error', role: 'assistant', content: outcome.text }])
+          return
+        }
+
+        const worked = didWork(outcome.record)
+        const askRate = ctx?.agent?.feedbackRate ?? 0
+        const asked = shouldAskFeedback({
+          didWork: worked,
+          askedThisConversation: askedFeedbackRef.current,
+          rate: askRate,
+          random: Math.random(),
+        })
+        if (asked) askedFeedbackRef.current = true
+
+        setMessages(prev => [...prev, {
+          id: nextId(),
+          kind: 'assistant',
+          role: 'assistant',
+          content: outcome.text,
+          suggestions: outcome.suggestions,
+          ui: outcome.ui,
+          turnId,
+          question: text,
+          modelLabel: outcome.modelLabel,
+          feedback: { asked },
+        }])
       } catch (error) {
         if (genRef.current !== gen) return
         if (error instanceof DOMException && error.name === 'AbortError') return
-        setMessages(prev => [
-          ...prev,
-          { id: nextId(), role: 'assistant', content: t('chat.error.retry') },
-        ])
+        setMessages(prev => [...prev, { id: nextId(), kind: 'error', role: 'assistant', content: t('chat.error.retry') }])
       } finally {
         if (streamAbortRef.current === abortController) streamAbortRef.current = null
-        if (genRef.current === gen) {
-          setLoading(false)
-          setStreamStatus(null)
-        }
+        if (genRef.current === gen) { setLoading(false); setStreamStatus(null); setConfirm(null) }
       }
     },
-    [messages, loading, currentProjectId, currentWorkspaceId, pageContext, clearInput, t, requestProposal],
+    [
+      confirm, cutVoice, clearInput, loading, liveUiId, lockUiCard, t, draftImages, messages,
+      target, currentProjectId, currentWorkspaceId, ctx?.agent?.enabled, ctx?.agent?.feedbackRate,
+      pageContext, shellScope?.groups, requestProposal, scopeQuery, requestHeaders,
+      handleModelUnavailable, available, navigateAndWait, queryDflowData, askConfirm, router,
+    ],
   )
+
+  const handleUndo = useCallback(async (msgId: number) => {
+    const found = messages.find(m => m.id === msgId)
+    if (!found?.changes?.length || found.undone) return
+    for (const c of [...found.changes].reverse()) {
+      if (!c.fixed && c.undo) await c.undo()
+    }
+    setMessages(prev => prev.map(m => (m.id === msgId ? { ...m, undone: true, changeNote: t('chat.panel.changesUndone') } : m)))
+  }, [messages, t])
+
+  const handleFeedback = useCallback(async (msgId: number, rating: FeedbackRating | null) => {
+    if (!rating) return
+    const targetMsg = messages.find(m => m.id === msgId)
+    if (!targetMsg) return
+    const source: FeedbackSource = targetMsg.feedback?.asked ? 'ASKED' : 'USER'
+    setMessages(prev => prev.map(m => (m.id === msgId ? { ...m, feedback: { ...m.feedback, status: 'sending', error: undefined } } : m)))
+    try {
+      const payload = buildFeedbackPayload({
+        workspaceId: currentWorkspaceId,
+        projectId: currentProjectId,
+        turnId: targetMsg.turnId ?? `t_${msgId}`,
+        mode,
+        pagePath: latestNavRef.current.pathname,
+        modelLabel: targetMsg.modelLabel ?? (models.find(m => String(m.id) === model)?.model ?? null),
+        score: rating.score,
+        source,
+        question: targetMsg.question ?? '',
+        comment: rating.comment,
+        ratedItemId: String(msgId),
+        items: messages.map(m => ({ id: m.id, kind: m.kind ?? m.role, content: m.content })),
+        history: agentHistoryRef.current,
+      })
+      const res = await fetch('/api/chat/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      if (!res.ok) {
+        const d = (await res.json().catch(() => ({}))) as { error?: string }
+        setMessages(prev => prev.map(m => (m.id === msgId ? { ...m, feedback: { ...m.feedback, status: 'failed', error: d.error } } : m)))
+        return
+      }
+      const d = (await res.json()) as { conversationSaved?: boolean }
+      setMessages(prev => prev.map(m => (m.id === msgId ? {
+        ...m,
+        feedback: { ...m.feedback, status: 'sent', conversationSaved: d.conversationSaved === true },
+      } : m)))
+    } catch {
+      setMessages(prev => prev.map(m => (m.id === msgId ? { ...m, feedback: { ...m.feedback, status: 'failed' } } : m)))
+    }
+  }, [messages, currentWorkspaceId, currentProjectId, mode, models, model])
+
+  const handleDownload = useCallback(() => {
+    if (messages.length === 0) return
+    const exportItems: ExportChatItem[] = messages.map(m => ({
+      id: String(m.id),
+      kind: m.kind ?? m.role,
+      text: m.content,
+      at: m.at,
+      screen: m.screen,
+      images: m.images?.map(i => ({ name: i.name, url: i.url })),
+      links: m.links?.map(l => ({ title: l.title })),
+      changes: m.changes?.map(c => ({ label: c.label, before: c.before, after: c.after, fixed: c.fixed })),
+      note: m.changeNote,
+    }))
+    downloadChat(exportItems)
+  }, [messages])
 
   const applyProposal = useCallback(
     async (msgId: number, p: Extract<CommandProposal, { kind: 'proposal' }>) => {
-      if (applyingRef.current.has(msgId)) return // 왕복 중 재클릭 — 무시
+      if (applyingRef.current.has(msgId)) return
+      const gen = genRef.current
       applyingRef.current.add(msgId)
       try {
         const mark = (state: 'applied' | 'cancelled') =>
           setMessages(prev => prev.map(m => (m.id === msgId ? { ...m, proposalState: state } : m)))
         const say = (content: string) =>
-          setMessages(prev => [...prev, { id: nextId(), role: 'assistant', content }])
-        // 원시 params·기대값(제안을 만들 때 본 값)은 applyCommandProposal 이 싣는다 — 확인을 누르는 사이 바뀐 값을 덮지 않는다(SPU1, 개정 §5.8)
+          setMessages(prev => [...prev, { id: nextId(), kind: 'assistant', role: 'assistant', content }])
         const result = await applyCommandProposal(p, { updateActual, updateWbsFields })
+        if (gen !== genRef.current) { if (result.ok) router.refresh(); return }
         if (result.ok) {
           mark('applied')
           say(t('chat.cmd.applied').replace('{name}', () => p.target.name).replace('{changes}', () => p.changes.map(c => `${c.label} ${c.after}`).join(', ')))
           router.refresh()
         } else if (result.conflict) {
-          // 제안이 낡았다 — 쓰지 않았다. 서버의 현재 값을 말해 주고 화면을 다시 읽는다(낡은 제안은 닫아 다시 누를 수 없게 한다)
           mark('cancelled')
           const latest = result.latestText ?? ''
           say(t('chat.cmd.conflict').replace('{name}', () => p.target.name)
@@ -563,7 +1242,7 @@ export function AssistantChat() {
           router.refresh()
         } else {
           mark('cancelled')
-          say(t('chat.cmd.failed').replace('{error}', () => result.error ?? t('chat.cmd.unknownError'))) // 서버 액션의 한국어 에러 그대로 — AI도 권한을 우회하지 못한다
+          say(t('chat.cmd.failed').replace('{error}', () => result.error ?? t('chat.cmd.unknownError')))
         }
       } finally {
         applyingRef.current.delete(msgId)
@@ -572,185 +1251,581 @@ export function AssistantChat() {
     [router, t],
   )
 
-  const pickCandidate = useCallback((c: CommandCandidate) => {
-    // 되묻기 후속: 같은 명령 원문 + targetId 재요청 (requestProposal 재사용)
-    void requestProposal(lastCommandRef.current, c.id)
-  }, [requestProposal])
+  const pickCandidate = useCallback((msg: Msg, c: CommandCandidate) => {
+    if (loading || !msg.command) return
+    void requestProposal(msg.command, c.id)
+  }, [loading, requestProposal])
 
   const cancelProposal = useCallback((msgId: number) => {
     setMessages(prev => prev.map(m => (m.id === msgId ? { ...m, proposalState: 'cancelled' } : m)))
   }, [])
 
   const reset = () => {
-    // 진행 중 스트림이 있으면 폐기한다 — 세대를 올리면 send() 루프가 reader.cancel() 후 중단하고,
-    // 늦게 도착한 토큰이 새 대화에 끼어들지 않는다. 로딩도 직접 해제(스트림 finally 는 옛 세대라 건너뜀).
     genRef.current += 1
     streamAbortRef.current?.abort()
     streamAbortRef.current = null
     conversationStateRef.current = EMPTY_CONVERSATION_STATE
+    agentHistoryRef.current = []
+    approvedRef.current.clear()
+    askedFeedbackRef.current = false
+    setConfirm(null)
     setLoading(false)
     setStreamStatus(null)
+    setDraftImages([])
+    setImageError(null)
     clearInput()
-    setMessages([{ id: nextId(), role: 'assistant', content: welcomeText(ctx, t) }])
+    setMessages([])
   }
 
-  const onInputKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    // 한글 IME 조합 중의 Enter 는 '조합 확정' 키다 — 이때 전송하면 마지막 글자가 잘리거나
-    // 조합 버퍼가 입력창에 남는다. 조합이 끝난 Enter 만 전송으로 처리한다.
+  const onInputKey = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Delete' || e.key === 'Enter' || e.nativeEvent.isComposing) {
+      cutVoice()
+    }
     if (e.nativeEvent.isComposing) return
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
-      send(input)
+      void send(input)
     }
   }
   const onInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    cutVoice()
+    setConfirmHint(false)
     setInput(e.target.value)
     const el = e.target
     el.style.height = 'auto'
     el.style.height = `${Math.min(el.scrollHeight, 120)}px`
   }
+  const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    if (loading) return
+    const files = pastedImages(e.clipboardData)
+    if (files.length === 0) return
+    e.preventDefault()
+    void addImages(files)
+  }
+  const onDragOver = (e: DragEvent<HTMLDivElement>) => {
+    if (!hasFiles(e)) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = loading ? 'none' : 'copy'
+    setDropping(!loading)
+  }
+  const onDrop = (e: DragEvent<HTMLDivElement>) => {
+    setDropping(false)
+    if (!hasFiles(e)) return
+    e.preventDefault()
+    const files = Array.from(e.dataTransfer.files)
+    if (!loading && files.length > 0) void addImages(files)
+  }
 
-  if (available !== true) return null
+  // 레일 폭 드래그 조절
+  const onGripDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return
+    e.preventDefault()
+    e.currentTarget.setPointerCapture?.(e.pointerId)
+    dragRef.current = { x: e.clientX, width: railWidth }
+    setDragging(true)
+    document.body.style.userSelect = 'none'
+  }
+  const onGripMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current
+    if (!d) return
+    const next = clampAiRailWidth(d.width + d.x - e.clientX, window.innerWidth, sidebarWidth)
+    setRailWidth(next)
+  }
+  const onGripUp = () => {
+    if (!dragRef.current) return
+    dragRef.current = null
+    setDragging(false)
+    document.body.style.userSelect = ''
+    writeStoredWidth(railWidth)
+  }
+  const onGripKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const delta = e.key === 'ArrowLeft' ? RESIZE_KEY_STEP : e.key === 'ArrowRight' ? -RESIZE_KEY_STEP : 0
+    if (!delta) return
+    e.preventDefault()
+    const next = clampAiRailWidth(railWidth + delta, window.innerWidth, sidebarWidth)
+    setRailWidth(next)
+    writeStoredWidth(next)
+  }
 
-  // 머리 — 레일 모드에서는 접기(알약 바)가 없다(레일 닫기가 같은 일을 하고 대화는 남는다)
+  const busySec = useBusySeconds(loading)
+  const elapsedLabel = busySec < 3
+    ? ''
+    : busySec < 60
+      ? t('chat.panel.elapsedSec').replace('{s}', String(busySec))
+      : t('chat.panel.elapsedMinSec').replace('{m}', String(Math.floor(busySec / 60))).replace('{s}', String(busySec % 60))
+
+  if (!enabled) return null
+
+  const tabs: { key: AssistantMode; label: string }[] = []
+  if (available) tabs.push({ key: 'work', label: t('chat.scope.work') })
+  if (meeting?.minuteId) tabs.push({ key: 'doc', label: t('min.chat.scope.doc') })
+  if (meeting) tabs.push({ key: 'archive', label: t('min.chat.scope.all') })
+
+  const question = PAGE_QUESTION[pageContext.domain]
+  const quickSuggestions = mode === 'doc'
+    ? [t('chat.suggestion.summary'), t('chat.suggestion.decisions'), t('chat.suggestion.actions')]
+    : mode === 'archive'
+      ? [t('chat.suggestion.archive'), t('chat.suggestion.actions')]
+      : [...new Set([...(question ? [t(question)] : []), ...QUICK_SUGGESTIONS, t('chat.screen.help')])]
+
+  const subtitle = mode === 'doc'
+    ? meeting?.title || t('min.chat.scope.doc')
+    : mode === 'archive'
+      ? archiveLabel || t('min.chat.scope.all')
+      : `${t('chat.panel.screenPrefix')}${currentScreenName}`
+  const greeting = mode === 'doc' ? t('chat.doc.ask') : mode === 'archive' ? t('chat.archive.ask') : welcomeText(ctx, t)
+
+  const lastTalk = [...messages].reverse().find(m => m.kind !== 'code' && m.kind !== 'changes')
+  const suggestMsgId = !loading && lastTalk?.role === 'assistant' && lastTalk.kind !== 'error' ? lastTalk.id : null
+  const lastMsgId = messages[messages.length - 1]?.id
+
   const panelHeader = (withCollapse: boolean) => (
-          <header className="flex items-center gap-3 border-b border-border bg-surface-raised px-4 py-3.5 text-fg">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-surface-subtle ring-1 ring-border">
-              <RobotMascot className="h-8 w-8" label={assistantName} />
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className="text-[15px] font-bold leading-tight">{assistantName}</div>
-              <div className="truncate text-xs text-fg-muted">{currentProjectName ?? t('nav.allProjects')}</div>
-            </div>
-            {withCollapse && (
-              <button
-                onClick={() => setCollapsed(true)}
-                aria-label={t('chat.collapse')}
-                className="flex h-9 w-9 items-center justify-center rounded-full text-fg-secondary transition hover:bg-surface-hover hover:text-fg"
-              >
-                <ChevronDown className="h-4 w-4" />
-              </button>
-            )}
-            <button
-              onClick={reset}
-              aria-label={t('chat.reset')}
-              className="flex h-9 w-9 items-center justify-center rounded-full text-fg-secondary transition hover:bg-surface-hover hover:text-fg"
-            >
-              <RotateCcw className="h-4 w-4" />
-            </button>
-            <button
-              onClick={close}
-              aria-label={t('common.close')}
-              className="flex h-9 w-9 items-center justify-center rounded-full text-fg-secondary transition hover:bg-surface-hover hover:text-fg"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </header>
+    <header className="flex items-center gap-2 border-b border-border bg-surface-raised px-3.5 py-3 text-fg">
+      <div className="min-w-0 flex-1">
+        <div className="text-[15px] font-bold leading-tight">{t('chat.panel.title')}</div>
+        <div className="truncate text-xs text-fg-muted" title={subtitle}>{subtitle}</div>
+      </div>
+      <button
+        type="button"
+        onClick={handleDownload}
+        disabled={loading || messages.length === 0}
+        data-testid="chat-download"
+        className="shrink-0 rounded-(--radius-control) border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-fg-secondary transition hover:bg-surface-hover hover:text-fg disabled:opacity-40"
+      >
+        {t('chat.panel.download')}
+      </button>
+      <button
+        type="button"
+        onClick={reset}
+        disabled={loading || messages.length === 0}
+        aria-label={t('chat.reset')}
+        data-testid="chat-new"
+        className="shrink-0 rounded-(--radius-control) border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-fg-secondary transition hover:bg-surface-hover hover:text-fg disabled:opacity-40"
+      >
+        {t('chat.panel.newChat')}
+      </button>
+      {withCollapse && (
+        <button
+          type="button"
+          onClick={() => setCollapsed(true)}
+          aria-label={t('chat.collapse')}
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-(--radius-control) text-fg-secondary transition hover:bg-surface-hover hover:text-fg"
+        >
+          <ChevronDown className="h-4 w-4" />
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={close}
+        aria-label={t('common.close')}
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-(--radius-control) text-fg-secondary transition hover:bg-surface-hover hover:text-fg"
+      >
+        <X className="h-4 w-4" />
+      </button>
+    </header>
   )
 
   const panelBody = (
-        <>
-          {/* 본문 — aria-live: 새 봇 응답을 스크린리더가 낭독(polite = 사용자 발화 중 끼어들지 않음) */}
-          <div ref={scrollRef} aria-live="polite" className="flex-1 space-y-3 overflow-y-auto bg-canvas px-4 py-4">
-            {/* 프로액티브 인사이트 */}
-            {ctx?.currentProject && (
-              <div className="rounded-2xl border border-border-focus/40 bg-action-soft/50 p-3.5">
-                <div className="flex items-center gap-1.5 text-[13px] font-semibold text-action">
-                  <Sparkles className="h-4 w-4" /> {t('chat.insight.title')}
-                </div>
-                <p className="mt-1.5 text-[13px] leading-5 text-fg-secondary">
-                  {ctx.weekStartCount > 0
-                    ? `${t('chat.insight.weekPrefix')}${ctx.weekStartCount}${t('chat.insight.weekSuffix')}`
-                    : t('chat.insight.none')}
-                </p>
-                <div className="mt-2.5 flex flex-wrap gap-1.5">
-                  <button
-                    onClick={() => send('이번 주 시작 작업 알려줘')}
-                    disabled={loading}
-                    className="inline-flex items-center gap-1 rounded-full bg-action px-3 py-1.5 text-xs font-medium text-action-fg transition hover:bg-action-hover disabled:opacity-50"
-                  >
-                    <CalendarDays className="h-3.5 w-3.5" /> {t('chat.chip.weekStartPrefix')}
-                    {ctx.weekStartCount}
-                    {t('chat.chip.weekStartSuffix')}
-                  </button>
-                  <button
-                    onClick={() => send('주간 요약')}
-                    disabled={loading}
-                    className="rounded-full border border-border bg-surface px-3 py-1.5 text-xs font-medium text-fg-secondary transition hover:border-border-focus hover:text-action disabled:opacity-50"
-                  >
-                    {t('chat.chip.weeklySummary')}
-                  </button>
-                </div>
-              </div>
-            )}
+    <div data-ai-panel className="relative flex min-h-0 flex-1 flex-col">
+      {railActive && (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={t('chat.panel.gripAria')}
+          aria-valuemin={AI_RAIL_MIN}
+          aria-valuemax={AI_RAIL_MAX}
+          aria-valuenow={railWidth}
+          tabIndex={0}
+          data-dragging={dragging || undefined}
+          onPointerDown={onGripDown}
+          onPointerMove={onGripMove}
+          onPointerUp={onGripUp}
+          onPointerCancel={onGripUp}
+          onDoubleClick={() => { setRailWidth(AI_RAIL_DEFAULT); writeStoredWidth(AI_RAIL_DEFAULT) }}
+          onKeyDown={onGripKey}
+          className={`absolute bottom-0 left-0 top-0 z-10 w-1.5 cursor-col-resize transition ${
+            dragging ? 'bg-action/40' : 'hover:bg-action/20'
+          }`}
+        />
+      )}
+      {meeting && tabs.length > 1 && (
+        <div className="shrink-0 overflow-x-auto border-b border-border px-3 py-2">
+          <SegmentedTabs tabs={tabs} value={mode} onChange={selectMode} size="sm" label={t('chat.scope')} />
+        </div>
+      )}
 
-            {/* 빠른 질문 칩 */}
+      {/* 대화 로그 */}
+      <div ref={scrollRef} aria-live="polite" className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-canvas px-4 py-4">
+        {mode === 'archive' && meeting?.minuteId && (
+          <ArchiveFilters key={scopeKey} meeting={meeting} selection={selection} onChange={setFilter} />
+        )}
+
+        {/* 프로액티브 인사이트 */}
+        {mode === 'work' && ctx?.currentProject && (
+          <div className="rounded-2xl border border-border-focus/40 bg-action-soft/50 p-3.5">
+            <div className="flex items-center gap-1.5 text-[13px] font-semibold text-action">
+              <Sparkles className="h-4 w-4" /> {t('chat.insight.title')}
+            </div>
+            <p className="mt-1.5 text-[13px] leading-5 text-fg-secondary">
+              {ctx.weekStartCount > 0
+                ? `${t('chat.insight.weekPrefix')}${ctx.weekStartCount}${t('chat.insight.weekSuffix')}`
+                : t('chat.insight.none')}
+            </p>
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => void send('이번 주 시작 작업 알려줘', { skipImages: true })}
+                disabled={loading}
+                className="inline-flex items-center gap-1 rounded-full bg-action px-3 py-1.5 text-xs font-medium text-action-fg transition hover:bg-action-hover disabled:opacity-50"
+              >
+                <CalendarDays className="h-3.5 w-3.5" /> {t('chat.chip.weekStartPrefix')}
+                {ctx.weekStartCount}
+                {t('chat.chip.weekStartSuffix')}
+              </button>
+              <button
+                type="button"
+                onClick={() => void send('주간 요약', { skipImages: true })}
+                disabled={loading}
+                className="rounded-full border border-border bg-surface px-3 py-1.5 text-xs font-medium text-fg-secondary transition hover:border-border-focus hover:text-action disabled:opacity-50"
+              >
+                {t('chat.chip.weeklySummary')}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* 빈 대화 안내 & 빠른 질문 칩 */}
+        {messages.length === 0 && (
+          <div className="space-y-3">
+            <div className="whitespace-pre-wrap text-[13px] leading-relaxed text-fg-secondary">
+              {greeting}
+            </div>
             <div className="flex flex-wrap gap-1.5">
-              {QUICK_SUGGESTIONS.map(q => (
+              {quickSuggestions.map(q => (
                 <button
+                  type="button"
                   key={q}
-                  onClick={() => send(q)}
+                  onClick={() => void send(q, { skipImages: true })}
                   disabled={loading}
-                  className="rounded-full border border-border bg-surface px-3 py-1.5 text-[12.5px] text-fg-secondary transition hover:border-border-focus hover:text-action disabled:opacity-50"
+                  className="rounded-full border border-border bg-surface px-3 py-1.5 text-xs text-fg-secondary transition hover:border-border-focus hover:text-action disabled:opacity-50"
                 >
                   {SUGGESTION_LABEL_KEY[q] ? t(SUGGESTION_LABEL_KEY[q]) : q}
                 </button>
               ))}
             </div>
-
-            {/* 메시지 */}
-            {messages.map(m =>
-              m.proposal ? (
-                <div key={m.id} className="space-y-1.5">
-                  <Bubble role="assistant" content={m.content} />
-                  <ProposalCard msg={m} onApply={applyProposal} onPick={pickCandidate} onCancel={cancelProposal} />
-                </div>
-              ) : (
-                <Bubble
-                  key={m.id}
-                  role={m.role}
-                  content={m.content}
-                  sources={m.sources}
-                  asOf={m.asOf}
-                  asOfTimezone={m.asOfTimezone}
-                  truncated={m.truncated}
-                />
-              ),
-            )}
-            {/* 첫 토큰 도착 전(마지막 메시지가 사용자)에만 타이핑 표시 — 이후엔 버블이 스트리밍됨 */}
-            {loading && messages[messages.length - 1]?.role !== 'assistant' && <TypingBubble message={streamStatus} />}
           </div>
+        )}
 
-          {/* 입력 */}
-          <footer className="border-t border-border bg-surface px-3 py-3">
-            <div className="flex items-end gap-2">
-              <textarea
-                ref={inputRef}
-                data-autofocus
-                value={input}
-                onChange={onInputChange}
-                onKeyDown={onInputKey}
-                rows={1}
-                placeholder={t('chat.inputPlaceholder')}
-                aria-label={t('chat.inputAria')}
-                className="max-h-32 min-h-[44px] flex-1 resize-none rounded-2xl border border-border bg-canvas px-3.5 py-3 text-sm text-fg outline-none transition placeholder:text-fg-muted focus:border-action focus:ring-2 focus:ring-border-focus"
+        {/* 메시지 목록 */}
+        {messages.map(m => {
+          if (m.kind === 'code') {
+            return (
+              <details key={m.id} className="rounded-xl border border-border bg-surface px-3 py-2 text-xs text-fg-secondary">
+                <summary className="cursor-pointer font-medium text-fg-secondary hover:text-fg">
+                  {t('chat.panel.codeSummary')}
+                </summary>
+                <pre className="mt-2 overflow-x-auto whitespace-pre-wrap rounded-lg bg-canvas p-2 font-mono text-xs text-fg">
+                  {m.content}
+                </pre>
+              </details>
+            )
+          }
+          if (m.kind === 'changes' && m.changes) {
+            return (
+              <ChangesCard
+                key={m.id}
+                changes={m.changes}
+                undone={m.undone}
+                note={m.changeNote}
+                onUndo={() => void handleUndo(m.id)}
               />
+            )
+          }
+          if (m.proposal) {
+            return (
+              <div key={m.id} className="space-y-1.5">
+                <Bubble role="assistant" content={m.content} />
+                <ProposalCard msg={m} onApply={applyProposal} onPick={pickCandidate} onCancel={cancelProposal} />
+              </div>
+            )
+          }
+          if (m.kind === 'error') {
+            const canRetry = m.id === lastMsgId && !loading && lastQuestionRef.current != null
+            return (
+              <div key={m.id} className="space-y-1.5">
+                <div data-chat-role="assistant" role="alert" className="rounded-2xl border border-danger/40 bg-danger-weak px-3.5 py-2.5 text-[13px] text-danger">
+                  {m.content}
+                </div>
+                {canRetry && (
+                  <button
+                    type="button"
+                    data-testid="chat-retry"
+                    onClick={() => {
+                      const prev = lastQuestionRef.current
+                      if (prev) void send(prev.text, { reuseImages: prev.images })
+                    }}
+                    className="rounded-lg border border-danger/40 bg-surface px-2.5 py-1 text-xs font-medium text-danger hover:bg-danger-weak"
+                  >
+                    {t('chat.panel.retryLabel')}
+                  </button>
+                )}
+              </div>
+            )
+          }
+          return (
+            <Bubble
+              key={m.id}
+              msgId={m.id}
+              role={m.role}
+              content={m.content}
+              images={m.images}
+              links={m.links}
+              linkMinutes={mode === 'archive'}
+              sources={m.sources}
+              asOf={m.asOf}
+              asOfTimezone={m.asOfTimezone}
+              truncated={m.truncated}
+              suggestions={m.id === suggestMsgId ? m.suggestions : undefined}
+              onSuggest={s => void send(s, { skipImages: true })}
+              ui={m.ui}
+              uiLocked={m.uiLocked}
+              uiNote={m.uiNote}
+              onUiSubmit={m.ui && !m.uiLocked ? (summary) => {
+                lockUiCard(m.id, `${t('chat.panel.a2ui.sentPrefix')}${summary}`)
+                void send(summary, { skipImages: true })
+              } : undefined}
+              onUiCancel={m.ui && m.id === liveUiId ? () => lockUiCard(m.id, t('chat.panel.a2ui.cancelled')) : undefined}
+              feedback={m.feedback}
+              onFeedback={m.feedback ? handleFeedback : undefined}
+            />
+          )
+        })}
+
+        {/* 진행 중 말풍선 */}
+        {loading && !confirm && messages[messages.length - 1]?.role !== 'assistant' && (
+          <TypingBubble message={streamStatus} elapsed={elapsedLabel} />
+        )}
+
+        {/* 확인 카드 */}
+        {confirm && (
+          <div
+            role="alertdialog"
+            aria-label={t('chat.panel.confirmAria')}
+            data-testid="chat-confirm"
+            className="rounded-2xl border border-warning/50 bg-warning-weak p-3.5 text-[13px] text-fg"
+          >
+            <div className="whitespace-pre-wrap leading-relaxed">{confirm.text}</div>
+            {confirm.note && <p className="mt-1.5 text-xs text-fg-secondary">{confirm.note}</p>}
+            <div className="mt-3 flex items-center justify-end gap-2">
               <button
-                onClick={() => send(input)}
-                disabled={!input.trim() || loading}
-                aria-label={t('chat.send')}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-action text-action-fg transition hover:bg-action-hover disabled:opacity-40"
+                type="button"
+                onClick={confirm.onNo}
+                className="rounded-(--radius-control) border border-border bg-surface px-3 py-1.5 text-xs font-medium text-fg-secondary hover:bg-surface-hover"
               >
-                <Send className="h-5 w-5" />
+                {t('chat.panel.confirmNo')}
+              </button>
+              <button
+                type="button"
+                onClick={confirm.onYes}
+                className="rounded-(--radius-control) bg-action px-3 py-1.5 text-xs font-medium text-action-fg hover:bg-action-hover"
+              >
+                {t('chat.panel.confirmYes')}
               </button>
             </div>
-          </footer>
-        </>
+          </div>
+        )}
+      </div>
+
+      {/* 진행 상태 줄 + 멈춤 단추 */}
+      {loading && (
+        <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border bg-surface-subtle px-3.5 py-2 text-xs text-fg-secondary">
+          <span className="flex min-w-0 items-center gap-2">
+            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-action" aria-hidden />
+            <span role="status" className="truncate">{streamStatus ?? t('chat.panel.phase.ai')}</span>
+            {elapsedLabel && <span className="shrink-0 text-fg-muted">{elapsedLabel}</span>}
+          </span>
+          <button
+            type="button"
+            onClick={stop}
+            aria-label={t('chat.stop')}
+            data-testid="chat-stop"
+            className="shrink-0 rounded-(--radius-control) border border-border bg-surface px-2.5 py-1 text-xs font-medium text-fg hover:bg-surface-hover"
+          >
+            {t('chat.panel.stopLabel')}
+          </button>
+        </div>
+      )}
+
+      {/* 입력 영역 */}
+      <footer
+        onDragOver={onDragOver}
+        onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false) }}
+        onDrop={onDrop}
+        data-dropping={dropping || undefined}
+        className={`shrink-0 border-t border-border bg-surface px-3 py-3 transition ${dropping ? 'bg-action-soft/40' : ''}`}
+      >
+        {(models.length > 0 || model) && (
+          <label className="mb-2 flex items-center gap-2 text-xs text-fg-secondary">
+            <span className="shrink-0">{t('chat.model')}</span>
+            <select
+              aria-label={t('chat.model')}
+              title={t('chat.model.hint')}
+              value={model}
+              onChange={e => setModel(e.target.value)}
+              disabled={loading}
+              className="min-w-0 flex-1 truncate rounded-lg border border-border bg-canvas px-2 py-1.5 text-xs text-fg"
+            >
+              <option value="">{t('chat.model.default')}</option>
+              {model && !models.some(m => String(m.id) === model) && (
+                <option value={model} disabled>{t('chat.model.unavailable')}</option>
+              )}
+              {models.map(m => <option key={m.id} value={m.id}>{m.name} · {m.model}</option>)}
+            </select>
+          </label>
+        )}
+
+        {draftImages.length > 0 && (
+          <ul aria-label={t('chat.panel.thumbsAria')} data-testid="chat-images" className="mb-2 flex flex-wrap gap-2">
+            {draftImages.map(img => (
+              <li key={img.id} className="relative h-14 w-14 overflow-hidden rounded-lg border border-border bg-canvas">
+                {/* eslint-disable-next-line @next/next/no-img-element -- 로컬 data URL 미리보기 */}
+                <img src={img.dataUrl} alt={img.name} title={img.name} draggable={false} className="h-full w-full object-cover" />
+                <button
+                  type="button"
+                  disabled={loading}
+                  aria-label={t('chat.panel.removeImage').replace('{name}', () => img.name)}
+                  onClick={() => removeImage(img.id)}
+                  className="absolute right-0.5 top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-surface/90 text-fg hover:bg-danger hover:text-danger-fg"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {imageError && <div role="alert" data-testid="chat-image-error" className="mb-2 text-xs text-danger">{imageError}</div>}
+        {voiceError && <div role="alert" data-testid="chat-voice-error" className="mb-2 text-xs text-danger">{voiceError}</div>}
+        {confirm && confirmHint && (
+          <div role="alert" data-testid="chat-confirm-hint" className="mb-2 text-xs text-danger">
+            {t('chat.panel.confirmHint')}
+          </div>
+        )}
+
+        <textarea
+          ref={inputRef}
+          data-autofocus
+          data-testid="chat-input"
+          value={input}
+          onChange={onInputChange}
+          onKeyDown={onInputKey}
+          onCompositionStart={cutVoice}
+          onPaste={onPaste}
+          rows={3}
+          maxLength={MAX_INPUT_LENGTH}
+          placeholder={t('chat.inputPlaceholder')}
+          aria-label={t('chat.inputAria')}
+          className="max-h-36 min-h-[72px] w-full resize-none rounded-xl border border-border-input bg-canvas px-3 py-2.5 text-sm text-fg outline-none transition placeholder:text-fg-muted focus:border-action focus:ring-2 focus:ring-border-focus"
+        />
+
+        {/* 하단 도구 줄: [생각] [자동] ... [마이크] [보내기] */}
+        <div className="mt-2 flex items-center gap-1.5">
+          <button
+            type="button"
+            aria-pressed={thinking}
+            title={t('chat.panel.thinkingTip')}
+            disabled={loading}
+            onClick={toggleThinking}
+            data-testid="chat-thinking"
+            className={`rounded-(--radius-control) border px-2.5 py-1.5 text-xs font-medium transition disabled:opacity-50 ${
+              thinking
+                ? 'border-action bg-action-soft text-action'
+                : 'border-border bg-surface text-fg-secondary hover:bg-surface-hover hover:text-fg'
+            }`}
+          >
+            {t('chat.panel.thinking')}
+          </button>
+          <button
+            type="button"
+            aria-pressed={autoRun}
+            title={t('chat.panel.autoRunTip')}
+            onClick={toggleAutoRun}
+            data-testid="chat-auto-run"
+            className={`rounded-(--radius-control) border px-2.5 py-1.5 text-xs font-medium transition ${
+              autoRun
+                ? 'border-warning bg-warning-weak text-warning'
+                : 'border-border bg-surface text-fg-secondary hover:bg-surface-hover hover:text-fg'
+            }`}
+          >
+            {t('chat.panel.autoRun')}
+          </button>
+
+          <span className="min-w-0 flex-1 truncate text-right text-xs text-fg-muted" data-testid="chat-composer-note">
+            {input.length > MAX_INPUT_LENGTH * 0.9
+              ? t('chat.panel.remainingChars').replace('{n}', String(MAX_INPUT_LENGTH - input.length))
+              : listening
+                ? t('chat.panel.voiceListeningNote').replace('{sec}', String(Math.round(VOICE_AUTO_SEND_MS / 1000)))
+                : ''}
+          </span>
+
+          <VoiceInputButton
+            ref={voiceRef}
+            silenceMs={VOICE_AUTO_SEND_MS}
+            shortcutLabel={VOICE_SHORTCUT_LABEL}
+            disabled={loading && !confirm}
+            onSilence={() => { silenceRef.current = true }}
+            onStart={() => {
+              voiceBaseRef.current = input
+              spokenRef.current = null
+              silenceRef.current = false
+              setListening(true)
+              setVoiceError(null)
+            }}
+            onInterim={spoken => {
+              const base = voiceBaseRef.current
+              if (base == null) return
+              const next = appendSpokenText(base, spoken, MAX_INPUT_LENGTH)
+              spokenRef.current = next
+              setInput(next)
+            }}
+            onFinal={spoken => {
+              const base = voiceBaseRef.current
+              if (base != null) {
+                const next = appendSpokenText(base, spoken, MAX_INPUT_LENGTH)
+                spokenRef.current = next
+                setInput(next)
+              }
+              voiceBaseRef.current = null
+            }}
+            onEnd={() => {
+              voiceBaseRef.current = null
+              setListening(false)
+              const spokenToSend = silenceRef.current ? spokenRef.current : null
+              silenceRef.current = false
+              spokenRef.current = null
+              if (spokenToSend) void send(spokenToSend)
+            }}
+            onError={setVoiceError}
+          />
+
+          <button
+            type="button"
+            onClick={() => void send(input)}
+            disabled={(loading && !confirm) || !input.trim()}
+            aria-label={t('chat.send')}
+            data-testid="chat-send"
+            className="shrink-0 rounded-(--radius-control) bg-action px-3.5 py-1.5 text-xs font-semibold text-action-fg transition hover:bg-action-hover disabled:opacity-40"
+          >
+            {t('chat.panel.sendLabel')}
+          </button>
+        </div>
+      </footer>
+    </div>
   )
 
   if (railActive) {
     return open ? (
-      <RightRail occupant="ai" title={t('chat.dialog')} onClose={close} header={panelHeader(false)}>
+      <RightRail occupant="ai" title={t('chat.dialog')} width={railWidth} onClose={close} header={panelHeader(false)}>
         {panelBody}
       </RightRail>
     ) : null
@@ -758,8 +1833,7 @@ export function AssistantChat() {
 
   const floating = (
     <>
-      {/* ── FAB ── 층은 레일(--z-rail): 오버레이·전체 화면·모달 아래(z 대응표 §1). 저장 바·가상 키보드가 보이면 그리지 않는다.
-          전체 화면 안에서는 그리지 않는다 — 진입점은 전체 화면 툴바의 AI 토글(AA3) */}
+      {/* ── FAB ── 층은 레일(--z-rail): 오버레이·전체 화면·모달 아래(z 대응표 §1). */}
       {!open && !fabHidden && !fsHost && (
         <button
           ref={fabRef}
@@ -776,7 +1850,7 @@ export function AssistantChat() {
         </button>
       )}
 
-      {/* ── 접힌 바 ── 바 전체가 펼치기 버튼. 대화는 뒤에서 그대로 유지된다 */}
+      {/* ── 접힌 바 ── */}
       {open && collapsed && (
         <button
           onClick={() => setCollapsed(false)}
@@ -788,7 +1862,6 @@ export function AssistantChat() {
             <RobotMascot className="h-6 w-6" label={assistantName} />
           </span>
           <span className="text-sm font-bold">{assistantName}</span>
-          {/* 응답 스트리밍 중 표시점 — 접혀 있어도 진행 상황을 알 수 있게 */}
           {loading && <span className="h-2 w-2 animate-pulse rounded-full bg-action" />}
           <ChevronUp className="h-4 w-4 text-fg-secondary" />
         </button>
@@ -808,19 +1881,32 @@ export function AssistantChat() {
       )}
     </>
   )
-  // 전체 화면이 열려 있으면 그 안의 레일 자리(스태킹 맥락 안 --z-rail)에 그린다 — 밖에 두면 전체 화면 층 아래로 숨는다(AA3)
   return fsHost ? createPortal(floating, fsHost) : floating
 }
 
 function Bubble({
-  role, content, sources, asOf, asOfTimezone, truncated,
+  msgId, role, content, images, sources, asOf, asOfTimezone, truncated, linkMinutes, links,
+  suggestions, onSuggest, ui, uiLocked, uiNote, onUiSubmit, onUiCancel, feedback, onFeedback,
 }: {
+  msgId?: number
   role: Role
   content: string
+  images?: readonly { id: string; name: string; url: string }[]
+  links?: AssistantLink[]
+  linkMinutes?: boolean
   sources?: BotSource[]
   asOf?: string
   asOfTimezone?: string
   truncated?: boolean
+  suggestions?: readonly string[]
+  onSuggest?: (text: string) => void
+  ui?: A2uiSpec
+  uiLocked?: boolean
+  uiNote?: string
+  onUiSubmit?: (summary: string, payload: Record<string, unknown>) => void
+  onUiCancel?: () => void
+  feedback?: FeedbackState
+  onFeedback?: (id: number, rating: FeedbackRating | null) => void
 }) {
   const { t } = useLocale()
   const isUser = role === 'user'
@@ -828,53 +1914,91 @@ function Bubble({
   const citedIds = [...content.matchAll(/\[(S\d+)]/g)].map(match => match[1])
   const sourceById = new Map(safeSources.map(source => [source.id, source]))
   const visibleSources = [
-    ...citedIds.flatMap(id => sourceById.get(id) ? [sourceById.get(id)!] : []),
+    ...citedIds.flatMap(id => (sourceById.get(id) ? [sourceById.get(id)!] : [])),
     ...safeSources,
   ].filter((source, index, all) => all.findIndex(item => item.id === source.id) === index).slice(0, 12)
   const hiddenSourceCount = safeSources.length - visibleSources.length
+  const localImages = (images ?? []).filter(i => isLocalImage(i.url))
+
   return (
     <div data-chat-role={role} className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
       <div
-        className={`max-w-[88%] whitespace-pre-wrap [overflow-wrap:anywhere] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed ${
+        className={`max-w-[92%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed ${
           isUser
-            ? 'rounded-br-md bg-action text-action-fg'
-            : 'rounded-bl-md border border-border-focus/30 bg-action-soft/50 text-fg'
+            ? 'rounded-br-md bg-action text-action-fg whitespace-pre-wrap [overflow-wrap:anywhere]'
+            : 'rounded-bl-md border border-border bg-surface text-fg'
         }`}
       >
-        {content}
+        {localImages.length > 0 && (
+          <ul className="mb-2 flex flex-wrap gap-1.5">
+            {localImages.map(img => (
+              <li key={img.id} className="h-16 w-16 overflow-hidden rounded-lg border border-border">
+                {/* eslint-disable-next-line @next/next/no-img-element -- 로컬 data URL 썸네일 */}
+                <img src={img.url} alt={img.name} title={img.name} className="h-full w-full object-cover" />
+              </li>
+            ))}
+          </ul>
+        )}
+        {isUser ? content : <ChatText text={content} linkMinutes={linkMinutes} />}
+        {!isUser && ui && (
+          <A2uiCard spec={ui} locked={uiLocked} lockedNote={uiNote} onSubmit={onUiSubmit} onCancel={onUiCancel} />
+        )}
+        {!isUser && links?.filter(link => isSafeInternalBotHref(link.href)).map(link => (
+          <a key={link.href} href={link.href} className="mt-2 block rounded-lg border border-border bg-canvas px-3 py-2 text-xs text-action hover:underline">
+            {link.title}
+          </a>
+        ))}
         {!isUser && (safeSources.length > 0 || (asOf && asOfTimezone) || truncated) && (
-          <div className="mt-2 border-t border-border-focus/30 pt-2 text-meta text-fg-muted">
+          <div className="mt-2 border-t border-border pt-2 text-meta text-fg-muted">
             {visibleSources.length > 0 && (
               <div className="flex flex-wrap gap-1.5" aria-label={t('chat.sources.aria')}>
                 {visibleSources.map(source => (
                   <a
                     key={source.id}
                     href={source.href}
-                    className="max-w-full truncate rounded-full border border-border-focus/40 bg-surface px-2 py-1 text-action transition hover:border-action hover:underline"
+                    className="max-w-full truncate rounded-full border border-border-focus/40 bg-canvas px-2 py-1 text-action transition hover:border-action hover:underline"
                     title={source.excerpt ?? source.title}
                   >
                     {source.id} · {source.title}
                   </a>
                 ))}
                 {hiddenSourceCount > 0 && (
-                  <span className="rounded-full border border-border-focus/30 px-2 py-1">
+                  <span className="rounded-full border border-border px-2 py-1">
                     {t('chat.sources.more').replace('{n}', String(hiddenSourceCount))}
                   </span>
                 )}
               </div>
             )}
             <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5">
-              {asOf && asOfTimezone && <span>{t('chat.asOf').replace('{time}', formatAsOf(asOf, asOfTimezone)).replace('{tz}', () => asOfTimezone)}</span>}
+              {asOf && asOfTimezone && (
+                <span>{t('chat.asOf').replace('{time}', formatAsOf(asOf, asOfTimezone)).replace('{tz}', () => asOfTimezone)}</span>
+              )}
               {truncated && <span>{t('chat.truncated')}</span>}
             </div>
           </div>
+        )}
+        {!isUser && suggestions && suggestions.length > 0 && onSuggest && (
+          <div role="group" aria-label={t('chat.panel.suggestionsAria')} data-testid="chat-suggestions" className="mt-2.5 flex flex-wrap gap-1.5">
+            {suggestions.slice(0, 3).map((s, idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => onSuggest(s)}
+                className="rounded-full border border-border bg-canvas px-2.5 py-1 text-xs text-fg-secondary transition hover:border-border-focus hover:text-action"
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+        )}
+        {!isUser && msgId !== undefined && feedback && onFeedback && (
+          <FeedbackRow itemId={msgId} feedback={feedback} onFeedback={onFeedback} />
         )}
       </div>
     </div>
   )
 }
 
-/** 봇 답의 기준 시각 — 그 응답의 요청 범위 tz 로 찍는다(서울로 대체하지 않는다, 계획 D-21b) */
 function formatAsOf(value: string, timeZone: string): string {
   return formatStampIn(value, timeZone, value)
 }
@@ -884,7 +2008,7 @@ function ProposalCard({
 }: {
   msg: Msg
   onApply: (msgId: number, p: Extract<CommandProposal, { kind: 'proposal' }>) => void
-  onPick: (c: CommandCandidate) => void
+  onPick: (msg: Msg, c: CommandCandidate) => void
   onCancel: (msgId: number) => void
 }) {
   const { t } = useLocale()
@@ -893,11 +2017,11 @@ function ProposalCard({
   const disabled = msg.proposalState !== 'pending'
   return (
     <div className="flex justify-start">
-      <div className="max-w-[88%] rounded-2xl rounded-bl-md border border-border-focus/30 bg-action-soft/50 px-3.5 py-2.5 text-[13px] leading-relaxed text-fg">
+      <div className="max-w-[92%] rounded-2xl rounded-bl-md border border-border-focus/30 bg-action-soft/50 px-3.5 py-2.5 text-[13px] leading-relaxed text-fg">
         {p.kind === 'proposal' ? (
           <>
             <div className="font-medium">{p.target.name}</div>
-            <div className="mt-0.5 text-[12px] text-fg-secondary">
+            <div className="mt-0.5 text-xs text-fg-secondary">
               {t('chat.proposal.target').replace('{group}', () => p.target.phaseName).replace('{owners}', () => p.target.ownersText)}
             </div>
             <ul className="mt-1.5 space-y-0.5">
@@ -910,6 +2034,7 @@ function ProposalCard({
             </ul>
             <div className="mt-2 flex gap-1.5">
               <button
+                type="button"
                 onClick={() => onApply(msg.id, p)}
                 disabled={disabled}
                 className="inline-flex items-center gap-1 rounded-full bg-action px-3 py-1.5 text-xs font-medium text-action-fg transition hover:bg-action-hover disabled:opacity-50"
@@ -917,6 +2042,7 @@ function ProposalCard({
                 {t('chat.proposal.apply')}
               </button>
               <button
+                type="button"
                 onClick={() => onCancel(msg.id)}
                 disabled={disabled}
                 className="rounded-full border border-border bg-surface px-3 py-1.5 text-xs text-fg-secondary transition hover:border-border-focus disabled:opacity-50"
@@ -924,17 +2050,18 @@ function ProposalCard({
                 {t('common.cancel')}
               </button>
             </div>
-            {msg.proposalState === 'applied' && <div className="mt-1.5 text-[12px] text-fg-muted">{t('chat.proposal.applied')}</div>}
-            {msg.proposalState === 'cancelled' && <div className="mt-1.5 text-[12px] text-fg-muted">{t('chat.proposal.cancelled')}</div>}
+            {msg.proposalState === 'applied' && <div className="mt-1.5 text-xs text-fg-muted">{t('chat.proposal.applied')}</div>}
+            {msg.proposalState === 'cancelled' && <div className="mt-1.5 text-xs text-fg-muted">{t('chat.proposal.cancelled')}</div>}
           </>
         ) : (
           <div className="flex flex-wrap gap-1.5">
             {p.candidates.map(c => (
               <button
+                type="button"
                 key={c.id}
-                onClick={() => onPick(c)}
+                onClick={() => onPick(msg, c)}
                 disabled={disabled}
-                className="rounded-full border border-border bg-surface px-3 py-1.5 text-[12.5px] text-fg-secondary transition hover:border-border-focus hover:text-action disabled:opacity-50"
+                className="rounded-full border border-border bg-surface px-3 py-1.5 text-xs text-fg-secondary transition hover:border-border-focus hover:text-action disabled:opacity-50"
               >
                 {c.name} <span className="opacity-60">({c.phaseName})</span>
               </button>
@@ -946,10 +2073,10 @@ function ProposalCard({
   )
 }
 
-function TypingBubble({ message }: { message?: string | null }) {
+function TypingBubble({ message, elapsed }: { message?: string | null; elapsed?: string }) {
   return (
     <div className="flex justify-start">
-      <div className="rounded-2xl rounded-bl-md border border-border-focus/30 bg-action-soft/50 px-4 py-3">
+      <div className="rounded-2xl rounded-bl-md border border-border bg-surface px-4 py-3">
         <div className="flex items-center gap-1">
           {[0, 1, 2].map(i => (
             <span
@@ -959,7 +2086,11 @@ function TypingBubble({ message }: { message?: string | null }) {
             />
           ))}
         </div>
-        {message && <div className="mt-1.5 max-w-64 text-meta text-fg-muted">{message}</div>}
+        {(message || elapsed) && (
+          <div className="mt-1.5 max-w-64 text-meta text-fg-muted">
+            {message}{elapsed ? ` · ${elapsed}` : ''}
+          </div>
+        )}
       </div>
     </div>
   )

@@ -1,5 +1,6 @@
 'use client'
 
+import type { LlmProvider } from '@/lib/ai/endpoints'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { Eye, EyeOff, KeyRound, Pencil, PlugZap, Plus, Server, Trash2 } from 'lucide-react'
 import { Modal } from '@/components/ui/Modal'
@@ -11,7 +12,7 @@ import {
   type LlmProfileInput, type LlmProfileMasked,
 } from '@/app/actions/llmConfig'
 
-type Provider = 'gemini' | 'openai'
+type Provider = LlmProvider
 
 export interface LlmPreset {
   id: string
@@ -26,11 +27,12 @@ export interface LlmPreset {
 
 /**
  * 프로필 생성 폼의 서비스 템플릿(스펙 §2).
- * provider 는 D-Flow 의 2종뿐이며, OpenAI 호환 서버(Ollama/LM Studio/사내 LLM)는
+ * OpenAI 호환 서버(Ollama/LM Studio/사내 LLM)는
  * 전부 openai + base_url 조합으로 커버한다.
  */
 export const LLM_PRESETS: readonly LlmPreset[] = [
   { id: 'gemini', label: 'Google Gemini', provider: 'gemini', baseUrl: '', tokenHintKey: 'llm.preset.keyRequired' },
+  { id: 'anthropic', label: 'Anthropic Claude', provider: 'anthropic', baseUrl: '', tokenHintKey: 'llm.preset.keyRequired' },
   { id: 'openai', label: 'OpenAI', provider: 'openai', baseUrl: '', tokenHintKey: 'llm.preset.keyRequired' },
   { id: 'ollama', label: 'Ollama', provider: 'openai', baseUrl: 'http://localhost:11434/v1', tokenHintKey: 'llm.preset.keyNotNeeded' },
   { id: 'lmstudio', label: 'LM Studio', provider: 'openai', baseUrl: 'http://localhost:1234/v1', tokenHintKey: 'llm.preset.keyNotNeeded' },
@@ -87,6 +89,7 @@ export function LlmProfilesModal({
   const [model, setModel] = useState('')
   const [apiKey, setApiKey] = useState('')
   const [showKey, setShowKey] = useState(false)
+  const [chatEnabled, setChatEnabled] = useState(false)
   const [maxOut, setMaxOut] = useState('')
   const [testResult, setTestResult] = useState<{ ok: boolean; message?: string } | null>(null)
 
@@ -99,6 +102,7 @@ export function LlmProfilesModal({
     setModel(p?.model ?? DEFAULT_GEMINI_MODEL)
     setApiKey('') // 기존 키는 되채우지 않는다(마스킹만 안내) — 빈값 = 유지
     setShowKey(false)
+    setChatEnabled(p?.chat_enabled === true)
     setMaxOut(p?.max_output_tokens != null ? String(p.max_output_tokens) : '')
     setTestResult(null)
     setError(null)
@@ -138,6 +142,7 @@ export function LlmProfilesModal({
     const input: LlmProfileInput = {
       name: name.trim(),
       preset_id: presetId,
+      chat_enabled: chatEnabled,
       provider,
       model: model.trim(),
     }
@@ -256,6 +261,7 @@ export function LlmProfilesModal({
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="truncate text-sm font-semibold text-fg">{p.name}</span>
+                      {p.chat_enabled && <span className="chip bg-action-soft text-action">{t('llm.profile.chatBadge')}</span>}
                       <span className="chip bg-surface-subtle text-fg-secondary">{presetLabel(p.preset_id, t)}</span>
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-secondary">
@@ -336,7 +342,7 @@ export function LlmProfilesModal({
 
           <Field
             label={t('llm.profile.apiKey')}
-            hint={editing?.has_token ? t('llm.profile.keyKeepHint').replace('{mask}', () => String(editing.auth_token_masked)) : provider === 'gemini' ? t('llm.profile.geminiKeyHint') : t('llm.profile.keyEmptyHint')}
+            hint={editing?.has_token ? t('llm.profile.keyKeepHint').replace('{mask}', () => String(editing.auth_token_masked)) : provider === 'anthropic' ? t('llm.profile.claudeKeyHint') : provider === 'gemini' ? t('llm.profile.geminiKeyHint') : t('llm.profile.keyEmptyHint')}
           >
             <div className="relative">
               <input
@@ -360,6 +366,13 @@ export function LlmProfilesModal({
 
           {/* 최대 입력 토큰은 런타임이 읽는 곳이 없어(프롬프트 크기 제어 미구현) 노출하지 않는다 —
               저장은 되는데 아무 효과가 없는 설정을 관리자에게 보여주지 않기 위함. 컬럼은 유지. */}
+          <label className="flex items-start gap-2 rounded-lg border border-border p-3 text-sm">
+            <input type="checkbox" className="mt-1" checked={chatEnabled} onChange={e => setChatEnabled(e.target.checked)} />
+            <span>{t('llm.profile.chatEnabled')}
+              <span className="mt-1 block text-xs text-fg-muted">{t('llm.profile.chatHint')}</span>
+            </span>
+          </label>
+
           <Field label={t('llm.profile.maxTokens')} hint={t('llm.profile.maxTokensHint')}>
             <input className="app-input" type="number" min={0} value={maxOut} onChange={(e) => setMaxOut(e.target.value)} placeholder={t('llm.profile.unset')} />
           </Field>

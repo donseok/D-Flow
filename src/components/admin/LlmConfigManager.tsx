@@ -1,5 +1,6 @@
 'use client'
 
+import type { LlmProvider } from '@/lib/ai/endpoints'
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { PlugZap, Save, Settings2 } from 'lucide-react'
@@ -21,7 +22,7 @@ export interface LlmConfigInitial {
 /** 서버가 방금 해석한 활성 모델(@/lib/ai/health 의 ActiveModelInfo). 키는 담기지 않는다. */
 export interface ActiveModels {
   source: 'env' | 'profile' | 'none'
-  provider: 'gemini' | 'openai'
+  provider: LlmProvider
   llm: string
   llmFallbacks: string[]
   embeddingProvider: 'gemini' | 'openai'

@@ -1,3 +1,8 @@
+import { withChatModel } from '@/lib/ai/chat-model'
+import { ChatImageValidationError, parseDataUrlImages, type ChatImage } from '@/lib/ai/chat/images'
+import { listChatModels } from '@/lib/ai/llm-override'
+import { getWorkspaceConfig } from '@/lib/settings/workspaceConfig'
+import { valueOf } from '@/lib/settings/registry'
 import { NextRequest, NextResponse } from 'next/server'
 import { getSession } from '@/lib/auth'
 import { getActor, resolveScope } from '@/lib/authz'
@@ -25,13 +30,21 @@ export async function POST(req: NextRequest) {
   if (!(await getSession())) return NextResponse.json({ error: t('err.authenticationRequired') }, { status: 401 })
 
   let body: {
-    mode?: unknown; minuteId?: unknown; message?: unknown; history?: unknown; workspaceId?: unknown
+    mode?: unknown; minuteId?: unknown; message?: unknown; history?: unknown; workspaceId?: unknown; images?: unknown
     filters?: { team?: unknown; from?: unknown; to?: unknown; folderId?: unknown }
   }
   try {
     body = await req.json()
   } catch {
     return NextResponse.json({ error: t('err.invalidRequest') }, { status: 400 })
+  }
+
+  if (body.mode === 'models') {
+    const gate = await requireScopedSessionModule({ projectId: null, workspaceId: body.workspaceId }, 'minutes')
+    if (!gate.ok) return NextResponse.json({ error: gate.error }, { status: gate.status })
+    if (!gate.workspaceId) return NextResponse.json({ error: t('err.couldNotVerifyWorkspace') }, { status: 400 })
+    const ws = await getWorkspaceConfig(gate.workspaceId)
+    return NextResponse.json({ models: valueOf(ws, 'ai.enabled') === false ? [] : await listChatModels() })
   }
 
   const message = typeof body.message === 'string' ? body.message.trim() : ''
@@ -58,9 +71,22 @@ export async function POST(req: NextRequest) {
       }
       const mod = await requireModule({ workspaceId: s.workspaceId }, 'minutes')
       if (!mod.ok) return NextResponse.json({ error: mod.error }, { status: denyStatus(mod) })
-      const stream = await streamDocAnswer({ minuteId, message, history, workspaceId: s.workspaceId })
-      if (!stream) return NextResponse.json({ error: t('err.minutesNotFound') }, { status: 404 })
-      return new Response(stream, { headers })
+      let images: ChatImage[] = []
+      try {
+        images = parseDataUrlImages(body.images)
+      } catch (e) {
+        const key = e instanceof ChatImageValidationError && e.code === 'too_many'
+          ? 'srv.api.chatImage.tooMany'
+          : e instanceof ChatImageValidationError && e.code === 'too_large'
+            ? 'srv.api.chatImage.tooLarge'
+            : 'srv.api.chatImage.invalid'
+        return NextResponse.json({ error: t(key) }, { status: 400 })
+      }
+      return await withChatModel(req, t, async () => {
+        const stream = await streamDocAnswer({ minuteId, message, history, workspaceId: s.workspaceId, ...(images.length ? { images } : {}) })
+        if (!stream) return NextResponse.json({ error: t('err.minutesNotFound') }, { status: 404 })
+        return new Response(stream, { headers })
+      })
     }
     if (body.mode === 'archive') {
       // 보관함 전체 Q&A — 대상 행이 없어 요청의 워크스페이스(회의록 화면 범위, 소속 확인 — D26)로 minutes 관문. 없으면 400(추측하지 않는다).
@@ -107,8 +133,21 @@ export async function POST(req: NextRequest) {
         }
         folderIds = folderSubtreeIds([...snap.byId.values()], folderIdRaw)
       }
-      const stream = await streamArchiveAnswer({ workspaceId, message, history, filters: { team, from, to, folderIds } })
-      return new Response(stream, { headers })
+      let images: ChatImage[] = []
+      try {
+        images = parseDataUrlImages(body.images)
+      } catch (e) {
+        const key = e instanceof ChatImageValidationError && e.code === 'too_many'
+          ? 'srv.api.chatImage.tooMany'
+          : e instanceof ChatImageValidationError && e.code === 'too_large'
+            ? 'srv.api.chatImage.tooLarge'
+            : 'srv.api.chatImage.invalid'
+        return NextResponse.json({ error: t(key) }, { status: 400 })
+      }
+      return await withChatModel(req, t, async () => {
+        const stream = await streamArchiveAnswer({ workspaceId, message, history, filters: { team, from, to, folderIds }, ...(images.length ? { images } : {}) })
+        return new Response(stream, { headers })
+      })
     }
     return NextResponse.json({ error: t('srv.api.minutesChat.modeMustDocArchive') }, { status: 400 })
   } catch (e) {

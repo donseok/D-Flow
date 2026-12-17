@@ -1,3 +1,4 @@
+import { withChatModel } from '@/lib/ai/chat-model'
 import { NextRequest, NextResponse } from 'next/server'
 import { getSession } from '@/lib/auth'
 import { requireScopedSessionModule } from '@/lib/modules/scopedSession'
@@ -40,8 +41,10 @@ export async function POST(req: NextRequest) {
   const mod = await requireScopedSessionModule({ projectId, workspaceId: body.workspaceId }, 'chatbot')
   if (!mod.ok) return NextResponse.json({ error: mod.error }, { status: mod.status })
 
-  const { items, calendar } = await getComputedWbs(projectId)
-  // 말한 날짜("8월 20일")의 연도는 그 프로젝트 tz 의 실제 오늘에서 — 공정율 기준일(base_date)은 과거로 고정될 수 있어 쓰지 않는다
-  const proposal = await runCommandPipeline(message, items, todayIn(calendar.timezone, new Date()), targetId)
-  return NextResponse.json(proposal)
+  return withChatModel(req, t, async () => {
+    const { items, calendar } = await getComputedWbs(projectId)
+    // 말한 날짜("8월 20일")의 연도는 그 프로젝트 tz 의 실제 오늘에서 — 공정율 기준일(base_date)은 과거로 고정될 수 있어 쓰지 않는다
+    const proposal = await runCommandPipeline(message, items, todayIn(calendar.timezone, new Date()), targetId)
+    return NextResponse.json(proposal)
+  })
 }

@@ -78,7 +78,7 @@
 | src/lib/ai/health.ts | 플랫폼 | assistantHealth 는 전역 스키마·RPC 프로빙이라 행을 노출하지 않는다. assistantIndexStatus 는 projectId 로 카운트만 한다 |
 | src/lib/ai/ingest.ts | 세션 가드 뒤 id 스코프 | 호출부(reindex·import/execute·reindexProjectAction 은 requireProjectAdmin, 자가 치유는 레거시 챗 관문)가 가드한 projectId 로 쓴다. 쓰기 전에 RLS 로 프로젝트 행을 확인한다(getProjectName — 볼 수 없으면 throw, 최종 리뷰 F7 심층 방어). 그 뒤에만 그 프로젝트의 팀(요청 범위 원천 projectTeams — 세션)을 읽고 wbs_embeddings 를 upsert·stale 삭제한다 |
 | src/lib/ai/issue-analysis.ts | 세션 가드 뒤 id 스코프 | 호출부가 가드한 projectId 로 issue_analysis_runs 를 읽고 쓴다 |
-| src/lib/ai/llm-override.ts | 플랫폼 | 플랫폼 LLM 설정(llm_profiles·llm_config, 전역 표)의 읽기 전용 캐시다 |
+| src/lib/ai/llm-override.ts | 플랫폼 | 플랫폼 LLM 설정(llm_profiles·llm_config, 전역 표)의 기본값 캐시와 채팅 허용 프로필 조회다. 사용자 목록에는 ID·이름·모델만 반환한다 |
 | src/lib/ai/minutes-ingest.ts | 플랫폼 | ingestMinute 는 회의록 id 1건의 임베딩을 교체한다. self-heal 은 전 회의록 배치이고 응답 행이 없다 |
 | src/lib/ai/minutes-insights.ts | 세션 가드 뒤 id 스코프 | 회의록 액션의 가드 뒤, 그 minuteId 로 minute_insights 를 교체한다 |
 | src/lib/ai/wiki-ingest.ts | 세션 가드 뒤 id 스코프 | 회의록 후처리 또는 색인 작업의 projectId·jobId 로 위키 행을 읽고 쓴다 |

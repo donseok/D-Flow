@@ -1,0 +1,65 @@
+/**
+ * AI 도우미 에이전트 루프 공용 타입 및 상수(서버·클라이언트 공유).
+ */
+
+export const MAX_STEPS = 16
+export const QUESTION_MAX = 2_000
+export const TOOL_RESULT_MAX = 8_000
+export const RESULT_MAX = 4_000
+export const BODY_MAX_BYTES = 200 * 1024
+export const BODY_WITH_IMAGES_MAX_BYTES = 4608 * 1024
+export const SCREEN_MARKER = '\n\n[화면 설명]\n'
+
+export const TOOL_MENU = 'menu_cli'
+export const TOOL_CODE = 'run_code'
+export const TOOL_UI = 'show_ui'
+
+export interface AgentToolCall {
+  id: string
+  name: string
+  input: Record<string, unknown>
+  invalid?: boolean
+}
+
+export interface AgentToolResult {
+  toolCallId: string
+  content: string
+  error?: boolean
+}
+
+export type AgentMessage =
+  | { role: 'user'; text: string; images?: string[] }
+  | { role: 'assistant'; text: string; toolCalls?: AgentToolCall[] }
+  | { role: 'tool'; toolResults: AgentToolResult[] }
+
+export interface AgentStepReply {
+  text: string
+  toolCalls: AgentToolCall[]
+  finish: 'stop' | 'tool' | 'truncated'
+  thinking: boolean
+  modelLabel: string
+  remainingToday: number
+}
+
+export interface ToolOutcome {
+  content: string
+  error?: boolean
+  /** 도구 실행 후 갱신된 화면 설명(JSON). */
+  screen?: string | null
+  /** 이번 호출에서 화면에 실제로 수행한 일 요약. */
+  done?: string
+}
+
+export interface TurnRecord {
+  question: string
+  messages: AgentMessage[]
+  answer: string
+  imageCount?: number
+}
+
+export interface AgentCapabilities {
+  enabled: boolean
+  thinkingSelectable: boolean
+  imageInput: boolean
+  feedbackRate: number
+}

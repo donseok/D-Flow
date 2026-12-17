@@ -88,7 +88,7 @@ export default async function ProjectLayout({ children, params }: { children: Re
   return (
     <ScopeProvider value={{ workspace: ws, projectId }}>
       <TeamsProvider teams={teams}>
-        <ShellScope workspace={ws} projectId={projectId} projects={shell.projects.map((p) => ({ id: p.id, name: p.name }))} persist={member} />
+        <ShellScope workspace={ws} projectId={projectId} groups={[...(shell.groups ?? []), ...(shell.workspaceGroups ?? [])]} projects={shell.projects.map((p) => ({ id: p.id, name: p.name }))} persist={member} />
         <AppShell {...shell}>{children}</AppShell>
       </TeamsProvider>
     </ScopeProvider>

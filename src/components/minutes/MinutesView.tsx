@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useMinuteLinks } from './minuteLinks'
 import { useRouter } from 'next/navigation'
 import {
-  Bot, CalendarDays, ChevronLeft, ChevronRight, Download, LayoutGrid, List, ListTree, Plus, Search,
+  CalendarDays, ChevronLeft, ChevronRight, Download, LayoutGrid, List, ListTree, Plus, Search,
 } from 'lucide-react'
 import type { ExplorerData, ExplorerLeaf, Minute, MinuteFolder, TeamCode } from '@/lib/domain/types'
 import { isNoTeam, MINUTES_TREE_LIMIT } from '@/lib/domain/minutes'
@@ -22,6 +22,8 @@ import { MinutesCalendar } from './MinutesCalendar'
 import type { CalendarView } from '@/lib/domain/attendance'
 import { MinuteUploadModal } from './MinuteUploadModal'
 import { ArchiveChatPanel } from './ArchiveChatPanel'
+import { useBotPageContext } from '@/components/chat/BotPageContextProvider'
+import { minutesScreenAdapter, useScreenOps } from '@/lib/screen-ops'
 import { MinutesExplorer, type ExplorerLayout } from './MinutesExplorer'
 import { filenameFromContentDisposition } from './download'
 import type { MinutesScope } from '@/lib/minutes/scope'
@@ -120,7 +122,6 @@ export function MinutesView({
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [searching, setSearching] = useState(false)
   const [uploadOpen, setUploadOpen] = useState(false)
-  const [chatOpen, setChatOpen] = useState(false)
   const [exportBusy, setExportBusy] = useState(false)
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
   const reqRef = useRef(0)
@@ -241,6 +242,36 @@ export function MinutesView({
     if (v === 'tree' && typeof treeState !== 'object' && treeState !== 'loading') void loadTree()
     if (v === 'tree' && favState === 'idle') void loadFavorites()
   }
+
+  useBotPageContext({
+    domain: 'minutes',
+    workspaceId: scope.workspaceId,
+    projectId: scope.projectId ?? null,
+    view,
+    search: query || null,
+    filters: team === 'ALL' ? {} : { team },
+  })
+
+  useScreenOps(minutesScreenAdapter({
+    view: view === 'calendar' ? 'calendar' : 'tree',
+    setView: changeView,
+    team,
+    setTeam: v => changeTeam(v as TeamKey),
+    teamOptions: [{ value: 'ALL', label: t('min.team.all') }, ...teamTabs.map(tb => ({ value: tb.key, label: tb.label }))],
+    query,
+    runSearch: q => {
+      setQuery(q)
+      void runSearch(q, team)
+    },
+    rows: minutes.map(m => ({
+      id: m.id,
+      date: m.minuteDate,
+      team: m.teamCode ? teamBarLabel(m.teamCode) ?? m.teamCode : '',
+      title: m.title,
+    })),
+    openMinute: id => router.push(minuteLinks.minute(id)),
+    openUpload: canEdit ? () => setUploadOpen(true) : null,
+  }))
 
   async function downloadAllMinutes() {
     setExportBusy(true)
@@ -365,9 +396,12 @@ export function MinutesView({
               <Download className="h-4 w-4" />
               {exportBusy ? t('min.export.progress') : t('min.export.all')}
             </button>
-            <button onClick={() => setChatOpen(true)} className="btn">
-              <Bot className="h-4 w-4" />{t('min.chat.archive.title')}
-            </button>
+            {/* 트리 뷰는 화면이 전 기간이므로 챗 범위도 전 기간으로 일치시킨다(월 라벨 '전체 기간'과 정합) */}
+            <ArchiveChatPanel
+              workspaceId={scope.workspaceId}
+              team={teamCodeOrNull}
+              from={isSearch || view === 'tree' ? null : monthRangeOf(year, month0)[0]}
+              to={isSearch || view === 'tree' ? null : monthRangeOf(year, month0)[1]} />
             {/* 조회 전용에게는 숨긴다 — 서버 createMinute 의 최소 자격이 '그 프로젝트의 멤버 이상, 미지정이면 그
                 워크스페이스에 역할'이고, canEdit 가 그것을 이 화면의 워크스페이스 단위로 미러한다(hasProjectRoleInWorkspace). */}
             {canUpload && (
@@ -474,12 +508,6 @@ export function MinutesView({
           projectWorkspaces={projectWorkspaces} noProjectWorkspace={noProjectWorkspace}
           folders={explorerFolders} defaultFolderId={uploadFolderRef.current} />
       )}
-      {/* 트리 뷰는 화면이 전 기간이므로 챗 범위도 전 기간으로 일치시킨다(월 라벨 '전체 기간'과 정합) */}
-      <ArchiveChatPanel open={chatOpen} onClose={() => setChatOpen(false)}
-        workspaceId={scope.workspaceId}
-        team={teamCodeOrNull}
-        from={isSearch || view === 'tree' ? null : monthRangeOf(year, month0)[0]}
-        to={isSearch || view === 'tree' ? null : monthRangeOf(year, month0)[1]} />
     </div>
     </TeamBarLabelsProvider>
   )

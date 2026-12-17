@@ -1,3 +1,4 @@
+import type { LlmProvider } from '@/lib/ai/endpoints'
 import 'server-only'
 
 // ============================================================================
@@ -20,7 +21,7 @@ export interface LlmOverride {
   mode: 'env' | 'profile' | 'none'
   /** baseUrl/apiKey 는 로드 시점에 해석이 끝난 값이다(undefined 금지 — URL 조합 안전). */
   profile: {
-    provider: 'gemini' | 'openai'
+    provider: LlmProvider
     apiKey: string
     baseUrl: string
     model: string
@@ -75,7 +76,13 @@ async function fetchOverride(admin: Admin): Promise<LlmOverride> {
   if (profileError) throw new Error(profileError.message)
   if (!row) return ENV_FALLBACK
 
-  const provider: 'gemini' | 'openai' = row.provider === 'openai' ? 'openai' : 'gemini'
+  return { mode: 'profile', profile: resolveProfile(row) }
+}
+
+function resolveProfile(row: {
+  provider: string; base_url: string | null; auth_token: string | null; model: string; max_output_tokens: number | null
+}): NonNullable<LlmOverride['profile']> {
+  const provider = row.provider === 'openai' || row.provider === 'anthropic' ? row.provider : 'gemini'
   // 빈 base_url 은 Gemini/OpenAI 프리셋의 정상 케이스 — 기본 엔드포인트로 채운다.
   // 끝 슬래시 제거까지 이 헬퍼가 담당한다(액션·연결 테스트와 동일 규칙).
   const baseUrl = normalizeBaseUrl(provider, row.base_url)
@@ -87,15 +94,40 @@ async function fetchOverride(admin: Admin): Promise<LlmOverride> {
 
   const maxOutput = Number(row.max_output_tokens)
   return {
-    mode: 'profile',
-    profile: {
-      provider,
-      apiKey,
-      baseUrl,
-      model: String(row.model ?? ''),
-      ...(Number.isFinite(maxOutput) && maxOutput > 0 ? { maxOutputTokens: maxOutput } : {}),
-    },
+    provider, apiKey, baseUrl, model: String(row.model ?? ''),
+    ...(Number.isFinite(maxOutput) && maxOutput > 0 ? { maxOutputTokens: maxOutput } : {}),
   }
+}
+
+// 전역 캐시는 기본값 전용이다. 사용자 선택은 철회·삭제가 바로 반영되도록 매번 다시 확인한다.
+async function selectionEnabled(admin: Admin) {
+  const { data, error } = await admin.from('llm_config').select('mode').eq('id', 1).maybeSingle()
+  // 초기 설치에서는 설정 행 없이 환경변수 모드로 시작한다.
+  return !error && (!data || data.mode === 'env' || data.mode === 'profile')
+}
+
+export async function listChatModels() {
+  try {
+    const admin = createAdminClient()
+    if (!await selectionEnabled(admin)) return []
+    const { data, error } = await admin.from('llm_profiles')
+      .select('id, name, model').eq('chat_enabled', true).order('name')
+    if (error) return []
+    return (data ?? []).map(row => ({ id: Number(row.id), name: String(row.name), model: String(row.model) }))
+  } catch {
+    return []
+  }
+}
+
+export async function resolveChatModel(id: number) {
+  const admin = createAdminClient()
+  if (!await selectionEnabled(admin)) return null
+  const { data, error } = await admin.from('llm_profiles')
+    .select('provider, base_url, model, auth_token, max_output_tokens')
+    .eq('id', id).eq('chat_enabled', true).maybeSingle()
+  if (error || !data) return null
+  const profile = resolveProfile(data)
+  return profile.apiKey && profile.model ? profile : null
 }
 
 /** 남은 타이머는 반드시 해제한다 — 안 하면 Node 프로세스가 타임아웃까지 종료되지 않는다. */

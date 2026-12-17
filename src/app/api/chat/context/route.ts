@@ -1,3 +1,9 @@
+import { getActorViewState } from '@/lib/authz'
+import { manualViewer } from '@/lib/authz/manualAccess'
+import { visibleChapters } from '@/lib/manual/chapters'
+import { normalizeQuery, searchManual } from '@/lib/manual/search'
+import { listChatModels } from '@/lib/ai/llm-override'
+import { aiAvailable } from '@/lib/modules/aiAvailable'
 import { NextRequest, NextResponse } from 'next/server'
 import { getSession } from '@/lib/auth'
 import { legacyChatProjectGate } from '@/lib/ai/legacyChatGate'
@@ -23,8 +29,30 @@ export async function GET(req: NextRequest) {
   if (req.nextUrl.searchParams.get('probe') === '1') return NextResponse.json({ ok: true })
 
   try {
-    const ctx = await buildBotContext(projectId, mod.workspaceId)   // 프로젝트 개수도 답의 원천과 같은 범위(CC2)
-    return NextResponse.json(ctx)
+    const help = req.nextUrl.searchParams.get('help')
+    if (help !== null) {
+      const viewer = manualViewer(await getActorViewState())
+      const hits = searchManual(visibleChapters(viewer.audience), normalizeQuery(help), 3)
+      return NextResponse.json({ hits }, { headers: { 'Cache-Control': 'private, no-store' } })
+    }
+    const aiScope = projectId
+      ? (mod.workspaceId ? { workspaceId: mod.workspaceId, projectId } : { projectId })
+      : (mod.workspaceId ? { workspaceId: mod.workspaceId } : null)
+    const [ctx, models, canUseAi] = await Promise.all([
+      buildBotContext(projectId, mod.workspaceId),
+      listChatModels(),
+      aiScope ? aiAvailable(aiScope, { module: 'chatbot' }) : Promise.resolve(false),
+    ])
+    return NextResponse.json({
+      ...ctx,
+      models,
+      agent: {
+        enabled: canUseAi,
+        thinkingSelectable: true,
+        imageInput: true,
+        feedbackRate: 0.2,
+      },
+    })
   } catch (e) {
     console.error('[assistant] /api/chat/context 오류:', e)
     return NextResponse.json({ error: t('srv.api.chatContext.couldNotLoadContext') }, { status: 500 })

@@ -4,6 +4,7 @@
 // 관리자 설정 화면/헬스 엔드포인트에서 가시화하기 위한 모듈. 서버 전용.
 // ============================================================================
 
+import type { LlmProvider } from '@/lib/ai/endpoints'
 import { aiProvider, embedConfig, hasEmbeddings, hasLLM, llmConfig } from './provider'
 import { geminiFallbackModels } from './llm'
 import { llmOverrideSync } from './llm-override'
@@ -53,7 +54,7 @@ export function isSchemaMissing(e: unknown, objects: RegExp = VECTOR_OBJECTS): b
 export interface ActiveModelInfo {
   /** 이 값이 어디서 왔나 — env 기본값 / DB 프로필 / '선택 안함'(LLM 차단) */
   source: 'env' | 'profile' | 'none'
-  provider: 'gemini' | 'openai'
+  provider: LlmProvider
   /** 텍스트 생성에 실제로 쓰이는 모델 ID */
   llm: string
   /** 주 모델이 429/5xx 일 때 순서대로 대신 답하는 모델(주 모델 제외). gemini 경로에만 있다 */

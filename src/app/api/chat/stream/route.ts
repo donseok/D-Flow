@@ -1,3 +1,5 @@
+import { withChatModel } from '@/lib/ai/chat-model'
+import { ChatImageValidationError, parseDataUrlImages, type ChatImage } from '@/lib/ai/chat/images'
 import { NextRequest, NextResponse } from 'next/server'
 import { getSession } from '@/lib/auth'
 import { legacyChatProjectGate } from '@/lib/ai/legacyChatGate'
@@ -12,7 +14,7 @@ export async function POST(req: NextRequest) {
   const t = await serverTranslator()
   if (!(await getSession())) return NextResponse.json({ error: t('err.authenticationRequired') }, { status: 401 })
 
-  let body: { projectId?: unknown; workspaceId?: unknown; message?: unknown; history?: unknown }
+  let body: { projectId?: unknown; workspaceId?: unknown; message?: unknown; history?: unknown; images?: unknown }
   try {
     body = await req.json()
   } catch {
@@ -32,17 +34,30 @@ export async function POST(req: NextRequest) {
   const mod = await requireScopedSessionModule({ projectId, workspaceId: body.workspaceId }, 'chatbot')
   if (!mod.ok) return NextResponse.json({ error: mod.error }, { status: mod.status })
 
+  let images: ChatImage[] = []
   try {
-    const stream = await streamAnswer({ projectId, workspaceId: mod.workspaceId, message, history })   // 답의 원천·AI 판정도 그 범위(CC2·CC3)
-    return new Response(stream, {
-      headers: {
-        'Content-Type': 'text/plain; charset=utf-8',
-        'Cache-Control': 'no-store, no-transform',
-        'X-Accel-Buffering': 'no',
-      },
-    })
+    images = parseDataUrlImages(body.images)
   } catch (e) {
-    console.error('[assistant] /api/chat/stream 오류:', e)
-    return NextResponse.json({ error: t('err.errorOccurredWhileGeneratingAnswer') }, { status: 500 })
+    if (e instanceof ChatImageValidationError) {
+      const key = e.code === 'too_many' ? 'srv.api.chatImage.tooMany' : e.code === 'too_large' ? 'srv.api.chatImage.tooLarge' : 'srv.api.chatImage.invalid'
+      return NextResponse.json({ error: t(key) }, { status: 400 })
+    }
+    return NextResponse.json({ error: t('srv.api.chatImage.invalid') }, { status: 400 })
   }
+
+  return withChatModel(req, t, async () => {
+    try {
+      const stream = await streamAnswer({ projectId, workspaceId: mod.workspaceId, message, history, ...(images.length ? { images } : {}) })   // 답의 원천·AI 판정도 그 범위(CC2·CC3)
+      return new Response(stream, {
+        headers: {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Cache-Control': 'no-store, no-transform',
+          'X-Accel-Buffering': 'no',
+        },
+      })
+    } catch (e) {
+      console.error('[assistant] /api/chat/stream 오류:', e)
+      return NextResponse.json({ error: t('err.errorOccurredWhileGeneratingAnswer') }, { status: 500 })
+    }
+  })
 }

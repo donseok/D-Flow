@@ -308,3 +308,8 @@ on conflict(id) do nothing;
 insert into public.workspace_mail_settings(workspace_id,preset,host,port,secure,username,password)
 values('00000000-0000-0000-7e57-00000000aa01','custom','smtp.rls.invalid',2525,false,'rls-user','rls-pass')
 on conflict(workspace_id) do nothing;
+
+-- AI 도우미 피드백(0064_ai_chat_feedback): 전수 교차 탐침이 실제 A 행을 검사한다.
+insert into public.ai_chat_feedback(id,user_id,workspace_id,project_id,turn_id,score,source,mode)
+values('00000000-0000-0000-7e57-00000000f801','00000000-0000-0000-7e57-0000000000a3','00000000-0000-0000-7e57-00000000aa01','00000000-0000-0000-7e57-0000000000c1','rls-turn-1',5,'USER','work')
+on conflict(id) do nothing;

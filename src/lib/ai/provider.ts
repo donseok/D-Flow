@@ -8,6 +8,8 @@
 // env 보다 우선한다(llm-override.ts 캐시). 임베딩은 env 전용 그대로다.
 // ============================================================================
 
+import type { LlmProvider } from '@/lib/ai/endpoints'
+import { chatRequest } from './chat-model'
 import { llmOverrideSync } from './llm-override'
 import { DEFAULT_GEMINI_BASE_URL, DEFAULT_OPENAI_BASE_URL } from './endpoints'
 import { KNOWLEDGE_EMBEDDING_DIMENSIONS } from '@/lib/ai/index/types'
@@ -20,7 +22,10 @@ export function aiProvider(): AiProvider {
 }
 
 export interface LlmConfig {
-  provider: AiProvider
+  explicit?: boolean
+  signal?: AbortSignal
+  thinking?: boolean
+  provider: LlmProvider
   apiKey?: string
   baseUrl: string
   model: string
@@ -49,6 +54,15 @@ function envLlmConfig(): LlmConfig {
 }
 
 export function llmConfig(): LlmConfig {
+  const request = chatRequest()
+  if (request?.profile) {
+    return { ...request.profile, explicit: true, signal: request.signal, ...(request.thinking ? { thinking: true } : {}) }
+  }
+  const config = defaultLlmConfig()
+  return request ? { ...config, signal: request.signal, ...(request.thinking ? { thinking: true } : {}) } : config
+}
+
+function defaultLlmConfig(): LlmConfig {
   const ov = llmOverrideSync()
   // 활성 프로필이 선택돼 있으면 provider 까지 프로필 값을 따른다(env 의 AI_PROVIDER 무시).
   if (ov.mode === 'profile' && ov.profile) {
@@ -66,6 +80,7 @@ export function llmConfig(): LlmConfig {
 export const EMBED_DIM = KNOWLEDGE_EMBEDDING_DIMENSIONS
 
 export interface EmbedConfig extends LlmConfig {
+  provider: AiProvider
   dim: number
 }
 
@@ -95,7 +110,6 @@ export function embedConfig(): EmbedConfig {
 export function hasLLM(): boolean {
   // '선택 안함'은 env 에 키가 있어도 차단. 프로필/env 모드는 llmConfig() 가 이미 오버라이드를
   // 반영한 값을 주므로(openai 프로필은 placeholder 키까지 보장) 키 유무만 보면 된다.
-  if (llmOverrideSync().mode === 'none') return false
   return !!llmConfig().apiKey
 }
 

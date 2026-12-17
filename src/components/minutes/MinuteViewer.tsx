@@ -6,7 +6,7 @@ import { DocumentVersionStatus } from '@/components/doc/DocumentVersionStatus'
 import { useMinuteLinks } from './minuteLinks'
 import { useRouter } from 'next/navigation'
 import {
-  ArrowLeft, ChevronRight, Download, ExternalLink, FolderOpen, History, Maximize2, Minimize2,
+  ArrowLeft, Bot, ChevronRight, Download, ExternalLink, FolderOpen, History, Maximize2, Minimize2,
   Share2,
 } from 'lucide-react'
 import type {
@@ -44,6 +44,7 @@ import { MarkdownView } from './MarkdownView'
 import { MinuteMetaModal } from './MinuteMetaModal'
 import { MinuteBodyEditModal } from './MinuteBodyEditModal'
 import { MinuteShareModal } from './MinuteShareModal'
+import { useOpenMeetingAssistant } from '@/components/chat/MeetingAssistant'
 import { MinuteChatPanel } from './MinuteChatPanel'
 import { MinuteInsightCard } from './MinuteInsightCard'
 import { MinuteToc } from './MinuteToc'
@@ -162,6 +163,7 @@ export function MinuteViewer({
   const [metaOpen, setMetaOpen] = useState(false)
   const [bodyEditOpen, setBodyEditOpen] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
+  const openAssistant = useOpenMeetingAssistant()
   const [focus, setFocus] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const fs = useMinuteFontSize({ initial: initialFontSize })
@@ -1212,6 +1214,11 @@ export function MinuteViewer({
         size={fs.size} onDec={fs.dec} onInc={fs.inc} onReset={fs.reset}
         canDec={fs.canDec} canInc={fs.canInc}
       />
+      {!focus && !historicalVersion && !minute.archivedAt && openAssistant && (
+        <button onClick={openAssistant} className="btn btn-ghost inline-flex items-center gap-1 text-control">
+          <Bot className="h-4 w-4" />{t('min.chat.doc.title')}
+        </button>
+      )}
       <button onClick={() => setFocus(f => !f)}
         title={focus ? t('min.focus.off') : t('min.focus.on')}
         aria-label={focus ? t('min.focus.off') : t('min.focus.on')} aria-pressed={focus}
@@ -1361,7 +1368,7 @@ export function MinuteViewer({
       )}
 
       {/* 좁은 뷰어의 목차 아코디언은 MinuteToc 내부에서 분기 렌더 */}
-      {/* 목차 + 본문 + (Task 17: 우측 채팅 패널) — 넓은 뷰어에서 가로 세 칸(layout.row) */}
+      {/* 목차와 본문 — 채팅은 셸의 공통 패널에서 표시 */}
       <div className={`flex flex-col gap-3 ${layout.row}`}>
         {/* 집중 모드 — 목차·채팅을 숨겨 본문이 전체 폭 사용 */}
         {!focus && (
@@ -1376,7 +1383,7 @@ export function MinuteViewer({
           <MarkdownView content={minute.bodyMd} marks={marks} demoteHeadings />
         </div>
         {!focus && !historicalVersion && !minute.archivedAt && (
-          <MinuteChatPanel minuteId={minute.id} projects={projects} workspaceId={minute.workspaceId ?? undefined} />
+          <MinuteChatPanel minuteId={minute.id} title={minute.title} projects={projects} workspaceId={minute.workspaceId ?? undefined} />
         )}
       </div>
     </div>

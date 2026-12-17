@@ -14,6 +14,12 @@ vi.mock('@/app/actions/minutes', () => ({
   fetchMinuteFoldersLite: () => fetchMinuteFoldersLite(),
 }))
 
+Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() })
+vi.mock('next/navigation', () => ({ useRouter: () => ({}), usePathname: () => '/w/acme/minutes/m-1', useSearchParams: () => new URLSearchParams() }))
+vi.mock('@/app/actions/wbs', () => ({ updateActual: vi.fn(), updateWbsFields: vi.fn() }))
+import { BotPageContextProvider } from '@/components/chat/BotPageContextProvider'
+import { AssistantChat } from '@/components/chat/AssistantChat'
+import { ShellScope, ShellScopeProvider } from '@/components/app/ShellScope'
 import { MinuteChatPanel } from '@/components/minutes/MinuteChatPanel'
 
 function streamResponse(text: string): Response {
@@ -25,8 +31,8 @@ function streamResponse(text: string): Response {
 }
 
 /** React 제어 input 에 값 주입 — native setter 로 써야 onChange 가 발화한다. */
-function setInput(input: HTMLInputElement, value: string) {
-  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+function setInput(input: HTMLTextAreaElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
   setter.call(input, value)
   input.dispatchEvent(new Event('input', { bubbles: true }))
 }
@@ -39,7 +45,9 @@ describe('MinuteChatPanel 범위 전환', () => {
     container = document.createElement('div'); document.body.appendChild(container)
     root = createRoot(container)
     fetchMock.mockReset()
-    fetchMock.mockImplementation(async () => streamResponse('답변'))
+    fetchMock.mockImplementation(async (url: string) => url.includes('/chat/context')
+      ? Response.json({ models: [{ id: 7, name: 'Alpha', model: 'a1' }], totalProjects: 0 })
+      : streamResponse('답변'))
     vi.stubGlobal('fetch', fetchMock)
     fetchMinuteFoldersLite.mockReset()
     fetchMinuteFoldersLite.mockImplementation(async () => [])
@@ -53,8 +61,8 @@ describe('MinuteChatPanel 범위 전환', () => {
     return el
   }
   async function send(text: string) {
-    await act(async () => { setInput(container.querySelector('input')!, text) })
-    await act(async () => { container.querySelector<HTMLButtonElement>('button[aria-label="min.chat.send"]')!.click() })
+    await act(async () => { setInput(container.querySelector('textarea')!, text) })
+    await act(async () => { container.querySelector<HTMLButtonElement>('button[aria-label="chat.send"]')!.click() })
     await act(async () => { await Promise.resolve() }) // 스트림 flush
   }
   function lastBody(): Record<string, unknown> {
@@ -62,7 +70,16 @@ describe('MinuteChatPanel 범위 전환', () => {
     return JSON.parse(call[1].body) as Record<string, unknown>
   }
   async function mountPanel(projects: { id: string; name: string }[] = []) {
-    await act(async () => root.render(withTeams(<MinuteChatPanel minuteId="m-1" projects={projects} />)))
+    await act(async () => root.render(
+      <ShellScopeProvider>
+        <ShellScope workspace={{ id: 'ws-9', name: 'Acme', slug: 'acme' }} projects={[]} projectId={null} persist={false} />
+        <BotPageContextProvider>
+          {withTeams(<MinuteChatPanel minuteId="m-1" projects={projects} workspaceId="ws-9" />)}
+          <AssistantChat />
+        </BotPageContextProvider>
+      </ShellScopeProvider>,
+    ))
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="chat.open"]')!.click())
   }
   async function openArchiveTeam(teamLabel: string) {
     await act(async () => { tab('min.chat.scope.all').click() })
@@ -70,10 +87,10 @@ describe('MinuteChatPanel 범위 전환', () => {
     await act(async () => { tab(teamLabel).click() })
   }
 
-  it('질문 패널은 기본으로 열린다', async () => {
+  it('공통 패널을 열면 이 문서가 선택된다', async () => {
     await mountPanel()
     expect(tab('min.chat.scope.doc')).toBeTruthy()
-    expect(container.querySelector('input[placeholder="min.chat.placeholder"]')).toBeTruthy()
+    expect(container.querySelector('textarea[placeholder="chat.inputPlaceholder"]')).toBeTruthy()
   })
 
   it('기본(이 문서) 전송은 mode=doc + minuteId', async () => {
@@ -95,7 +112,7 @@ describe('MinuteChatPanel 범위 전환', () => {
   })
 
   it('전체 회의록 탭 전송은 이 회의록의 워크스페이스를 싣는다 — 서버가 소속을 확인한다(과제 34, D26)', async () => {
-    await act(async () => root.render(withTeams(<MinuteChatPanel minuteId="m-1" workspaceId="ws-9" />)))
+    await mountPanel()
     await act(async () => { tab('min.chat.scope.all').click() })
     await send('결정 사항')
     expect(lastBody()).toMatchObject({ mode: 'archive', workspaceId: 'ws-9' })
@@ -115,6 +132,60 @@ describe('MinuteChatPanel 범위 전환', () => {
     await act(async () => { tab('min.chat.scope.doc').click() })
     expect(container.textContent).toContain('문서 질문')      // doc 스레드 보존
     expect(container.textContent).not.toContain('보관함 질문')
+  })
+
+  it('모델과 범위를 바꿀 때 원래 대화는 해당 탭에서만 이어진다', async () => {
+    await mountPanel()
+    await send('기본 모델의 내용')
+    const select = container.querySelector<HTMLSelectElement>('[aria-label="chat.model"]')!
+    await act(async () => {
+      select.value = '7'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await send('첫 번째 질문')
+    expect(lastBody()).toMatchObject({ mode: 'doc', history: [] })
+    expect(fetchMock.mock.calls.at(-1)?.[1].headers['X-DFlow-Model']).toBe('7')
+    await act(async () => tab('chat.scope.work').click())
+    await send('프로젝트 조회')
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('/api/chat/v2/stream')
+    expect(fetchMock.mock.calls.at(-1)?.[1].headers['X-DFlow-Model']).toBe('7')
+    expect(lastBody().history).toEqual([])
+    await act(async () => tab('min.chat.scope.doc').click())
+    await send('후속 질문')
+    expect(lastBody().history).toEqual([{ role: 'user', content: '첫 번째 질문' }, { role: 'assistant', content: '답변' }])
+  })
+
+  it('응답 중지 후 새 대화에 늦은 내용이 표시되지 않는다', async () => {
+    await mountPanel()
+    let finish!: (r: Response) => void
+    fetchMock.mockImplementationOnce(() => new Promise<Response>(resolve => { finish = resolve }))
+    await send('첫 질문')
+    const signal = fetchMock.mock.calls.at(-1)?.[1].signal
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="chat.stop"]')!.click())
+    expect(signal.aborted).toBe(true)
+    await act(async () => finish(streamResponse('폐기할 답변')))
+    expect(container.textContent).not.toContain('폐기할 답변')
+    await send('다음 질문')
+    expect(container.textContent).toContain('답변')
+  })
+
+  it('업무 명령 중 선택한 모델이 철회(409)되면 즉시 안내하고 스트리밍으로 재시도하지 않는다', async () => {
+    await mountPanel()
+    await act(async () => tab('chat.scope.work').click())
+    const select = container.querySelector<HTMLSelectElement>('[aria-label="chat.model"]')!
+    await act(async () => {
+      select.value = '7'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    fetchMock.mockResolvedValueOnce(Response.json(
+      { error: '선택한 모델을 사용할 수 없습니다.', code: 'MODEL_UNAVAILABLE' },
+      { status: 409 },
+    ))
+    await send('기획 실적 80으로 올려줘')
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('/api/chat/command')
+    expect(fetchMock.mock.calls.filter(c => c[0] === '/api/chat/v2/stream')).toHaveLength(0)
+    expect(container.textContent).toContain('선택한 모델을 사용할 수 없습니다.')
+    expect(container.querySelector('option[value="7"]')?.hasAttribute('disabled')).toBe(true)
   })
 
   /* ── 하위 구분 칩 프로젝트 라벨(0076) ── */

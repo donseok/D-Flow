@@ -60,7 +60,7 @@ export default async function GlobalLayout({ children }: { children: React.React
   return (
     <ScopeProvider value={{ workspace: cur.ws, projectId: null }}>
       <TeamsProvider teams={teams}>
-        <ShellScope workspace={cur.ws} projectId={null} projects={shell.projects.map((p) => ({ id: p.id, name: p.name }))} persist={false} />
+        <ShellScope workspace={cur.ws} projectId={null} groups={shell.groups} projects={shell.projects.map((p) => ({ id: p.id, name: p.name }))} persist={false} />
         <AppShell {...shell}>{children}</AppShell>
       </TeamsProvider>
     </ScopeProvider>

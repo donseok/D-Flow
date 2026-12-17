@@ -15,6 +15,7 @@ import type { BotDomain, BotEntityRef, PageContextV1 } from '@/lib/ai/chat/proto
 import { parseScopePath, projectSegmentModule } from '@/lib/nav/active'
 import { MODULES, moduleDef } from '@/lib/modules/registry'
 import { requestWorkspaceId } from '@/lib/workspace/requestScope'
+import { MeetingAssistantProvider } from './MeetingAssistant'
 import { useShellScope } from '@/components/app/ShellScope'
 
 const PROJECT_RE = /\/p\/([0-9a-fA-F-]{8,})/
@@ -170,7 +171,9 @@ export function BotPageContextProvider({ children }: { children: ReactNode }) {
   const registrationApi = useMemo(() => ({ register, unregister }), [register, unregister])
   return (
     <BotPageRegistrationContext.Provider value={registrationApi}>
-      <BotPageValueContext.Provider value={pageContext}>{children}</BotPageValueContext.Provider>
+      <BotPageValueContext.Provider value={pageContext}>
+        <MeetingAssistantProvider>{children}</MeetingAssistantProvider>
+      </BotPageValueContext.Provider>
     </BotPageRegistrationContext.Provider>
   )
 }

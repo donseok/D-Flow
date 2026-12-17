@@ -1,8 +1,10 @@
 'use server'
+import type { LlmProvider } from '@/lib/ai/endpoints'
 import { revalidatePath } from 'next/cache'
 import { requireSuperuser } from '@/lib/authz'
 import { createServerClient } from '@/lib/supabase/server'
 import { refreshLlmOverride } from '@/lib/ai/llm-override'
+import { postClaude } from '@/lib/ai/claude'
 import { normalizeBaseUrl } from '@/lib/ai/endpoints'
 import { errMsg } from '@/lib/domain/format'
 import { serverTranslator } from '@/lib/i18n/server'
@@ -14,8 +16,9 @@ export type LlmMode = 'env' | 'profile' | 'none'
 export interface LlmProfileMasked {
   id: number
   name: string
+  chat_enabled?: boolean
   preset_id: string
-  provider: 'gemini' | 'openai'
+  provider: LlmProvider
   base_url: string | null
   model: string
   max_input_tokens: number | null
@@ -26,8 +29,9 @@ export interface LlmProfileMasked {
 
 export interface LlmProfileInput {
   name: string
+  chat_enabled?: boolean
   preset_id: string
-  provider: 'gemini' | 'openai'
+  provider: LlmProvider
   base_url?: string
   model: string
   auth_token?: string // 빈 문자열/미전송 = "변경 없음"(update 시 컬럼 자체를 제외)
@@ -36,7 +40,7 @@ export interface LlmProfileInput {
 }
 
 export interface TestLlmInput {
-  provider: 'gemini' | 'openai'
+  provider: LlmProvider
   model: string
   base_url?: string
   auth_token?: string
@@ -56,13 +60,14 @@ const REFRESH_WARNING = 'srv.llmConfig.savedButCouldNotApplied'
 const CONFIG_PATH = '/admin/llm-config'
 /** auth_token 은 select 하지만 응답에는 마스킹만 싣는다(아래 toMasked). */
 const PROFILE_COLUMNS =
-  'id, name, preset_id, provider, base_url, model, auth_token, max_input_tokens, max_output_tokens'
+  'id, name, chat_enabled, preset_id, provider, base_url, model, auth_token, max_input_tokens, max_output_tokens'
 
 type ProfileRow = {
   id: number | string
   name: string
+  chat_enabled?: boolean
   preset_id: string
-  provider: 'gemini' | 'openai'
+  provider: LlmProvider
   base_url: string | null
   model: string
   auth_token: string | null
@@ -89,6 +94,7 @@ function toMasked(row: ProfileRow): LlmProfileMasked {
   return {
     id: Number(row.id),
     name: row.name,
+    chat_enabled: row.chat_enabled === true,
     preset_id: row.preset_id,
     provider: row.provider,
     base_url: row.base_url ?? null,
@@ -119,7 +125,7 @@ function normNumber(v: number | undefined | null): number | null {
 function validateProfile(t: ServerTranslate, input: LlmProfileInput): string | null {
   if (!input?.name?.trim()) return t('srv.llmConfig.enterProfileName')
   if (!input?.model?.trim()) return t('srv.llmConfig.enterModel')
-  if (input.provider !== 'gemini' && input.provider !== 'openai') return t('srv.llmConfig.providerNotValid')
+  if (input.provider !== 'gemini' && input.provider !== 'openai' && input.provider !== 'anthropic') return t('srv.llmConfig.providerNotValid')
   if (!input.preset_id?.trim()) return t('srv.llmConfig.selectPreset')
   return null
 }
@@ -156,6 +162,7 @@ export async function createLlmProfile(
     .from('llm_profiles')
     .insert({
       name: input.name.trim(),
+      chat_enabled: input.chat_enabled === true,
       preset_id: input.preset_id.trim(),
       provider: input.provider,
       base_url: normalizeStored(input.base_url),
@@ -194,6 +201,7 @@ export async function updateLlmProfile(
   }
   // 키 유지 규칙: 빈 문자열/미전송이면 컬럼을 payload 에서 아예 뺀다.
   // (편집 폼은 기존 키를 되채우지 않으므로, 빈값을 그대로 저장하면 저장 버튼 한 번에 키가 지워진다)
+  if (typeof input.chat_enabled === 'boolean') payload.chat_enabled = input.chat_enabled
   const token = input.auth_token?.trim()
   if (token) payload.auth_token = token
 
@@ -322,7 +330,7 @@ export async function testLlmConnection(
   const t = await serverTranslator()
   const g = await requireSuperuser()
   if (!g.ok) return { success: false, error: g.error }
-  if (input?.provider !== 'gemini' && input?.provider !== 'openai') {
+  if (input?.provider !== 'gemini' && input?.provider !== 'openai' && input?.provider !== 'anthropic') {
     return { success: false, error: t('srv.llmConfig.providerNotValid') }
   }
   const model = input.model?.trim()
@@ -348,7 +356,9 @@ export async function testLlmConnection(
   const timer = setTimeout(() => controller.abort(), 10_000)
   try {
     const res =
-      input.provider === 'gemini'
+      input.provider === 'anthropic'
+        ? await postClaude({ baseUrl, apiKey: token ?? '', model }, '', [{ role: 'user', content: 'ping' }], 8, false, controller.signal)
+        : input.provider === 'gemini'
         ? await fetch(`${baseUrl}/models/${model}:generateContent`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'x-goog-api-key': token ?? '' },
@@ -375,7 +385,7 @@ export async function testLlmConnection(
           })
     if (res.ok) return { success: true }
     const body = await res.text().catch(() => '')
-    const label = input.provider === 'gemini' ? 'Gemini' : 'OpenAI'
+    const label = input.provider === 'anthropic' ? 'Claude' : input.provider === 'gemini' ? 'Gemini' : 'OpenAI'
     return { success: false, error: `${label} ${res.status}: ${redact(body, token)}` }
   } catch (e) {
     if (e instanceof Error && e.name === 'AbortError') {

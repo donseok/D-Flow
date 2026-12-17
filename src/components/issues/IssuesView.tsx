@@ -32,6 +32,8 @@ import { formatCustomValue, orderedFields, type FieldDef, type FieldValue } from
 import { parseCustomValues } from '@/lib/domain/customFieldValues'
 import { matchesCustomFieldFilter } from '@/lib/domain/customFieldFilter'
 import type { ProjectMember } from '@/lib/domain/types'
+import { useBotPageContext } from '@/components/chat/BotPageContextProvider'
+import { issuesScreenAdapter, useScreenOps } from '@/lib/screen-ops'
 
 /** 페이지당 행 수 선택지 — 'all' 은 페이징 없이 전량. 기본은 20(사용자 요청). */
 const PAGE_SIZES = [10, 20, 30, 'all'] as const
@@ -235,6 +237,48 @@ export function IssuesView({
     setEditingId(null)
     setFormOpen(true)
   }
+
+  useBotPageContext({
+    domain: 'issues',
+    projectId,
+    view,
+    selectedEntity: viewing ? { type: 'issue', id: viewing.id } : null,
+    filters: {
+      ...(statusFilter === 'all' ? {} : { status: statusFilter }),
+      ...(severityFilter === 'all' ? {} : { severity: severityFilter }),
+      ...(areaFilter === 'all' ? {} : { area: areaFilter }),
+      ...(mineOnly ? { mineOnly: true } : {}),
+    },
+  })
+
+  useScreenOps(issuesScreenAdapter({
+    view,
+    setView: changeView,
+    status: statusFilter,
+    setStatus: v => { setStatusFilter(v as IssueStatusFilter); setPage(1) },
+    statusOptions: statusTabs.map(s => ({ value: s.key, label: s.label })),
+    severity: severityFilter,
+    setSeverity: v => { setSeverityFilter(v as IssueSeverityFilter); setPage(1) },
+    severityOptions: severityTabs.map(s => ({ value: s.key, label: s.label })),
+    area: areaFilter,
+    setArea: v => { setAreaFilter(v as IssueAreaFilter); setPage(1) },
+    areaOptions: [{ value: 'all', label: t('issue.filter.all') }, ...areas.map(a => ({ value: a.id, label: areaLabel(a, a.id) }))],
+    mineOnly,
+    setMineOnly: v => { setMineOnly(v); setPage(1) },
+    rows: visible.map(i => ({
+      id: i.id,
+      issueNo: i.issueNo,
+      title: i.title,
+      status: i.statusCode ?? i.status,
+      severity: i.severity,
+      area: i.areaId ? areas.find(a => a.id === i.areaId)?.name ?? null : null,
+      dueDate: i.dueDate,
+      assignee: assigneeLabel(i),
+      progressPct: null,
+    })),
+    openDetail,
+    openCreate: canEdit ? openWrite : null,
+  }))
   function openEdit(issue: Issue) {
     setViewingId(null)
     setEditingId(issue.id)

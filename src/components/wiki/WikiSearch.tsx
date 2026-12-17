@@ -6,6 +6,8 @@ import { WikiSearchResults } from './WikiSearchResults'
 import { useWikiSearchQuery } from './useWikiSearchQuery'
 import { toSearchViewState, WIKI_QUERY_MAX_CHARS, type SearchViewState } from '@/lib/domain/searchView'
 import { t, type DictKey} from '@/lib/i18n/dict'
+import { useBotPageContext } from '@/components/chat/BotPageContextProvider'
+import { useScreenOps, wikiSearchScreenAdapter } from '@/lib/screen-ops'
 
 // 사용자가 지정한 옛 WikiAskPanel 디자인의 추천 칩과 같은 자리 — 문구만 검색용으로 바꿨다.
 const CHIP_KEYS: DictKey[] = ['wiki.search2.chip1', 'wiki.search2.chip2', 'wiki.search2.chip3']
@@ -80,6 +82,23 @@ export function WikiSearch({ projectId, initialQuery, pageHero, adminSlot }: {
   }
 
   const busy = state.kind === 'loading'
+
+  useBotPageContext({
+    domain: 'wiki',
+    projectId,
+    search: submittedQuery || query || null,
+  })
+
+  useScreenOps(wikiSearchScreenAdapter({
+    query,
+    runSearch: q => {
+      changeQuery(q)
+      if (q.trim()) void run(q)
+    },
+    results: state.kind === 'done'
+      ? state.hits.map(h => ({ id: h.entityId, title: h.title, snippet: h.content.slice(0, 140) }))
+      : [],
+  }))
 
   // 검색 카드는 페이지 제목 아래 도구 줄에 둔다. PageFrame 이 두 줄의 실제 높이를 재서
   // 읽기 패널의 위치를 맞추고, 화면이 너무 짧으면 검색 카드부터 본문과 함께 스크롤한다.

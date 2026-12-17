@@ -18,6 +18,7 @@ import {
 import type { Announcement, AnnouncementCategory } from '@/lib/domain/types'
 import { useBotPageContext } from '@/components/chat/BotPageContextProvider'
 import { todayIn, ymdIn } from '@/lib/domain/calendar'
+import { announcementsScreenAdapter, useScreenOps } from '@/lib/screen-ops'
 
 type CategoryFilter = 'all' | AnnouncementCategory
 
@@ -104,6 +105,25 @@ export function AnnouncementsView({
     { key: 'all', label: t('ann.filter.all') },
     ...ANNOUNCEMENT_CATEGORIES.map((c) => ({ key: c, label: t(ANNOUNCEMENT_META[c].labelKey) })),
   ]
+
+  useScreenOps(announcementsScreenAdapter({
+    filter,
+    setFilter: v => setFilter(v as CategoryFilter),
+    filterOptions: tabs.map(tab => ({ value: tab.key, label: tab.label })),
+    rows: visible.map(a => ({
+      id: a.id,
+      title: a.title,
+      category: a.category,
+      pinned: a.isPinned,
+      publishFrom: a.publishFrom,
+      publishTo: a.publishTo,
+    })),
+    openRead: id => {
+      const target = visible.find(a => a.id === id)
+      if (target) setReading(target)
+    },
+    openCreate: canEdit ? openWrite : null,
+  }))
 
   // 문서 스크롤을 그대로 사용해 분류 탭과 등록 버튼이 제목 아래에 붙는다.
   return (

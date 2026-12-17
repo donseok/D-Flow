@@ -1,3 +1,4 @@
+import { withChatModel } from '@/lib/ai/chat-model'
 import { NextRequest } from 'next/server'
 import { jsonError } from '@/lib/api/http'
 import { guardCodeOf } from '@/lib/authz/errors'
@@ -177,49 +178,51 @@ export async function POST(req: NextRequest) {
   }
   const registry = gated.registry
 
-  // 플래너 경로: 계획 생성·검증에 실패하면 어떤 오류도 노출하지 않고 기존 501 폴백으로 수렴한다(§7.3).
-  let plan: ToolPlan | undefined
-  if (plannerEligible) {
-    const allowedTools = registry.names()
-    const rawPlan = await planWithConfiguredLlm(request, { allowedTools, now: now.toISOString(), calendar })
-    const validated = validateToolPlan(rawPlan, { allowedTools, allowedProjectIds })
-    if (!validated.ok) {
-      console.warn('[chat-v2] 플래너 계획 기각 → 레거시 폴백:', validated.code)
-      return jsonError(tr('srv.api.chatV2Stream.switchingDefaultAnswerPath'), 501, 'CHAT_V2_UNSUPPORTED')
+  return withChatModel(req, tr, async () => {
+    // 플래너 경로: 계획 생성·검증에 실패하면 어떤 오류도 노출하지 않고 기존 501 폴백으로 수렴한다(§7.3).
+    let plan: ToolPlan | undefined
+    if (plannerEligible) {
+      const allowedTools = registry.names()
+      const rawPlan = await planWithConfiguredLlm(request, { allowedTools, now: now.toISOString(), calendar })
+      const validated = validateToolPlan(rawPlan, { allowedTools, allowedProjectIds })
+      if (!validated.ok) {
+        console.warn('[chat-v2] 플래너 계획 기각 → 레거시 폴백:', validated.code)
+        return jsonError(tr('srv.api.chatV2Stream.switchingDefaultAnswerPath'), 501, 'CHAT_V2_UNSUPPORTED')
+      }
+      plan = validated.plan
     }
-    plan = validated.plan
-  }
 
-  // 합성 프롬프트의 제품 이름 — 확인된 워크스페이스의 설정값(branding.product_name). 프로젝트 요청은 접근 범위가 확인한 그 프로젝트의 워크스페이스,
-  // 프로젝트 없는 요청은 관문이 소속을 확인한 워크스페이스다(요청 본문의 값을 그대로 믿지 않는다). 합성을 쓰지 않으면 읽지 않는다.
-  const brandWorkspaceId = scope.projectId ? (scopeResolution.scope.projectWorkspace[scope.projectId] ?? null) : mod.workspaceId
-  const productName = chatLlmSynthesisEnabled() ? await productNameFor(brandWorkspaceId) : undefined
+    // 합성 프롬프트의 제품 이름 — 확인된 워크스페이스의 설정값(branding.product_name). 프로젝트 요청은 접근 범위가 확인한 그 프로젝트의 워크스페이스,
+    // 프로젝트 없는 요청은 관문이 소속을 확인한 워크스페이스다(요청 본문의 값을 그대로 믿지 않는다). 합성을 쓰지 않으면 읽지 않는다.
+    const brandWorkspaceId = scope.projectId ? (scopeResolution.scope.projectWorkspace[scope.projectId] ?? null) : mod.workspaceId
+    const productName = chatLlmSynthesisEnabled() ? await productNameFor(brandWorkspaceId) : undefined
 
-  const events = orchestrateChatV2(request, {
-    requestId: id,
-    registry,
-    now,
-    route,
-    ...(productName ? { productName } : {}),
-    ...(plan ? { plan } : {}),
-    context: {
-      userId: user.id,
-      capabilities: gated.capabilities,
-      allowedProjectIds,
-      workspaceIds,
-      isSuperuser,
-      pageContext: request.pageContext ?? null,
-      now: now.toISOString(),
-      timezone: calendar.timezone,
-      signal: req.signal,
-    },
-  })
-  return new Response(createChatNdjsonStream(events, { requestId: id, signal: req.signal }), {
-    headers: {
-      'Content-Type': 'application/x-ndjson; charset=utf-8',
-      'Cache-Control': 'no-store, no-transform',
-      'X-Accel-Buffering': 'no',
-      'X-Request-Id': id,
-    },
+    const events = orchestrateChatV2(request, {
+      requestId: id,
+      registry,
+      now,
+      route,
+      ...(productName ? { productName } : {}),
+      ...(plan ? { plan } : {}),
+      context: {
+        userId: user.id,
+        capabilities: gated.capabilities,
+        allowedProjectIds,
+        workspaceIds,
+        isSuperuser,
+        pageContext: request.pageContext ?? null,
+        now: now.toISOString(),
+        timezone: calendar.timezone,
+        signal: req.signal,
+      },
+    })
+    return new Response(createChatNdjsonStream(events, { requestId: id, signal: req.signal }), {
+      headers: {
+        'Content-Type': 'application/x-ndjson; charset=utf-8',
+        'Cache-Control': 'no-store, no-transform',
+        'X-Accel-Buffering': 'no',
+        'X-Request-Id': id,
+      },
+    })
   })
 }

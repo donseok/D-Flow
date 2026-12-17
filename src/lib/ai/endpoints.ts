@@ -2,6 +2,8 @@
 // provider.ts 의 env 폴백과 llm-override.ts 의 "빈 base_url → 기본 엔드포인트" 해석이
 // 같은 값을 써야 하므로(둘이 어긋나면 URL 조합이 갈라진다) 여기 한 곳에 모은다.
 
+export type LlmProvider = 'gemini' | 'openai' | 'anthropic'
+export const DEFAULT_ANTHROPIC_BASE_URL = 'https://api.anthropic.com/v1'
 export const DEFAULT_GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta'
 export const DEFAULT_OPENAI_BASE_URL = 'https://api.openai.com/v1'
 
@@ -12,8 +14,12 @@ export const DEFAULT_OPENAI_BASE_URL = 'https://api.openai.com/v1'
  * `.../v1//chat/completions` 가 되어 404 다. 저장 시점(액션)·연결 테스트·런타임 로더가
  * 모두 이 함수를 거쳐야 "테스트는 성공인데 실사용만 죽는" 괴리가 생기지 않는다.
  */
-export function normalizeBaseUrl(provider: 'gemini' | 'openai', raw: string | null | undefined): string {
+export function normalizeBaseUrl(provider: LlmProvider, raw: string | null | undefined): string {
   const trimmed = (raw ?? '').trim().replace(/\/+$/, '')
+  if (provider === 'anthropic') {
+    if (!trimmed) return DEFAULT_ANTHROPIC_BASE_URL
+    return trimmed.endsWith('/v1') ? trimmed : trimmed + '/v1'
+  }
   if (trimmed) return trimmed
   return provider === 'openai' ? DEFAULT_OPENAI_BASE_URL : DEFAULT_GEMINI_BASE_URL
 }
