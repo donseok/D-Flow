@@ -256,7 +256,7 @@ export function useAiRailButton(): ReactNode | null {
           : 'border-border bg-surface text-fg-secondary hover:border-border-input hover:bg-surface-hover hover:text-fg'
       }`}
     >
-      <RobotMascot className="h-4.5 w-4.5 shrink-0" label={t('chat.open')} />
+      <RobotMascot className="h-5 w-5 shrink-0 ring-1 ring-action/20" label={t('chat.open')} />
       <span>{t('chat.panel.aiBadge')}</span>
     </button>
   )
@@ -1445,8 +1445,8 @@ export function AssistantChat({ model = '' }: { model?: string }) {
 
   const panelHeader = (withCollapse: boolean) => (
     <header className="flex min-h-12 shrink-0 items-center gap-2 border-b border-border bg-surface px-3 py-2 text-fg">
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-(--radius-control) border border-action/15 bg-action-soft">
-        <RobotMascot className="h-5 w-5" label={assistantName} />
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-(--radius-control) border border-action/15 bg-action-soft">
+        <RobotMascot className="h-full w-full rounded-none" label={assistantName} />
       </span>
       <div className="min-w-0 flex-1">
         <div className="text-sm font-bold leading-tight tracking-tight text-fg">{t('chat.panel.title')}</div>
@@ -1907,7 +1907,7 @@ export function AssistantChat({ model = '' }: { model?: string }) {
           className="fixed bottom-16 right-5 z-(--z-rail) flex h-[52px] w-[52px] items-center justify-center rounded-full border border-border bg-surface-raised text-fg transition hover:scale-105 active:scale-95"
           style={{ boxShadow: 'var(--shadow-popover)' }}
         >
-          <RobotMascot className="h-9 w-9" label={assistantName} />
+          <RobotMascot className="h-11 w-11" label={assistantName} />
           {ctx && ctx.weekStartCount > 0 && (
             <span className="absolute right-1 top-1 h-3 w-3 rounded-full border-2 border-surface-raised bg-action" />
           )}
@@ -1922,8 +1922,8 @@ export function AssistantChat({ model = '' }: { model?: string }) {
           className="fixed bottom-16 right-5 z-(--z-rail) flex items-center gap-2 rounded-full py-1.5 pl-1.5 pr-3 border border-border bg-surface-raised text-fg transition hover:bg-surface-hover active:scale-95"
           style={{ boxShadow: 'var(--shadow-popover)' }}
         >
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-subtle ring-1 ring-border">
-            <RobotMascot className="h-6 w-6" label={assistantName} />
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-surface-subtle ring-1 ring-border">
+            <RobotMascot className="h-full w-full" label={assistantName} />
           </span>
           <span className="text-sm font-bold">{assistantName}</span>
           {loading && <span className="h-2 w-2 animate-pulse rounded-full bg-action" />}
