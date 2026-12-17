@@ -33,6 +33,7 @@
   {"id": "share", "target": "ws-minute", "widths": ["320", "390", "1440"], "steps": [{"clickText": "공유"}, {"wait": "[role=\"dialog\"]"}]},
   {"id": "body-edit", "target": "ws-minute", "widths": ["320", "390", "844l", "1440"], "steps": [{"clickText": "본문 수정"}, {"wait": "[role=\"dialog\"]"}]},
   {"id": "block-popover", "target": "ws-minute", "widths": ["320", "390", "1440"], "steps": [{"click": ".minutes-md [data-mblock]"}, {"wait": 500}]},
+  {"id": "mermaid-zoom", "target": "ws-minute", "widths": ["320", "390", "844l", "768", "1440"], "steps": [{"wait": ".minutes-mermaid-canvas svg"}, {"click": ".minutes-mermaid button[aria-label=\"그림 크게 보기\"]"}, {"wait": ".minutes-mermaid-zoom svg"}, {"wait": 300}]},
   {"id": "upload", "target": "ws-minutes", "widths": ["320", "390", "844l", "1440"], "steps": [{"eval": "[...document.querySelectorAll('[data-minutes-toolbar-actions] button')].find((b) => b.innerText.trim() === '등록').click()"}, {"wait": "[role=\"dialog\"]"}]},
   {"id": "archive-chat", "target": "ws-minutes", "widths": ["320", "390", "1440"], "steps": [{"clickText": "회의록 챗봇"}, {"wait": 600}]},
   {"id": "detail", "target": "p-wbs", "widths": ["320", "390", "768", "1024", "1280", "1440", "1920"], "steps": [{"click": "[data-wbs-open-detail]"}, {"wait": "[data-rail=\"inspector\"]"}, {"wait": 500}]},

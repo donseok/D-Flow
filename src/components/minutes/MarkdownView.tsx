@@ -2,8 +2,12 @@
 import { Children, cloneElement, isValidElement, memo, useEffect, useMemo, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { Maximize2 } from 'lucide-react'
 import type { PluggableList } from 'unified'
 import { remarkAnnotateBlocks, type BlockMarks } from '@/lib/minutes/blocks'
+import { t } from '@/lib/i18n/dict'
+import { Modal } from '@/components/ui/Modal'
+import { TOUCH_TARGET } from '@/components/ui/touchTarget'
 
 // mdast code 노드의 hProperties 는 <pre> 가 아니라 자식 <code> 에 떨어진다(remark-rehype 매핑 특성).
 // pre 오버라이드가 이 키들을 pre/MermaidBlock 으로 "호이스팅"할 때 원본 <code> 에도 남아있으면
@@ -18,7 +22,7 @@ let mermaidSeq = 0
 
 type MermaidState =
   | { status: 'loading' }
-  | { status: 'rendered'; svg: string }
+  | { status: 'rendered'; svg: string; id: string }
   | { status: 'error' }
 
 type CodeChildProps = { className?: string; children?: ReactNode } & Record<string, unknown>
@@ -53,8 +57,38 @@ function stripAnchorProps(child: ReactElement<CodeChildProps>): ReactElement<Cod
   return cloneElement(child, clear)
 }
 
+/** mermaid 가 svg style 에 적는 원래 폭(max-width: NNNpx) — 없으면 viewBox 폭. 크게 보기 대화상자가 이 폭으로 그린다 */
+export function mermaidNaturalWidth(svg: string): string | null {
+  const head = svg.slice(0, svg.indexOf('>') + 1)
+  const fromStyle = /max-width:\s*([\d.]+)px/.exec(head)
+  if (fromStyle) return `${fromStyle[1]}px`
+  const fromBox = /viewBox="[\d.-]+\s+[\d.-]+\s+([\d.]+)\s+[\d.]+"/.exec(head)
+  return fromBox ? `${fromBox[1]}px` : null
+}
+
+/** 같은 svg 를 문서에 두 번 넣으면 id(마커·clipPath·스타일 선택자)가 겹친다 — mermaid 는 모든 내부 id 를 렌더 id 로 시작하므로 그 접두를 바꾼다 */
+export function reidMermaidSvg(svg: string, id: string, nextId: string): string {
+  return svg.split(id).join(nextId)
+}
+
+/** 그림 크게 보기 — 폰에서는 그림이 본문 폭으로 줄어 글자가 3~6px 가 됐다(2026-12-17 반응형 점검). 원래 크기로 그리고 상자 안에서 밀어 본다 */
+function MermaidZoom({ svg, id, onClose }: { svg: string; id: string; onClose: () => void }) {
+  const html = useMemo(() => reidMermaidSvg(svg, id, `${id}-zoom`), [svg, id])
+  const width = mermaidNaturalWidth(svg)
+  return (
+    <Modal open onClose={onClose} title={t('min.mermaid.zoomTitle')} size="lg">
+      <div
+        className="minutes-mermaid-zoom overflow-auto"
+        style={width ? ({ '--mermaid-natural-w': width } as CSSProperties) : undefined}
+        dangerouslySetInnerHTML={{ __html: html }}
+      />
+    </Modal>
+  )
+}
+
 function MermaidBlock({ source, anchorProps }: { source: string; anchorProps: Record<string, unknown> }) {
   const [state, setState] = useState<MermaidState>({ status: 'loading' })
+  const [zoomed, setZoomed] = useState(false)
   // 또박또박(원본 앱)과 같은 내장 테마(default)로 그린다 — 제품이 라이트 전용이다.
   // themeVariables 로 앱 팔레트를 덮으면 mindmap 섹션 색이 거기서 파생돼 원본과 달라진다.
 
@@ -73,8 +107,9 @@ function MermaidBlock({ source, anchorProps }: { source: string; anchorProps: Re
           suppressErrorRendering: true,
           theme: 'default',
         })
-        const { svg } = await mermaid.render(`minute-mermaid-${++mermaidSeq}`, source)
-        if (!cancelled) setState({ status: 'rendered', svg })
+        const id = `minute-mermaid-${++mermaidSeq}`
+        const { svg } = await mermaid.render(id, source)
+        if (!cancelled) setState({ status: 'rendered', svg, id })
       } catch {
         if (!cancelled) setState({ status: 'error' })
       }
@@ -85,13 +120,24 @@ function MermaidBlock({ source, anchorProps }: { source: string; anchorProps: Re
 
   // 앵커 속성은 세 렌더 경로 모두에 포워딩 — SSR(loading)·성공·실패 어디서든 앵커 유지(스펙 §2.3)
   if (state.status === 'rendered') {
+    // 단추는 그림 아래 오른쪽 줄에 둔다 — 그림 위에 겹쳐 두면 넓은 그림의 끝 노드를 가렸다. button 이라 회의록 보기의 블록 팝오버(링크·단추 제외)로
+    // 가지 않고, 그림을 누르면 지금처럼 팝오버가 열린다
     return (
-      <div
-        {...anchorProps}
-        className="minutes-mermaid"
-        aria-label="Mermaid diagram"
-        dangerouslySetInnerHTML={{ __html: state.svg }}
-      />
+      <div {...anchorProps} className="minutes-mermaid" aria-label="Mermaid diagram">
+        <div className="minutes-mermaid-canvas" dangerouslySetInnerHTML={{ __html: state.svg }} />
+        <div className="mt-1.5 flex justify-end">
+          <button
+            type="button"
+            onClick={() => setZoomed(true)}
+            aria-label={t('min.mermaid.zoom')}
+            className={`inline-flex h-8 items-center gap-1.5 rounded-(--radius-control) px-2.5 text-xs font-medium text-fg-secondary transition hover:bg-surface-hover hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus ${TOUCH_TARGET}`}
+          >
+            <Maximize2 className="h-3.5 w-3.5" aria-hidden />
+            {t('min.mermaid.zoomShort')}
+          </button>
+        </div>
+        {zoomed && <MermaidZoom svg={state.svg} id={state.id} onClose={() => setZoomed(false)} />}
+      </div>
     )
   }
   if (state.status === 'error') {

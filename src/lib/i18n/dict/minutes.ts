@@ -7,6 +7,9 @@ export const minutesKo = {
   'min.upload': '회의록 업로드',
   // 툴바 버튼 전용 축약 라벨 — 모달 제목은 min.upload 를 유지한다(버튼만 줄이려는 요구).
   'min.upload.short': '등록',
+  'min.mermaid.zoom': '그림 크게 보기',
+  'min.mermaid.zoomTitle': '그림 크게 보기',
+  'min.mermaid.zoomShort': '크게 보기',
   'min.export.all': '전체 내려받기',
   'min.export.progress': '내려받는 중…',
   'min.export.failed': '전체 회의록을 내려받지 못했습니다.',
