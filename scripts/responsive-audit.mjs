@@ -16,7 +16,7 @@
 //     --base <주소>          앱 주소(기본 http://localhost:3101, env AUDIT_BASE_URL). 로컬 주소만 받는다
 //     --out <폴더>           결과 폴더(기본 임시 폴더). results.json · summary.md · shots/*.png
 //     --only <id,id…>        대상 id 에 이 글자가 들어간 것만(예: p-wbs,ws-home)
-//     --widths <w,w…>        폭 id 만(예: 360,390,1440). 기본은 전부
+//     --widths <w,w…>        폭 id 만(예: 360,390,1440). 기본은 전부. 1920s(1920×480, 낮고 넓은 창)는 여기서 고를 때만 잰다
 //     --mode load|resize|both  기본 load
 //     --shots viewport|tall|none  기본 viewport(보이는 화면). tall 은 본문 전체를 한 장 더
 //     --states <파일.json>   눌러서 여는 상태(대화상자 등) 목록 — [{ id, target, steps:[{click|clickText|press|wait|eval}] }]
@@ -97,6 +97,11 @@ export const VIEWPORTS = [
   { id: '1536', w: 1536, h: 864 },
   { id: '1920', w: 1920, h: 1080 },
   { id: '2560', w: 2560, h: 1440 },
+]
+
+/** --widths 로 고를 때만 재는 폭 — 전부 재기에는 넣지 않는다. 1920s: 아주 낮고 넓은 창 — 설정 도움말 칸(껍데기 81rem 부터)이 보이는 폭에서 낮은 창 규칙(높이 30rem 이하)을 본다(2026-12-17) */
+export const EXTRA_VIEWPORTS = [
+  { id: '1920s', w: 1920, h: 480 },
 ]
 
 /** 창 크기 바꾸기 순서 — 넓게 열고, 줄였다가, 다시 늘린다(양방향). 높이는 고정해 폭만의 영향을 본다. */
@@ -567,6 +572,8 @@ async function openPage(cdp, { contextId, gutter }) {
     async setViewport(vp) {
       await cdp.send('Emulation.setDeviceMetricsOverride', { width: vp.w, height: vp.h, deviceScaleFactor: 1, mobile: !!vp.mobile }, sid)
       await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: !!vp.mobile }, sid)
+      // 터치만 켜면 미디어 질의는 여전히 마우스(hover: hover·pointer: fine)라 폰 전용 규칙(잠긴 사유 글·큰 누름 자리 등)을 재지 못했다(2026-12-17)
+      await cdp.send('Emulation.setEmulatedMedia', { features: vp.mobile ? [{ name: 'hover', value: 'none' }, { name: 'pointer', value: 'coarse' }, { name: 'any-hover', value: 'none' }, { name: 'any-pointer', value: 'coarse' }] : [] }, sid)
     },
     /** 네트워크가 quietMs 동안 잠잠(오래 걸리는 요청 20초 넘은 것은 기다리지 않는다) → DOM 이 가만. 다 못 기다렸으면 false */
     async settle(maxMs = 20_000) {
@@ -769,8 +776,8 @@ async function main() {
   mkdirSync(join(outDir, 'shots'), { recursive: true })
   const only = a.only ? a.only.split(',').map((s) => s.trim()).filter(Boolean) : null
   const widthIds = a.widths ? a.widths.split(',').map((s) => s.trim()) : null
-  const viewports = widthIds ? VIEWPORTS.filter((v) => widthIds.includes(v.id)) : VIEWPORTS
-  if (viewports.length === 0) throw new RunError(`--widths 에 맞는 폭이 없다 — 쓸 수 있는 것: ${VIEWPORTS.map((v) => v.id).join(',')}`)
+  const viewports = widthIds ? [...VIEWPORTS, ...EXTRA_VIEWPORTS].filter((v) => widthIds.includes(v.id)) : VIEWPORTS
+  if (viewports.length === 0) throw new RunError(`--widths 에 맞는 폭이 없다 — 쓸 수 있는 것: ${[...VIEWPORTS, ...EXTRA_VIEWPORTS].map((v) => v.id).join(',')}`)
   let targets = TARGETS.slice()
   if (a.targets) for (const t of JSON.parse(readFileSync(a.targets, 'utf8'))) { const i = targets.findIndex((x) => x.id === t.id); if (i >= 0) targets[i] = t; else targets.push(t) }
   const states = a.states ? JSON.parse(readFileSync(a.states, 'utf8')) : []
