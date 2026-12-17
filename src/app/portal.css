@@ -97,7 +97,9 @@
 .portal-desk aside > div + div { border-top: 1px solid var(--color-border); margin-top: 16px; padding-top: 12px; }
 .portal-agenda li + li { border-top: 1px solid var(--color-border); }
 .portal-agenda a { display: flex; gap: 14px; align-items: flex-start; padding-block: 10px; min-height: 44px; }
-.portal-agenda time { font-size: 18px; font-weight: 650; color: var(--color-action); line-height: 23px; }
+/* 시각은 줄지 않는다 — 긴 회의 제목이 시각을 눌러 "09:" / "00" 두 줄로 갈랐다(2026-12-17 점검, 홈이 두 열인 1024~1180). 제목 칸이 남은 폭을 받고 그 안에서 꺾인다 */
+.portal-agenda time { flex-shrink: 0; white-space: nowrap; font-size: 18px; font-weight: 650; color: var(--color-action); line-height: 23px; }
+.portal-agenda a > span { min-width: 0; }
 .portal-agenda small { display: block; font-size: 13px; color: var(--color-fg-secondary); margin-top: 2px; }
 .portal-work-list { container: work / inline-size; }
 /* 프로젝트 현황 줄도 제 폭을 안다 — 홈 구성에서 '반 폭'으로 줄인 미리보기는 홈 전체가 넓어도 칸이 400px 안팎이라, 홈 폭(portal)으로만
