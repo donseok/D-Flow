@@ -6,7 +6,7 @@ import { Eye, EyeOff, KeyRound, Pencil, PlugZap, Plus, Server, Trash2 } from 'lu
 import { Modal } from '@/components/ui/Modal'
 import { useLocale } from '@/components/providers/LocaleProvider'
 import type { DictKey } from '@/lib/i18n/dict'
-import { DEFAULT_GEMINI_MODEL } from '@/lib/ai/models'
+import { DEFAULT_GEMINI_MODEL, GEMINI_MODEL_OPTIONS, isGeminiModelOption } from '@/lib/ai/models'
 import {
   createLlmProfile, deleteLlmProfile, listLlmProfiles, testLlmConnection, updateLlmProfile,
   type LlmProfileInput, type LlmProfileMasked,
@@ -46,6 +46,9 @@ export function presetLabel(id: string, t: (k: DictKey) => string): string {
 }
 
 type View = 'list' | 'form' | 'delete'
+
+/** 모델 선택 목록의 '직접 입력' 값 — 모델 ID 와 겹치지 않는 표식. */
+const CUSTOM_MODEL = '__custom__'
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
@@ -87,6 +90,8 @@ export function LlmProfilesModal({
   const [name, setName] = useState('')
   const [baseUrl, setBaseUrl] = useState('')
   const [model, setModel] = useState('')
+  /** Gemini 모델을 목록 대신 직접 입력 중인지. 다른 제공자는 언제나 직접 입력이다. */
+  const [modelCustom, setModelCustom] = useState(false)
   const [apiKey, setApiKey] = useState('')
   const [showKey, setShowKey] = useState(false)
   const [chatEnabled, setChatEnabled] = useState(false)
@@ -100,6 +105,7 @@ export function LlmProfilesModal({
     setName(p?.name ?? '')
     setBaseUrl(p?.base_url ?? '')
     setModel(p?.model ?? DEFAULT_GEMINI_MODEL)
+    setModelCustom(p != null && !isGeminiModelOption(p.model))
     setApiKey('') // 기존 키는 되채우지 않는다(마스킹만 안내) — 빈값 = 유지
     setShowKey(false)
     setChatEnabled(p?.chat_enabled === true)
@@ -134,6 +140,7 @@ export function LlmProfilesModal({
     // 새 프로필의 자동 기본값만 제공자에 맞춘다. 사용자가 입력한 모델과 기존 프로필은 유지한다.
     if (!editing && (!model || model === DEFAULT_GEMINI_MODEL)) {
       setModel(p.provider === 'gemini' ? DEFAULT_GEMINI_MODEL : '')
+      setModelCustom(false)
     }
     setTestResult(null)
   }
@@ -333,7 +340,37 @@ export function LlmProfilesModal({
 
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label={t('llm.profile.model')}>
-              <input className="app-input font-mono" value={model} onChange={(e) => setModel(e.target.value)} placeholder={DEFAULT_GEMINI_MODEL} />
+              {provider === 'gemini' ? (
+                <div className="space-y-2">
+                  <select
+                    className="app-input"
+                    value={modelCustom || !isGeminiModelOption(model) ? CUSTOM_MODEL : model}
+                    onChange={(e) => {
+                      const v = e.target.value
+                      setTestResult(null)
+                      if (v === CUSTOM_MODEL) { setModelCustom(true); return }
+                      setModelCustom(false)
+                      setModel(v)
+                    }}
+                  >
+                    {GEMINI_MODEL_OPTIONS.map((id) => (
+                      <option key={id} value={id}>{t(`llm.profile.modelOption.${id}`)}</option>
+                    ))}
+                    <option value={CUSTOM_MODEL}>{t('llm.profile.modelCustom')}</option>
+                  </select>
+                  {(modelCustom || !isGeminiModelOption(model)) && (
+                    <input
+                      className="app-input font-mono"
+                      value={model}
+                      onChange={(e) => setModel(e.target.value)}
+                      placeholder={t('llm.profile.modelCustomPlaceholder')}
+                      aria-label={t('llm.profile.modelCustom')}
+                    />
+                  )}
+                </div>
+              ) : (
+                <input className="app-input font-mono" value={model} onChange={(e) => setModel(e.target.value)} />
+              )}
             </Field>
             <Field label={t('llm.profile.baseUrl')} hint={t('llm.profile.baseUrlHint')}>
               <input className="app-input font-mono" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="http://localhost:11434/v1" />

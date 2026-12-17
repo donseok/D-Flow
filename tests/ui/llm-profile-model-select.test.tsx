@@ -1,0 +1,79 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, expect, it, vi } from 'vitest'
+import { LlmProfilesModal } from '@/components/admin/LlmProfilesModal'
+import type { LlmProfileMasked } from '@/app/actions/llmConfig'
+import { LocaleProvider } from '@/components/providers/LocaleProvider'
+
+;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
+const actions = vi.hoisted(() => ({
+  createLlmProfile: vi.fn(),
+  updateLlmProfile: vi.fn(),
+  deleteLlmProfile: vi.fn(),
+  listLlmProfiles: vi.fn(),
+  testLlmConnection: vi.fn(),
+}))
+vi.mock('@/app/actions/llmConfig', () => actions)
+
+let cleanup: (() => void) | null = null
+afterEach(() => { cleanup?.(); cleanup = null; vi.clearAllMocks() })
+
+async function mount(profiles: LlmProfileMasked[] = []) {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  cleanup = () => { act(() => root.unmount()); host.remove() }
+  await act(async () => root.render(
+    <LocaleProvider>
+      <LlmProfilesModal open onClose={() => {}} profiles={profiles} onProfilesChange={() => {}} startInCreate />
+    </LocaleProvider>,
+  ))
+}
+
+const modelSelect = () => {
+  const s = [...document.querySelectorAll('select')].find((el) => el.querySelector('option[value="gemini-3.8-flash"]'))
+  if (!s) throw new Error('모델 선택 목록이 없다')
+  return s
+}
+async function setValue(el: HTMLSelectElement | HTMLInputElement, value: string) {
+  await act(async () => {
+    const proto = Object.getPrototypeOf(el)
+    Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, value)
+    el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }))
+  })
+}
+const nameInput = () => document.querySelector<HTMLInputElement>('input[placeholder="예) 사내 Gemini"]')!
+const customInput = () => document.querySelector<HTMLInputElement>('input[placeholder="모델 ID (예: gemini-3.8-flash)"]')
+const submit = async () => {
+  const btn = [...document.querySelectorAll('button')].find((b) => b.textContent === '프로필 만들기')!
+  await act(async () => { btn.click() })
+}
+
+it('Gemini 새 프로필은 모델 목록에서 3.8 Flash 가 기본으로 골라져 있고 고른 모델로 저장한다', async () => {
+  actions.createLlmProfile.mockResolvedValue({ ok: true })
+  actions.listLlmProfiles.mockResolvedValue({ profiles: [] })
+  await mount()
+
+  expect(modelSelect().value).toBe('gemini-3.8-flash')
+  expect(customInput()).toBeNull()
+
+  await setValue(nameInput(), '무료 Gemini')
+  await setValue(modelSelect(), 'gemini-3.5-flash-lite')
+  await submit()
+  expect(actions.createLlmProfile).toHaveBeenCalledWith(expect.objectContaining({ provider: 'gemini', model: 'gemini-3.5-flash-lite' }))
+})
+
+it('직접 입력을 고르면 모델 ID 입력 칸이 열리고 그 값으로 저장한다', async () => {
+  actions.createLlmProfile.mockResolvedValue({ ok: true })
+  actions.listLlmProfiles.mockResolvedValue({ profiles: [] })
+  await mount()
+
+  await setValue(nameInput(), '실험')
+  await setValue(modelSelect(), '__custom__')
+  expect(customInput()).not.toBeNull()
+  await setValue(customInput()!, 'gemini-9-test')
+  expect(modelSelect().value).toBe('__custom__')
+  await submit()
+  expect(actions.createLlmProfile).toHaveBeenCalledWith(expect.objectContaining({ model: 'gemini-9-test' }))
+})
