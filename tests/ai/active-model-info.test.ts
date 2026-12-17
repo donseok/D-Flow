@@ -59,8 +59,8 @@ describe('activeModelInfo — 지금 실제로 쓰이는 모델', () => {
     const info = await activeModelInfo()
     expect(info.source).toBe('env')
     expect(info.provider).toBe('gemini')
-    // 기본값을 올릴 때 이 단언이 같이 깨지는 것이 정상이다(조용한 변경 방지).
-    expect(info.llm).toBe('gemini-4-hydrogen')
+    // 기본값을 바꿀 때 이 단언이 같이 깨지는 것이 정상이다(조용한 변경 방지).
+    expect(info.llm).toBe('gemini-3.8-flash')
     expect(info.embedding).toBe('gemini-embedding-001')
     expect(info.embeddingDim).toBe(768)
   })
@@ -76,7 +76,7 @@ describe('activeModelInfo — 지금 실제로 쓰이는 모델', () => {
     vi.stubEnv('GEMINI_FALLBACK_MODELS', undefined)
     await setState({ mode: 'env', active_profile_id: null })
     const info = await activeModelInfo()
-    expect(info.llmFallbacks).toEqual(['gemini-3.8-flash', 'gemini-3.5-flash-lite'])
+    expect(info.llmFallbacks).toEqual(['gemini-3.5-flash-lite'])
     expect(info.llmFallbacks).not.toContain(info.llm) // 주 모델은 체인에서 뺀다
   })
 
@@ -104,7 +104,7 @@ describe('activeModelInfo — 지금 실제로 쓰이는 모델', () => {
     await setState({ mode: 'none', active_profile_id: null })
     const info = await activeModelInfo()
     expect(info.source).toBe('none')
-    expect(info.llm).toBe('gemini-4-hydrogen') // 껐을 뿐 설정은 그대로 — 되돌릴 때 뭐가 켜지는지 보여야 한다
+    expect(info.llm).toBe('gemini-3.8-flash') // 껐을 뿐 설정은 그대로 — 되돌릴 때 뭐가 켜지는지 보여야 한다
   })
 
   it('⚠️ API 키·토큰을 절대 싣지 않는다', async () => {

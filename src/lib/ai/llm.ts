@@ -54,10 +54,10 @@ export async function generateAnswer(
 
 /**
  * 429(무료 쿼터)·5xx 로 주 모델이 답을 못 줄 때 순서대로 시도할 폴백 모델.
- * 무료 티어 쿼터는 모델별로 별도 버킷이라, 주 모델(gemini-4-hydrogen)이 분당 한도에
+ * 무료 티어 쿼터는 모델별로 별도 버킷이라, 주 모델이 분당 한도에
  * 걸려도 아래 모델들은 여유가 있다(두 모델 모두 thinkingLevel 포함 안정판).
- * - gemini-3.8-flash: 직전 주력 안정판(3.x 세대). 4 Hydrogen 과 근접한 품질의 1순위 폴백.
- * - gemini-3.5-flash-lite: 3.x 세대(thinkingLevel 분기). 최저 단가·최저 지연이라 2순위 폴백.
+ * - gemini-3.8-flash: 주력 안정판(3.x 세대). 다른 주 모델 선택 시 1순위 폴백.
+ * - gemini-3.5-flash-lite: 3.x 세대(thinkingLevel 분기). 최저 단가·최저 지연이라 후순위 폴백.
  * GEMINI_FALLBACK_MODELS(콤마 구분)로 오버라이드, 빈 문자열이면 폴백 없음.
  */
 const DEFAULT_GEMINI_FALLBACKS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite']
