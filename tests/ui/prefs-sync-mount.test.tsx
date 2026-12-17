@@ -38,9 +38,23 @@ describe('PrefsSync 마운트 — 옛 테마 선호는 읽지도 쓰지도 않�
     expect(sentKeys()).not.toContain('theme')
   })
   it('사이드바 접힘은 로컬에서 고른 값만 백필한다(남은 동기화 키)', async () => {
-    localStorage.setItem('dflow-sidebar', '1')
+    localStorage.setItem('dflow-sidebar-chosen', '1')
     await mount({})
     expect(mocks.queueUiPref).toHaveBeenCalledWith({ sidebarCollapsed: true })
+  })
+  // 2026-12-17: 서버 값을 화면에 적용할 때도 'dflow-sidebar'(지금 상태 — 레일 폭 계산용)에 적었다. 그래서 버그로 서버에 저장된 "펼침"을
+  // 운영에서 지워도 그 브라우저가 '0' 을 다시 백필했다. 백필은 사용자가 직접 고른 값('dflow-sidebar-chosen')만 한다
+  it('서버 값을 적용한 흔적(dflow-sidebar)만 있으면 백필하지 않고, 서버에도 값이 없으면 그 흔적을 지운다', async () => {
+    localStorage.setItem('dflow-sidebar', '0')
+    await mount({})
+    expect(sentKeys()).not.toContain('sidebarCollapsed')
+    expect(localStorage.getItem('dflow-sidebar')).toBeNull()
+  })
+  it('서버 값을 적용하면 지금 상태만 적고 "고른 값"으로 적지 않는다', async () => {
+    await mount({ sidebarCollapsed: false } as UiPrefs)
+    expect(localStorage.getItem('dflow-sidebar')).toBe('0')
+    expect(localStorage.getItem('dflow-sidebar-chosen')).toBeNull()
+    expect(sentKeys()).not.toContain('sidebarCollapsed')
   })
   it('고른 적이 없으면 백필하지 않는다 — 1280 아래로 줄이면 접히는 자동 상태가 남는다', async () => {
     await mount({})

@@ -4,7 +4,11 @@ import { useEffect, useState } from 'react'
 import { queueUiPref } from '@/lib/prefs/debouncedSave'
 
 export type SidebarCollapsed = boolean | null
+/** 지금 상태(서버 값을 적용한 것도 적는다) — 레일 폭 계산(RightRail)이 읽는다 */
 export const SIDEBAR_STORAGE_KEY = 'dflow-sidebar'
+/** 사용자가 이 브라우저에서 직접 고른 값 — PrefsSync 가 서버에 값이 없을 때 백필하는 것은 이것뿐이다. 지금 상태를 백필하면 서버 값을 적용한
+ *  흔적이 다시 서버로 가서, 버그로 저장된 "펼침"을 운영에서 지워도 되살아났다(2026-12-17) */
+export const SIDEBAR_CHOSEN_KEY = 'dflow-sidebar-chosen'
 
 /** 헤더 등 외부에서 사이드바 접기/펼치기를 일괄 제어할 때 dispatch하는 CustomEvent 이름. */
 export const SIDEBAR_TOGGLE_EVENT = 'dflow-sidebar-toggle'
@@ -23,5 +27,8 @@ export function useSidebarCollapsed(initial: SidebarCollapsed): [SidebarCollapse
     window.addEventListener(SIDEBAR_TOGGLE_EVENT, on)
     return () => window.removeEventListener(SIDEBAR_TOGGLE_EVENT, on)
   }, [])
-  return [v, (next: boolean) => { dispatchSidebarToggle(next); queueUiPref({ sidebarCollapsed: next }) }]
+  return [v, (next: boolean) => {
+    try { localStorage.setItem(SIDEBAR_CHOSEN_KEY, next ? '1' : '0') } catch {}
+    dispatchSidebarToggle(next); queueUiPref({ sidebarCollapsed: next })
+  }]
 }

@@ -3,13 +3,15 @@ import { useEffect, useRef } from 'react'
 import type { UiPrefs } from '@/lib/domain/types'
 import { computePrefsSync, type LocalPrefs } from '@/lib/prefs/sync'
 import { queueUiPref } from '@/lib/prefs/debouncedSave'
-import { dispatchSidebarToggle, SIDEBAR_STORAGE_KEY } from '@/components/app/sidebarState'
+import { dispatchSidebarToggle, SIDEBAR_CHOSEN_KEY, SIDEBAR_STORAGE_KEY } from '@/components/app/sidebarState'
 
-/** 현재 로컬 상태를 LocalPrefs 로 읽는다 — 사이드바 접힘을 고른 적이 없으면 null(화면 폭이 정한다. false 로 읽어 백필하면 명시 펼침이 된다) */
-function readLocal(): LocalPrefs {
+/** 로컬 값을 LocalPrefs 로 읽는다 — 고른 적이 없으면 null(화면 폭이 정한다. false 로 읽어 백필하면 명시 펼침이 된다).
+ *  적용 판단은 지금 상태(SIDEBAR_STORAGE_KEY)와, 백필은 이 브라우저에서 직접 고른 값(SIDEBAR_CHOSEN_KEY)과만 견준다 — 지금 상태는 서버 값을
+ *  적용한 흔적일 수 있어서, 그것을 백필하면 버그로 저장된 "펼침"을 운영에서 지워도 되살아났다(2026-12-17) */
+function readLocal(key: string): LocalPrefs {
   let sidebarCollapsed: boolean | null = null
   try {
-    const v = localStorage.getItem(SIDEBAR_STORAGE_KEY)
+    const v = localStorage.getItem(key)
     sidebarCollapsed = v === '1' ? true : v === '0' ? false : null
   } catch {}
   return { sidebarCollapsed }
@@ -28,10 +30,15 @@ export function PrefsSync({ server }: { server: UiPrefs }) {
   useEffect(() => {
     if (done.current) return
     done.current = true
-    const local = readLocal()
-    const { apply, backfill } = computePrefsSync(server, local)
+    const { apply } = computePrefsSync(server, readLocal(SIDEBAR_STORAGE_KEY))
+    const local = readLocal(SIDEBAR_CHOSEN_KEY)
+    const { backfill } = computePrefsSync(server, local)
     // 적용: 각 설정의 기존 변경 경로 재사용(같은 값이면 computePrefsSync 가 이미 걸러냄).
     if (typeof apply.sidebarCollapsed === 'boolean') dispatchSidebarToggle(apply.sidebarCollapsed)   // 서버 값은 늘 명시 값(true·false)이다
+    // 서버에도 이 브라우저에도 고른 값이 없으면 화면 폭이 정한다 — 남은 지금 상태(예전에 적용한 서버 값)를 지워 레일 폭 계산이 같은 규칙을 따르게 한다
+    if ((server.sidebarCollapsed === undefined || server.sidebarCollapsed === null) && local.sidebarCollapsed === null) {
+      try { localStorage.removeItem(SIDEBAR_STORAGE_KEY) } catch {}
+    }
     // 백필: 서버에 없던 키를 현재 로컬값으로 1회 저장(debounce 병합).
     if (Object.keys(backfill).length) queueUiPref(backfill)
     // 마운트 1회만. 로컬 상태는 readLocal 이 저장소에서 직접 읽음.
