@@ -8,7 +8,7 @@
 //     결정적 id 로 upsert 한다. 그래서 다시 돌려도 같은 행을 덮을 뿐이다(멱등). 설정 표와 흐름 열(stage 등)은 건드리지 않는다.
 // 사용: npm run db:start 뒤, 로컬 계정이 있을 때
 //   AUDIT_EMAIL=<로컬 계정 — 만든 사람·프로젝트 관리자로 기록> node scripts/seed-layout-stress.mjs [--workspace default]
-// 끝에 만든 것의 id 와 개수를 JSON 한 줄로 낸다.
+// 끝에 만든 것의 id 와 개수를 JSON 한 줄로 낸다. shareToken·inviteToken 은 점검 도구의 AUDIT_SHARE_TOKEN·AUDIT_INVITE_TOKEN 으로 넘긴다.
 import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createClient } from '@supabase/supabase-js'
@@ -274,9 +274,22 @@ async function main() {
       id: did(`minute:${pid}:${i}`), workspace_id: ws.id, project_id: pid, team_code: '', minute_date: plusDays('2026-12-17', -i * 3),
       title: i === 0 ? 'SAP S/4HANA 생산오더 다운로드 배치 장애 원인 분석 및 재발 방지 대책 수립 회의(고객사 생산기술팀·연계팀·PMO 합동)' : `${MEETING_TITLES[i % MEETING_TITLES.length]} — ${i + 1}차`,
       body_md: body, created_by: actor.user_id, created_by_name: actor.display_name,   // body_preview 는 생성 열
+      // 첫 회의록만 공유를 켠다 — 점검 도구의 share-minute 대상(/share/minutes/{shareToken}). 결정적 토큰이라 로컬 전용이다.
+      // 한 번에 upsert 하는 행은 열이 같아야 한다(빠진 열은 null 로 간다 — share_enabled 는 not null)
+      share_token: i === 0 ? did(`share:${pid}`) : null, share_enabled: i === 0,
     }
   })
   counts.minutes = await upsert('minutes', minutes)
+
+  // 초대 — 점검 도구의 invite 대상(/invite/{inviteToken}). 행에는 토큰의 sha256 만 둔다(앱과 같다). 다시 돌리면 만료를 30일 뒤로 밀고
+  // 수락·회수 표시를 지워 늘 "유효한 초대" 화면이 나오게 한다. 긴 직함·여러 팀은 카드의 줄바꿈을 보려는 것이다
+  const inviteToken = did(`invite-token:${pid}`)
+  counts.invites = await upsert('project_invites', [{
+    id: did(`invite:${pid}`), project_id: pid, workspace_id: ws.id, email: 'layout-stress-invitee@example.com', created_by: actor.user_id,
+    expires_at: new Date(Date.now() + 30 * 86400_000).toISOString(), revoked_at: null, redeemed_by: null, redeemed_at: null,
+    access_role: 'member', role_label: '외부 협력사 파견 인력 — 인터페이스(EAI/ESB) 연계 개발 및 통합테스트 지원', team_ids: teams.slice(0, 3).map((t) => t.id),
+    token_hash: createHash('sha256').update(inviteToken, 'utf8').digest('hex'),
+  }])
 
   // 주간보고 — 영역 7개, 최근 세 주(프로젝트 주 시작이 일요일 — 제품 기본값)
   const areaNames = ['생산계획(APS) 연계', '품질검사(IQC·PQC·OQC) 전산화 및 검사 기준정보 이관', '설비 가동정보 실시간 수집', '기준정보 표준화', '인프라·클라우드 전환', '통합테스트·데이터 이관 리허설', 'PMO·고객 대응']
@@ -311,7 +324,7 @@ async function main() {
   counts.wiki = await upsert('wiki_topics', topics)
 
   const minuteId = minutes[0].id
-  console.log(JSON.stringify({ workspace: wsSlug, projectId: pid, projectName: PROJECT_NAME, minuteId, wikiTopicId: topics[0].id, counts }))
+  console.log(JSON.stringify({ workspace: wsSlug, projectId: pid, projectName: PROJECT_NAME, minuteId, wikiTopicId: topics[0].id, shareToken: minutes[0].share_token, inviteToken, counts }))
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop())) {
