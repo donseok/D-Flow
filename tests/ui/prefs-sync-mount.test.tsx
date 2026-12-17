@@ -50,6 +50,12 @@ describe('PrefsSync 마운트 — 옛 테마 선호는 읽지도 쓰지도 않�
     expect(sentKeys()).not.toContain('sidebarCollapsed')
     expect(localStorage.getItem('dflow-sidebar')).toBeNull()
   })
+  it('서버 값이 이 브라우저의 고른 값과 다르면 고른 값을 지운다 — 다른 기기에서 바꾼 뒤 서버 값이 지워져도 옛 선택을 백필하지 않게(서버가 이긴다)', async () => {
+    localStorage.setItem('dflow-sidebar-chosen', '1'); localStorage.setItem('dflow-sidebar', '1')
+    await mount({ sidebarCollapsed: false } as UiPrefs)
+    expect(localStorage.getItem('dflow-sidebar-chosen')).toBeNull()
+    expect(localStorage.getItem('dflow-sidebar')).toBe('0')
+  })
   it('서버 값을 적용하면 지금 상태만 적고 "고른 값"으로 적지 않는다', async () => {
     await mount({ sidebarCollapsed: false } as UiPrefs)
     expect(localStorage.getItem('dflow-sidebar')).toBe('0')

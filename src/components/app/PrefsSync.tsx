@@ -35,6 +35,10 @@ export function PrefsSync({ server }: { server: UiPrefs }) {
     const { backfill } = computePrefsSync(server, local)
     // 적용: 각 설정의 기존 변경 경로 재사용(같은 값이면 computePrefsSync 가 이미 걸러냄).
     if (typeof apply.sidebarCollapsed === 'boolean') dispatchSidebarToggle(apply.sidebarCollapsed)   // 서버 값은 늘 명시 값(true·false)이다
+    // 서버 값이 이 브라우저의 고른 값과 다르면(다른 기기에서 바꿨다) 고른 값을 지운다 — 남겨 두면 서버 값이 지워진 뒤 옛 선택을 백필한다(서버가 이긴다)
+    if (typeof server.sidebarCollapsed === 'boolean' && local.sidebarCollapsed !== null && local.sidebarCollapsed !== server.sidebarCollapsed) {
+      try { localStorage.removeItem(SIDEBAR_CHOSEN_KEY) } catch {}
+    }
     // 서버에도 이 브라우저에도 고른 값이 없으면 화면 폭이 정한다 — 남은 지금 상태(예전에 적용한 서버 값)를 지워 레일 폭 계산이 같은 규칙을 따르게 한다
     if ((server.sidebarCollapsed === undefined || server.sidebarCollapsed === null) && local.sidebarCollapsed === null) {
       try { localStorage.removeItem(SIDEBAR_STORAGE_KEY) } catch {}
