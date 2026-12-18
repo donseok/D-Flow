@@ -51,7 +51,7 @@ const submit = async () => {
 }
 
 it('Gemini 새 프로필은 모델 목록에서 3.8 Flash 가 기본으로 골라져 있고 고른 모델로 저장한다', async () => {
-  actions.createLlmProfile.mockResolvedValue({ ok: true })
+  actions.createLlmProfile.mockResolvedValue({ profile: { id: 1 } })
   actions.listLlmProfiles.mockResolvedValue({ profiles: [] })
   await mount()
 
@@ -65,7 +65,7 @@ it('Gemini 새 프로필은 모델 목록에서 3.8 Flash 가 기본으로 골�
 })
 
 it('직접 입력을 고르면 모델 ID 입력 칸이 열리고 그 값으로 저장한다', async () => {
-  actions.createLlmProfile.mockResolvedValue({ ok: true })
+  actions.createLlmProfile.mockResolvedValue({ profile: { id: 1 } })
   actions.listLlmProfiles.mockResolvedValue({ profiles: [] })
   await mount()
 
@@ -76,4 +76,34 @@ it('직접 입력을 고르면 모델 ID 입력 칸이 열리고 그 값으로 �
   expect(modelSelect().value).toBe('__custom__')
   await submit()
   expect(actions.createLlmProfile).toHaveBeenCalledWith(expect.objectContaining({ model: 'gemini-9-test' }))
+})
+
+it('Claude 전환 시 다른 키를 비우고 공식 모델 ID로 새 프로필을 만든다', async () => {
+  actions.createLlmProfile.mockResolvedValue({ profile: { id: 2 } })
+  await mount()
+  const key = () => document.querySelector<HTMLInputElement>('input[type=password]')!
+  const preset = (label: string) => [...document.querySelectorAll('button')].find(b => b.textContent?.includes(label))!
+  await setValue(nameInput(), 'Claude')
+  await setValue(key(), 'previous')
+  await act(async () => preset('Anthropic Claude').click())
+  expect(key().value).toBe('')
+  await setValue(key(), 'new-key')
+  await submit()
+  expect(actions.createLlmProfile).toHaveBeenCalledWith(expect.objectContaining({
+    provider: 'anthropic', preset_id: 'anthropic', model: 'claude-opus-5-5', auth_token: 'new-key',
+  }))
+  expect(actions.updateLlmProfile).not.toHaveBeenCalled()
+})
+
+it('기존 Gemini 편집에서는 Claude 프리셋으로 덮어쓸 수 없다', async () => {
+  await mount([{
+    id: 7, name: 'Gemini', provider: 'gemini', preset_id: 'gemini', model: 'gemini-3.8-flash',
+    base_url: null, has_token: true, auth_token_masked: 'masked', max_input_tokens: null, max_output_tokens: null,
+  }])
+  const button = (label: string) => [...document.querySelectorAll('button')].find(b => b.textContent?.includes(label))!
+  await act(async () => button('목록으로').click())
+  await act(async () => button('편집').click())
+  expect(button('Anthropic Claude').disabled).toBe(true)
+  expect(modelSelect().value).toBe('gemini-3.8-flash')
+  expect(document.querySelector<HTMLInputElement>('input[type=password]')!.value).toBe('')
 })

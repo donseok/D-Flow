@@ -65,8 +65,13 @@ export function LlmConfigManager({ initial, active }: { initial: LlmConfigInitia
    * 선택 중이던 프로필이 삭제됐는데 그대로 두면 저장이 '유효하지 않은 프로필입니다'로 반려되므로,
    * 서버의 on delete set null 과 같은 방향(env)으로 화면 선택을 되돌린다.
    */
-  function handleProfilesChange(next: LlmProfileMasked[]) {
+  function handleProfilesChange(next: LlmProfileMasked[], createdId?: number) {
     setProfiles(next)
+    if (createdId != null && modalCreate) {
+      setActiveId(createdId)
+      setError(null)
+      toast({ title: t('llm.profile.createdSelect'), variant: 'info' })
+    }
     setTestResult(null)
     if (activeId !== null && !next.some((p) => p.id === activeId)) {
       setActiveId(null)

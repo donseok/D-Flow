@@ -1,3 +1,4 @@
+import { claudeModelId } from './claudeModels'
 import type { LlmProvider } from '@/lib/ai/endpoints'
 import 'server-only'
 
@@ -94,7 +95,7 @@ function resolveProfile(row: {
 
   const maxOutput = Number(row.max_output_tokens)
   return {
-    provider, apiKey, baseUrl, model: String(row.model ?? ''),
+    provider, apiKey, baseUrl, model: provider === 'anthropic' ? claudeModelId(row.model ?? '') : String(row.model ?? ''),
     ...(Number.isFinite(maxOutput) && maxOutput > 0 ? { maxOutputTokens: maxOutput } : {}),
   }
 }

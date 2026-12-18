@@ -324,6 +324,8 @@ export const adminUiKo = {
   'llm.preset.keyNotNeeded': '키 불필요',
   'llm.preset.custom': '직접 입력 (OpenAI 호환)',
   'llm.preset.keyOptional': '키 선택',
+  'llm.profile.lockedPreset': '기존 프로필의 프리셋은 고정됩니다. 다른 서비스를 사용하려면 목록에서 새 프로필을 만드세요.',
+  'llm.profile.createdSelect': '새 프로필을 선택했습니다. 활성 LLM에 적용하려면 저장하세요.',
   'llm.profile.err.name': '프로필 이름을 입력하세요',
   'llm.profile.err.model': '모델을 입력하세요',
   'llm.profile.deleteTitle': '프로필 삭제',
