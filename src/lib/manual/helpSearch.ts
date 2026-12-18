@@ -26,8 +26,10 @@ export interface HelpCandidate { doc: HelpDoc; score: number; bestRef?: string; 
 /** 칸별 가중치 시작값(스펙 §5.6 규칙 3) — §6 검색 시험으로 맞춘다 */
 export const HELP_WEIGHTS = { name: 5, keywords: 4, terms: 3, desc: 2, heading: 1.5, body: 0.5 } as const
 
-/** 이보다 낮은 원점수(감쇠 뒤 합)는 버린다 */
+/** 이보다 낮은 원점수(감쇠 전 합)는 버린다 — 감쇠는 순위에만 쓴다(dmes HelpFinder.MIN_SCORE) */
 export const HELP_SCORE_MIN = 0.3
+/** 화면 문서에 절을 붙이려면 그 절 제목의 낱말 일치 합이 이 이상이어야 한다(dmes HelpFinder.MIN_HIT) */
+export const HELP_SECTION_MIN = 0.25
 export const HELP_LIMIT_DEFAULT = 5
 
 /** 질문에 흔한 말 — 어느 문서에나 걸리거나 아무 문서에도 안 걸려 순위만 흐린다(dmes HelpTerms 를 옮겨 D-Flow 에 맞춤) */
@@ -124,21 +126,22 @@ export function findHelp(docs: readonly HelpDoc[], query: string, limit: number 
 
   const out: HelpCandidate[] = []
   docs.forEach((doc, di) => {
+    // 흔한 낱말 하나만 맞아도 원점수가 문턱을 넘으면 남긴다 — 감쇠는 순위에만
+    if (raw[di].reduce((s, v) => s + v, 0) < HELP_SCORE_MIN) return
     const score = raw[di].reduce((s, v, ti) => s + v * damp[ti], 0)
-    if (score < HELP_SCORE_MIN) return
     out.push({ doc, score, ...bestSection(doc, terms, prepared[di].heading) })
   })
   return out.sort((a, b) => b.score - a.score).slice(0, limit)
 }
 
-/** 절 문서는 자기 자신, 화면 문서는 낱말 일치 합이 가장 큰 절 제목(같으면 앞의 것). 맞은 절이 없으면 doc.ref */
+/** 절 문서는 자기 자신, 화면 문서는 낱말 일치 합이 가장 큰 절 제목(HELP_SECTION_MIN 이상, 같으면 앞의 것). 맞은 절이 없으면 doc.ref */
 function bestSection(doc: HelpDoc, terms: string[], headings: Prepared[] | undefined): { bestRef?: string; bestHeading?: string } {
   if (doc.kind === 'section') return { bestRef: doc.ref, bestHeading: doc.title }
   let bestI = -1
   let bestSum = 0
   headings?.forEach((p, i) => {
     const sum = terms.reduce((s, t) => s + matchPrepared(t, p), 0)
-    if (sum > bestSum) { bestSum = sum; bestI = i }
+    if (sum >= HELP_SECTION_MIN && sum > bestSum) { bestSum = sum; bestI = i }
   })
   if (bestI < 0) return doc.ref ? { bestRef: doc.ref } : {}
   const ref = doc.headingRefs?.[bestI] ?? doc.ref

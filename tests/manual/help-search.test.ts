@@ -101,6 +101,18 @@ describe('findHelp', () => {
     expect(findHelp([weak], '바꾸려면')).toEqual([])
   })
 
+  it('문턱은 감쇠 전 원점수에 건다 — 흔한 낱말 하나만 맞아도 남고, 순위만 감쇠한다', () => {
+    // 700개 모두 절 제목에 '회의록' — 원점수 1.5, 감쇠 뒤 1.5/(1+ln700) ≈ 0.2 < 0.3
+    const many: HelpDoc[] = Array.from({ length: 700 }, (_, i) => section('m', `n${i}`, `회의록 ${i}`, '본문'))
+    const r = findHelp(many, '회의록')
+    expect(r).toHaveLength(5)
+    expect(r[0].score).toBeCloseTo(HELP_WEIGHTS.heading / (1 + Math.log(700)))
+    expect(r[0].score).toBeLessThan(0.3)
+    // 본문만 맞는 두 문서 — 원점수 0.5, 감쇠 뒤 0.5/(1+ln2) ≈ 0.295
+    const bodyOnly = [section('b', '1', '첫째', '회의록을 올립니다'), section('b', '2', '둘째', '회의록을 고칩니다')]
+    expect(findHelp(bodyOnly, '회의록')).toHaveLength(2)
+  })
+
   it('bestRef: 화면 문서는 가장 잘 맞은 절 ref·제목을 붙인다', () => {
     const wbs: HelpDoc = {
       kind: 'screen', key: 'p.wbs', title: '작업 계획', screenId: 'p.wbs',
@@ -115,5 +127,22 @@ describe('findHelp', () => {
     const r2 = findHelp([wbs], '간트')
     expect(r2[0].bestRef).toBeUndefined()
     expect(r2[0].bestHeading).toBeUndefined()
+  })
+
+  it('bestRef: 절 제목 일치 합이 0.25 미만이면 붙이지 않는다', () => {
+    const wbs: HelpDoc = {
+      kind: 'screen', key: 'p.wbs', title: '작업 계획', screenId: 'p.wbs',
+      fields: { keywords: ['간트'], heading: ['이름 바꾸기', '일정 바꾸기'] },
+      headingRefs: ['wbs#rename', 'wbs#reschedule'],
+    }
+    // '바꾸려면' 은 두 제목 모두와 앞 두 글자만 맞는다(1/6 < 0.25)
+    const weak = findHelp([wbs], '간트 바꾸려면')
+    expect(weak[0].doc.key).toBe('p.wbs')
+    expect(weak[0].bestRef).toBeUndefined()
+    expect(weak[0].bestHeading).toBeUndefined()
+    // '일정을' 은 '일정 바꾸기' 와 0.25 — 문턱과 같으면 붙인다
+    const ok = findHelp([wbs], '간트 일정을')
+    expect(ok[0].bestRef).toBe('wbs#reschedule')
+    expect(ok[0].bestHeading).toBe('일정 바꾸기')
   })
 })
