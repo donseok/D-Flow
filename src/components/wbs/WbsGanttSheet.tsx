@@ -42,6 +42,7 @@ import { useWbsFontScale } from './useWbsFontScale'
 import { ReportModal } from '@/components/report/ReportModal'
 import { usePagePresence } from '@/components/app/usePagePresence'
 import { PresenceStrip } from '@/components/app/PresenceStrip'
+import { TaskFinder, useTaskFinder } from '@/components/wbs/TaskFinder'
 import { useLocale } from '@/components/providers/LocaleProvider'
 import { useTeamCodes, useTeamLabel, useTeamSlot } from '@/components/app/TeamsProvider'
 import { useBotPageContext } from '@/components/chat/BotPageContextProvider'
@@ -707,20 +708,27 @@ export function WbsGanttSheet({
     return m
   }, [items])
 
+  const allFlatItems = useMemo(() => flatten(items, new Set()), [items])
+  const searchable = useMemo(() => hideDone
+    ? allFlatItems.filter(n => !hideDoneResult.hiddenIds.has(n.id) || hideExempt.has(n.id))
+    : allFlatItems, [allFlatItems, hideDone, hideDoneResult, hideExempt])
+  const finder = useTaskFinder(searchable, outlineNumbers)
+
   // 표시용 접힘 = 저장된 접힘 − focus 임시 펼침
   const effCollapsed = useMemo(() => {
-    if (forcedOpen.size === 0) return collapsed
+    if (!forcedOpen.size && !finder.open.size) return collapsed
     const n = new Set(collapsed)
     forcedOpen.forEach(id => n.delete(id))
+    finder.open.forEach(id => n.delete(id))
     return n
-  }, [collapsed, forcedOpen])
+  }, [collapsed, forcedOpen, finder.open])
 
   const flatRows = useMemo(() => {
     const rows = flatten(items, effCollapsed)
     if (!hideDone) return rows
     return rows.filter(n => !hideDoneResult.hiddenIds.has(n.id) || hideExempt.has(n.id))
   }, [items, effCollapsed, hideDone, hideDoneResult, hideExempt])
-  const allFlatItems = useMemo(() => flatten(items, new Set()), [items])
+
   useScreenOps(wbsScreenAdapter({
     view: timelineFocus ? 'timeline' : 'sheet',
     hideDone,
@@ -1670,6 +1678,7 @@ export function WbsGanttSheet({
               : 'flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:flex-1'
           }
         >
+        <TaskFinder finder={finder} scope={rootRef} />
         {/* 레벨 펼침 버튼 그룹은 작업명 헤더 셀 안으로 옮겼다(2026-09-15, §항목2) —
             표 폭이 아니라 표 자체(작업명 열) 안에 있는 게 발견 가능성이 높다는 판단.
             data-level-btn·role="group"·expandToLevel 배선은 그대로(headCell 의 name 분기). */}
@@ -2051,7 +2060,7 @@ export function WbsGanttSheet({
             const hasChildren = n.children.length > 0
             const canToggle = hasChildren
             const isCollapsed = effCollapsed.has(n.id)
-            const isFlash = flashId === n.id
+            const isFlash = flashId === n.id || finder.id === n.id
             const schedule = dependencySchedule.byId.get(n.id)
             const shown = schedules.get(n.id) ?? OWN_SCHEDULE(n)
             const outOfRange = outOfRangeIds.has(n.id)
@@ -2116,6 +2125,7 @@ export function WbsGanttSheet({
                 aria-expanded={hasChildren ? !isCollapsed : undefined}
                 aria-selected={canSelectRows ? bulkSelection.has(n.id) : undefined}
                 data-row-id={n.id}
+                data-task-match={finder.id === n.id || undefined}
                 data-flash={isFlash ? 'true' : undefined}
                 data-lens-active={progressLensActive ? 'true' : undefined}
                 tabIndex={isFlash ? -1 : undefined}

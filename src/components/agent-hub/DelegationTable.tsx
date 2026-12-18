@@ -38,6 +38,7 @@ import { presenceStyle } from '@/lib/domain/sheetPresence'
 import { editSessionStore } from '@/lib/sync/editSession'
 import { usePendingDelegations } from './usePendingDelegations'
 import type { DictKey } from '@/lib/i18n/dict'
+import { TaskFinder, useTaskFinder } from '@/components/wbs/TaskFinder'
 import { useLocale } from '@/components/providers/LocaleProvider'
 import { fill } from '@/components/agents/labelKeys'
 import { NEEDS_DELEGATION_TONE, NO_ORDER, REASON_TONE, STAGE_CODES, STATE_TONE } from './labels'
@@ -360,7 +361,7 @@ export function DelegationTable({
 
   // 표시 행: mine 이면 내 담당 리프 + 내가 서브트리 관리자인 리프(트랙 B), 「승인 대기만」이면 WAIT 리프,
   // 그리고 그 조상만. 접힌 부모의 자손은 숨긴다. hiddenHere 는 이 보기에서 완료 숨김이 감춘 줄 수(접힘과 무관 — 작업 계획과 같다).
-  const { visible, hiddenHere } = useMemo(() => {
+  const { candidates, hiddenHere } = useMemo(() => {
     let keep: Set<string> | null = null
     if (filter === 'mine' || onlyWait) {
       keep = new Set()
@@ -377,13 +378,22 @@ export function DelegationTable({
     for (const r of rows) {
       if (keep && !keep.has(r.itemId)) continue
       if (done?.hiddenIds.has(r.itemId)) { gone++; continue }
-      let hidden = false
-      let p = r.parentId
-      while (p) { if (folded.has(p)) { hidden = true; break } p = byId.get(p)?.parentId ?? null }
-      if (!hidden) out.push(r)
+      out.push(r)
     }
-    return { visible: out, hiddenHere: gone }
-  }, [rows, filter, onlyWait, folded, byId, done])
+    return { candidates: out, hiddenHere: gone }
+  }, [rows, filter, onlyWait, byId, done])
+  const searchable = useMemo(() => candidates.map(r => ({
+    id: r.itemId, name: r.name, parentId: r.parentId,
+  })), [candidates])
+  const finder = useTaskFinder(searchable, numbers)
+  const visible = useMemo(() => candidates.filter(r => {
+    let p = r.parentId
+    while (p) {
+      if (folded.has(p) && !finder.open.has(p)) return false
+      p = byId.get(p)?.parentId ?? null
+    }
+    return true
+  }), [candidates, folded, finder.open, byId])
 
   const waitCount = useMemo(() => rows.filter(r => r.order?.state === 'WAIT').length, [rows])
 
@@ -709,6 +719,7 @@ export function DelegationTable({
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex items-center gap-0.5 rounded-(--radius-control) bg-surface-subtle p-0.5" role="group" aria-label={t('agents.scope.aria')}>{seg('mine', t('agentHub.filter.mine'))}{seg('all', t('agents.scope.all'))}</div>
           {tool(onlyWait, `${t('agentHub.onlyWait')}${waitCount ? ` ${waitCount}` : ''}`, t('agentHub.onlyWaitTitle'), () => setOnlyWait(v => !v), { 'data-hub-only-wait': '' })}
+          <TaskFinder finder={finder} scope={boxRef} />
           <IconTool data-hub-outline-toggle on={outline} aria-pressed={outline} label={null} icon={<Hash className="h-3.5 w-3.5" />}
             title={t('wbs.outlineToggleTitle')} onClick={toggleOutline} />
           <IconTool data-hub-columns-toggle on={colsHidden} aria-expanded={!colsHidden} icon={<Icon name={colsHidden ? 'eye' : 'eyeOff'} className="h-3.5 w-3.5" />}
@@ -790,9 +801,9 @@ export function DelegationTable({
               const nameWeight = r.depth === 0 ? 'font-semibold text-fg' : r.depth === 1 ? 'font-medium text-fg' : 'text-fg'
               const rowStyle = { '--l1-color': bandColor } as React.CSSProperties
               return [
-                <tr key={r.itemId} data-hub-row={r.itemId} style={rowStyle} data-lens-active={lens.activeId === r.itemId ? 'true' : undefined}
+                <tr key={r.itemId} data-hub-row={r.itemId} data-task-match={finder.id === r.itemId || undefined} style={rowStyle} data-lens-active={lens.activeId === r.itemId ? 'true' : undefined}
                   {...lens.rowProps(r.itemId)}
-                  className={cls(s.row, depthCls, !hasExtra && isL1End && s.l1End, !hasExtra && isL2End && s.l2End, lens.activeId === r.itemId && s.lens, done?.dimIds.has(r.itemId) && 'opacity-50')}>
+                  className={cls(s.row, depthCls, !hasExtra && isL1End && s.l1End, !hasExtra && isL2End && s.l2End, (lens.activeId === r.itemId || finder.id === r.itemId) && s.lens, done?.dimIds.has(r.itemId) && 'opacity-50')}>
                   <td className={colCls('check')}>
                     <span aria-hidden data-l1-band={bandIdx % L1_BAND.length} className="pointer-events-none absolute inset-y-0 left-0 w-2.5" style={{ backgroundColor: bandColor }} />
                     {r.order?.state === 'WAIT' && <span aria-hidden className="pointer-events-none absolute inset-y-0 left-2.5 w-1 bg-action" />}
@@ -820,9 +831,9 @@ export function DelegationTable({
                     ))}
                     <span data-hub-name style={{ paddingLeft: `${r.depth * 16}px` }} className="flex min-w-0 items-center">
                       {!r.isLeaf ? (
-                        <button type="button" data-hub-fold aria-expanded={!folded.has(r.itemId)} aria-label={fill(t('agentHub.fold.aria'), { code: r.code })}
+                        <button type="button" data-hub-fold aria-expanded={!(folded.has(r.itemId) && !finder.open.has(r.itemId))} aria-label={fill(t('agentHub.fold.aria'), { code: r.code })}
                           onClick={() => setFolded(s2 => setWith(s2, r.itemId, !s2.has(r.itemId)))} className="mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-fg-muted hover:bg-border hover:text-fg">
-                          <ChevronRight size={14} strokeWidth={2} className={`transition-transform duration-150 ${folded.has(r.itemId) ? '' : 'rotate-90'}`} />
+                          <ChevronRight size={14} strokeWidth={2} className={`transition-transform duration-150 ${(folded.has(r.itemId) && !finder.open.has(r.itemId)) ? '' : 'rotate-90'}`} />
                         </button>
                       ) : (
                         <span aria-hidden data-toggle-spacer className="mr-1 w-6 shrink-0" />
