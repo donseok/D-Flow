@@ -28,6 +28,9 @@ describe('parseInline — 도움말 링크', () => {
     for (const s of [
       '[x](https://x)', '[x](//x)', '[x](javascript:alert(1))', '[x](/helpdesk)', '[x](/p/1/wbs)',
       '[x](/help\\..\\evil)', '[x](JAVASCRIPT:/help/a)', '[x]( /help/a)',
+      // 다른 내부 화면으로 빠지는 꼴·근거 가드(guardHelpCitations)가 보지 않는 꼴 — 읽지 않은 절이 링크로 살아나지 않게
+      '[x](/help/../p/1/settings)', '[x](/help/./wbs)', '[x](/help/%2e%2e/p/1)', '[x](/help/%2E%2E%2Fp)',
+      '[x](/help/wbs/#x)', '[x](/help/a/b#c)', '[x](/help/wbs?x#y)', '[x](/help#x)',
     ]) {
       const runs = parseInline(s)
       expect(runs.every(r => r.kind === 'text'), s).toBe(true)

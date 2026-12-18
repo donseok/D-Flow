@@ -15,8 +15,9 @@ export type ChatBlock =
 export function parseInline(text: string): ChatInline[] {
   const out: ChatInline[] = []
   // 굵게 | 인라인 코드 | 도움말 링크 `[글](/help)`·`[글](/help/<장>)`·`[글](/help/<장>#<절>)`(지시문이 다는 근거 — 스펙 2026-12-18 §5.5).
+  // 장 이름에는 `/`·`?`·`#`·`\\`·앞 `.`·인코딩된 `.`/`/`/`\\` 를 받지 않는다 — 다른 내부 화면으로 빠지거나 근거 가드(citations.ts)가 보지 않는 꼴이 링크가 되지 않게.
   // 그 밖의 `[x](y)`(외부·`//`·`javascript:`·다른 경로)는 글자 그대로 둔다. 경로에는 공백·괄호·역슬래시를 받지 않는다
-  const re = /\*\*([^*\n]+)\*\*|`([^`\n]+)`|\[([^[\]\n]+)\]\((\/help(?:[/#][^()\s\\]*)?)\)/g
+  const re = /\*\*([^*\n]+)\*\*|`([^`\n]+)`|\[([^[\]\n]+)\]\((\/help(?:\/(?!\.)(?![^()\s\\#/?]*%(?:2[eEfF]|5[cC]))[^()\s\\#/?]+(?:#[^()\s\\]+)?)?)\)/g
   let at = 0
   for (let m = re.exec(text); m; m = re.exec(text)) {
     if (m.index > at) out.push({ kind: 'text', text: text.slice(at, m.index) })

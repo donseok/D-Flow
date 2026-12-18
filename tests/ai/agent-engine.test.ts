@@ -494,7 +494,9 @@ describe('AI 도우미 순수 엔진 & 샌드박스', () => {
       expect(AGENT_SYSTEM_PROMPT).toContain(s)
     }
     // [화면 목록]에 없는 화면은 지금 열 수 없다 — 그쪽으로 보내지 말고 관리자에게 요청하게 한다
-    expect(AGENT_SYSTEM_PROMPT).toMatch(/\[화면 목록\]에 없는 화면은 지금 열 수 없다[^\n]*관리자에게/)
+    expect(AGENT_SYSTEM_PROMPT).toMatch(/\[화면 목록\]에 없는 메뉴 화면\(ws\.\*·p\.\* 코드\)은 지금 열 수 없다[^\n]*관리자에게/)
+    // 내 계정 같은 공통 화면(menu list 의 global.*)은 [화면 목록]에 없어도 열 수 있다 — 비밀번호 질문을 관리자에게 돌리지 않게
+    expect(AGENT_SYSTEM_PROMPT).toMatch(/내 계정 같은 공통 화면은[^\n]*열 수 있다/)
     // menu find 는 이름만이 아니라 화면의 찾는 말과 정확히 같은 것도 찾는다
     expect(AGENT_SYSTEM_PROMPT).toMatch(/- menu find <말>: [^\n]*찾는 말/)
     // 날짜·사용자·워크스페이스처럼 바뀌는 값이 없다(프리픽스 캐시)
