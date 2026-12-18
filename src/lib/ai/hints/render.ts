@@ -4,6 +4,8 @@ import type { DictKey } from '@/lib/i18n/dict'
 import type { ScreenHint } from '@/lib/manual/hints'
 import type { NavItemId } from '@/lib/nav/ids'
 import { NAV_DEFAULT_LABEL_KEY, type NavGroup } from '@/lib/nav/registry'
+import { activeNavItem, parseScopePath, projectSegmentModule } from '@/lib/nav/active'
+import { MODULES } from '@/lib/modules/registry'
 
 /** 셸 그룹의 실제 라벨, 없으면 기본 라벨 */
 export type LabelOf = (id: NavItemId) => string
@@ -87,4 +89,44 @@ export function renderScreenCard(hint: ScreenHint, labelOf: LabelOf, visible?: R
 /** 질문 메시지의 화면 부분 — 힌트를 앞에 둔다(24,000자 자르기가 화면 JSON 끝을 자르도록) */
 export function composeScreenPayload(parts: { index?: string | null; card?: string | null; screenJson: string }): string {
   return [parts.index, parts.card, parts.screenJson].filter((x): x is string => !!x).join('\n\n')
+}
+
+/** 화면 이동 뒤 새 화면의 내비 id — 셸 항목으로 먼저 찾고, 셸이 아직 새 범위로 바뀌지 않았으면(워크스페이스 → 프로젝트 열기)
+ *  프로젝트 경로 첫 조각의 소유 모듈 항목으로 본다 */
+export function screenIdForHref(href: string, groups: readonly NavGroup[]): NavItemId | null {
+  const hit = activeNavItem(href, groups)
+  if (hit) return hit
+  const p = parseScopePath(href)
+  const owner = p?.scope === 'project' && p.rest[0] ? projectSegmentModule(p.rest[0]) : null
+  return (owner && MODULES.find((m) => m.id === owner)?.nav?.project?.id) || null
+}
+
+export interface ScreenPayloadInput {
+  hints: readonly ScreenHint[]
+  groups: readonly NavGroup[]
+  labelOf: LabelOf
+  /** 지금(또는 새로 연) 화면의 내비 id */
+  screenId: NavItemId | null
+  screenJson: string
+}
+
+function cardFor(o: ScreenPayloadInput, visible: ReadonlySet<string>): string | null {
+  if (!o.screenId || !visible.has(o.screenId)) return null
+  const hint = o.hints.find((h) => h.id === o.screenId)
+  return hint ? renderScreenCard(hint, o.labelOf, visible) : null
+}
+
+/** 질문 메시지의 화면 부분(§5.3) — [화면 목록] + 현재 화면 [지금 화면 안내] + 화면 JSON. 보이는 화면 = openableScreenIds 하나 */
+export function questionScreenPayload(o: ScreenPayloadInput): string {
+  const visible = openableScreenIds(o.groups, o.hints)
+  return composeScreenPayload({
+    index: renderScreenIndex(o.hints, visible, o.labelOf),
+    card: cardFor(o, visible),
+    screenJson: o.screenJson,
+  })
+}
+
+/** 화면 이동 결과의 화면 부분 — 목록은 질문에만 있으므로 새 화면 카드 + JSON 만 */
+export function openedScreenPayload(o: ScreenPayloadInput): string {
+  return composeScreenPayload({ card: cardFor(o, openableScreenIds(o.groups, o.hints)), screenJson: o.screenJson })
 }

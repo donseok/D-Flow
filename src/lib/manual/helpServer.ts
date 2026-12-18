@@ -11,7 +11,7 @@ import type { ModuleId } from '@/lib/modules/defaults'
 import { t } from '@/lib/i18n/dict'
 import { HELP_TOPICS, type HelpTopic } from '@/lib/settings/helpTopics'
 import { canSee, manualChapters } from './chapters'
-import { findHelp, HELP_FIND_NONE, HELP_LIMIT_DEFAULT, type HelpCandidate, type HelpDoc } from './helpSearch'
+import { findHelp, HELP_FIND_MAX, HELP_FIND_NONE, HELP_LIMIT_DEFAULT, type HelpCandidate, type HelpDoc } from './helpSearch'
 import { SCREEN_HINT_SOURCES, type ScreenHint, type ScreenHintSource } from './hints'
 import { headingSlug, sectionPlainLines, type ManualAudience, type ManualChapter, type ManualSection } from './parse'
 import { normalizeQuery } from './search'
@@ -25,9 +25,8 @@ export interface HelpSources {
   topics?: Readonly<Record<string, HelpTopic>>
 }
 
-export const HELP_FIND_MAX = 1200
 export const HELP_READ_MAX = 2000
-export { HELP_FIND_NONE }
+export { HELP_FIND_MAX, HELP_FIND_NONE }
 export const HELP_READ_NONE = '볼 수 있는 매뉴얼에 그 절이 없습니다.'
 
 const SEP = '\t'

@@ -246,4 +246,70 @@ describe('통합 AI 도우미 UI(dmes-standard 동등 기능)', () => {
     expect(container.textContent).not.toContain('이슈 요약입니다.')
     expect(container.textContent).not.toContain('결제 결정사항 찾아줘')
   })
+
+  it('context 의 화면 힌트를 질문에 [화면 목록]·[지금 화면 안내]로 싣고, 찾는 말 지름길과 도움말 실패를 처리한다', async () => {
+    const hints = [
+      { id: 'p.issues', chapter: 'issues', desc: '이슈를 등록하고 처리합니다', keywords: ['문제'], notFor: [], next: [], tasks: [], sections: [], terms: {} },
+      { id: 'p.wbs', chapter: 'wbs', desc: '작업을 표·간트로 봅니다', keywords: ['간트'], notFor: [], next: [], tasks: [], sections: [], terms: {} },
+    ]
+    let stepNo = 0
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('probe=1')) return Response.json({ ok: true })
+      if (url.startsWith('/api/chat/context') && url.includes('help=')) return new Response('boom', { status: 500 })
+      if (url.startsWith('/api/chat/context')) {
+        return Response.json({
+          currentProject: null, totalProjects: 1, weekStartCount: 0,
+          models: [{ id: 1, name: 'Claude', model: 'claude-sonnet' }],
+          agent: { enabled: true, thinkingSelectable: true, imageInput: true, feedbackRate: 0 },
+          hints,
+        })
+      }
+      if (url === '/api/chat/agent/step') {
+        stepNo += 1
+        if (stepNo === 1) {
+          return Response.json({
+            text: '', finish: 'tool', thinking: false, modelLabel: 'claude-sonnet', remainingToday: 9,
+            toolCalls: [{ id: 'h1', name: 'menu_cli', input: { command: 'help read issues#이슈-등록하기' } }],
+          })
+        }
+        return Response.json({ text: '매뉴얼을 읽지 못했습니다.', toolCalls: [], finish: 'stop', thinking: false, modelLabel: 'claude-sonnet', remainingToday: 8 })
+      }
+      throw new Error(`unexpected fetch: ${url}`)
+    })
+
+    await act(async () => {
+      root.render(
+        <ShellScopeProvider>
+          <ShellScope workspace={{ id: 'ws-1', slug: 'acme', name: 'Acme' }} projectId={PROJECT_ID} groups={GROUPS}
+            projects={[{ id: PROJECT_ID, name: 'D-Flow' }]} persist={false} />
+          <BotPageContextProvider>
+            <AssistantChat model="1" />
+          </BotPageContextProvider>
+        </ShellScopeProvider>,
+      )
+    })
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="AI 어시스턴트 열기"]')!.click())
+
+    // 찾는 말 지름길 — AI 호출 없이 작업 계획으로
+    await act(async () => { setTextarea(container.querySelector('textarea')!, '간트 열어줘') })
+    await act(async () => { container.querySelector<HTMLButtonElement>('[data-testid="chat-send"]')!.click() })
+    expect(pushMock).toHaveBeenCalledWith(`/p/${PROJECT_ID}/wbs`)
+    expect(fetchMock.mock.calls.some(c => c[0] === '/api/chat/agent/step')).toBe(false)
+
+    await act(async () => { setTextarea(container.querySelector('textarea')!, '이슈 등록은 어떻게 해?') })
+    await act(async () => { container.querySelector<HTMLButtonElement>('[data-testid="chat-send"]')!.click() })
+    const steps = fetchMock.mock.calls.filter(c => c[0] === '/api/chat/agent/step')
+    expect(steps).toHaveLength(2)
+    const asked = JSON.parse(steps[0][1].body).messages.at(-1).text as string
+    const [question, screen] = asked.split('\n\n[화면 설명]\n')
+    expect(question).toBe('이슈 등록은 어떻게 해?')
+    expect(screen.startsWith('[화면 목록]')).toBe(true)
+    expect(screen).toContain('p.wbs 작업 계획 — 작업을 표·간트로 봅니다 (찾는 말: 간트)')
+    expect(screen).toContain('[지금 화면 안내]\n# 이슈 (p.issues)')
+
+    // 도움말 서버 실패는 도구 오류로 — 성공처럼 보이는 글이 아니다
+    const toolMsg = JSON.parse(steps[1][1].body).messages.at(-1)
+    expect(toolMsg.toolResults[0]).toMatchObject({ content: '매뉴얼을 불러오는 중 오류가 발생했습니다.', error: true })
+  })
 })

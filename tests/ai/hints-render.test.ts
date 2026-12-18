@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   composeScreenPayload, HINT_CARD_MARK, HINT_CARD_MAX, HINT_INDEX_MARK, labelOfGroups, openableScreenIds,
-  renderScreenCard, renderScreenIndex, type LabelOf,
+  openedScreenPayload, questionScreenPayload, renderScreenCard, renderScreenIndex, screenIdForHref, type LabelOf,
 } from '@/lib/ai/hints/render'
 import type { ScreenHint } from '@/lib/manual/hints'
 import type { NavGroup } from '@/lib/nav/registry'
@@ -145,5 +145,48 @@ describe('labelOfGroups·openableScreenIds', () => {
   it('열 수 있는 화면 = 셸 항목 + projectOnly 힌트', () => {
     const ids = openableScreenIds(groups, [hint({ id: 'p.wiki', projectOnly: true }), hint({ id: 'p.weekly' })])
     expect([...ids].sort()).toEqual(['p.issues', 'p.wbs', 'p.wiki'])
+  })
+})
+
+describe('questionScreenPayload·openedScreenPayload·screenIdForHref', () => {
+  const groups: NavGroup[] = [{
+    group: 'p.plan',
+    items: [
+      { id: 'p.wbs', href: '/p/1/wbs', label: '작업 계획', icon: 'x' },
+      { id: 'p.issues', href: '/p/1/issues', label: '이슈', icon: 'x' },
+    ],
+  }]
+  const hints = [WBS, hint({ id: 'p.issues', desc: '이슈 목록' }), hint({ id: 'p.wiki', desc: '위키 문서' })]
+
+  it('질문: [화면 목록] → 현재 화면 [지금 화면 안내] → JSON. 셸에 없는 화면은 목록·카드 이웃에서 빠진다', () => {
+    const out = questionScreenPayload({ hints, groups, labelOf: plainLabel, screenId: 'p.wbs', screenJson: '{"t":1}' })
+    const [index, card, json] = out.split('\n\n')
+    expect(index.split('\n')[0]).toBe(HINT_INDEX_MARK)
+    expect(index).toContain('p.wbs 작업 계획')
+    expect(index).not.toContain('p.wiki')
+    expect(card.split('\n').slice(0, 2)).toEqual([HINT_CARD_MARK, '# 작업 계획 (p.wbs)'])
+    expect(card).not.toContain('위키(p.wiki)')
+    expect(json).toBe('{"t":1}')
+  })
+
+  it('질문: 현재 화면 힌트가 없으면 카드 없이 목록과 JSON 만', () => {
+    const out = questionScreenPayload({ hints, groups, labelOf: plainLabel, screenId: null, screenJson: '{}' })
+    expect(out.startsWith(HINT_INDEX_MARK)).toBe(true)
+    expect(out).not.toContain(HINT_CARD_MARK)
+    expect(out.endsWith('\n\n{}')).toBe(true)
+  })
+
+  it('화면 이동 결과: 목록 없이 새 화면 카드 + JSON, 힌트가 없으면 JSON 그대로', () => {
+    const out = openedScreenPayload({ hints, groups, labelOf: plainLabel, screenId: 'p.issues', screenJson: '{}' })
+    expect(out).toBe(`${HINT_CARD_MARK}\n# 이슈 (p.issues)\n하는 일: 이슈 목록\n\n{}`)
+    expect(openedScreenPayload({ hints, groups, labelOf: plainLabel, screenId: 'p.wiki', screenJson: '{}' })).toBe('{}')
+    expect(openedScreenPayload({ hints: [], groups, labelOf: plainLabel, screenId: 'p.wbs', screenJson: '{}' })).toBe('{}')
+  })
+
+  it('화면 id: 셸 항목으로 먼저, 셸이 아직 바뀌지 않았으면 프로젝트 경로 조각의 모듈로', () => {
+    expect(screenIdForHref('/p/1/issues', groups)).toBe('p.issues')
+    expect(screenIdForHref('/p/2/wbs', [])).toBe('p.wbs')
+    expect(screenIdForHref('/p/2/issues', [])).toBe('p.issues')
+    expect(screenIdForHref('/account', [])).toBeNull()
   })
 })

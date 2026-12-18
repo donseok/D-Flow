@@ -4,6 +4,7 @@
  * 브라우저에서 실행해 최대 MAX_STEPS 번 반복한다.
  */
 import { splitFollowups } from '@/lib/ai/chat/followups'
+import { guardHelpCitations } from '@/lib/ai/hints/citations'
 import { defaultUiAnswer, parseA2uiSpec, summarizeA2uiSpec, type A2uiSpec } from './a2ui'
 import {
   BODY_MAX_BYTES,
@@ -198,7 +199,10 @@ export async function runAgentTurn(question: string, deps: AgentTurnDeps): Promi
     ...(deps.images?.length ? { imageCount: deps.images.length } : {}),
   }
   let modelLabel: string | undefined
-  const end = (kind: AgentTurnOutcome['kind'], text: string): AgentTurnOutcome => {
+  /** 이 턴에 help read 로 실제 읽은 절(`slug#id`) — 답의 도움말 링크는 이것만 남긴다(§5.5 근거) */
+  const helpRefs = new Set<string>()
+  const end = (kind: AgentTurnOutcome['kind'], raw: string): AgentTurnOutcome => {
+    const text = kind === 'answer' ? guardHelpCitations(raw, helpRefs) : raw
     record.answer = kind === 'answer' ? text : kind === 'aborted' ? '(사용자가 멈췄습니다)' : '(답하지 못했습니다)'
     return { kind, text, record, ...(modelLabel ? { modelLabel } : {}) }
   }
@@ -272,6 +276,7 @@ export async function runAgentTurn(question: string, deps: AgentTurnDeps): Promi
           ? (uiOnly?.out ?? { content: 'show_ui 는 다른 도구와 함께 부르지 않습니다. 결과를 먼저 읽은 뒤 단독으로 부르세요.', error: true })
           : await runSingleTool(call, deps)
       for (const d of out.done?.split(' · ') ?? []) if (d.trim()) done.add(d.trim())
+      for (const ref of out.helpRefs ?? []) helpRefs.add(ref)
       outs.push({ call, out })
     }
 

@@ -31,6 +31,8 @@ export const HELP_SCORE_MIN = 0.3
 /** 화면 문서에 절을 붙이려면 그 절 제목의 낱말 일치 합이 이 이상이어야 한다(dmes HelpFinder.MIN_HIT) */
 export const HELP_SECTION_MIN = 0.25
 export const HELP_LIMIT_DEFAULT = 5
+/** help find 글의 상한 — 서버가 줄 단위로 지키고, 브라우저(menu_cli)가 화면 이름을 셸 라벨로 바꾼 뒤 다시 지킨다 */
+export const HELP_FIND_MAX = 1200
 /** help find 가 아무것도 못 찾았을 때의 답 — 서버(helpServer)와 브라우저(menu_cli 의 화면 거르기)가 같은 글을 쓴다 */
 export const HELP_FIND_NONE = '볼 수 있는 매뉴얼에서 찾지 못했습니다. 다른 말로 한 번 더 찾아 보세요.'
 

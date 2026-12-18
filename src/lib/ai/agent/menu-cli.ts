@@ -5,7 +5,7 @@
 import type { NavGroup } from '@/lib/nav/registry'
 import { NAV_ITEM_IDS } from '@/lib/nav/ids'
 import type { DictKey } from '@/lib/i18n/dict'
-import { HELP_FIND_NONE } from '@/lib/manual/helpSearch'
+import { HELP_FIND_MAX, HELP_FIND_NONE } from '@/lib/manual/helpSearch'
 import type { ScreenHint } from '@/lib/manual/hints'
 import { openableScreenIds, renderScreenCard, type LabelOf } from '@/lib/ai/hints/render'
 import type { ToolOutcome } from './types'
@@ -238,6 +238,8 @@ export async function runMenuCli(rawCommand: string, deps: MenuCliDeps): Promise
         if (fields.length > 1) fields[1] = deps.labelOf(fields[0] as ScreenHint['id'])
         return [fields.join('\t')]
       })
+      // 라벨이 길어져 상한을 넘으면 끝 줄부터 통째로 뺀다 — 줄을 반으로 자르면 help read ref 가 깨진다
+      while (kept.length && kept.join('\n').length > HELP_FIND_MAX) kept.pop()
       return { content: kept.length ? kept.join('\n') : HELP_FIND_NONE, error: false }
     } catch {
       return { content: '매뉴얼을 불러오는 중 오류가 발생했습니다.', error: true }
