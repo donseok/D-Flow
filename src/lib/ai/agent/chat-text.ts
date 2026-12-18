@@ -1,9 +1,9 @@
-/** 채팅 답 글 파서 — 굵게·인라인 코드·목록·표·코드 블록만 안전하게 파싱한다(HTML 미해석). */
+/** 채팅 답 글 파서 — 굵게·인라인 코드·도움말 링크·목록·표·코드 블록만 안전하게 파싱한다(HTML 미해석). */
 
-export interface ChatInline {
-  kind: 'text' | 'bold' | 'code'
-  text: string
-}
+export type ChatInline =
+  | { kind: 'text' | 'bold' | 'code'; text: string }
+  /** 내부 도움말 링크 `[글](/help…)` 뿐 — href 는 늘 `/help` 로 시작한다(parseInline 의 정규식이 보장) */
+  | { kind: 'link'; text: string; href: string }
 
 export type ChatBlock =
   | { kind: 'p'; lines: ChatInline[][] }
@@ -14,11 +14,17 @@ export type ChatBlock =
 
 export function parseInline(text: string): ChatInline[] {
   const out: ChatInline[] = []
-  const re = /\*\*([^*\n]+)\*\*|`([^`\n]+)`/g
+  // 굵게 | 인라인 코드 | 도움말 링크 `[글](/help)`·`[글](/help/<장>)`·`[글](/help/<장>#<절>)`(지시문이 다는 근거 — 스펙 2026-12-18 §5.5).
+  // 그 밖의 `[x](y)`(외부·`//`·`javascript:`·다른 경로)는 글자 그대로 둔다. 경로에는 공백·괄호·역슬래시를 받지 않는다
+  const re = /\*\*([^*\n]+)\*\*|`([^`\n]+)`|\[([^[\]\n]+)\]\((\/help(?:[/#][^()\s\\]*)?)\)/g
   let at = 0
   for (let m = re.exec(text); m; m = re.exec(text)) {
     if (m.index > at) out.push({ kind: 'text', text: text.slice(at, m.index) })
-    out.push(m[1] !== undefined ? { kind: 'bold', text: m[1] } : { kind: 'code', text: m[2] })
+    out.push(
+      m[1] !== undefined ? { kind: 'bold', text: m[1] }
+        : m[2] !== undefined ? { kind: 'code', text: m[2] }
+          : { kind: 'link', text: m[3], href: m[4] },
+    )
     at = m.index + m[0].length
   }
   if (at < text.length) out.push({ kind: 'text', text: text.slice(at) })

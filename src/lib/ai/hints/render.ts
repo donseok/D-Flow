@@ -29,12 +29,22 @@ export function labelOfGroups(groups: readonly NavGroup[], t: (key: DictKey) => 
   }
 }
 
-/** 지금 열 수 있는(또는 프로젝트를 고른 뒤 열 수 있는) 화면 — 셸 항목 + projectOnly 힌트.
+/** 셸이 프로젝트 범위인가 — 프로젝트 셸에는 늘 p.* 항목(core 의 개요 등)이 있다 */
+const inProjectScope = (groups: readonly NavGroup[]) => groups.some((g) => g.items.some((item) => item.id.startsWith('p.')))
+
+/** 프로젝트 범위면 projectOnly 표시를 뗀다 — 힌트(/api/chat/context)는 범위가 바뀐 뒤에야 다시 받으므로 한 턴 안에서
+ *  워크스페이스 → 프로젝트로 건너가면 낡은 projectOnly 가 남는다. 프로젝트 안에서는 셸 항목만이 열 수 있는 화면이다 */
+export function scopedHints(groups: readonly NavGroup[], hints: readonly ScreenHint[]): readonly ScreenHint[] {
+  if (!inProjectScope(groups) || !hints.some((h) => h.projectOnly)) return hints
+  return hints.map((h) => (h.projectOnly ? { ...h, projectOnly: undefined } : h))
+}
+
+/** 지금 열 수 있는(또는 프로젝트를 고른 뒤 열 수 있는) 화면 — 셸 항목 + (프로젝트 밖이면) projectOnly 힌트.
  *  꺼진 모듈·권한 없는 화면은 셸에 없으므로 빠진다(카드의 이웃 화면·help find 후보를 거르는 데 쓴다) */
 export function openableScreenIds(groups: readonly NavGroup[], hints: readonly ScreenHint[]): Set<string> {
   const out = new Set<string>()
   for (const g of groups) for (const item of g.items) out.add(item.id)
-  for (const h of hints) if (h.projectOnly) out.add(h.id)
+  for (const h of scopedHints(groups, hints)) if (h.projectOnly) out.add(h.id)
   return out
 }
 
@@ -120,7 +130,7 @@ function cardFor(o: ScreenPayloadInput, visible: ReadonlySet<string>): string | 
 export function questionScreenPayload(o: ScreenPayloadInput): string {
   const visible = openableScreenIds(o.groups, o.hints)
   return composeScreenPayload({
-    index: renderScreenIndex(o.hints, visible, o.labelOf),
+    index: renderScreenIndex(scopedHints(o.groups, o.hints), visible, o.labelOf),
     card: cardFor(o, visible),
     screenJson: o.screenJson,
   })

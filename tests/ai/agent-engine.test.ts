@@ -210,10 +210,43 @@ describe('AI 도우미 순수 엔진 & 샌드박스', () => {
     const deps = { groups: HELP_GROUPS, t: (k: string) => k, openPage: vi.fn(), hints: HELP_HINTS, labelOf: HELP_LABEL, helpText }
     const found = await runMenuCli('help find 문서', deps)
     expect(helpText).toHaveBeenCalledWith('find', '문서')
-    expect(found.content.split('\n')).toEqual(lines.slice(1))
+    // 이 프로젝트 셸에 p.settings 가 없다 — 설정 줄은 관리자가 바꾼다고 고친다(아래 시험)
+    expect(found.content.split('\n')).toEqual([lines[1], '설정\t주 시작 요일\t프로젝트 설정(관리자가 바꿉니다)', lines[3]])
     helpText.mockResolvedValueOnce('p.wiki\t위키\t위키 문서')
     const empty = await runMenuCli('help find 위키', deps)
     expect(empty.content).toBe('볼 수 있는 매뉴얼에서 찾지 못했습니다. 다른 말로 한 번 더 찾아 보세요.')
+  })
+
+  it('menu_cli help find 설정 줄: 지금 범위에서 그 설정 화면을 못 열면 "관리자가 바꿉니다"로 고치고 읽을 절은 둔다', async () => {
+    // 다른 프로젝트의 관리자라 독자 등급은 관리자 장을 보지만, 지금 프로젝트에서는 멤버 — 셸에 p.settings 가 없다
+    const lines = [
+      '설정\t주 시작 요일\t프로젝트 설정\thelp read project-admin#주-시작-요일',
+      '설정\t공용 팀\t워크스페이스 설정\thelp read workspace-admin#공용-팀',
+      '설정\t알림\t프로젝트 설정(관리자가 바꿉니다)',
+    ]
+    const helpText = vi.fn(async () => lines.join('\n'))
+    const memberHere = { groups: HELP_GROUPS, t: (k: string) => k, openPage: vi.fn(), hints: HELP_HINTS, labelOf: HELP_LABEL, helpText }
+    const rewritten = await runMenuCli('help find 주 시작 요일', memberHere)
+    expect(rewritten.content.split('\n')).toEqual([
+      '설정\t주 시작 요일\t프로젝트 설정(관리자가 바꿉니다)\thelp read project-admin#주-시작-요일',
+      '설정\t공용 팀\t워크스페이스 설정(관리자가 바꿉니다)\thelp read workspace-admin#공용-팀',
+      lines[2],   // 서버가 이미 붙인 것은 두 번 붙이지 않는다
+    ])
+
+    // 이 프로젝트의 관리자 — 셸에 p.settings 가 있으면 그대로(워크스페이스 설정은 이 범위에서 못 연다)
+    const adminGroups: NavGroup[] = [...HELP_GROUPS, { group: 'p.settings', items: [{ id: 'p.settings', href: '/p/p1/settings', label: '설정', icon: 'Settings' }] }]
+    const adminHere = { ...memberHere, groups: adminGroups }
+    const kept = await runMenuCli('help find 주 시작 요일', adminHere)
+    expect(kept.content.split('\n')).toEqual([
+      lines[0],
+      '설정\t공용 팀\t워크스페이스 설정(관리자가 바꿉니다)\thelp read workspace-admin#공용-팀',
+      lines[2],
+    ])
+
+    // 워크스페이스 관리자가 워크스페이스 범위에 있으면 워크스페이스 설정 줄은 그대로
+    const wsAdmin: NavGroup[] = [{ group: 'ws.ops', items: [{ id: 'ws.settings', href: '/w/a/settings', label: '설정', icon: 'Settings' }] }]
+    const wsKept = await runMenuCli('help find 공용 팀', { ...memberHere, groups: wsAdmin })
+    expect(wsKept.content.split('\n')[1]).toBe(lines[1])
   })
 
   it('menu_cli help find 는 라벨을 바꿔 길어져도 1,200자를 줄 단위로 지킨다', async () => {
@@ -460,6 +493,10 @@ describe('AI 도우미 순수 엔진 & 샌드박스', () => {
     for (const s of ['help find <말>', 'help card <화면id>', 'help read <장>#<절id>', '[화면 목록]', '[지금 화면 안내]', '매뉴얼에 없습니다']) {
       expect(AGENT_SYSTEM_PROMPT).toContain(s)
     }
+    // [화면 목록]에 없는 화면은 지금 열 수 없다 — 그쪽으로 보내지 말고 관리자에게 요청하게 한다
+    expect(AGENT_SYSTEM_PROMPT).toMatch(/\[화면 목록\]에 없는 화면은 지금 열 수 없다[^\n]*관리자에게/)
+    // menu find 는 이름만이 아니라 화면의 찾는 말과 정확히 같은 것도 찾는다
+    expect(AGENT_SYSTEM_PROMPT).toMatch(/- menu find <말>: [^\n]*찾는 말/)
     // 날짜·사용자·워크스페이스처럼 바뀌는 값이 없다(프리픽스 캐시)
     expect(AGENT_SYSTEM_PROMPT).not.toMatch(/\d{4}-\d{2}-\d{2}/)
     expect(AGENT_SYSTEM_PROMPT).not.toContain('${')

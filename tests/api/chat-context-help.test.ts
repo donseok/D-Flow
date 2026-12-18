@@ -7,6 +7,7 @@ import { NextRequest } from 'next/server'
 const mocks = vi.hoisted(() => ({
   getActorViewState: vi.fn(),
   requireScopedSessionModule: vi.fn(),
+  moduleSetFor: vi.fn(),
 }))
 
 vi.mock('server-only', () => ({}))
@@ -15,6 +16,11 @@ vi.mock('@/lib/authz', () => ({ getActorViewState: mocks.getActorViewState }))
 vi.mock('@/lib/ai/legacyChatGate', () => ({ legacyChatProjectGate: vi.fn(async () => null) }))
 vi.mock('@/lib/modules/scopedSession', () => ({ requireScopedSessionModule: mocks.requireScopedSessionModule }))
 vi.mock('@/lib/ai/knowledge', () => ({ buildBotContext: vi.fn(async () => ({ currentProject: null, totalProjects: 1 })) }))
+vi.mock('@/lib/modules/gate', async (orig) => {
+  const real = await orig<typeof import('@/lib/modules/gate')>()
+  mocks.moduleSetFor.mockImplementation(real.moduleSetFor)
+  return { ...real, moduleSetFor: mocks.moduleSetFor }
+})
 vi.mock('@/lib/ai/llm-override', async (orig) => ({ ...(await orig<typeof import('@/lib/ai/llm-override')>()), listChatModels: vi.fn(async () => []) }))
 
 import { GET } from '@/app/api/chat/context/route'
@@ -87,6 +93,19 @@ describe('/api/chat/context — 도움말', () => {
     expect(wbs.tasks[0]).toEqual({ title: expect.any(String), ref: expect.stringMatching(/^wbs#/) })
     expect(body).toHaveProperty('agent')
     expect(body).toHaveProperty('minutesEnabled')
+  })
+
+  it('워크스페이스 모듈 목록을 못 읽으면 닫고(core 화면만) 그 사실을 로그로 남긴다', async () => {
+    mocks.moduleSetFor.mockRejectedValueOnce(new Error('db down'))
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const res = await get('workspaceId=ws-1')
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.minutesEnabled).toBe(false)
+    expect(body.hints.some((h: { id: string }) => h.id === 'p.wiki')).toBe(false)   // 비core 모듈 화면은 내지 않는다
+    expect(body.hints.some((h: { id: string }) => h.id === 'p.wbs')).toBe(true)
+    expect(spy).toHaveBeenCalledWith(expect.stringContaining('[assistant] /api/chat/context 워크스페이스 모듈'), expect.any(Error))
+    spy.mockRestore()
   })
 
   it('프로젝트 안이면 projectOnly 없음', async () => {

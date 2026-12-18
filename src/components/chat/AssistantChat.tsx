@@ -1102,7 +1102,8 @@ export function AssistantChat({ model = '' }: { model?: string }) {
             projects: latestNavRef.current.projects,
             t,
             openPage: navigateAndWait,
-            hints: ctx?.hints ?? [],
+            // 보낼 때 잡은 ctx 가 아니라 최신 힌트 — 턴 중 범위가 바뀌면 다시 받은 힌트(그 전에는 render 가 낡은 projectOnly 를 뗀다)
+            hints: hintsRef.current,
             labelOf: labelOfGroups(latestNavRef.current.groups, t),
             helpText: async (kind, arg) => {
               const res = await fetch(`/api/chat/context?${scopeQuery}&help=${encodeURIComponent(arg)}&helpKind=${kind}`, { signal: abortController.signal })

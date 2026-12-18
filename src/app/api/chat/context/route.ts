@@ -52,7 +52,13 @@ export async function GET(req: NextRequest) {
       buildBotContext(projectId, mod.workspaceId),
       listChatModels(),
       aiScope ? aiAvailable(aiScope, { module: 'chatbot' }) : Promise.resolve(false),
-      mod.workspaceId ? moduleSetFor({ workspaceId: mod.workspaceId }).catch(() => new Set<string>()) : Promise.resolve(new Set<string>()),
+      // 못 읽으면 닫는다(회의록 꺼짐·비core 모듈 화면 힌트 없음) — 숨기지 않고 로그로 남긴다
+      mod.workspaceId
+        ? moduleSetFor({ workspaceId: mod.workspaceId }).catch((e) => {
+          console.error('[assistant] /api/chat/context 워크스페이스 모듈 목록을 읽지 못해 core 모듈만으로 닫습니다:', e)
+          return new Set<string>()
+        })
+        : Promise.resolve(new Set<string>()),
       getActorViewState(),
     ])
     // 화면 힌트(스펙 2026-12-18 §5.3) — 볼 수 있는 장의 화면만, 본문 없음. 프로젝트 밖이면 워크스페이스가 허용한 모듈의 p.* 만

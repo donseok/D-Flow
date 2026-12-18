@@ -153,9 +153,16 @@ describe('labelOfGroups·openableScreenIds', () => {
     expect(labelOf('p.weekly')).toMatch(/^T\(nav\./)
   })
 
-  it('열 수 있는 화면 = 셸 항목 + projectOnly 힌트', () => {
-    const ids = openableScreenIds(groups, [hint({ id: 'p.wiki', projectOnly: true }), hint({ id: 'p.weekly' })])
-    expect([...ids].sort()).toEqual(['p.issues', 'p.wbs', 'p.wiki'])
+  it('워크스페이스 범위(셸에 p.* 없음): 열 수 있는 화면 = 셸 항목 + projectOnly 힌트', () => {
+    const wsGroups: NavGroup[] = [{ group: 'ws.main', items: [{ id: 'ws.home', href: '/w/a', label: '홈', icon: 'x' }] }]
+    const ids = openableScreenIds(wsGroups, [hint({ id: 'p.wiki', projectOnly: true }), hint({ id: 'p.weekly' })])
+    expect([...ids].sort()).toEqual(['p.wiki', 'ws.home'])
+  })
+
+  it('프로젝트 범위(셸에 p.* 있음): 낡은 projectOnly 힌트는 넣지 않는다 — 이 프로젝트에서 꺼진 모듈이 열려 보이지 않게', () => {
+    // 워크스페이스에서 받은 힌트가 프로젝트로 건너간 뒤 아직 다시 받지 않은 턴
+    const ids = openableScreenIds(groups, [hint({ id: 'p.wiki', projectOnly: true }), hint({ id: 'p.wbs', projectOnly: true })])
+    expect([...ids].sort()).toEqual(['p.issues', 'p.wbs'])
   })
 })
 
@@ -180,6 +187,24 @@ describe('questionScreenPayload·openedScreenPayload·screenIdForHref', () => {
     expect(json).toBe('{"t":1}')
   })
 
+  it('질문(프로젝트 범위, 낡은 projectOnly 힌트): 셸에 없는 화면은 목록에서 빠지고, 셸에 있는 화면은 "프로젝트 화면" 묶음이 아닌 본 목록에', () => {
+    const stale = [hint({ ...WBS, projectOnly: true }), hint({ id: 'p.issues', desc: '이슈 목록', projectOnly: true }), hint({ id: 'p.wiki', desc: '위키 문서', projectOnly: true })]
+    const out = questionScreenPayload({ hints: stale, groups, labelOf: plainLabel, screenId: 'p.wbs', screenJson: '{}' })
+    const index = out.split('\n\n')[0].split('\n')
+    expect(index[0]).toBe(HINT_INDEX_MARK)
+    expect(index.some(l => l.startsWith('p.wbs 작업 계획'))).toBe(true)
+    expect(index.some(l => l.startsWith('p.issues 이슈'))).toBe(true)
+    expect(out).not.toContain('p.wiki')
+    expect(out).not.toContain('프로젝트 화면 —')
+  })
+
+  it('질문(워크스페이스 범위): projectOnly 힌트는 "프로젝트 화면" 묶음에 남는다', () => {
+    const wsGroups: NavGroup[] = [{ group: 'ws.main', items: [{ id: 'ws.home', href: '/w/a', label: '홈', icon: 'x' }] }]
+    const wsHints = [hint({ id: 'ws.home', desc: '첫 화면' }), hint({ id: 'p.wiki', desc: '위키 문서', projectOnly: true })]
+    const index = questionScreenPayload({ hints: wsHints, groups: wsGroups, labelOf: plainLabel, screenId: null, screenJson: '{}' }).split('\n\n')[0].split('\n')
+    expect(index).toEqual([HINT_INDEX_MARK, 'ws.home 홈 — 첫 화면', expect.stringMatching(/^프로젝트 화면 —/), 'p.wiki 위키 — 위키 문서'])
+  })
+
   it('질문: 현재 화면 힌트가 없으면 카드 없이 목록과 JSON 만', () => {
     const out = questionScreenPayload({ hints, groups, labelOf: plainLabel, screenId: null, screenJson: '{}' })
     expect(out.startsWith(HINT_INDEX_MARK)).toBe(true)
@@ -199,5 +224,16 @@ describe('questionScreenPayload·openedScreenPayload·screenIdForHref', () => {
     expect(screenIdForHref('/p/2/wbs', [])).toBe('p.wbs')
     expect(screenIdForHref('/p/2/issues', [])).toBe('p.issues')
     expect(screenIdForHref('/account', [])).toBeNull()
+  })
+})
+
+describe('AssistantChat 의 menu_cli 힌트', () => {
+  it('runMenu 는 보낼 때 잡은 ctx 가 아니라 최신 힌트(hintsRef)를 읽는다 — 턴 중 범위가 바뀌어 다시 받은 힌트를 쓰게', async () => {
+    const { readFileSync } = await import('node:fs')
+    const src = readFileSync('src/components/chat/AssistantChat.tsx', 'utf8')
+    const block = /runMenu: cmd => runMenuCli\(cmd, \{([\s\S]*?)\n\s*helpText:/.exec(src)?.[1]
+    expect(block).toBeDefined()
+    expect(block).toMatch(/hints: hintsRef\.current,/)
+    expect(block).not.toContain('ctx?.hints')
   })
 })

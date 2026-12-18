@@ -11,7 +11,9 @@ import type { ModuleId } from '@/lib/modules/defaults'
 import { t } from '@/lib/i18n/dict'
 import { HELP_TOPICS, type HelpTopic } from '@/lib/settings/helpTopics'
 import { canSee, manualChapters } from './chapters'
-import { findHelp, HELP_FIND_MAX, HELP_FIND_NONE, HELP_LIMIT_DEFAULT, type HelpCandidate, type HelpDoc } from './helpSearch'
+import {
+  ADMIN_ONLY_SUFFIX, findHelp, HELP_FIND_MAX, HELP_FIND_NONE, HELP_LIMIT_DEFAULT, SETTING_LINE_HEAD, SETTING_SCOPES, type HelpCandidate, type HelpDoc,
+} from './helpSearch'
 import { SCREEN_HINT_SOURCES, type ScreenHint, type ScreenHintSource } from './hints'
 import { headingSlug, sectionPlainLines, type ManualAudience, type ManualChapter, type ManualSection } from './parse'
 import { normalizeQuery } from './search'
@@ -30,8 +32,9 @@ export { HELP_FIND_MAX, HELP_FIND_NONE }
 export const HELP_READ_NONE = '볼 수 있는 매뉴얼에 그 절이 없습니다.'
 
 const SEP = '\t'
-const SCOPE_LABEL: Record<HelpTopic['manual']['chapter'], string> = { 'project-admin': '프로젝트 설정', 'workspace-admin': '워크스페이스 설정' }
-const ADMIN_ONLY_SUFFIX = '(관리자가 바꿉니다)'
+const SCOPE_LABEL: Record<HelpTopic['manual']['chapter'], string> = {
+  'project-admin': SETTING_SCOPES['project-admin'].label, 'workspace-admin': SETTING_SCOPES['workspace-admin'].label,
+}
 
 /** 매뉴얼 글이 AI 에게 주는 표지를 흉내 내지 못하게 — 대괄호를 소괄호로(스펙 §5.4 주입 방지) */
 const MARKERS: readonly [string, string][] = [
@@ -168,7 +171,7 @@ function findLine(c: HelpCandidate): string {
     return c.bestRef ? `${head}${SEP}절 「${c.bestHeading ?? d.title}」 = help read ${c.bestRef}` : head
   }
   if (d.kind === 'setting') {
-    const head = ['설정', d.title, d.scopeLabel ?? ''].join(SEP)
+    const head = [SETTING_LINE_HEAD, d.title, d.scopeLabel ?? ''].join(SEP)
     return d.ref ? `${head}${SEP}help read ${d.ref}` : head
   }
   return ['절', `${d.chapterTitle ?? ''} > ${d.title}`, `help read ${d.ref}`].join(SEP)
@@ -251,8 +254,13 @@ function pieces(header: string, base: string, body: string[]): string[][] {
 
 const TARGET_RE = /^(?:\/help\/)?([^#\s]+)#(.+?)(?:~(\d+))?$/
 
+/** 근거 가드(src/lib/ai/hints/citations.ts)와 같은 풀이 — 퍼센트 인코딩을 풀고 NFC 로. 깨진 인코딩은 원문 그대로 */
+function decodeTarget(s: string): string {
+  try { return decodeURIComponent(s).normalize('NFC') } catch { return s.normalize('NFC') }
+}
+
 export function helpReadText(audience: ManualAudience, target: string, src?: HelpSources): string {
-  const m = TARGET_RE.exec(target.trim())
+  const m = TARGET_RE.exec(decodeTarget(target.trim()))
   if (!m) return HELP_READ_NONE
   const [, slug, rawSection, pieceNo] = m
   const n = pieceNo === undefined ? 1 : Number(pieceNo)

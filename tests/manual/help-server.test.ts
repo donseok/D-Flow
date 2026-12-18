@@ -229,6 +229,14 @@ describe('helpReadText', () => {
     expect(helpReadText('member', 'wbs#내 작업의 실적 입력하기', FAKE)).toBe(helpReadText('member', 'wbs#내-작업의-실적-입력하기', FAKE))
   })
 
+  it('퍼센트 인코딩·NFD 대상도 같은 절로 읽는다(근거 가드와 같은 풀이) — 깨진 인코딩은 원문으로 찾는다', () => {
+    const plain = helpReadText('member', 'wbs#내-작업의-실적-입력하기', FAKE)
+    expect(plain).toMatch(/^\[도움말: /)
+    expect(helpReadText('member', `/help/wbs#${encodeURIComponent('내-작업의-실적-입력하기')}`, FAKE)).toBe(plain)
+    expect(helpReadText('member', 'wbs#내-작업의-실적-입력하기'.normalize('NFD'), FAKE)).toBe(plain)
+    expect(helpReadText('member', 'wbs#%E0%A4%A', FAKE)).toBe(HELP_READ_NONE)   // 던지지 않는다
+  })
+
   it('2,000자 넘는 절은 줄 단위로 나눠 ~2, ~3 으로 이어 읽는다', () => {
     const first = helpReadText('member', 'wbs#긴-절', FAKE)
     expect(first.length).toBeLessThanOrEqual(HELP_READ_MAX)

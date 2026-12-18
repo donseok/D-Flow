@@ -35,6 +35,16 @@ export const HELP_LIMIT_DEFAULT = 5
 export const HELP_FIND_MAX = 1200
 /** help find 가 아무것도 못 찾았을 때의 답 — 서버(helpServer)와 브라우저(menu_cli 의 화면 거르기)가 같은 글을 쓴다 */
 export const HELP_FIND_NONE = '볼 수 있는 매뉴얼에서 찾지 못했습니다. 다른 말로 한 번 더 찾아 보세요.'
+/** help find 설정 줄(`설정⇥제목⇥위치⇥help read …`)의 위치 이름과 그 설정 화면 — 서버가 위치를 적고, 브라우저(menu_cli)가
+ *  지금 범위에서 그 화면을 열 수 없으면(독자 등급은 전역이라 다른 프로젝트·워크스페이스의 관리자일 수 있다) ADMIN_ONLY_SUFFIX 를 붙인다 */
+export const SETTING_SCOPES = {
+  'project-admin': { label: '프로젝트 설정', screen: 'p.settings' },
+  'workspace-admin': { label: '워크스페이스 설정', screen: 'ws.settings' },
+} as const satisfies Record<string, { label: string; screen: NavItemId }>
+/** help find 설정 줄의 첫 칸 */
+export const SETTING_LINE_HEAD = '설정'
+/** 사용자가 바꿀 수 없는 설정의 위치 꼬리 */
+export const ADMIN_ONLY_SUFFIX = '(관리자가 바꿉니다)'
 
 /** 질문에 흔한 말 — 어느 문서에나 걸리거나 아무 문서에도 안 걸려 순위만 흐린다(dmes HelpTerms 를 옮겨 D-Flow 에 맞춤).
  *  조사·어미가 붙은 꼴(`어디에`·`방법을`·`화면에서`)은 적지 않는다 — tokenizeQuery 가 줄기로도 보고 뺀다 */

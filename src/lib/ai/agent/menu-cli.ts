@@ -5,7 +5,7 @@
 import type { NavGroup } from '@/lib/nav/registry'
 import { NAV_ITEM_IDS } from '@/lib/nav/ids'
 import type { DictKey } from '@/lib/i18n/dict'
-import { HELP_FIND_MAX, HELP_FIND_NONE } from '@/lib/manual/helpSearch'
+import { ADMIN_ONLY_SUFFIX, HELP_FIND_MAX, HELP_FIND_NONE, SETTING_LINE_HEAD, SETTING_SCOPES } from '@/lib/manual/helpSearch'
 import type { ScreenHint } from '@/lib/manual/hints'
 import { openableScreenIds, renderScreenCard, type LabelOf } from '@/lib/ai/hints/render'
 import type { ToolOutcome } from './types'
@@ -36,6 +36,8 @@ export interface MenuCliDeps {
 
 export const HELP_CARD_NONE = '그 화면의 안내가 없습니다. help find 로 찾아 보세요.'
 const NAV_IDS: ReadonlySet<string> = new Set(NAV_ITEM_IDS)
+/** help find 설정 줄의 위치 이름 → 그 설정 화면 */
+const SETTING_SCREEN_OF: ReadonlyMap<string, string> = new Map(Object.values(SETTING_SCOPES).map(x => [x.label, x.screen]))
 /** help read 결과 첫 줄 `[도움말: 장 > 절] (/help/<장>#<절>)` 의 ref */
 const READ_HEAD_RE = /^\[도움말:.*\(\/help\/([^)\s]+)\)\s*$/
 
@@ -229,10 +231,17 @@ export async function runMenuCli(rawCommand: string, deps: MenuCliDeps): Promise
         const ref = (READ_HEAD_RE.exec(first)?.[1] ?? arg.replace(/^\/help\//, '')).replace(/~\d+$/, '')
         return { content: text, error: false, helpRefs: [ref] }
       }
-      // 꺼진 모듈·열 수 없는 화면은 후보로 내지 않는다 — 설정·절 줄은 그대로
+      // 꺼진 모듈·열 수 없는 화면은 후보로 내지 않는다 — 절 줄은 그대로
       // 화면 이름은 셸 라벨(워크스페이스 덮어쓰기)로 바꾼다
       const kept = text.split('\n').flatMap(line => {
         const fields = line.split('\t')
+        if (fields[0] === SETTING_LINE_HEAD) {
+          // 독자 등급은 전역(다른 프로젝트·워크스페이스의 관리자)이라 서버는 지금 범위의 권한을 모른다 —
+          // 그 설정 화면을 지금 열 수 없으면 서버가 못 보는 설정에 쓰는 글로 바꾼다. 읽을 절(관리자 장)은 볼 수 있으니 둔다
+          const screen = SETTING_SCREEN_OF.get(fields[2] ?? '')
+          if (screen && !openable.has(screen)) fields[2] = `${fields[2]}${ADMIN_ONLY_SUFFIX}`
+          return [fields.join('\t')]
+        }
         if (!NAV_IDS.has(fields[0])) return [line]
         if (!openable.has(fields[0])) return []
         if (fields.length > 1) fields[1] = deps.labelOf(fields[0] as ScreenHint['id'])
