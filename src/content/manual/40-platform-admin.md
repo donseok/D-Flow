@@ -3,6 +3,58 @@ title: 플랫폼 관리자
 part: platformAdmin
 audience: platformAdmin
 summary: 워크스페이스 만들기·보관·삭제, 플랫폼 관리자 지정, 서버 전체가 쓰는 AI(LLM) 설정을 맡는 최고 관리자를 위한 안내입니다.
+screens:
+  - id: ws.workspaces
+    desc: 서버의 모든 워크스페이스를 보고 만들기·이름 바꾸기·보관·복원·삭제합니다
+    keywords: [워크스페이스 만들기, 워크스페이스 목록, 보관, 복원, 워크스페이스 삭제, 기능 허용]
+    notFor:
+      - { task: "한 워크스페이스의 설정 바꾸기", screen: ws.settings }
+    next: [ws.settings, ws.platform_admins]
+    tasks: [만드는 순서, 워크스페이스 이름 바꾸기, 보관하는 순서, 보관한 워크스페이스 복원하기, 삭제하는 순서, 워크스페이스가 쓸 수 있는 기능 정하기]
+    terms:
+      보관: "워크스페이스를 지우지 않고 없는 것처럼 닫아 두기. 복원할 수 있다"
+    tests:
+      - { q: "새 회사용 워크스페이스 하나 더 만들기", section: 만드는 순서 }
+      - { q: "안 쓰는 워크스페이스 잠시 닫아 두려면", section: 보관하는 순서 }
+      - { q: "워크스페이스가 지워지지 않아요", section: 비어 있지 않을 때 }
+      - { q: "이 워크스페이스에서 위키 쓸 수 있게 허용하기", section: 워크스페이스가 쓸 수 있는 기능 정하기 }
+  - id: ws.platform_admins
+    desc: 플랫폼 관리자 목록을 보고 기존 계정을 지정하거나 해제합니다
+    keywords: [최고 관리자, 슈퍼유저, 관리자 지정, 관리자 해제, 플랫폼 권한]
+    notFor:
+      - { task: "계정 만들기", screen: ws.members }
+      - { task: "워크스페이스 관리자 지정", screen: ws.members }
+    next: [ws.workspaces]
+    tasks: [플랫폼 관리자 지정하기, 플랫폼 관리자 해제하기]
+    tests:
+      - { q: "다른 사람을 최고 관리자로 만들려면", section: 플랫폼 관리자 지정하기 }
+      - { q: "플랫폼 관리자 해제가 안 돼요", section: 해제할 수 없는 경우 }
+      - { q: "지금 플랫폼 관리자가 누군지 보기", section: 플랫폼 관리자 목록 보기 }
+  - id: ws.llm
+    desc: 서버 전체가 쓰는 AI 모델을 프로필로 등록·전환하고 연결을 시험합니다
+    keywords: [AI 모델, 모델 변경, LLM 프로필, API 키, Gemini, OpenAI, 임베딩, 연결 테스트]
+    notFor:
+      - { task: "한 워크스페이스에서만 AI 끄기", screen: ws.settings }
+    next: [ws.workspaces]
+    tasks: [프로필 만들기, 프로필을 서버에 적용하기, 환경변수 기본값으로 되돌리기, 연결 테스트 하기, AI 사용 중단하기]
+    terms:
+      프로필: "서비스 종류·모델·접속 주소·키를 묶어 저장한 접속 정보"
+      임베딩: "AI 검색을 위해 글을 숫자로 바꾸는 모델"
+      폴백: "첫 모델이 안 될 때 대신 쓰는 모델"
+    tests:
+      - { q: "AI 모델을 다른 걸로 바꾸고 싶어", section: 프로필 만들기 }
+      - { q: "API 키가 맞는지 확인하는 방법", section: 연결 테스트 하기 }
+      - { q: "서버 전체 AI 기능을 멈추려면", section: AI 사용 중단하기 }
+      - { q: "지금 서버가 어떤 모델 쓰는지 보기", section: 지금 서버가 쓰는 것 읽기 }
+  - id: ws.ui_states
+    desc: 버튼·카드·안내 상자 같은 화면 부품 모양을 한곳에서 점검합니다(보기 전용)
+    keywords: [컴포넌트, UI 점검, 디자인 시스템, 강조색 표본, 화면 부품]
+    notFor:
+      - { task: "워크스페이스 강조색 바꾸기", screen: ws.settings }
+    next: [ws.settings]
+    tests:
+      - { q: "버튼이나 카드 디자인 모양 한눈에 보기", section: 컴포넌트 상태 점검 화면 }
+      - { q: "어떤 강조색이 거부되는지 표본 보기", section: 컴포넌트 상태 점검 화면 }
 ---
 
 D-Flow 서버 하나(한 회사가 설치한 D-Flow)에는 워크스페이스가 여러 개 있을 수 있습니다. 각 워크스페이스는 자기 관리자가 돌보지만, 워크스페이스를 새로 만들고 없애는 일과 서버 전체에 걸린 설정은 한 단계 위의 관리자가 맡습니다. 그 사람이 **플랫폼 관리자**입니다.

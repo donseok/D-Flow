@@ -6,6 +6,7 @@ import { renderHints } from '../../scripts/manual-build.mjs'
 import { manualChapters } from '@/lib/manual/chapters'
 import { parseChapter } from '@/lib/manual/parse'
 import { SCREEN_HINT_SOURCES, validateHints, type ScreenHintSource } from '@/lib/manual/hints'
+import { NAV_ITEM_IDS } from '@/lib/nav/ids'
 
 const ROOT = process.cwd()
 
@@ -72,6 +73,15 @@ describe('화면 힌트 원천(장 머리말 screens)', () => {
     expect(validateHints(manualChapters(), SCREEN_HINT_SOURCES).errors).toEqual([])
   })
 
+  it('실제 매뉴얼 보강에 경고가 없다', () => {
+    expect(validateHints(manualChapters(), SCREEN_HINT_SOURCES).warnings).toEqual([])
+  })
+
+  it('내비 화면 27개를 모두 보강한다', () => {
+    const covered = new Set(SCREEN_HINT_SOURCES.map((s) => s.id))
+    expect(NAV_ITEM_IDS.filter((id) => !covered.has(id))).toEqual([])
+  })
+
   it('parseChapter 는 screens 의 들여쓴 줄을 장 머리말로 읽지 않는다', () => {
     expect(CHAPTER).toMatchObject({ title: 'WBS와 간트', summary: '작업 계획 화면입니다.', audience: 'member' })
   })
@@ -127,6 +137,37 @@ describe('validateHints', () => {
     expect(r.errors).toEqual([])
     expect(r.warnings).toHaveLength(1)
     expect(r.warnings[0]).toMatch(/p\.wbs.*tests/)
+  })
+
+  function expectOneWarning(over: Partial<ScreenHintSource>, ...parts: (string | RegExp)[]) {
+    const r = validateHints([CHAPTER], [base(over)])
+    expect(r.errors).toEqual([])
+    expect(r.warnings).toHaveLength(1)
+    for (const p of parts) expect(r.warnings[0]).toMatch(p)
+  }
+
+  it('keywords 에 빈 글자(공백만 포함)가 있으면 경고 1개', () => {
+    expectOneWarning({ keywords: ['간트', '  '] }, 'p.wbs', /keywords/, /빈/)
+  })
+
+  it('terms 의 뜻이 빈 글자면 경고 1개', () => {
+    expectOneWarning({ terms: { 실적: '작업의 실제 진척(%)', 가중치: ' ' } }, 'p.wbs', /terms/, '가중치')
+  })
+
+  it('terms 의 낱말이 빈 글자면 경고 1개', () => {
+    expectOneWarning({ terms: { 실적: '작업의 실제 진척(%)', ' ': '뜻' } }, 'p.wbs', /terms/, /빈/)
+  })
+
+  it('notFor 의 task 가 빈 글자면 경고 1개', () => {
+    expectOneWarning({ notFor: [{ task: '', screen: 'p.issues' }] }, 'p.wbs', /notFor/, /빈/)
+  })
+
+  it('tasks 에 빈 글자가 있으면 경고 1개(절 제목 오류와 별개로 빈 값은 경고만)', () => {
+    expectOneWarning({ tasks: ['실적 입력하기', ' '] }, 'p.wbs', /tasks/, /빈/)
+  })
+
+  it('tasks 가 겹치면 경고 1개', () => {
+    expectOneWarning({ tasks: ['실적 입력하기', '실적 입력하기'] }, 'p.wbs', /tasks/, /겹/, '실적 입력하기')
   })
 })
 

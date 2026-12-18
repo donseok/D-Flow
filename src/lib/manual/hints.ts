@@ -19,14 +19,17 @@ export interface ScreenHintSource {
   tests: { q: string; section: string }[]
 }
 
-/** 모양은 renderHints 가, 값(내비 id·절 제목·글자 수)은 validateHints 가 시험(tests/manual/hints.test.ts)에서 확인한다 */
-export const SCREEN_HINT_SOURCES: readonly ScreenHintSource[] = sources as readonly ScreenHintSource[]
+/** 모양은 renderHints 가, 값(내비 id·절 제목·글자 수)은 validateHints 가 시험(tests/manual/hints.test.ts)에서 확인한다.
+ *  unknown 을 거치는 까닭: 화면마다 terms 의 낱말이 달라 TS 가 JSON 을 서로 겹치지 않는 객체 합집합으로 추론한다 */
+export const SCREEN_HINT_SOURCES: readonly ScreenHintSource[] = sources as unknown as readonly ScreenHintSource[]
 
 export const HINT_DESC_MAX = 60
 /** 화면마다 권장하는 시험 질문 수(이보다 적으면 경고) */
 export const HINT_TESTS_MIN = 2
 
 const NAV_IDS: ReadonlySet<string> = new Set(NAV_ITEM_IDS)
+
+const isBlank = (x: string) => x.trim().length === 0
 
 /** 보강을 장과 내비 id 에 맞대어 본다 — 오류는 생성물을 쓰면 안 되는 것, 경고는 검색 품질만 떨어지는 것 */
 export function validateHints(
@@ -55,11 +58,21 @@ export function validateHints(
       errors.push(`${at}: 장 ${s.chapter} 가 없다`)
     } else {
       const titles = new Set(chapter.sections.map((x) => x.title))
-      for (const t of s.tasks) if (!titles.has(t)) errors.push(`${at}: tasks 의 「${t}」 가 이 장의 절 제목에 없다`)
+      // 빈 값은 아래 경고 하나로만 알린다(절 제목 오류와 겹쳐 세지 않게)
+      for (const t of s.tasks) if (!isBlank(t) && !titles.has(t)) errors.push(`${at}: tasks 의 「${t}」 가 이 장의 절 제목에 없다`)
       for (const t of s.tests) if (!titles.has(t.section)) errors.push(`${at}: tests 의 절 「${t.section}」 가 이 장의 절 제목에 없다`)
     }
 
     if (s.keywords.length === 0) warnings.push(`${at}: keywords 가 비었다`)
+    if (s.keywords.some(isBlank)) warnings.push(`${at}: keywords 에 빈 글자가 있다`)
+    for (const [term, meaning] of Object.entries(s.terms)) {
+      if (isBlank(term)) warnings.push(`${at}: terms 에 빈 낱말이 있다`)
+      else if (isBlank(meaning)) warnings.push(`${at}: terms 의 「${term}」 뜻이 빈 글자다`)
+    }
+    if (s.notFor.some((n) => isBlank(n.task))) warnings.push(`${at}: notFor 의 task 에 빈 글자가 있다`)
+    if (s.tasks.some(isBlank)) warnings.push(`${at}: tasks 에 빈 글자가 있다`)
+    const dupTasks = [...new Set(s.tasks.filter((t, i) => s.tasks.indexOf(t) !== i))]
+    if (dupTasks.length > 0) warnings.push(`${at}: tasks 가 겹친다(${dupTasks.map((t) => `「${t}」`).join(', ')})`)
     if (s.tests.length < HINT_TESTS_MIN) warnings.push(`${at}: tests 가 ${s.tests.length}개다(${HINT_TESTS_MIN}개 이상 권장)`)
   }
   return { errors, warnings }
