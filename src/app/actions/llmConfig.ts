@@ -6,6 +6,7 @@ import { createServerClient } from '@/lib/supabase/server'
 import { refreshLlmOverride } from '@/lib/ai/llm-override'
 import { postClaude } from '@/lib/ai/claude'
 import { normalizeBaseUrl } from '@/lib/ai/endpoints'
+import { summarizeProviderError } from '@/lib/ai/providerError'
 import { errMsg } from '@/lib/domain/format'
 import { serverTranslator } from '@/lib/i18n/server'
 import type { ServerTranslate } from '@/lib/i18n/serverDict'
@@ -311,12 +312,13 @@ export async function saveLlmConfig(input: {
   return applied ? { ok: true } : { ok: true, warning: t(REFRESH_WARNING) }
 }
 
-/** 응답 본문/에러에 키가 에코될 수 있으므로 입력 토큰 문자열을 마스킹하고 길이도 제한한다. */
+/** 응답 본문/에러에 키가 에코될 수 있으므로 입력 토큰 문자열을 마스킹하고 길이도 제한한다.
+ *  상한은 600자 — 200자일 때 Gemini 429 의 한도 정보가 잘려 원인을 알 수 없었다. */
 function redact(text: string, token: string | null): string {
-  // 치환을 **먼저** 한다 — 자른 뒤에 치환하면 200자 경계에 걸친 토큰이 잘려 매칭에 실패하고
+  // 치환을 **먼저** 한다 — 자른 뒤에 치환하면 길이 경계에 걸친 토큰이 잘려 매칭에 실패하고
   // 앞부분이 그대로 화면·RSC 응답에 남는다.
   const masked = token ? text.split(token).join(maskSync(token) ?? '****') : text
-  return masked.replace(/\s+/g, ' ').trim().slice(0, 200)
+  return masked.replace(/\s+/g, ' ').trim().slice(0, 600)
 }
 
 /**
@@ -389,7 +391,7 @@ export async function testLlmConnection(
     if (res.ok) return { success: true }
     const body = await res.text().catch(() => '')
     const label = input.provider === 'anthropic' ? 'Claude' : input.provider === 'gemini' ? 'Gemini' : 'OpenAI'
-    return { success: false, error: `${label} ${res.status}: ${redact(body, token)}` }
+    return { success: false, error: `${label} ${res.status}: ${redact(summarizeProviderError(body, t), token)}` }
   } catch (e) {
     if (e instanceof Error && e.name === 'AbortError') {
       return { success: false, error: t('srv.llmConfig.connectionTimedOut') }
