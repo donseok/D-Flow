@@ -3,6 +3,51 @@ title: 회의와 회의록
 part: daily
 audience: member
 summary: 프로젝트 회의 일정을 달력으로 관리하고, 회의록 파일을 올려 폴더로 정리하며, 읽고 질문하고 링크로 공유하는 방법입니다.
+screens:
+  - id: p.meetings
+    desc: 프로젝트 회의 일정을 달력에 등록하고 참석자에게 안내 메일을 보냅니다
+    keywords: [미팅, 회의 잡기, 일정 등록, 반복 회의, 정기 회의, 참석자, 안내 메일, 회의 달력]
+    notFor:
+      - { task: "회의록 파일 올리기·읽기", screen: ws.minutes }
+      - { task: "여러 프로젝트의 내 회의 모아 보기", screen: ws.meetings }
+    next: [ws.minutes]
+    tasks: [새 회의 등록하기, 반복 회의, 안내 메일 보내기, 회의 수정하기, 이 회차만 취소하기, 회의 삭제하기]
+    terms:
+      반복 회의: "정한 주기로 되풀이되는 회의. 한 회차만 취소할 수 있다"
+    tests:
+      - { q: "다음 주 화요일에 미팅 잡으려면", section: 새 회의 등록하기 }
+      - { q: "매주 하는 정기회의 만들기", section: 반복 회의 }
+      - { q: "반복 회의 중 이번 한 번만 빼고 싶어요", section: 이 회차만 취소하기 }
+      - { q: "참석자들한테 회의 메일 보내기", section: 안내 메일 보내기 }
+  - id: ws.meetings
+    desc: 여러 프로젝트에서 내가 주최하거나 참석하는 회의를 한 달력에 모아 봅니다
+    keywords: [내 회의, 내 미팅, 참석 회의, 전체 회의, 회의 모아 보기]
+    notFor:
+      - { task: "새 회의 만들기", screen: p.meetings }
+      - { task: "회의록 문서 보기", screen: ws.minutes }
+    next: [p.meetings, ws.minutes]
+    tasks: [내 회의 모아 보기]
+    tests:
+      - { q: "내가 들어가는 회의만 한꺼번에 보고 싶어", section: 내 회의 모아 보기 }
+      - { q: "회의 일정 메뉴는 어디 있어요?", section: 회의와 회의록은 어디에 있나요 }
+  - id: ws.minutes
+    desc: 회의록(.md)을 올려 폴더로 정리하고 읽고 AI에 묻고 링크로 공유합니다
+    keywords: [회의 기록, 녹취, 마크다운, md 파일, 회의 요약, 결정 사항, 액션 아이템, 회의록 공유]
+    notFor:
+      - { task: "회의 일정 잡기", screen: p.meetings }
+      - { task: "회의에서 나온 결정을 주제 문서로 보기", screen: p.wiki }
+    next: [p.issues, p.wbs, p.wiki]
+    tasks: [회의록 올리기, 폴더 만들기, 회의록 옮기기, 이슈로 등록하기, WBS로 등록하기, 이 회의록에 질문, 공유 링크 만들기, 회의록 보관하기]
+    terms:
+      회의록: "회의 뒤 정리한 마크다운(.md) 문서"
+      하이라이트: "회의록을 읽으며 중요한 대목에 남기는 표시"
+      공유 링크: "로그인 없이 회의록을 볼 수 있는 주소"
+    tests:
+      - { q: "회의록 파일 업로드는 어디서?", section: 회의록 올리기 }
+      - { q: "회의록 내용 중 하나를 이슈로 만들고 싶어요", section: 이슈로 등록하기 }
+      - { q: "외부 사람한테 회의록 보여주려면", section: 공유 링크 만들기 }
+      - { q: "회의에서 나온 할 일을 작업으로 넣기", section: WBS로 등록하기 }
+      - { q: "회의록을 다른 폴더로 옮기기", section: 회의록 옮기기 }
 ---
 
 이 장은 두 가지를 다룹니다.

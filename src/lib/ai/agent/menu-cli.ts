@@ -1,10 +1,13 @@
 /**
  * menu_cli 도구 실행기 — 셸이 이미 권한·모듈을 적용해 내려준 NavGroup 목록,
- * 접근 가능한 프로젝트 목록, 공통 전역 화면, 매뉴얼 검색 API 를 사용한다.
+ * 접근 가능한 프로젝트 목록, 공통 전역 화면, 화면 힌트(/api/chat/context 의 hints), 도움말 API(help find·read)를 사용한다.
  */
 import type { NavGroup } from '@/lib/nav/registry'
+import { NAV_ITEM_IDS } from '@/lib/nav/ids'
 import type { DictKey } from '@/lib/i18n/dict'
-import type { ManualHit } from '@/lib/manual/search'
+import { ADMIN_ONLY_SUFFIX, HELP_FIND_MAX, HELP_FIND_NONE, SETTING_LINE_HEAD, SETTING_SCOPES } from '@/lib/manual/helpSearch'
+import type { ScreenHint } from '@/lib/manual/hints'
+import { openableScreenIds, renderScreenCard, type LabelOf } from '@/lib/ai/hints/render'
 import type { ToolOutcome } from './types'
 
 export interface MenuEntry {
@@ -24,8 +27,19 @@ export interface MenuCliDeps {
   projects?: readonly PortalProjectRef[]
   t: (key: DictKey) => string
   openPage: (entry: MenuEntry) => Promise<{ ok: boolean; error?: string; screen?: string | null }>
-  searchHelp: (query: string) => Promise<ManualHit[]>
+  /** 이 사용자가 볼 수 있는 화면의 힌트(서버가 독자 등급으로 거름) */
+  hints: readonly ScreenHint[]
+  labelOf: LabelOf
+  /** /api/chat/context?help=…&helpKind=… 의 text — 서버가 manualViewer 등급으로 거른다 */
+  helpText: (kind: 'find' | 'read', arg: string) => Promise<string>
 }
+
+export const HELP_CARD_NONE = '그 화면의 안내가 없습니다. help find 로 찾아 보세요.'
+const NAV_IDS: ReadonlySet<string> = new Set(NAV_ITEM_IDS)
+/** help find 설정 줄의 위치 이름 → 그 설정 화면 */
+const SETTING_SCREEN_OF: ReadonlyMap<string, string> = new Map(Object.values(SETTING_SCOPES).map(x => [x.label, x.screen]))
+/** help read 결과 첫 줄 `[도움말: 장 > 절] (/help/<장>#<절>)` 의 ref */
+const READ_HEAD_RE = /^\[도움말:.*\(\/help\/([^)\s]+)\)\s*$/
 
 const PROJECT_SECTIONS: Readonly<Record<string, string>> = {
   dashboard: 'dashboard',
@@ -126,6 +140,14 @@ export function findMenuEntries(entries: readonly MenuEntry[], query: string): M
   )
 }
 
+/** 힌트의 찾는 말(keywords)과 정규화해 정확히 같은 화면의 메뉴 항목 — 셸에 있는 것만 */
+export function findByKeyword(entries: readonly MenuEntry[], hints: readonly ScreenHint[], query: string): MenuEntry[] {
+  const q = norm(query)
+  if (!q) return []
+  const ids = new Set(hints.filter(h => h.keywords.some(k => norm(k) === q)).map(h => h.id as string))
+  return entries.filter(e => ids.has(e.id))
+}
+
 export function findProjectRef(projects: readonly PortalProjectRef[], query: string): PortalProjectRef | null {
   const q = norm(query)
   if (!q) return null
@@ -152,7 +174,8 @@ export async function runMenuCli(rawCommand: string, deps: MenuCliDeps): Promise
 
   const findMatch = /^menu\s+find\s+(.+)$/i.exec(cmd)
   if (findMatch) {
-    const matches = findMenuEntries(entries, findMatch[1])
+    const byName = findMenuEntries(entries, findMatch[1])
+    const matches = [...byName, ...findByKeyword(entries, deps.hints, findMatch[1]).filter(e => !byName.includes(e))]
     if (matches.length === 0) return { content: `「${findMatch[1].trim()}」에 맞는 메뉴가 없습니다.`, error: false }
     return {
       content: matches.map(e => `- ${e.id}: ${e.title} (${e.href})`).join('\n'),
@@ -166,7 +189,8 @@ export async function runMenuCli(rawCommand: string, deps: MenuCliDeps): Promise
     const exact = entries.find(e => e.id === target || e.href === target || norm(e.title) === norm(target))
     const byShort = exact ?? entries.find(e => e.id.split('.')[1]?.toLowerCase() === target.toLowerCase())
     if (!byShort) {
-      const candidates = findMenuEntries(entries, target)
+      const byKeyword = findByKeyword(entries, deps.hints, target)
+      const candidates = byKeyword.length ? byKeyword : findMenuEntries(entries, target)
       if (candidates.length === 1) {
         const res = await deps.openPage(candidates[0])
         return res.ok
@@ -187,25 +211,52 @@ export async function runMenuCli(rawCommand: string, deps: MenuCliDeps): Promise
       : { content: res.error ?? '화면을 열지 못했습니다.', error: true }
   }
 
-  const helpMatch = /^help\s+(?:find|read|card)\s+(.+)$/i.exec(cmd)
+  const helpMatch = /^help\s+(find|read|card)\s+(.+)$/i.exec(cmd)
   if (helpMatch) {
-    const query = helpMatch[1].trim()
+    const kind = helpMatch[1].toLowerCase() as 'find' | 'read' | 'card'
+    const arg = helpMatch[2].trim()
+    const openable = openableScreenIds(deps.groups, deps.hints)
+
+    if (kind === 'card') {
+      const hint = deps.hints.find(h => h.id === arg) ?? deps.hints.find(h => norm(deps.labelOf(h.id)) === norm(arg))
+      if (!hint || !openable.has(hint.id)) return { content: HELP_CARD_NONE, error: false }
+      return { content: renderScreenCard(hint, deps.labelOf, openable), error: false }
+    }
+
     try {
-      const hits = await deps.searchHelp(query)
-      if (hits.length === 0) return { content: '볼 수 있는 매뉴얼에서 관련 내용을 찾지 못했습니다.', error: false }
-      return {
-        content: hits
-          .map(h => `[도움말: ${h.chapterTitle}${h.sectionTitle ? ` > ${h.sectionTitle}` : ''}] (/help/${h.slug}${h.sectionId ? `#${h.sectionId}` : ''})\n${h.excerpt}`)
-          .join('\n\n'),
-        error: false,
+      const text = await deps.helpText(kind, arg)
+      if (kind === 'read') {
+        const first = text.split('\n', 1)[0]
+        if (!first.startsWith('[도움말:')) return { content: text, error: false }   // 없는 절·실패 글 — 인용할 절이 없다
+        const ref = (READ_HEAD_RE.exec(first)?.[1] ?? arg.replace(/^\/help\//, '')).replace(/~\d+$/, '')
+        return { content: text, error: false, helpRefs: [ref] }
       }
+      // 꺼진 모듈·열 수 없는 화면은 후보로 내지 않는다 — 절 줄은 그대로
+      // 화면 이름은 셸 라벨(워크스페이스 덮어쓰기)로 바꾼다
+      const kept = text.split('\n').flatMap(line => {
+        const fields = line.split('\t')
+        if (fields[0] === SETTING_LINE_HEAD) {
+          // 독자 등급은 전역(다른 프로젝트·워크스페이스의 관리자)이라 서버는 지금 범위의 권한을 모른다 —
+          // 그 설정 화면을 지금 열 수 없으면 서버가 못 보는 설정에 쓰는 글로 바꾼다. 읽을 절(관리자 장)은 볼 수 있으니 둔다
+          const screen = SETTING_SCREEN_OF.get(fields[2] ?? '')
+          if (screen && !openable.has(screen)) fields[2] = `${fields[2]}${ADMIN_ONLY_SUFFIX}`
+          return [fields.join('\t')]
+        }
+        if (!NAV_IDS.has(fields[0])) return [line]
+        if (!openable.has(fields[0])) return []
+        if (fields.length > 1) fields[1] = deps.labelOf(fields[0] as ScreenHint['id'])
+        return [fields.join('\t')]
+      })
+      // 라벨이 길어져 상한을 넘으면 끝 줄부터 통째로 뺀다 — 줄을 반으로 자르면 help read ref 가 깨진다
+      while (kept.length && kept.join('\n').length > HELP_FIND_MAX) kept.pop()
+      return { content: kept.length ? kept.join('\n') : HELP_FIND_NONE, error: false }
     } catch {
-      return { content: '매뉴얼 검색 중 오류가 발생했습니다.', error: true }
+      return { content: '매뉴얼을 불러오는 중 오류가 발생했습니다.', error: true }
     }
   }
 
   return {
-    content: '지원하는 명령은 menu list, menu find <말>, menu open <id>, help find <말> 입니다.',
+    content: '지원하는 명령은 menu list, menu find <말>, menu open <id>, help find <말>, help card <화면>, help read <장#절> 입니다.',
     error: true,
   }
 }

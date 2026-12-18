@@ -65,6 +65,10 @@ import { downloadChat, type ExportChatItem } from '@/lib/ai/agent/chat-export'
 import { buildFeedbackPayload, didWork, shouldAskFeedback, type FeedbackSource } from '@/lib/ai/agent/feedback'
 import { IMAGES_MAX, prepareImages, type PreparedImage } from '@/lib/ai/agent/image-input'
 import { findProjectRef, flattenMenuEntries, resolveProjectSection, runMenuCli, type MenuEntry } from '@/lib/ai/agent/menu-cli'
+import {
+  labelOfGroups, openedScreenPayload, questionScreenPayload, screenIdForHref, type ScreenPayloadInput,
+} from '@/lib/ai/hints/render'
+import type { ScreenHint } from '@/lib/manual/hints'
 import { runScreenCode, type ConfirmRequest } from '@/lib/ai/agent/code-runner'
 import { runAgentTurn, type AgentPhase } from '@/lib/ai/agent/loop'
 import type { AgentCapabilities, AgentStepReply, TurnRecord } from '@/lib/ai/agent/types'
@@ -122,6 +126,8 @@ interface BotContext {
   currentProject: { id: string; name: string; taskCount: number; donePct: number } | null
   totalProjects: number
   weekStartCount: number
+  /** 이 사용자가 볼 수 있는 화면의 힌트(AI 도우미 화면 안내) */
+  hints?: ScreenHint[]
 }
 
 interface ActiveConfirm {
@@ -426,6 +432,18 @@ export function AssistantChat({ model = '' }: { model?: string }) {
     archiveFilters: pageMeeting && !pageMeeting.minuteId
       ? { team: pageMeeting.team, from: pageMeeting.from, to: pageMeeting.to } : null,
   }
+  // 화면 힌트(/api/chat/context 의 hints) — 에이전트 콜백이 턴 중에도 최신 셸 그룹·힌트로 [화면 목록]·[지금 화면 안내]를 그리도록 ref 로 읽는다
+  const hintsRef = useRef<readonly ScreenHint[]>([])
+  hintsRef.current = ctx?.hints ?? []
+  const hintInput = useCallback((screenId: ScreenPayloadInput['screenId'], screenJson: string): ScreenPayloadInput => ({
+    hints: hintsRef.current,
+    groups: latestNavRef.current.groups,
+    labelOf: labelOfGroups(latestNavRef.current.groups, t),
+    screenId,
+    screenJson,
+  }), [t])
+  // 사전 지름길(screenRequest)용 찾는 말 — 힌트의 id·keywords 만 쓴다
+  const hintKeywords = useMemo(() => new Map((ctx?.hints ?? []).map(h => [h.id, h.keywords] as const)), [ctx?.hints])
 
   // 글로벌 음성 단축키(Ctrl+Shift+Space)
   useEffect(() => {
@@ -745,8 +763,10 @@ export function AssistantChat({ model = '' }: { model?: string }) {
     router.push(entry.href)
     await new Promise(r => setTimeout(r, 350))
     const desc = describeCurrentScreen(entry.href, entry.title)
-    return { ok: true, screen: JSON.stringify(desc) }
-  }, [router, t])
+    // 새 화면 카드 + JSON — [화면 목록]은 질문에만 붙인다(§5.3)
+    const screenId = screenIdForHref(entry.href, latestNavRef.current.groups)
+    return { ok: true, screen: openedScreenPayload(hintInput(screenId, JSON.stringify(desc))) }
+  }, [router, t, hintInput])
 
   // 에이전트 확인 카드 프롬프트
   const askConfirm = useCallback((req: ConfirmRequest, signal: AbortSignal): Promise<boolean> => {
@@ -846,7 +866,7 @@ export function AssistantChat({ model = '' }: { model?: string }) {
       // 선택 모델은 서버의 요청별 검증을 거친다. 기본 모델이 없는 경우에도 요청할 수 있다.
       const useAgent = !target && (!!model || !ctx || ctx.agent?.enabled === true)
 
-      const screen = target || attached.length ? null : screenRequest(text, pageContext.pathname, shellScope?.groups ?? [], t)
+      const screen = target || attached.length ? null : screenRequest(text, pageContext.pathname, shellScope?.groups ?? [], t, hintKeywords)
       if (screen?.kind === 'navigate' && (screen.links.length || !useAgent || /(?:메뉴|페이지)/.test(text))) {
         const destination = screen.links.length === 1 ? screen.links[0] : null
         if (destination && isSafeInternalBotHref(destination.href)) {
@@ -1042,11 +1062,14 @@ export function AssistantChat({ model = '' }: { model?: string }) {
           history: agentHistoryRef.current,
           images: imageDataUrls,
           signal: abortController.signal,
-          describe: () => JSON.stringify({
-            ...describeCurrentScreen(latestNavRef.current.pathname, latestNavRef.current.screenName),
-            minuteId: latestNavRef.current.minuteId,
-            archiveFilters: latestNavRef.current.archiveFilters,
-          }),
+          describe: () => questionScreenPayload(hintInput(
+            activeNavItem(latestNavRef.current.pathname, latestNavRef.current.groups),
+            JSON.stringify({
+              ...describeCurrentScreen(latestNavRef.current.pathname, latestNavRef.current.screenName),
+              minuteId: latestNavRef.current.minuteId,
+              archiveFilters: latestNavRef.current.archiveFilters,
+            }),
+          )),
           onPhase: phase => {
             if (genRef.current !== gen) return
             const effective = phase === 'ai' && thinkingRef.current ? 'think' : phase
@@ -1079,104 +1102,116 @@ export function AssistantChat({ model = '' }: { model?: string }) {
             projects: latestNavRef.current.projects,
             t,
             openPage: navigateAndWait,
-            searchHelp: async q => {
-              const res = await fetch(`/api/chat/context?${scopeQuery}&help=${encodeURIComponent(q)}`, { signal: abortController.signal })
-              if (!res.ok) return []
-              const { hits } = (await res.json()) as { hits: ManualHit[] }
-              return hits
+            // 보낼 때 잡은 ctx 가 아니라 최신 힌트 — 턴 중 범위가 바뀌면 다시 받은 힌트(그 전에는 render 가 낡은 projectOnly 를 뗀다)
+            hints: hintsRef.current,
+            labelOf: labelOfGroups(latestNavRef.current.groups, t),
+            helpText: async (kind, arg) => {
+              const res = await fetch(`/api/chat/context?${scopeQuery}&help=${encodeURIComponent(arg)}&helpKind=${kind}`, { signal: abortController.signal })
+              // 실패는 던져서 runMenuCli 의 catch 가 error: true 와 같은 실패 글로 돌려주게 한다(성공 글처럼 보이지 않게)
+              if (!res.ok) throw new Error(`help ${res.status}`)
+              const { text } = (await res.json()) as { text?: unknown }
+              if (typeof text !== 'string') throw new Error('help: no text')
+              return text
             },
           }),
-          runCode: code => runScreenCode(code, {
-            getPathname: () => latestNavRef.current.pathname,
-            getScreenTitle: () => latestNavRef.current.screenName,
-            getCurrentMinuteId: () => {
-              if (latestNavRef.current.minuteId) return latestNavRef.current.minuteId
-              const m = /^(?:\/w\/[^/]+)?\/minutes\/([^/?#]+)/.exec(latestNavRef.current.pathname)
-              return m ? m[1] : null
-            },
-            openMenu: async idOrName => {
-              const entries = flattenMenuEntries(latestNavRef.current.groups, t, latestNavRef.current.projects)
-              const norm = (s: string) => s.toLowerCase().replace(/\s+/g, '')
-              const found = entries.find(e => e.id === idOrName || norm(e.title) === norm(idOrName) || e.id.split('.')[1]?.toLowerCase() === idOrName.toLowerCase())
-              if (!found) return { ok: false, error: t('chat.screen.none') }
-              const opened = await navigateAndWait(found)
-              return { ...opened, title: found.title }
-            },
-            openProject: async (projectIdOrName, section) => {
-              const found = findProjectRef(latestNavRef.current.projects, projectIdOrName)
-              if (!found) return { ok: false, error: t('chat.screen.none') }
-              const seg = resolveProjectSection(section)
-              const href = `/p/${found.id}/${seg}`
-              const opened = await navigateAndWait({ id: `proj.${found.id}.${seg}`, title: found.name, href, group: 'projects' })
-              return { ...opened, title: found.name }
-            },
-            portalQuery: async (action, params) => {
-              const res = await fetch('/api/chat/agent/portal', {
-                method: 'POST',
-                headers: requestHeaders,
-                signal: abortController.signal,
-                body: JSON.stringify({
-                  projectId: latestNavRef.current.projectId,
-                  workspaceId: latestNavRef.current.workspaceId,
-                  action,
-                  params,
-                }),
+          runCode: async code => {
+            const before = latestNavRef.current.pathname
+            const out = await runScreenCode(code, {
+              getPathname: () => latestNavRef.current.pathname,
+              getScreenTitle: () => latestNavRef.current.screenName,
+              getCurrentMinuteId: () => {
+                if (latestNavRef.current.minuteId) return latestNavRef.current.minuteId
+                const m = /^(?:\/w\/[^/]+)?\/minutes\/([^/?#]+)/.exec(latestNavRef.current.pathname)
+                return m ? m[1] : null
+              },
+              openMenu: async idOrName => {
+                const entries = flattenMenuEntries(latestNavRef.current.groups, t, latestNavRef.current.projects)
+                const norm = (s: string) => s.toLowerCase().replace(/\s+/g, '')
+                const found = entries.find(e => e.id === idOrName || norm(e.title) === norm(idOrName) || e.id.split('.')[1]?.toLowerCase() === idOrName.toLowerCase())
+                if (!found) return { ok: false, error: t('chat.screen.none') }
+                const opened = await navigateAndWait(found)
+                return { ...opened, title: found.title }
+              },
+              openProject: async (projectIdOrName, section) => {
+                const found = findProjectRef(latestNavRef.current.projects, projectIdOrName)
+                if (!found) return { ok: false, error: t('chat.screen.none') }
+                const seg = resolveProjectSection(section)
+                const href = `/p/${found.id}/${seg}`
+                const opened = await navigateAndWait({ id: `proj.${found.id}.${seg}`, title: found.name, href, group: 'projects' })
+                return { ...opened, title: found.name }
+              },
+              portalQuery: async (action, params) => {
+                const res = await fetch('/api/chat/agent/portal', {
+                  method: 'POST',
+                  headers: requestHeaders,
+                  signal: abortController.signal,
+                  body: JSON.stringify({
+                    projectId: latestNavRef.current.projectId,
+                    workspaceId: latestNavRef.current.workspaceId,
+                    action,
+                    params,
+                  }),
+                })
+                if (!res.ok) {
+                  const err = (await res.json().catch(() => ({}))) as { error?: string }
+                  throw new Error(err.error ?? t('chat.error.generic'))
+                }
+                const data = (await res.json()) as { ok: boolean; data?: unknown; error?: string }
+                if (!data.ok) throw new Error(data.error ?? t('chat.error.generic'))
+                return data.data
+              },
+              queryData: q => queryDflowData(q, abortController.signal),
+              wbsCommand: async cmd => {
+                const res = await fetch('/api/chat/command', {
+                  method: 'POST',
+                  headers: requestHeaders,
+                  signal: abortController.signal,
+                  body: JSON.stringify({ projectId: latestNavRef.current.projectId, workspaceId: latestNavRef.current.workspaceId, message: cmd }),
+                })
+                if (!res.ok) return { ok: false, message: t('chat.error.generic') }
+                const proposal = (await res.json()) as CommandProposal
+                if (proposal.kind !== 'proposal') {
+                  return { ok: false, message: proposal.kind === 'error' ? proposal.message : t('chat.cmd.notFound').replace('{q}', () => cmd) }
+                }
+                const summary = `${proposal.target.name}\n${proposal.changes.map(c => `${c.label}: ${c.before} → ${c.after}`).join('\n')}`
+                const approvalKey = `wbs::${proposal.target.id}`
+                const yes = autoRunRef.current || approvedRef.current.has(approvalKey) || await askConfirm({ text: summary, remember: true }, abortController.signal)
+                if (!yes) return { ok: false, message: t('chat.proposal.cancelled') }
+                approvedRef.current.add(approvalKey)
+                const applied = await applyCommandProposal(proposal, { updateActual, updateWbsFields })
+                if (!applied.ok) {
+                  const msg = applied.conflict
+                    ? t('chat.cmd.conflict').replace('{name}', () => proposal.target.name).replace('{latest}', () => applied.latestText ? t('chat.cmd.conflictLatest').replace('{v}', () => applied.latestText) : '')
+                    : (applied.error ?? t('chat.cmd.unknownError'))
+                  return { ok: false, message: msg }
+                }
+                router.refresh()
+                return {
+                  ok: true,
+                  message: t('chat.cmd.applied')
+                    .replace('{name}', () => proposal.target.name)
+                    .replace('{changes}', () => proposal.changes.map(c => `${c.label} ${c.after}`).join(', ')),
+                  changes: proposal.changes.map(c => ({ label: `${proposal.target.name} · ${c.label}`, before: c.before, after: c.after, fixed: true })),
+                }
+              },
+              askConfirm: req => askConfirm(req, abortController.signal),
+              isAutoRun: () => autoRunRef.current,
+              approvedSet: approvedRef.current,
+              onCode: ranCode => {
+                if (genRef.current !== gen) return
+                setMessages(prev => [...prev, { id: nextId(), kind: 'code', role: 'assistant', content: ranCode }])
+              },
+              onChanges: changes => {
+                if (genRef.current !== gen) return
+                setMessages(prev => [...prev, { id: nextId(), kind: 'changes', role: 'assistant', content: '', changes }])
+              },
+              signal: abortController.signal,
               })
-              if (!res.ok) {
-                const err = (await res.json().catch(() => ({}))) as { error?: string }
-                throw new Error(err.error ?? t('chat.error.generic'))
-              }
-              const data = (await res.json()) as { ok: boolean; data?: unknown; error?: string }
-              if (!data.ok) throw new Error(data.error ?? t('chat.error.generic'))
-              return data.data
-            },
-            queryData: q => queryDflowData(q, abortController.signal),
-            wbsCommand: async cmd => {
-              const res = await fetch('/api/chat/command', {
-                method: 'POST',
-                headers: requestHeaders,
-                signal: abortController.signal,
-                body: JSON.stringify({ projectId: latestNavRef.current.projectId, workspaceId: latestNavRef.current.workspaceId, message: cmd }),
-              })
-              if (!res.ok) return { ok: false, message: t('chat.error.generic') }
-              const proposal = (await res.json()) as CommandProposal
-              if (proposal.kind !== 'proposal') {
-                return { ok: false, message: proposal.kind === 'error' ? proposal.message : t('chat.cmd.notFound').replace('{q}', () => cmd) }
-              }
-              const summary = `${proposal.target.name}\n${proposal.changes.map(c => `${c.label}: ${c.before} → ${c.after}`).join('\n')}`
-              const approvalKey = `wbs::${proposal.target.id}`
-              const yes = autoRunRef.current || approvedRef.current.has(approvalKey) || await askConfirm({ text: summary, remember: true }, abortController.signal)
-              if (!yes) return { ok: false, message: t('chat.proposal.cancelled') }
-              approvedRef.current.add(approvalKey)
-              const applied = await applyCommandProposal(proposal, { updateActual, updateWbsFields })
-              if (!applied.ok) {
-                const msg = applied.conflict
-                  ? t('chat.cmd.conflict').replace('{name}', () => proposal.target.name).replace('{latest}', () => applied.latestText ? t('chat.cmd.conflictLatest').replace('{v}', () => applied.latestText) : '')
-                  : (applied.error ?? t('chat.cmd.unknownError'))
-                return { ok: false, message: msg }
-              }
-              router.refresh()
-              return {
-                ok: true,
-                message: t('chat.cmd.applied')
-                  .replace('{name}', () => proposal.target.name)
-                  .replace('{changes}', () => proposal.changes.map(c => `${c.label} ${c.after}`).join(', ')),
-                changes: proposal.changes.map(c => ({ label: `${proposal.target.name} · ${c.label}`, before: c.before, after: c.after, fixed: true })),
-              }
-            },
-            askConfirm: req => askConfirm(req, abortController.signal),
-            isAutoRun: () => autoRunRef.current,
-            approvedSet: approvedRef.current,
-            onCode: ranCode => {
-              if (genRef.current !== gen) return
-              setMessages(prev => [...prev, { id: nextId(), kind: 'code', role: 'assistant', content: ranCode }])
-            },
-            onChanges: changes => {
-              if (genRef.current !== gen) return
-              setMessages(prev => [...prev, { id: nextId(), kind: 'changes', role: 'assistant', content: '', changes }])
-            },
-            signal: abortController.signal,
-          }),
+            // screen.open·openProject 로 화면이 바뀌었으면 새 화면 카드를 JSON 앞에 붙인다(필터·입력만 바뀐 결과에는 붙이지 않는다)
+            const after = latestNavRef.current.pathname
+            if (!out.screen || after === before) return out
+            return { ...out, screen: openedScreenPayload(hintInput(screenIdForHref(after, latestNavRef.current.groups), out.screen)) }
+          },
         })
 
         if (genRef.current !== gen) return
@@ -1223,7 +1258,7 @@ export function AssistantChat({ model = '' }: { model?: string }) {
       confirm, cutVoice, clearInput, loading, liveUiId, lockUiCard, t, draftImages, messages,
       target, currentProjectId, currentWorkspaceId, ctx, model,
       pageContext, shellScope?.groups, requestProposal, scopeQuery, requestHeaders,
-      handleModelUnavailable, available, navigateAndWait, queryDflowData, askConfirm, router,
+      handleModelUnavailable, available, navigateAndWait, queryDflowData, askConfirm, router, hintInput, hintKeywords,
     ],
   )
 

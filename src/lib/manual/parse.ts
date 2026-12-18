@@ -76,17 +76,21 @@ const FENCE_RE = /^\s*(`{3,}|~{3,})(.*)$/
  * 본문을 줄로 나누며 코드 펜스 안(여는·닫는 줄 포함)인지 표시한다.
  * 펜스는 여는 표지와 같은 글자(` 또는 ~)이고 길이가 같거나 긴 표지만 닫는다(닫는 줄에 다른 글자가 붙으면 닫지 않는다).
  */
-function scanLines(body: string): { line: string; code: boolean }[] {
-  const out: { line: string; code: boolean }[] = []
+function scanLines(body: string): { line: string; code: boolean; fence?: true }[] {
+  const out: { line: string; code: boolean; fence?: true }[] = []
   let open: { ch: string; len: number } | null = null
   for (const line of body.split('\n')) {
     const f = FENCE_RE.exec(line)
     if (open) {
-      if (f && f[1][0] === open.ch && f[1].length >= open.len && f[2].trim() === '') open = null
-      out.push({ line, code: true })
+      if (f && f[1][0] === open.ch && f[1].length >= open.len && f[2].trim() === '') {
+        open = null
+        out.push({ line, code: true, fence: true })
+      } else {
+        out.push({ line, code: true })
+      }
     } else if (f && !(f[1][0] === '`' && f[2].includes('`'))) {   // 백틱 펜스의 안내 글에는 백틱이 없다(한 줄 코드와 구분)
       open = { ch: f[1][0], len: f[1].length }
-      out.push({ line, code: true })
+      out.push({ line, code: true, fence: true })
     } else {
       out.push({ line, code: false })
     }
@@ -112,6 +116,44 @@ export function findIgnoredHeadings(body: string): string[] {
     if (/^ {1,3}#{1,3}\s+\S/.test(line)) out.push(`들여쓴 제목: ${line.trim()}`)
     if (prev !== null && /^ {0,3}(?:=+|-+)\s*$/.test(line)) out.push(`밑줄 제목: ${prev.trim()}`)
     prev = isParagraphLine(line) ? line : null
+  }
+  return out
+}
+
+/**
+ * 읽기용 한 줄 — 마크다운 표기만 뺀다. 검색용 plainLine 과 달리 `~`·낱말 안의 `_`·`{{…}}`·목록 번호와 점·표 줄은 남긴다
+ * (`1~60` 이 `160` 이 되면 AI 가 틀린 값을 옮긴다). 빼는 것: 표 구분 줄·가로줄, 줄 머리 `#`·`>`, `**`/`__` 강조, 한 줄 코드의 백틱, 링크·그림의 주소.
+ */
+function readLine(line: string): string {
+  if (TABLE_SEP_RE.test(line) || /^\s*(?:[-*_]\s*){3,}$/.test(line)) return ''
+  return line
+    .replace(/^\s{0,3}(?:#{1,6}\s+|(?:>\s?)+)/, '')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/(\*\*|__)(?=\S)(.+?)(?<=\S)\1/g, '$2')
+    .replace(/`([^`]+)`/g, '$1')
+    .trimEnd()
+}
+
+/**
+ * 절마다 읽기용 줄(줄 나눔을 살린다) — 검색 평문(blocks[].text)은 한 줄로 이어 붙이고 표기 기호를 지워 원문 읽기에 쓸 수 없어서 따로 둔다.
+ * 키는 parseChapter 의 sections[].id 와 같다(같은 scanLines·HEADING_RE·slugger — tests/manual/help-server.test.ts 가 실제 매뉴얼로 고정한다).
+ * 첫 절 앞의 들어가는 말은 넣지 않는다. 코드 펜스는 여닫는 줄만 빼고 내용은 그대로 싣는다.
+ * AI 도우미 `help read` 가 절을 줄 단위로 나눌 때 쓴다(스펙 2026-12-18 §5.4).
+ */
+export function sectionPlainLines(body: string): Map<string, string[]> {
+  const slugger = createSlugger()
+  const out = new Map<string, string[]>()
+  let cur: string[] | null = null
+  for (const { line, code, fence } of scanLines(body)) {
+    if (code) {
+      if (cur && !fence && line.trim()) cur.push(line.trimEnd())
+      continue
+    }
+    const h = HEADING_RE.exec(line)
+    if (h) { cur = []; out.set(slugger(h[2]), cur); continue }
+    if (!cur || /^#\s/.test(line)) continue
+    const p = readLine(line)
+    if (p.trim()) cur.push(p)
   }
   return out
 }

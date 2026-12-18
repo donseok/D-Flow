@@ -1,6 +1,7 @@
 'use client'
 
 import { Fragment } from 'react'
+import Link from 'next/link'
 import { parseChatText, type ChatInline } from '@/lib/ai/agent/chat-text'
 import { linkifyMinutePaths } from '@/components/minutes/linkify'
 
@@ -9,6 +10,10 @@ function InlineRuns({ runs, linkMinutes }: { runs: readonly ChatInline[]; linkMi
     <>
       {runs.map((run, idx) => {
         if (run.kind === 'bold') return <strong key={idx} className="font-semibold text-fg">{run.text}</strong>
+        // 도움말 근거 링크 — 파서가 내부 /help 경로만 link 로 낸다(회의록 경로 링크와 같은 모양)
+        if (run.kind === 'link') {
+          return <Link key={idx} href={run.href} className="font-medium text-action underline underline-offset-2">{run.text}</Link>
+        }
         if (run.kind === 'code') {
           return (
             <code key={idx} className="rounded bg-surface-subtle px-1.5 py-0.5 font-mono text-[12px] text-fg">

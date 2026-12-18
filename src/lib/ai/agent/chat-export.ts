@@ -43,8 +43,10 @@ function stampParts(d: Date, timeZone?: string): { day: string; time: string; st
 }
 
 const TAG = { text: '', bold: 'strong', code: 'code' } as const
+/** 도움말 링크는 글과 경로로 — 내려받은 파일에서는 상대 경로(/help/…)가 열리지 않는다 */
 const inlineHtml = (parts: ChatInline[]) =>
-  parts.map(p => (TAG[p.kind] ? `<${TAG[p.kind]}>${esc(p.text)}</${TAG[p.kind]}>` : esc(p.text))).join('')
+  parts.map(p => (p.kind === 'link' ? esc(`${p.text} (${p.href})`)
+    : TAG[p.kind] ? `<${TAG[p.kind]}>${esc(p.text)}</${TAG[p.kind]}>` : esc(p.text))).join('')
 const rowHtml = (tag: 'th' | 'td', row: ChatInline[][]) =>
   `<tr>${row.map(c => `<${tag}>${inlineHtml(c)}</${tag}>`).join('')}</tr>`
 
