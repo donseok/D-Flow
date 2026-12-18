@@ -30,7 +30,7 @@ AI 도우미의 화면 힌트·`help find` 를 재는 두 시험이다. 설계�
 ## 검색 시험
 
 ```bash
-npx vitest run tests/ai/help-eval/retrieval.test.ts --reporter=verbose   # 표(console.table)와 빗나간 문항이 보인다
+HELP_EVAL_VERBOSE=1 npx vitest run tests/ai/help-eval/retrieval.test.ts --reporter=verbose   # 표(console.table)와 빗나간 문항이 보인다(평소에는 찍지 않는다)
 ```
 
 같은 문항으로 옛 검색(`searchManual`, 옛 `help find` 처럼 상위 3)과 새 검색(`findHelp`, 상위 5 중 앞 3)을 견준다.

@@ -21,6 +21,12 @@ describe('tokenizeQuery', () => {
     expect(tokenizeQuery('어디서 하는 방법 알려줘')).toEqual([])
     expect(tokenizeQuery('')).toEqual([])
   })
+  it('조사·어미가 붙은 불용어도 뺀다(줄기가 불용어) — 내용 낱말과 한 글자 불용어 + 조사로 된 낱말은 남긴다', () => {
+    expect(tokenizeQuery('작업 계획 화면에서 필터 거는 법')).toEqual(['작업', '계획', '필터', '거는', '법'])
+    expect(tokenizeQuery('보기로 바꾸는 방법도')).toEqual(['바꾸는'])
+    expect(tokenizeQuery('어디까지 방법을 무엇을')).toEqual([])
+    expect(tokenizeQuery('일정을 제도 수도')).toEqual(['일정을', '제도', '수도'])
+  })
   it('`…보고 싶어` 의 보고(보다)는 빼고, 낱말로 쓴 보고(완료 보고)는 남긴다', () => {
     expect(tokenizeQuery('회의 목록 보고 싶어')).toEqual(['회의', '목록'])
     expect(tokenizeQuery('근태 보고 싶은데')).toEqual(['근태'])

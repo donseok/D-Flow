@@ -2,7 +2,7 @@
    같은 문항으로 옛 검색(`?help=` 의 searchManual, 상위 3)과 새 검색(help find 의 findHelp, 상위 5 중 앞 3)을 돌려 지표를 남기고 기준을 단언한다.
    문항(questions.json)은 매뉴얼을 보지 않은 출제자가 메뉴 이름·화면 코드만 보고 만들었다 — 기준에 못 미치면 문항이 아니라
    검색 상수(HELP_WEIGHTS·HELP_SCORE_MIN·HELP_STOPWORDS 등)와 장 머리말의 keywords 를 고친다(README). ── */
-import { describe, it, expect, vi } from 'vitest'
+import { beforeAll, describe, it, expect, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
 
@@ -161,25 +161,32 @@ describe('help-eval 문항 파일', () => {
 /* ── 지표와 기준 ── */
 
 describe('help-eval 검색 시험 — 옛 검색(searchManual) 대 새 검색(findHelp)', () => {
-  const { newer, older, misses } = measure()
-  const front = measureFrontTests()
   const find = QUESTIONS.filter((q) => q.kind === 'find').length
   const howto = QUESTIONS.filter((q) => q.kind === 'howto').length
   const none = QUESTIONS.filter((q) => q.kind === 'none').length
   const answerable = find + howto
   /** 구분력 = 답 없음 문항을 0건으로 돌려준 비율 − 답 있는 문항을 0건으로 돌려준 비율 */
   const discrimination = (m: Metrics) => m.noneRejected / none - m.answerableRejected / answerable
+  let newer: Metrics, older: Metrics, misses: string[], front: ReturnType<typeof measureFrontTests>
 
-  console.table({
-    '화면 찾기 top-1': { 옛: `${older.findTop1}/${find}`, 새: `${newer.findTop1}/${find}` },
-    '화면 찾기 top-3': { 옛: `${older.findTop3}/${find}`, 새: `${newer.findTop3}/${find}` },
-    '사용법 절 top-3': { 옛: `${older.howtoTop3}/${howto}`, 새: `${newer.howtoTop3}/${howto}` },
-    '답 없음 0건': { 옛: `${older.noneRejected}/${none}`, 새: `${newer.noneRejected}/${none}` },
-    '답 있음 0건': { 옛: `${older.answerableRejected}/${answerable}`, 새: `${newer.answerableRejected}/${answerable}` },
-    '구분력': { 옛: discrimination(older).toFixed(2), 새: discrimination(newer).toFixed(2) },
-    '머리말 tests': { 옛: `${front.older}/${front.total} (top-3 절)`, 새: `${front.newer}/${front.total} (top-5)` },
+  beforeAll(() => {
+    ;({ newer, older, misses } = measure())
+    front = measureFrontTests()
   })
-  if (misses.length || front.misses.length) console.log(['[help-eval 빗나감]', ...misses, ...front.misses].join('\n'))
+
+  // 표·빗나감은 HELP_EVAL_VERBOSE=1 일 때만 찍는다 — 평소 npm run test 출력을 조용히 둔다(README)
+  it.runIf(process.env.HELP_EVAL_VERBOSE)('지표 표와 빗나간 문항을 찍는다', () => {
+    console.table({
+      '화면 찾기 top-1': { 옛: `${older.findTop1}/${find}`, 새: `${newer.findTop1}/${find}` },
+      '화면 찾기 top-3': { 옛: `${older.findTop3}/${find}`, 새: `${newer.findTop3}/${find}` },
+      '사용법 절 top-3': { 옛: `${older.howtoTop3}/${howto}`, 새: `${newer.howtoTop3}/${howto}` },
+      '답 없음 0건': { 옛: `${older.noneRejected}/${none}`, 새: `${newer.noneRejected}/${none}` },
+      '답 있음 0건': { 옛: `${older.answerableRejected}/${answerable}`, 새: `${newer.answerableRejected}/${answerable}` },
+      '구분력': { 옛: discrimination(older).toFixed(2), 새: discrimination(newer).toFixed(2) },
+      '머리말 tests': { 옛: `${front.older}/${front.total} (top-3 절)`, 새: `${front.newer}/${front.total} (top-5)` },
+    })
+    console.log(['[help-eval 빗나감]', ...misses, ...front.misses].join('\n'))
+  })
 
   it(`새 검색: 화면 찾기 top-3 ≥ ${FIND_TOP3_MIN}/25`, () => {
     expect(newer.findTop3).toBeGreaterThanOrEqual(FIND_TOP3_MIN)
