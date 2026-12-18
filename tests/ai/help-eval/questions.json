@@ -102,7 +102,7 @@
     "id": "f12",
     "kind": "find",
     "q": "프로젝트 여러 개 진척이랑 SPI 한꺼번에 비교하는 화면 있어?",
-    "audience": "member",
+    "audience": "platformAdmin",
     "expect": {
       "screen": "ws.portfolio"
     }
@@ -270,7 +270,7 @@
     "q": "프로젝트에 새 팀원 초대하려면 어떻게 해?",
     "audience": "projectAdmin",
     "expect": {
-      "screen": "p.settings",
+      "screen": "p.members",
       "refs": [
         "project-admin#이메일로-초대하기",
         "project-admin#사람-추가하기",
@@ -284,7 +284,7 @@
     "q": "엑셀 파일로 작업 목록 한꺼번에 불러오려면 어떻게 해?",
     "audience": "member",
     "expect": {
-      "screen": "p.wbs",
+      "screen": "p.settings",
       "refs": [
         "wbs#엑셀로-내려받기와-가져오기"
       ]
