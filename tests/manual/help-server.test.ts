@@ -6,8 +6,8 @@ import {
   HELP_FIND_MAX, HELP_FIND_NONE, HELP_READ_MAX, HELP_READ_NONE,
   buildHelpDocs, helpFindText, helpReadText, screenHintsFor, type HelpSources,
 } from '@/lib/manual/helpServer'
-import { manualChapter } from '@/lib/manual/chapters'
-import { parseChapter } from '@/lib/manual/parse'
+import { manualChapter, manualChapters } from '@/lib/manual/chapters'
+import { parseChapter, sectionPlainLines } from '@/lib/manual/parse'
 import type { ScreenHintSource } from '@/lib/manual/hints'
 import type { HelpTopic } from '@/lib/settings/helpTopics'
 import type { DictKey } from '@/lib/i18n/dict'
@@ -45,6 +45,26 @@ ${LONG_LINES.join('\n\n')}
 ## 표지 절
 
 본문에 [화면 설명] 과 [화면 목록] 과 [지금 화면 안내] 가 있다.
+
+## 원문 보존 절
+
+글자 수는 1~60자, 번호는 1~999 입니다.
+변수 a_b 와 {{report.project_name}} 을 씁니다.
+**굵은 글**과 \`코드\` 와 [링크 글](/help/wbs#x) 는 표기만 뺀다.
+
+1. 첫째 단계
+2. 둘째 단계
+- 점 목록
+
+> 인용 줄
+
+| 칸 | 값 |
+|---|---|
+| 가 | 1 |
+
+\`\`\`json
+{ "key": "value_1", "n": "1~2" }
+\`\`\`
 `)
 
 const WIKI = parseChapter('08-wiki.md', `---
@@ -252,6 +272,49 @@ describe('helpReadText', () => {
   })
 })
 
+describe('help read 는 원문을 바꾸지 않는다(I1) — 표기만 뺀다', () => {
+  it('~·_·{{…}}·번호 목록·코드 펜스 내용이 그대로 남는다', () => {
+    const out = helpReadText('member', 'wbs#원문-보존-절', FAKE)
+    const lines = out.split('\n')
+    expect(lines).toContain('글자 수는 1~60자, 번호는 1~999 입니다.')
+    expect(lines).toContain('변수 a_b 와 {{report.project_name}} 을 씁니다.')
+    expect(lines).toContain('굵은 글과 코드 와 링크 글 는 표기만 뺀다.')
+    expect(lines).toContain('1. 첫째 단계')
+    expect(lines).toContain('2. 둘째 단계')
+    expect(lines).toContain('- 점 목록')
+    expect(lines).toContain('인용 줄')
+    expect(lines).toContain('| 가 | 1 |')
+    expect(lines).not.toContain('|---|---|')
+    expect(lines).toContain('{ "key": "value_1", "n": "1~2" }')
+    expect(out).not.toContain('```')
+  })
+
+  it('검색 평문(blocks)은 그대로 — plainLine 은 바꾸지 않았다', () => {
+    const block = WBS.blocks.find((b) => b.sectionId === '원문-보존-절')!
+    expect(block.text).toContain('160자')   // 검색 정규화는 ~ 를 뗀다 — help read 만 원문을 살린다
+  })
+})
+
+describe('절 줄 키와 sections id 가 어긋나면 숨기지 않는다(I2)', () => {
+  it('실제 매뉴얼: 장마다 sectionPlainLines 의 키 = sections 의 id(같은 순서)', () => {
+    for (const c of manualChapters()) {
+      expect([...sectionPlainLines(c.body).keys()], c.slug).toEqual(c.sections.map((s) => s.id))
+    }
+  })
+
+  it('sections 에 있는데 줄 지도에 없으면 "본문 없음"으로 위장하지 않고 던진다', () => {
+    const ghost = { ...WBS, sections: [...WBS.sections, { id: '유령-절', title: '유령 절', depth: 2 as const }] }
+    const s: HelpSources = { ...FAKE, chapters: [ghost, WIKI, HOME, PADMIN] }
+    expect(() => helpReadText('member', 'wbs#유령-절', s)).toThrow(/유령-절/)
+  })
+
+  it('정말 빈 절은 본문 없음 안내', () => {
+    const empty = parseChapter('05-empty.md', '---\ntitle: 빈 장\npart: daily\naudience: member\nsummary: 빈 장.\n---\n\n## 빈 절\n')
+    const out = helpReadText('member', 'empty#빈-절', { ...FAKE, chapters: [empty] })
+    expect(out.split('\n')[1]).toBe('(이 절에는 본문이 없습니다)')
+  })
+})
+
 describe('screenHintsFor', () => {
   const ALL = new Set(['wiki'])
 
@@ -284,7 +347,7 @@ describe('screenHintsFor', () => {
       notFor: [{ task: '이슈 등록', screen: 'p.issues' }], terms: { 실적: '작업의 실제 진척(%)' },
       tasks: [{ title: '내 작업의 실적 입력하기', ref: 'wbs#내-작업의-실적-입력하기' }],
     })
-    expect(wbs.sections.map((s) => s.title)).toEqual(['내 작업의 실적 입력하기', '보기 바꾸기', '긴 절', '표지 절'])
+    expect(wbs.sections.map((s) => s.title)).toEqual(['내 작업의 실적 입력하기', '보기 바꾸기', '긴 절', '표지 절', '원문 보존 절'])
     const json = JSON.stringify(wbs)
     expect(json).not.toContain('실적 칸을 눌러')
     expect(json).not.toContain('시험 질문 비밀글')

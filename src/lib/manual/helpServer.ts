@@ -103,8 +103,8 @@ export function screenHintsFor(
       keywords: h.keywords.map(sanitizeMarkers),
       notFor: h.notFor.map((n) => ({ task: sanitizeMarkers(n.task), screen: n.screen })),
       next: [...h.next],
-      tasks: h.tasks.flatMap((t) => {
-        const s = sectionByTitle(c, t)
+      tasks: h.tasks.flatMap((title) => {
+        const s = sectionByTitle(c, title)
         return s ? [{ title: sanitizeMarkers(s.title), ref: refOf(c, s) }] : []
       }),
       sections: c.sections.filter((s) => s.depth === 2).map((s) => ({ title: sanitizeMarkers(s.title), ref: refOf(c, s) })),
@@ -213,14 +213,20 @@ function linesOf(c: ManualChapter): Map<string, string[]> {
   return m
 }
 
+/** 절 id 의 줄 — 지도에 없으면 sectionPlainLines 와 parseChapter 의 절 해석이 어긋난 것이다. 빈 절로 위장하지 않고 던진다(라우트가 로그·500) */
+function linesFor(c: ManualChapter, id: string): string[] {
+  const got = linesOf(c).get(id)
+  if (!got) throw new Error(`[manual] ${c.slug}#${id}: 절 줄을 찾지 못했다(sectionPlainLines 와 sections 가 어긋남)`)
+  return got
+}
+
 /** ## 절이면 아래 ### 소절까지(제목 줄 포함), ### 절이면 그 절만 */
 function sectionText(c: ManualChapter, idx: number): string[] {
-  const lines = linesOf(c)
   const s = c.sections[idx]
-  const out = [...(lines.get(s.id) ?? [])]
+  const out = [...linesFor(c, s.id)]
   if (s.depth === 2) {
     for (let i = idx + 1; i < c.sections.length && c.sections[i].depth === 3; i++) {
-      out.push(`### ${c.sections[i].title}`, ...(lines.get(c.sections[i].id) ?? []))
+      out.push(`### ${c.sections[i].title}`, ...linesFor(c, c.sections[i].id))
     }
   }
   return out
