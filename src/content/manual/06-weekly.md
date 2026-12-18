@@ -6,10 +6,11 @@ summary: 업무영역별로 금주실적과 차주계획을 한 표에 적고, �
 screens:
   - id: p.weekly
     desc: 업무영역별 금주실적·차주계획을 표에 적고 점검한 뒤 PPT로 받습니다
-    keywords: [주간업무, 주간 보고서, 금주실적, 차주계획, 업무영역, 시트, 주보]
+    keywords: [주간업무, 주간 보고서, 금주실적, 차주계획, 시트, 주보]
     notFor:
       - { task: "작업별 진척(실적%) 입력", screen: p.wbs }
       - { task: "회의록 올리기", screen: ws.minutes }
+      - { task: "업무영역 만들기·고치기", screen: p.settings }
     next: [p.dashboard]
     tasks: [프로젝트 관리자가 시트 만들기, 지난주 내용 이어받기, 칸 고르고 입력하기, 엑셀이나 구글 시트에서 붙여넣기, 지적 하나 처리하기, 사용 방법, 보고서 내려받기]
     terms:

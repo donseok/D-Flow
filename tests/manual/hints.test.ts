@@ -77,6 +77,23 @@ describe('화면 힌트 원천(장 머리말 screens)', () => {
     expect(validateHints(manualChapters(), SCREEN_HINT_SOURCES).warnings).toEqual([])
   })
 
+  it('여러 화면에 같은 낱말(terms)이 있으면 뜻도 같다(한 낱말이 화면마다 다른 것을 가리키지 않게)', () => {
+    const meaning = new Map<string, { id: string; text: string }>()
+    const clashes: string[] = []
+    for (const s of SCREEN_HINT_SOURCES) for (const [term, text] of Object.entries(s.terms)) {
+      const first = meaning.get(term)
+      if (!first) meaning.set(term, { id: s.id, text })
+      else if (first.text !== text) clashes.push(`${term}: ${first.id}「${first.text}」 ≠ ${s.id}「${text}」`)
+    }
+    expect(clashes).toEqual([])
+  })
+
+  it('플랫폼 관리자 전용 화면(포트폴리오·사용 현황)은 설명에 그렇다고 적는다(30장 독자인 워크스페이스 관리자가 열지 못하는 화면)', () => {
+    for (const id of ['ws.portfolio', 'ws.usage']) {
+      expect(SCREEN_HINT_SOURCES.find((s) => s.id === id)?.desc).toContain('플랫폼 관리자 전용')
+    }
+  })
+
   it('내비 화면 27개를 모두 보강한다', () => {
     const covered = new Set(SCREEN_HINT_SOURCES.map((s) => s.id))
     expect(NAV_ITEM_IDS.filter((id) => !covered.has(id))).toEqual([])
