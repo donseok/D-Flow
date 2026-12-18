@@ -116,6 +116,26 @@ export function findIgnoredHeadings(body: string): string[] {
   return out
 }
 
+/**
+ * 절마다 평문 줄(줄 나눔을 살린다) — 검색 평문(blocks[].text)은 한 줄로 이어 붙여 줄 단위로 자를 수 없어서 따로 둔다.
+ * 키는 parseChapter 의 sections[].id 와 같다(같은 slugger·같은 줄 해석). 첫 절 앞의 들어가는 말과 코드 펜스는 넣지 않는다.
+ * AI 도우미 `help read` 가 절을 줄 단위로 나눌 때 쓴다(스펙 2026-12-18 §5.4).
+ */
+export function sectionPlainLines(body: string): Map<string, string[]> {
+  const slugger = createSlugger()
+  const out = new Map<string, string[]>()
+  let cur: string[] | null = null
+  for (const { line, code } of scanLines(body)) {
+    if (code) continue
+    const h = HEADING_RE.exec(line)
+    if (h) { cur = []; out.set(slugger(h[2]), cur); continue }
+    if (!cur || /^#\s/.test(line)) continue
+    const p = plainLine(line)
+    if (p) cur.push(p)
+  }
+  return out
+}
+
 export function parseChapter(file: string, raw: string): ManualChapter {
   const m = FILE_RE.exec(file)
   if (!m) fail(file, '파일 이름은 NN-slug.md 꼴이어야 한다')
