@@ -31,6 +31,8 @@ export const HELP_SCORE_MIN = 0.3
 /** 화면 문서에 절을 붙이려면 그 절 제목의 낱말 일치 합이 이 이상이어야 한다(dmes HelpFinder.MIN_HIT) */
 export const HELP_SECTION_MIN = 0.25
 export const HELP_LIMIT_DEFAULT = 5
+/** help find 가 아무것도 못 찾았을 때의 답 — 서버(helpServer)와 브라우저(menu_cli 의 화면 거르기)가 같은 글을 쓴다 */
+export const HELP_FIND_NONE = '볼 수 있는 매뉴얼에서 찾지 못했습니다. 다른 말로 한 번 더 찾아 보세요.'
 
 /** 질문에 흔한 말 — 어느 문서에나 걸리거나 아무 문서에도 안 걸려 순위만 흐린다(dmes HelpTerms 를 옮겨 D-Flow 에 맞춤) */
 export const HELP_STOPWORDS: ReadonlySet<string> = new Set([

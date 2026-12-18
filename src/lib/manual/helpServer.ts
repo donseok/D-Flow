@@ -11,27 +11,12 @@ import type { ModuleId } from '@/lib/modules/defaults'
 import { t } from '@/lib/i18n/dict'
 import { HELP_TOPICS, type HelpTopic } from '@/lib/settings/helpTopics'
 import { canSee, manualChapters } from './chapters'
-import { findHelp, HELP_LIMIT_DEFAULT, type HelpCandidate, type HelpDoc } from './helpSearch'
-import { SCREEN_HINT_SOURCES, type ScreenHintSource } from './hints'
+import { findHelp, HELP_FIND_NONE, HELP_LIMIT_DEFAULT, type HelpCandidate, type HelpDoc } from './helpSearch'
+import { SCREEN_HINT_SOURCES, type ScreenHint, type ScreenHintSource } from './hints'
 import { headingSlug, sectionPlainLines, type ManualAudience, type ManualChapter, type ManualSection } from './parse'
 import { normalizeQuery } from './search'
 
-/** 브라우저로 가는 화면 힌트 — 매뉴얼 본문은 없다(제목·설명·낱말만) */
-export interface ScreenHint {
-  id: NavItemId
-  chapter: string
-  desc: string
-  keywords: string[]
-  notFor: { task: string; screen: NavItemId }[]
-  next: NavItemId[]
-  /** ref = `${slug}#${sectionId}` */
-  tasks: { title: string; ref: string }[]
-  /** 그 장의 ## 제목만 */
-  sections: { title: string; ref: string }[]
-  terms: Record<string, string>
-  /** 프로젝트 밖에서 내려줄 때 p.* 에 붙는다 — 프로젝트를 고른 뒤에야 열 수 있다 */
-  projectOnly?: true
-}
+export type { ScreenHint } from './hints'
 
 /** 시험이 가짜 장·힌트·설정 주제를 넣을 수 있게 — 생략하면 실제 원천 */
 export interface HelpSources {
@@ -42,7 +27,7 @@ export interface HelpSources {
 
 export const HELP_FIND_MAX = 1200
 export const HELP_READ_MAX = 2000
-export const HELP_FIND_NONE = '볼 수 있는 매뉴얼에서 찾지 못했습니다. 다른 말로 한 번 더 찾아 보세요.'
+export { HELP_FIND_NONE }
 export const HELP_READ_NONE = '볼 수 있는 매뉴얼에 그 절이 없습니다.'
 
 const SEP = '\t'

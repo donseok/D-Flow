@@ -11,6 +11,7 @@ import { runAgentTurn } from '@/lib/ai/agent/loop'
 import { runScreenCode } from '@/lib/ai/agent/code-runner'
 import { screenOpsStore } from '@/lib/screen-ops'
 import type { NavGroup } from '@/lib/nav/registry'
+import type { ScreenHint } from '@/lib/manual/hints'
 
 /** 테스트용 가상 샌드박스 채널 — Worker 없이 메시지 계약을 검증한다. */
 function fakeChannel(script: (postToHost: (m: unknown) => void, onFromHost: (cb: (m: unknown) => void) => void) => void): () => Promise<SandboxChannel> {
@@ -27,6 +28,22 @@ function fakeChannel(script: (postToHost: (m: unknown) => void, onFromHost: (cb:
     }
   }
 }
+
+
+const NO_HELP = { hints: [], labelOf: (id: string) => id, helpText: async () => '' }
+const HELP_GROUPS: NavGroup[] = [{ group: 'p.plan', items: [
+  { id: 'p.wbs', href: '/p/p1/wbs', label: '작업 계획', icon: 'ListTree' },
+  { id: 'p.issues', href: '/p/p1/issues', label: '이슈', icon: 'CircleAlert' },
+] }]
+const HELP_LABEL = (id: string) => ({ 'p.wbs': '작업 계획', 'p.issues': '이슈', 'p.wiki': '위키' } as Record<string, string>)[id] ?? id
+const HELP_HINTS: ScreenHint[] = [
+  {
+    id: 'p.wbs', chapter: 'wbs', desc: '작업 표', keywords: ['간트', '일정표'],
+    notFor: [{ task: '이슈 처리', screen: 'p.issues' }], next: ['p.issues', 'p.wiki'],
+    tasks: [{ title: '진척 입력하기', ref: 'wbs#진척-입력하기' }], sections: [], terms: {},
+  },
+  { id: 'p.wiki', chapter: 'wiki', desc: '위키 문서', keywords: [], notFor: [], next: [], tasks: [], sections: [], terms: {} },
+]
 
 describe('AI 도우미 순수 엔진 & 샌드박스', () => {
   it('추천 질문 표식과 생각 태그를 안전하게 분리한다', () => {
@@ -127,12 +144,12 @@ describe('AI 도우미 순수 엔진 & 샌드박스', () => {
   it('menu_cli 는 셸이 제공한 권한 내 메뉴만 찾고 연다', async () => {
     const groups: NavGroup[] = [{ group: 'p.plan', items: [{ id: 'p.issues', href: '/p/p1/issues', label: '이슈', icon: 'CircleAlert' }] }]
     const openPage = vi.fn(async () => ({ ok: true, screen: '{"title":"이슈"}' }))
-    const found = await runMenuCli('menu find 이슈', { groups, t: k => k, openPage, searchHelp: async () => [] })
+    const found = await runMenuCli('menu find 이슈', { groups, t: k => k, openPage, ...NO_HELP })
     expect(found.content).toContain('p.issues')
-    const opened = await runMenuCli('menu open p.issues', { groups, t: k => k, openPage, searchHelp: async () => [] })
+    const opened = await runMenuCli('menu open p.issues', { groups, t: k => k, openPage, ...NO_HELP })
     expect(opened.error).toBeFalsy()
     expect(openPage).toHaveBeenCalledTimes(1)
-    const missing = await runMenuCli('menu open secret.admin', { groups, t: k => k, openPage, searchHelp: async () => [] })
+    const missing = await runMenuCli('menu open secret.admin', { groups, t: k => k, openPage, ...NO_HELP })
     expect(missing.error).toBe(true)
 
     // 접근 가능한 프로젝트 + 내 계정·도움말 노출 및 프로젝트 섹션 해석
@@ -140,10 +157,10 @@ describe('AI 도우미 순수 엔진 & 샌드박스', () => {
       { id: 'proj-alpha', name: '스마트팩토리 MES' },
       { id: 'proj-beta', name: '품질 ERP' },
     ]
-    const foundProj = await runMenuCli('menu find 스마트팩토리', { groups, projects, t: k => k, openPage, searchHelp: async () => [] })
+    const foundProj = await runMenuCli('menu find 스마트팩토리', { groups, projects, t: k => k, openPage, ...NO_HELP })
     expect(foundProj.content).toContain('proj.proj-alpha')
     expect(foundProj.content).toContain('/p/proj-alpha/dashboard')
-    const foundAccount = await runMenuCli('menu find 계정', { groups, projects, t: k => k, openPage, searchHelp: async () => [] })
+    const foundAccount = await runMenuCli('menu find 계정', { groups, projects, t: k => k, openPage, ...NO_HELP })
     expect(foundAccount.content).toContain('global.account')
     expect(findProjectRef(projects, '스마트팩토리')?.id).toBe('proj-alpha')
     expect(findProjectRef(projects, 'proj-beta')?.id).toBe('proj-beta')
@@ -151,6 +168,58 @@ describe('AI 도우미 순수 엔진 & 샌드박스', () => {
     expect(resolveProjectSection('작업계획')).toBe('wbs')
     expect(resolveProjectSection('칸반')).toBe('kanban')
     expect(resolveProjectSection(undefined)).toBe('dashboard')
+  })
+
+  it('menu_cli help read 는 서버 글을 받아 읽은 절을 helpRefs 로 돌려준다', async () => {
+    const helpText = vi.fn(async (kind: 'find' | 'read', arg: string) =>
+      kind === 'read' ? `[도움말: 작업 계획 > 진척 입력하기] (/help/${arg.replace(/~\d+$/, '')})\n본문` : '')
+    const deps = { groups: HELP_GROUPS, t: (k: string) => k, openPage: vi.fn(), hints: HELP_HINTS, labelOf: HELP_LABEL, helpText }
+    const read = await runMenuCli('help read wbs#진척-입력하기', deps)
+    expect(helpText).toHaveBeenCalledWith('read', 'wbs#진척-입력하기')
+    expect(read.content).toContain('본문')
+    expect(read.helpRefs).toEqual(['wbs#진척-입력하기'])
+    // 조각(~2)도 절 ref 는 같다
+    const piece = await runMenuCli('help read wbs#진척-입력하기~2', deps)
+    expect(piece.helpRefs).toEqual(['wbs#진척-입력하기'])
+    // 없는 절이면 인용할 것이 없다
+    helpText.mockResolvedValueOnce('볼 수 있는 매뉴얼에 그 절이 없습니다.')
+    const none = await runMenuCli('help read wbs#없음', deps)
+    expect(none.helpRefs).toBeUndefined()
+  })
+
+  it('menu_cli help card 는 서버를 부르지 않고 힌트로 카드를 그린다', async () => {
+    const helpText = vi.fn(async () => '')
+    const deps = { groups: HELP_GROUPS, t: (k: string) => k, openPage: vi.fn(), hints: HELP_HINTS, labelOf: HELP_LABEL, helpText }
+    const card = await runMenuCli('help card p.wbs', deps)
+    expect(helpText).not.toHaveBeenCalled()
+    expect(card.content).toContain('# 작업 계획 (p.wbs)')
+    expect(card.content).not.toContain('p.wiki')   // 꺼진 화면(셸에 없음)은 다음 화면에서 뺀다
+    const byName = await runMenuCli('help card 작업 계획', deps)
+    expect(byName.content).toContain('# 작업 계획 (p.wbs)')
+    const off = await runMenuCli('help card p.wiki', deps)   // 힌트는 있어도 셸에 없는 화면
+    expect(off.content).toBe('그 화면의 안내가 없습니다. help find 로 찾아 보세요.')
+  })
+
+  it('menu_cli help find 는 열 수 없는 화면 줄을 거른다', async () => {
+    const lines = ['p.wiki\t위키\t위키 문서', 'p.wbs\t작업 계획\t작업 표', '설정\t주 시작 요일\t프로젝트 설정', '절\t작업 계획 > 진척\thelp read wbs#진척']
+    const helpText = vi.fn(async () => lines.join('\n'))
+    const deps = { groups: HELP_GROUPS, t: (k: string) => k, openPage: vi.fn(), hints: HELP_HINTS, labelOf: HELP_LABEL, helpText }
+    const found = await runMenuCli('help find 문서', deps)
+    expect(helpText).toHaveBeenCalledWith('find', '문서')
+    expect(found.content.split('\n')).toEqual(lines.slice(1))
+    helpText.mockResolvedValueOnce('p.wiki\t위키\t위키 문서')
+    const empty = await runMenuCli('help find 위키', deps)
+    expect(empty.content).toBe('볼 수 있는 매뉴얼에서 찾지 못했습니다. 다른 말로 한 번 더 찾아 보세요.')
+  })
+
+  it('menu_cli menu open·find 는 화면 힌트의 찾는 말(keywords)도 본다', async () => {
+    const openPage = vi.fn(async () => ({ ok: true, screen: '{}' }))
+    const deps = { groups: HELP_GROUPS, t: (k: string) => k, openPage, hints: HELP_HINTS, labelOf: HELP_LABEL, helpText: vi.fn() }
+    const opened = await runMenuCli('menu open 간트', deps)
+    expect(opened.error).toBeFalsy()
+    expect(openPage).toHaveBeenCalledWith(expect.objectContaining({ id: 'p.wbs' }))
+    const found = await runMenuCli('menu find 일정 표', deps)
+    expect(found.content).toContain('p.wbs')
   })
 
   it('code-runner 는 screen.portal · searchMinutes · readMinute · openProject 를 안전하게 호출한다', async () => {

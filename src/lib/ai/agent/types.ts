@@ -50,6 +50,8 @@ export interface ToolOutcome {
   screen?: string | null
   /** 이번 호출에서 화면에 실제로 수행한 일 요약. */
   done?: string
+  /** help read 로 실제로 읽은 절(`<장>#<절id>`, 조각 표시 ~N 없음) — 답의 근거 링크는 이것만 인정한다. */
+  helpRefs?: string[]
 }
 
 export interface TurnRecord {

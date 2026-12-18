@@ -1,0 +1,149 @@
+import { describe, expect, it } from 'vitest'
+import {
+  composeScreenPayload, HINT_CARD_MARK, HINT_CARD_MAX, HINT_INDEX_MARK, labelOfGroups, openableScreenIds,
+  renderScreenCard, renderScreenIndex, type LabelOf,
+} from '@/lib/ai/hints/render'
+import type { ScreenHint } from '@/lib/manual/hints'
+import type { NavGroup } from '@/lib/nav/registry'
+import type { NavItemId } from '@/lib/nav/ids'
+
+const NAMES: Partial<Record<NavItemId, string>> = {
+  'p.wbs': '작업 계획', 'p.issues': '이슈', 'p.weekly': '주간보고', 'p.wiki': '위키', 'ws.home': '홈',
+}
+const plainLabel: LabelOf = id => NAMES[id] ?? id
+
+function hint(over: Partial<ScreenHint> & { id: NavItemId }): ScreenHint {
+  return {
+    chapter: 'wbs', desc: '설명', keywords: [], notFor: [], next: [], tasks: [], sections: [], terms: {},
+    ...over,
+  }
+}
+
+const WBS = hint({
+  id: 'p.wbs',
+  desc: '작업을 표·간트·보드로 보고 진척을 입력합니다',
+  keywords: ['간트', '일정표'],
+  notFor: [{ task: '이슈 등록·처리', screen: 'p.issues' }, { task: '위키 쓰기', screen: 'p.wiki' }],
+  next: ['p.weekly', 'p.issues'],
+  tasks: [{ title: '진척 입력하기', ref: 'wbs#진척-입력하기' }],
+  sections: [{ title: '표 보기', ref: 'wbs#표-보기' }, { title: '간트 보기', ref: 'wbs#간트-보기' }],
+  terms: { 실적: '작업의 실제 진척(%)' },
+})
+
+describe('renderScreenCard', () => {
+  it('설계 §5.2 의 줄 순서로 그리고 표지를 앞에 둔다', () => {
+    const card = renderScreenCard(WBS, plainLabel)
+    expect(card.split('\n')).toEqual([
+      HINT_CARD_MARK,
+      '# 작업 계획 (p.wbs)',
+      '하는 일: 작업을 표·간트·보드로 보고 진척을 입력합니다',
+      '아닌 때: 이슈 등록·처리 → 이슈(p.issues) / 위키 쓰기 → 위키(p.wiki)',
+      '작업 순서: 진척 입력하기 → help read wbs#진척-입력하기',
+      '절: 표 보기 · 간트 보기',
+      '다음 화면: 주간보고(p.weekly), 이슈(p.issues)',
+      '낱말: 실적 = 작업의 실제 진척(%)',
+    ])
+  })
+
+  it('라벨 덮어쓰기를 카드 제목에 쓴다', () => {
+    const labelOf: LabelOf = id => (id === 'p.wbs' ? '공정표' : id === 'p.issues' ? '문제 관리' : plainLabel(id))
+    const lines = renderScreenCard(WBS, labelOf).split('\n')
+    expect(lines[1]).toBe('# 공정표 (p.wbs)')
+    expect(lines.find(l => l.startsWith('아닌 때:'))).toContain('이슈 등록·처리 → 문제 관리(p.issues)')
+  })
+
+  it('빈 칸은 줄째 뺀다', () => {
+    const card = renderScreenCard(hint({ id: 'ws.home', desc: '첫 화면' }), plainLabel)
+    expect(card).toBe(`${HINT_CARD_MARK}\n# 홈 (ws.home)\n하는 일: 첫 화면`)
+  })
+
+  it('보이지 않는 화면을 가리키는 아닌 때·다음 화면은 뺀다(visible 이 있을 때만)', () => {
+    const visible = new Set(['p.wbs', 'p.weekly'])
+    const card = renderScreenCard(WBS, plainLabel, visible)
+    expect(card).not.toContain('p.issues')
+    expect(card).not.toContain('p.wiki')
+    expect(card).not.toContain('아닌 때:')
+    expect(card).toContain('다음 화면: 주간보고(p.weekly)')
+    // visible 을 안 주면 모두 둔다
+    expect(renderScreenCard(WBS, plainLabel)).toContain('p.wiki')
+  })
+
+  it(`길이는 ${1000}자 이하 — 넘치면 절 줄이 먼저 빠지고 작업 순서는 남는다`, () => {
+    const big = hint({
+      ...WBS,
+      sections: Array.from({ length: 80 }, (_, i) => ({ title: `아주 긴 절 제목 ${i}`, ref: `wbs#s${i}` })),
+    })
+    const card = renderScreenCard(big, plainLabel)
+    expect(HINT_CARD_MAX).toBe(1000)
+    expect(card.length).toBeLessThanOrEqual(1000)
+    expect(card).not.toContain('절:')
+    expect(card).toContain('작업 순서:')
+    expect(card).toContain('낱말:')   // 절만 빼도 들어가면 낱말은 남는다
+  })
+
+  it('절을 빼도 넘치면 낱말 → 다음 화면 → 아닌 때 순으로 뺀다', () => {
+    const terms = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`낱말${i}`, '꽤 긴 뜻 풀이 글입니다']))
+    const card = renderScreenCard(hint({ ...WBS, terms }), plainLabel)
+    expect(card.length).toBeLessThanOrEqual(1000)
+    expect(card).not.toContain('낱말:')
+    expect(card).toContain('다음 화면:')
+    expect(card).toContain('아닌 때:')
+    expect(card).toContain('작업 순서:')
+  })
+})
+
+describe('renderScreenIndex', () => {
+  const hints = [
+    WBS,
+    hint({ id: 'p.issues', desc: '이슈를 등록하고 처리합니다' }),
+    hint({ id: 'p.wiki', desc: '위키 문서', projectOnly: true }),
+    hint({ id: 'ws.home', desc: '첫 화면', keywords: ['대시보드'] }),
+  ]
+
+  it('visible 밖의 비-projectOnly 화면은 넣지 않고, projectOnly 는 묶음 머리 아래에 둔다', () => {
+    const text = renderScreenIndex(hints, new Set(['p.wbs', 'ws.home']), plainLabel)
+    expect(text.split('\n')).toEqual([
+      HINT_INDEX_MARK,
+      'p.wbs 작업 계획 — 작업을 표·간트·보드로 보고 진척을 입력합니다 (찾는 말: 간트, 일정표)',
+      'ws.home 홈 — 첫 화면 (찾는 말: 대시보드)',
+      '프로젝트 화면 — 프로젝트를 연 뒤, 프로젝트에 따라 꺼져 있을 수 있음:',
+      'p.wiki 위키 — 위키 문서',
+    ])
+    expect(text).not.toContain('p.issues')
+  })
+
+  it('넣을 화면이 없으면 빈 글', () => {
+    expect(renderScreenIndex(hints.filter(h => !h.projectOnly), new Set(), plainLabel)).toBe('')
+  })
+})
+
+describe('composeScreenPayload', () => {
+  it('목록 → 카드 → 화면 JSON 순으로, 없는 것은 빼고 빈 줄로 잇는다', () => {
+    expect(composeScreenPayload({ index: 'I', card: 'C', screenJson: '{}' })).toBe('I\n\nC\n\n{}')
+    expect(composeScreenPayload({ index: null, card: 'C', screenJson: '{}' })).toBe('C\n\n{}')
+    expect(composeScreenPayload({ index: '', screenJson: '{}' })).toBe('{}')
+  })
+})
+
+describe('labelOfGroups·openableScreenIds', () => {
+  const groups: NavGroup[] = [{
+    group: 'p.plan',
+    items: [
+      { id: 'p.wbs', href: '/p/1/wbs', label: '공정표', icon: 'x' },
+      { id: 'p.issues', href: '/p/1/issues', label: { key: 'nav.issues' }, icon: 'x' },
+    ],
+  }]
+
+  it('셸 그룹의 라벨(문자열·사전 키)을 쓰고, 없으면 기본 라벨 키를 푼다', () => {
+    const t = (k: string) => `T(${k})`
+    const labelOf = labelOfGroups(groups, t)
+    expect(labelOf('p.wbs')).toBe('공정표')
+    expect(labelOf('p.issues')).toBe('T(nav.issues)')
+    expect(labelOf('p.weekly')).toMatch(/^T\(nav\./)
+  })
+
+  it('열 수 있는 화면 = 셸 항목 + projectOnly 힌트', () => {
+    const ids = openableScreenIds(groups, [hint({ id: 'p.wiki', projectOnly: true }), hint({ id: 'p.weekly' })])
+    expect([...ids].sort()).toEqual(['p.issues', 'p.wbs', 'p.wiki'])
+  })
+})

@@ -19,6 +19,23 @@ export interface ScreenHintSource {
   tests: { q: string; section: string }[]
 }
 
+/** 브라우저로 가는 화면 힌트 — 매뉴얼 본문은 없다(제목·설명·낱말만) */
+export interface ScreenHint {
+  id: NavItemId
+  chapter: string
+  desc: string
+  keywords: string[]
+  notFor: { task: string; screen: NavItemId }[]
+  next: NavItemId[]
+  /** ref = `${slug}#${sectionId}` */
+  tasks: { title: string; ref: string }[]
+  /** 그 장의 ## 제목만 */
+  sections: { title: string; ref: string }[]
+  terms: Record<string, string>
+  /** 프로젝트 밖에서 내려줄 때 p.* 에 붙는다 — 프로젝트를 고른 뒤에야 열 수 있다 */
+  projectOnly?: true
+}
+
 /** 모양은 renderHints 가, 값(내비 id·절 제목·글자 수)은 validateHints 가 시험(tests/manual/hints.test.ts)에서 확인한다.
  *  unknown 을 거치는 까닭: 화면마다 terms 의 낱말이 달라 TS 가 JSON 을 서로 겹치지 않는 객체 합집합으로 추론한다 */
 export const SCREEN_HINT_SOURCES: readonly ScreenHintSource[] = sources as unknown as readonly ScreenHintSource[]

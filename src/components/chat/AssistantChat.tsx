@@ -65,6 +65,8 @@ import { downloadChat, type ExportChatItem } from '@/lib/ai/agent/chat-export'
 import { buildFeedbackPayload, didWork, shouldAskFeedback, type FeedbackSource } from '@/lib/ai/agent/feedback'
 import { IMAGES_MAX, prepareImages, type PreparedImage } from '@/lib/ai/agent/image-input'
 import { findProjectRef, flattenMenuEntries, resolveProjectSection, runMenuCli, type MenuEntry } from '@/lib/ai/agent/menu-cli'
+import { labelOfGroups } from '@/lib/ai/hints/render'
+import type { ScreenHint } from '@/lib/manual/hints'
 import { runScreenCode, type ConfirmRequest } from '@/lib/ai/agent/code-runner'
 import { runAgentTurn, type AgentPhase } from '@/lib/ai/agent/loop'
 import type { AgentCapabilities, AgentStepReply, TurnRecord } from '@/lib/ai/agent/types'
@@ -122,6 +124,8 @@ interface BotContext {
   currentProject: { id: string; name: string; taskCount: number; donePct: number } | null
   totalProjects: number
   weekStartCount: number
+  /** 이 사용자가 볼 수 있는 화면의 힌트(AI 도우미 화면 안내) */
+  hints?: ScreenHint[]
 }
 
 interface ActiveConfirm {
@@ -1079,11 +1083,13 @@ export function AssistantChat({ model = '' }: { model?: string }) {
             projects: latestNavRef.current.projects,
             t,
             openPage: navigateAndWait,
-            searchHelp: async q => {
-              const res = await fetch(`/api/chat/context?${scopeQuery}&help=${encodeURIComponent(q)}`, { signal: abortController.signal })
-              if (!res.ok) return []
-              const { hits } = (await res.json()) as { hits: ManualHit[] }
-              return hits
+            hints: ctx?.hints ?? [],
+            labelOf: labelOfGroups(latestNavRef.current.groups, t),
+            helpText: async (kind, arg) => {
+              const res = await fetch(`/api/chat/context?${scopeQuery}&help=${encodeURIComponent(arg)}&helpKind=${kind}`, { signal: abortController.signal })
+              if (!res.ok) return '도움말을 불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요.'
+              const { text } = (await res.json()) as { text: string }
+              return text
             },
           }),
           runCode: code => runScreenCode(code, {
