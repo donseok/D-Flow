@@ -731,3 +731,20 @@ describe('DelegationTable — 동시 편집 협업(프레즌스·충돌 비교·
     expect(editSessionStore.getSummary().isFullySynced).toBe(true)
   })
 })
+
+it('작업 찾기는 접힌 결과를 순회하고 검색을 지우면 접힘을 복원한다', async () => {
+  render()
+  await click(host.querySelector<HTMLElement>('[data-hub-fold]')!)
+  expect(toggle('a1')).toBeNull()
+  const input = host.querySelector<HTMLInputElement>('[aria-label="작업 찾기"]')!
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '리프')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  const match = () => host.querySelector('[data-task-match]')?.getAttribute('data-hub-row')
+  expect(match()).toBe('a1')
+  act(() => { input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
+  expect(match()).toBe('a2')
+  await click(host.querySelector<HTMLElement>('[aria-label="검색 지우기"]')!)
+  expect(toggle('a1')).toBeNull()
+})
