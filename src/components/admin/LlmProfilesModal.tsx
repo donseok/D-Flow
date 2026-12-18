@@ -1,5 +1,6 @@
 'use client'
 
+import { CLAUDE_MODELS, claudeModelId } from '@/lib/ai/claudeModels'
 import type { LlmProvider } from '@/lib/ai/endpoints'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { Eye, EyeOff, KeyRound, Pencil, PlugZap, Plus, Server, Trash2 } from 'lucide-react'
@@ -67,7 +68,7 @@ export function LlmProfilesModal({
   onClose: () => void
   profiles: LlmProfileMasked[]
   /** CRUD 후 갱신된 목록 — 부모의 dangling 폴백 트리거를 겸한다. */
-  onProfilesChange: (profiles: LlmProfileMasked[]) => void
+  onProfilesChange: (profiles: LlmProfileMasked[], createdId?: number) => void
   /** 열릴 때 곧바로 생성 폼으로 진입('＋ 새 프로필 만들기…' 경로) */
   startInCreate?: boolean
 }) {
@@ -81,7 +82,7 @@ export function LlmProfilesModal({
   // 긴 폼에서 에러가 화면 밖에 렌더되면 '눌렀는데 아무 반응 없음'으로 보이므로 뷰로 끌어온다.
   const errorRef = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
-    if (error) errorRef.current?.scrollIntoView({ block: 'nearest' })
+    if (error) errorRef.current?.scrollIntoView?.({ block: 'nearest' })
   }, [error])
 
   // 폼 상태
@@ -90,7 +91,7 @@ export function LlmProfilesModal({
   const [name, setName] = useState('')
   const [baseUrl, setBaseUrl] = useState('')
   const [model, setModel] = useState('')
-  /** Gemini 모델을 목록 대신 직접 입력 중인지. 다른 제공자는 언제나 직접 입력이다. */
+  /** Gemini 또는 Claude 모델을 목록 대신 직접 입력 중인지. */
   const [modelCustom, setModelCustom] = useState(false)
   const [apiKey, setApiKey] = useState('')
   const [showKey, setShowKey] = useState(false)
@@ -104,8 +105,9 @@ export function LlmProfilesModal({
     setProvider(p?.provider ?? 'gemini')
     setName(p?.name ?? '')
     setBaseUrl(p?.base_url ?? '')
-    setModel(p?.model ?? DEFAULT_GEMINI_MODEL)
-    setModelCustom(p != null && !isGeminiModelOption(p.model))
+    const initialModel = p?.provider === 'anthropic' ? claudeModelId(p.model) : p?.model ?? DEFAULT_GEMINI_MODEL
+    setModel(initialModel)
+    setModelCustom(false)
     setApiKey('') // 기존 키는 되채우지 않는다(마스킹만 안내) — 빈값 = 유지
     setShowKey(false)
     setChatEnabled(p?.chat_enabled === true)
@@ -133,15 +135,15 @@ export function LlmProfilesModal({
   }
 
   function applyPreset(p: LlmPreset) {
-    // 이름·키 등 이미 입력한 값은 건드리지 않는다 — 프리셋은 provider/base_url 템플릿일 뿐.
+    if (editing || p.id === presetId) return
     setPresetId(p.id)
     setProvider(p.provider)
     setBaseUrl(p.baseUrl)
-    // 새 프로필의 자동 기본값만 제공자에 맞춘다. 사용자가 입력한 모델과 기존 프로필은 유지한다.
-    if (!editing && (!model || model === DEFAULT_GEMINI_MODEL)) {
-      setModel(p.provider === 'gemini' ? DEFAULT_GEMINI_MODEL : '')
-      setModelCustom(false)
-    }
+    setModel(p.provider === 'gemini' ? DEFAULT_GEMINI_MODEL : p.provider === 'anthropic' ? CLAUDE_MODELS[0].id : '')
+    setModelCustom(false)
+    setApiKey('')
+    setShowKey(false)
+    setError(null)
     setTestResult(null)
   }
 
@@ -160,18 +162,28 @@ export function LlmProfilesModal({
     return input
   }
 
+  function missingKey() {
+    if (provider !== 'anthropic' || apiKey.trim() || editing?.has_token) return false
+    setError(t('llm.profile.claudeKeyHint'))
+    return true
+  }
+
   function submitForm() {
     setError(null)
     if (!name.trim()) { setError(t('llm.profile.err.name')); return }
     if (!model.trim()) { setError(t('llm.profile.err.model')); return }
+    if (missingKey()) return
     const input = buildInput()
     startTransition(async () => {
       try {
         const res = editing ? await updateLlmProfile(editing.id, input) : await createLlmProfile(input)
         if ('error' in res) { setError(res.error); return }
-        const listError = await reload()
-        if (listError) { setError(listError); return }
+        const saved = res.profile
+        const next = editing ? profiles.map(p => p.id === saved.id ? saved : p) : [...profiles, saved]
+        onProfilesChange(next, editing ? undefined : saved.id)
+        resetForm(null)
         setView('list')
+        if (!editing && startInCreate) onClose()
       } catch {
         setError(t('wsAccounts.requestFailed'))
       }
@@ -181,6 +193,7 @@ export function LlmProfilesModal({
   function runTest() {
     setError(null)
     setTestResult(null)
+    if (missingKey()) return
     startTransition(async () => {
       try {
         const res = await testLlmConnection({
@@ -320,6 +333,7 @@ export function LlmProfilesModal({
                   <button
                     key={p.id}
                     type="button"
+                    disabled={!!editing || pending}
                     onClick={() => applyPreset(p)}
                     aria-pressed={active}
                     className={`rounded-xl border px-3 py-2.5 text-left transition ${
@@ -334,13 +348,30 @@ export function LlmProfilesModal({
             </div>
           </div>
 
+          {editing && <p className="text-xs text-fg-secondary">{t('llm.profile.lockedPreset')}</p>}
           <Field label={t('llm.profile.name')}>
             <input className="app-input" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('llm.profile.namePlaceholder')} />
           </Field>
 
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label={t('llm.profile.model')}>
-              {provider === 'gemini' ? (
+              {provider === 'anthropic' ? (
+                <div className="space-y-2">
+                  <select className="app-input" value={modelCustom || !CLAUDE_MODELS.some(m => m.id === model) ? CUSTOM_MODEL : model}
+                    onChange={e => {
+                      const value = e.target.value
+                      setModelCustom(value === CUSTOM_MODEL)
+                      setModel(value === CUSTOM_MODEL ? '' : value)
+                      setTestResult(null)
+                    }}>
+                    {CLAUDE_MODELS.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
+                    <option value={CUSTOM_MODEL}>{t('llm.profile.modelCustom')}</option>
+                  </select>
+                  {(modelCustom || !CLAUDE_MODELS.some(m => m.id === model)) &&
+                    <input className="app-input font-mono" value={model} placeholder="claude-opus-5-5"
+                      aria-label={t('llm.profile.modelCustom')} onChange={e => { setModel(e.target.value); setTestResult(null) }} />}
+                </div>
+              ) : provider === 'gemini' ? (
                 <div className="space-y-2">
                   <select
                     className="app-input"
@@ -373,7 +404,7 @@ export function LlmProfilesModal({
               )}
             </Field>
             <Field label={t('llm.profile.baseUrl')} hint={t('llm.profile.baseUrlHint')}>
-              <input className="app-input font-mono" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="http://localhost:11434/v1" />
+              <input className="app-input font-mono" value={baseUrl} onChange={(e) => { setBaseUrl(e.target.value); setTestResult(null) }} placeholder={provider === 'anthropic' ? 'https://api.anthropic.com/v1' : provider === 'gemini' ? '' : 'http://localhost:11434/v1'} />
             </Field>
           </div>
 
@@ -384,11 +415,12 @@ export function LlmProfilesModal({
             <div className="relative">
               <input
                 className="app-input pr-11 font-mono"
+                key={presetId}
                 type={showKey ? 'text' : 'password'}
                 value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
+                onChange={(e) => { setApiKey(e.target.value); setTestResult(null) }}
                 placeholder={editing?.has_token ? (editing.auth_token_masked ?? '') : provider === 'gemini' ? 'AIza…' : 'sk-…'}
-                autoComplete="off"
+                autoComplete="new-password"
               />
               <button
                 type="button"

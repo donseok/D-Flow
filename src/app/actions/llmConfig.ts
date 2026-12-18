@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { requireSuperuser } from '@/lib/authz'
 import { createServerClient } from '@/lib/supabase/server'
 import { refreshLlmOverride } from '@/lib/ai/llm-override'
+import { claudeModelId } from '@/lib/ai/claudeModels'
 import { postClaude } from '@/lib/ai/claude'
 import { normalizeBaseUrl } from '@/lib/ai/endpoints'
 import { summarizeProviderError } from '@/lib/ai/providerError'
@@ -127,6 +128,7 @@ function validateProfile(t: ServerTranslate, input: LlmProfileInput): string | n
   if (!input?.name?.trim()) return t('srv.llmConfig.enterProfileName')
   if (!input?.model?.trim()) return t('srv.llmConfig.enterModel')
   if (input.provider !== 'gemini' && input.provider !== 'openai' && input.provider !== 'anthropic') return t('srv.llmConfig.providerNotValid')
+  if (input.provider === 'anthropic' && /\s/.test(claudeModelId(input.model))) return t('srv.llmConfig.modelId')
   if (!input.preset_id?.trim()) return t('srv.llmConfig.selectPreset')
   return null
 }
@@ -167,7 +169,7 @@ export async function createLlmProfile(
       preset_id: input.preset_id.trim(),
       provider: input.provider,
       base_url: normalizeStored(input.base_url),
-      model: input.model.trim(),
+      model: input.provider === 'anthropic' ? claudeModelId(input.model) : input.model.trim(),
       // 생성 시 빈값은 '키 없음'이 맞다(Ollama/LM Studio 등 키 불필요 프리셋) — null 저장.
       auth_token: input.auth_token?.trim() || null,
       max_input_tokens: normNumber(input.max_input_tokens),
@@ -195,7 +197,7 @@ export async function updateLlmProfile(
     preset_id: input.preset_id.trim(),
     provider: input.provider,
     base_url: normalizeStored(input.base_url),
-    model: input.model.trim(),
+    model: input.provider === 'anthropic' ? claudeModelId(input.model) : input.model.trim(),
     max_input_tokens: normNumber(input.max_input_tokens),
     max_output_tokens: normNumber(input.max_output_tokens),
     updated_at: new Date().toISOString(), // updated_at 트리거 없음 — 앱이 직접 갱신(0038 주석)
@@ -211,9 +213,12 @@ export async function updateLlmProfile(
     .from('llm_profiles')
     .update(payload)
     .eq('id', id)
+    .eq('provider', input.provider)
+    .eq('preset_id', input.preset_id.trim())
     .select(PROFILE_COLUMNS)
     .single()
   if (error) return { error: translateWriteError(t, error) }
+  await refreshLlmOverride()
   revalidatePath(CONFIG_PATH)
   return { profile: toMasked(data as unknown as ProfileRow) }
 }
@@ -338,6 +343,7 @@ export async function testLlmConnection(
   const model = input.model?.trim()
   if (!model) return { success: false, error: t('srv.llmConfig.enterModel') }
 
+  if (input.provider === 'anthropic' && /\s/.test(claudeModelId(model))) return { success: false, error: t('srv.llmConfig.modelId') }
   let token = input.auth_token?.trim() || null
   // 편집 중 키를 다시 입력하지 않아도 테스트되도록 저장된 키로 폴백(관리자 세션이라 RLS 로 읽힌다).
   if (!token && input.profile_id !== undefined && input.profile_id !== null) {
@@ -345,6 +351,7 @@ export async function testLlmConnection(
     const { data, error } = await sb
       .from('llm_profiles')
       .select('auth_token')
+      .eq('provider', input.provider)
       .eq('id', input.profile_id)
       .maybeSingle()
     if (error) return { success: false, error: t('srv.llmConfig.savedKeyCheckFailed').replace('{message}', () => error.message) }
@@ -359,7 +366,7 @@ export async function testLlmConnection(
   try {
     const res =
       input.provider === 'anthropic'
-        ? await postClaude({ baseUrl, apiKey: token ?? '', model }, '', [{ role: 'user', content: 'ping' }], 8, false, controller.signal)
+        ? await postClaude({ baseUrl, apiKey: token ?? '', model: claudeModelId(model) }, '', [{ role: 'user', content: 'ping' }], 8, false, controller.signal)
         : input.provider === 'gemini'
         ? await fetch(`${baseUrl}/models/${model}:generateContent`, {
             method: 'POST',

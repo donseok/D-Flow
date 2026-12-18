@@ -225,3 +225,18 @@ describe('testLlmConnection 오류 메시지 토큰 유출', () => {
     expect(res.error).not.toContain(token.slice(0, 16))
   })
 })
+
+it('저장된 Opus 5.5 표시명을 Claude API ID로 변환하고 같은 제공자의 키만 조회한다', async () => {
+  asSuperuser()
+  const chain = makeSbChain({ data: { auth_token: 'test-key' }, error: null })
+  createServerClient.mockReturnValue(chain as never)
+  const request = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}'))
+  try {
+    expect(await testLlmConnection({ provider: 'anthropic', model: 'Opus 5.5', profile_id: 7 })).toEqual({ success: true })
+    expect(chain.eq).toHaveBeenCalledWith('provider', 'anthropic')
+    expect(chain.eq).toHaveBeenCalledWith('id', 7)
+    expect(JSON.parse(String(request.mock.calls.at(-1)?.[1]?.body)).model).toBe('claude-opus-5-5')
+  } finally {
+    request.mockRestore()
+  }
+})

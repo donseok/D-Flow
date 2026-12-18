@@ -316,6 +316,7 @@ export const serverUiKo = {
   'srv.llmConfig.quotaRequests': '요청',
   'srv.llmConfig.quotaTokens': '토큰',
   'srv.llmConfig.quotaFreeTier': '(무료 티어)',
+  'srv.llmConfig.modelId': 'Claude 모델을 목록에서 선택하거나 API 모델 ID(예: claude-opus-5-5)를 입력하세요.',
   'srv.llmConfig.enterModel': '모델을 입력하세요',
   'srv.llmConfig.enterProfileName': '프로필 이름을 입력하세요',
   'srv.llmConfig.profileNotValid': '유효하지 않은 프로필입니다',
