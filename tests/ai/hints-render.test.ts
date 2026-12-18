@@ -5,7 +5,9 @@ import {
 } from '@/lib/ai/hints/render'
 import type { ScreenHint } from '@/lib/manual/hints'
 import type { NavGroup } from '@/lib/nav/registry'
-import type { NavItemId } from '@/lib/nav/ids'
+import { NAV_ITEM_IDS, type NavItemId } from '@/lib/nav/ids'
+import { screenHintsFor } from '@/lib/manual/helpServer'
+import { t } from '@/lib/i18n/dict'
 
 const NAMES: Partial<Record<NavItemId, string>> = {
   'p.wbs': '작업 계획', 'p.issues': '이슈', 'p.weekly': '주간보고', 'p.wiki': '위키', 'ws.home': '홈',
@@ -114,6 +116,15 @@ describe('renderScreenIndex', () => {
 
   it('넣을 화면이 없으면 빈 글', () => {
     expect(renderScreenIndex(hints.filter(h => !h.projectOnly), new Set(), plainLabel)).toBe('')
+  })
+
+  it('실제 매뉴얼의 화면 목록(모든 화면이 보일 때)은 4,000자 이하 — 질문의 화면 부분(SCREEN_MAX)에서 화면 JSON 몫을 조용히 먹지 않게', () => {
+    // 모든 장을 보는 플랫폼 관리자, 프로젝트 안(projectOnly 없음), 셸에 모든 화면이 있다고 본다 — 가장 긴 경우
+    const real = screenHintsFor('platformAdmin', { projectId: 'p1', wsModules: new Set() })
+    expect(real.length).toBe(NAV_ITEM_IDS.length)
+    const text = renderScreenIndex(real, new Set(NAV_ITEM_IDS), labelOfGroups([], t))
+    expect(text.split('\n').length).toBe(NAV_ITEM_IDS.length + 1)
+    expect(text.length).toBeLessThanOrEqual(4000)
   })
 })
 

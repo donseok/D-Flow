@@ -44,7 +44,8 @@ export const HELP_STOPWORDS: ReadonlySet<string> = new Set([
   '수', '있어', '있나요', '있는', '있을까', '있어요', '돼', '되나요', '되요', '돼요', '가능', '가능해', '가능한가요',
   '알려줘', '알려주세요', '알고', '싶어', '싶은데', '싶어요',
   '뭐', '뭐야', '뭐예요', '뭔가요', '무엇', '무엇인가요', '무슨', '어느', '어떤', '왜', '언제',
-  '화면', '메뉴', '페이지', '기능', '좀', '저', '제', '내', '내가', '그', '이', '것', '거', '게', '때',
+  '화면', '좀', '저', '제', '내', '내가', '그', '이', '것', '거', '게', '때',
+  '방법을', '무엇을', '뭘', '주세요', '합니다', '입니다', '인가요', '그리고', '보기', '다시', '이거', '그거',
 ])
 
 /** NFC → 소문자 → 글자·숫자·_ 만 */
@@ -52,12 +53,13 @@ function normalize(s: string): string {
   return s.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}_]/gu, '')
 }
 
-export function tokenizeQuery(q: string): string[] {
-  return q.split(/\s+/).map(normalize).filter((t) => t.length > 0 && !HELP_STOPWORDS.has(t))
-}
+/** `…보고 싶어`·`…보고 싶은데` 의 `보고` 는 '보다'(see)다 — 주간보고·완료 보고의 `보고`(report)로 읽지 않게 뺀다 */
+const WANT_RE = /^싶/
 
-/** 한 글자 낱말 뒤에 붙는 조사 — `팀을` 은 `팀` 이 낱말로 있으면 반쯤 맞은 것 */
-const PARTICLES = new Set(['을', '를', '은', '는', '이', '가', '에', '의', '도', '로'])
+export function tokenizeQuery(q: string): string[] {
+  const words = q.split(/\s+/).map(normalize)
+  return words.filter((t, i) => t.length > 0 && !HELP_STOPWORDS.has(t) && !(t === '보고' && WANT_RE.test(words[i + 1] ?? '')))
+}
 
 /** 대상 글 하나를 한 번만 손질해 둔다(문서 수 × 낱말 수만큼 다시 정규화하지 않게) */
 interface Prepared { joined: string; words: ReadonlySet<string>; bigrams: ReadonlySet<string> }
@@ -76,14 +78,22 @@ function prepare(text: string): Prepared {
   return { joined: words.join(''), words: new Set(words), bigrams }
 }
 
-/** term 은 정규화된 낱말(tokenizeQuery 결과) */
+/** term 은 정규화된 낱말(tokenizeQuery 결과). 조사·`하다` 어미가 붙은 낱말은 그대로 들어 있으면 1, 아니면 줄기로만 잰다 —
+ *  `홈에서` 의 `에서` 처럼 붙은 말의 두 글자 조각이 아무 글에나 걸리지 않게 */
 function matchPrepared(term: string, p: Prepared): number {
+  const stem = stemOf(term)
+  if (!stem) return matchWord(term, p)
+  if (p.joined.includes(term)) return 1
+  // 줄기가 한 글자면 낱말이 정확히 같을 때 반만 — '팀을' 은 '팀' 이 낱말로 있을 때 0.5('팀장' 에는 걸리지 않게)
+  return [...stem].length === 1 ? (p.words.has(stem) ? 0.5 : 0) : matchWord(stem, p)
+}
+
+function matchWord(term: string, p: Prepared): number {
   const chars = [...term]
   if (chars.length === 0) return 0
   // 한 글자는 낱말이 정확히 같을 때만 — '팀' 이 '팀장' 에 걸리지 않게
   if (chars.length === 1) return p.words.has(term) ? 1 : 0
   if (p.joined.includes(term)) return 1
-  if (chars.length === 2 && PARTICLES.has(chars[1])) return p.words.has(chars[0]) ? 0.5 : 0
   const grams = bigramsOf(term)
   const ratio = grams.filter((g) => p.bigrams.has(g)).length / grams.length
   if (ratio === 0) return 0
@@ -92,23 +102,52 @@ function matchPrepared(term: string, p: Prepared): number {
   return headHit || ratio >= 0.5 ? ratio / 2 : 0
 }
 
-/** 0..1 — 포함 1, 아니면 두 글자 조각 겹침 비율 ÷ 2(앞 두 글자가 어느 낱말의 앞과 맞거나 비율 0.5 이상일 때만) */
+/** 낱말 끝의 조사·`하다` 어미 — 긴 것부터 하나만 뗀다(어미 먼저). 어미는 줄기가 두 글자 이상일 때만 뗀다(`설정할` → `설정`, `팀할` 은 그대로) */
+const PARTICLE_SUFFIXES = ['에서는', '에서', '으로', '에게', '한테', '이랑', '까지', '부터', '처럼', '이나', '랑', '을', '를', '은', '는', '이', '가', '에', '의', '도', '로', '와', '과', '만']
+const VERB_SUFFIXES = ['해주세요', '하려면', '하려고', '해주는', '하는데', '해야', '해줘', '해서', '하는', '하고', '하기', '하면', '하게', '할', '한']
+/** 질문 낱말은 사용자 입력이라 끝이 없다 — 상한을 넘으면 비운다 */
+const STEM_CACHE_MAX = 5000
+const stemCache = new Map<string, string | null>()
+function stemOf(term: string): string | null {
+  let s = stemCache.get(term)
+  if (s !== undefined) return s
+  if (stemCache.size >= STEM_CACHE_MAX) stemCache.clear()
+  s = null
+  const len = [...term].length
+  for (const v of VERB_SUFFIXES) if (term.endsWith(v) && len - [...v].length >= 2) { s = term.slice(0, term.length - v.length); break }
+  if (s === null) {
+    for (const x of PARTICLE_SUFFIXES) if (term.endsWith(x) && len - [...x].length >= 1) { s = term.slice(0, term.length - x.length); break }
+  }
+  stemCache.set(term, s)
+  return s
+}
+
+/** 0..1 — 포함 1, 아니면 두 글자 조각 겹침 비율 ÷ 2(앞 두 글자가 어느 낱말의 앞과 맞거나 비율 0.5 이상일 때만).
+ *  조사·`하다` 어미가 붙은 낱말은 줄기로 잰다(한 글자 줄기는 낱말이 같을 때 0.5) */
 export function termMatch(term: string, text: string): number {
   return matchPrepared(normalize(term), prepare(text))
 }
 
 const FIELDS = Object.keys(HELP_WEIGHTS) as HelpField[]
 
+/** 문서마다 칸 글을 한 번만 손질한다 — 서버의 문서 배열(buildHelpDocs)은 등급마다 같은 객체라 호출마다 다시 손질하지 않는다 */
+const preparedCache = new WeakMap<HelpDoc, Partial<Record<HelpField, Prepared[]>>>()
+function preparedDoc(d: HelpDoc): Partial<Record<HelpField, Prepared[]>> {
+  let fs = preparedCache.get(d)
+  if (!fs) {
+    fs = {}
+    for (const f of FIELDS) if (d.fields[f]?.length) fs[f] = d.fields[f]!.map(prepare)
+    preparedCache.set(d, fs)
+  }
+  return fs
+}
+
 export function findHelp(docs: readonly HelpDoc[], query: string, limit: number = HELP_LIMIT_DEFAULT): HelpCandidate[] {
   if (!(limit > 0)) return []
   const terms = [...new Set(tokenizeQuery(query))]
   if (terms.length === 0 || docs.length === 0) return []
 
-  const prepared = docs.map((d) => {
-    const fs: Partial<Record<HelpField, Prepared[]>> = {}
-    for (const f of FIELDS) if (d.fields[f]?.length) fs[f] = d.fields[f]!.map(prepare)
-    return fs
-  })
+  const prepared = docs.map(preparedDoc)
 
   // raw[d][t] = Σ칸 max(termMatch)·가중치 — 감쇠 전
   const raw = prepared.map((fs) => terms.map((t) => {
@@ -133,19 +172,22 @@ export function findHelp(docs: readonly HelpDoc[], query: string, limit: number 
     // 흔한 낱말 하나만 맞아도 원점수가 문턱을 넘으면 남긴다 — 감쇠는 순위에만
     if (raw[di].reduce((s, v) => s + v, 0) < HELP_SCORE_MIN) return
     const score = raw[di].reduce((s, v, ti) => s + v * damp[ti], 0)
-    out.push({ doc, score, ...bestSection(doc, terms, prepared[di].heading) })
+    out.push({ doc, score, ...bestSection(doc, terms, damp, prepared[di].heading) })
   })
   return out.sort((a, b) => b.score - a.score).slice(0, limit)
 }
 
-/** 절 문서는 자기 자신, 화면 문서는 낱말 일치 합이 가장 큰 절 제목(HELP_SECTION_MIN 이상, 같으면 앞의 것). 맞은 절이 없으면 doc.ref */
-function bestSection(doc: HelpDoc, terms: string[], headings: Prepared[] | undefined): { bestRef?: string; bestHeading?: string } {
+/** 절 문서는 자기 자신, 화면 문서는 가장 잘 맞은 절 제목 — 문턱(HELP_SECTION_MIN)은 낱말 일치 합에 걸고, 고르기는 흔한 낱말을 덜 친 합으로
+ *  (`작업` 처럼 어느 절에나 있는 낱말이 `엑셀` 처럼 드문 낱말을 이기지 않게. 같으면 앞의 것). 맞은 절이 없으면 doc.ref */
+function bestSection(doc: HelpDoc, terms: string[], damp: number[], headings: Prepared[] | undefined): { bestRef?: string; bestHeading?: string } {
   if (doc.kind === 'section') return { bestRef: doc.ref, bestHeading: doc.title }
   let bestI = -1
   let bestSum = 0
   headings?.forEach((p, i) => {
-    const sum = terms.reduce((s, t) => s + matchPrepared(t, p), 0)
-    if (sum >= HELP_SECTION_MIN && sum > bestSum) { bestSum = sum; bestI = i }
+    const hits = terms.map((t) => matchPrepared(t, p))
+    if (hits.reduce((s, v) => s + v, 0) < HELP_SECTION_MIN) return
+    const weighted = hits.reduce((s, v, ti) => s + v * damp[ti], 0)
+    if (weighted > bestSum) { bestSum = weighted; bestI = i }
   })
   if (bestI < 0) return doc.ref ? { bestRef: doc.ref } : {}
   const ref = doc.headingRefs?.[bestI] ?? doc.ref

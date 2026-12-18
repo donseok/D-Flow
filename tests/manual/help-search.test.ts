@@ -21,6 +21,11 @@ describe('tokenizeQuery', () => {
     expect(tokenizeQuery('어디서 하는 방법 알려줘')).toEqual([])
     expect(tokenizeQuery('')).toEqual([])
   })
+  it('`…보고 싶어` 의 보고(보다)는 빼고, 낱말로 쓴 보고(완료 보고)는 남긴다', () => {
+    expect(tokenizeQuery('회의 목록 보고 싶어')).toEqual(['회의', '목록'])
+    expect(tokenizeQuery('근태 보고 싶은데')).toEqual(['근태'])
+    expect(tokenizeQuery('완료 보고 어디서 봐')).toEqual(['완료', '보고', '봐'])
+  })
 })
 
 describe('termMatch', () => {
@@ -29,9 +34,23 @@ describe('termMatch', () => {
     expect(termMatch('wbs', 'WBS 가져오기')).toBe(1)
   })
   it('조각 겹침은 0 초과 0.5 이하', () => {
-    const v = termMatch('일정을', '일정 바꾸기')
+    const v = termMatch('일정표', '일정 바꾸기')
     expect(v).toBeGreaterThan(0)
     expect(v).toBeLessThanOrEqual(0.5)
+  })
+  it('조사·하다 어미가 붙은 낱말은 줄기로 잰다(§6 검색 시험 조정)', () => {
+    expect(termMatch('일정을', '일정 바꾸기')).toBe(1)
+    expect(termMatch('프로젝트에서', '프로젝트 목록')).toBe(1)
+    expect(termMatch('초대하려면', '이메일로 초대하기')).toBe(1)
+    expect(termMatch('삭제하고', '프로젝트 삭제')).toBe(1)
+  })
+  it('붙은 조사의 두 글자 조각만으로는 걸리지 않는다(`홈에서` 의 `에서`)', () => {
+    expect(termMatch('홈에서', '화면에서 고르기')).toBe(0)
+    expect(termMatch('홈에서', '홈 화면')).toBe(0.5)
+  })
+  it('하다 어미는 줄기가 두 글자 이상일 때만 뗀다(한 글자 줄기 + 어미는 낱말 그대로 잰다)', () => {
+    expect(termMatch('설정할', '설정 찾기')).toBe(1)
+    expect(termMatch('팀할', '팀 관리')).toBe(0)
   })
   it('한 글자 낱말은 낱말이 정확히 같을 때만', () => {
     expect(termMatch('팀', '팀 관리')).toBe(1)

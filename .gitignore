@@ -61,3 +61,6 @@ _workspace/
 # Python 바이트코드 (.claude/skills/*/scripts 실행 시 생성)
 __pycache__/
 *.pyc
+
+# AI 도우미 도움말 실측 시험 결과(tests/ai/help-eval/llm.eval.test.ts 가 쓴다)
+/tests/ai/help-eval/out/
