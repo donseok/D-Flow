@@ -25,7 +25,7 @@ screens:
     guides:
       - task: 이슈 등록하기
         steps:
-          - say: "도구 줄 오른쪽 끝의 「이슈 등록」을 누릅니다."
+          - say: "「이슈 등록」 단추를 누릅니다."
             target: issues.create
             wait: click
             missing: "「이슈 등록」 단추가 보이지 않습니다. 조회 전용이면 등록할 수 없으니 프로젝트 관리자에게 요청하세요."
