@@ -144,4 +144,13 @@ export const chatKo = {
   'chat.panel.a2ui.required': '필수 항목을 입력해 주세요.',
   'chat.panel.a2ui.cancelled': '취소함',
   'chat.panel.a2ui.sentPrefix': '보냄: ',
+  // 따라하기(짚어 주기) 말풍선 — 스펙 2026-12-20 §4.5. {n}·{total}·{task} 는 호출부가 replace 로 채운다
+  'chat.guide.step': '{n}/{total}',
+  'chat.guide.next': '다음',
+  'chat.guide.handOff': '대신 해 줘',
+  'chat.guide.stop': '그만',
+  'chat.guide.missing': '이 단계의 단추를 찾지 못했습니다.',
+  'chat.guide.done': '「{task}」 따라하기를 마쳤습니다.',
+  'chat.guide.screenChanged': '화면이 바뀌어 따라하기를 멈췄습니다.',
+  'chat.guide.stopped': '「{task}」 따라하기를 멈췄습니다.',
 } as const
