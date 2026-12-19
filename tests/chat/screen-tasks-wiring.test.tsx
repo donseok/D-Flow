@@ -1,0 +1,170 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, waitFor } from '../shell/_dom'
+
+/* 「이 화면 할 일」·따라하기 연결(스펙 2026-12-20 §4.5·§5) — AssistantChat 안에서 목록 칸·보내기 길·따라하기 시작/끝이 이어지는지 본다.
+   에이전트가 꺼진 문맥(옛 스트림 길)이라 보낸 요청 본문의 message·history 를 직접 읽는다. */
+Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() })
+Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() })
+const PROJECT_ID = '12345678-1234-1234-1234-123456789abc'
+const h = vi.hoisted(() => ({ hints: [] as unknown[] }))
+vi.mock('next/navigation', () => ({
+  usePathname: () => `/p/${PROJECT_ID}/wbs`,
+  useSearchParams: () => new URLSearchParams(''),
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+}))
+vi.mock('@/components/providers/LocaleProvider', async () => {
+  const { t } = await import('@/lib/i18n/dict')
+  const ko = (k: string) => t(k as Parameters<typeof t>[0])   // 렌더마다 같은 함수(effect 의존성 안정)
+  return { useLocale: () => ({ t: ko }) }
+})
+vi.mock('@/app/actions/wbs', () => ({ updateActual: vi.fn(), updateWbsFields: vi.fn() }))
+import { AssistantChat } from '@/components/chat/AssistantChat'
+import { BotPageContextProvider } from '@/components/chat/BotPageContextProvider'
+import { ShellScope, ShellScopeProvider } from '@/components/app/ShellScope'
+import type { ScreenHint } from '@/lib/manual/hints'
+import type { NavGroup } from '@/lib/nav/registry'
+
+const GROUPS: NavGroup[] = [{ group: 'p.plan', items: [{ id: 'p.wbs', href: `/p/${PROJECT_ID}/wbs`, label: '작업 계획', icon: 'ListTree' }] }]
+const WBS_HINT: ScreenHint = {
+  id: 'p.wbs', chapter: 'wbs', desc: '설명', keywords: [], notFor: [], next: [], sections: [], terms: {},
+  tasks: [
+    { title: '보고 싶은 작업만 보기', ref: 'wbs#보고-싶은-작업만-보기' },
+    { title: '방금 입력 되돌리기', ref: 'wbs#방금-입력-되돌리기' },
+  ],
+  // 짚을 곳 없는 단계 — 바로 말풍선이 뜬다
+  guides: [{ task: '보고 싶은 작업만 보기', steps: [{ say: '보기 메뉴를 봅니다.', wait: 'next' }, { say: '끝입니다.', wait: 'next' }] }],
+}
+
+const fetchMock = vi.fn()
+beforeEach(() => {
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 })
+  h.hints = [WBS_HINT]
+  fetchMock.mockReset()
+  fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.startsWith('/api/chat/context')) return Response.json({ currentProject: null, totalProjects: 1, weekStartCount: 0, hints: h.hints })
+    if (url === '/api/chat/v2/stream') {
+      return new Response(`${JSON.stringify({ v: 1, requestId: 'r', type: 'delta', text: '네' })}\n${JSON.stringify({ v: 1, requestId: 'r', type: 'done', asOf: '2026-12-20T10:00:00+09:00', timezone: 'Asia/Seoul', tools: [], truncated: false })}\n`,
+        { headers: { 'Content-Type': 'application/x-ndjson' } })
+    }
+    throw new Error(`unexpected fetch: ${url}`)
+  })
+  vi.stubGlobal('fetch', fetchMock)
+})
+afterEach(() => { vi.unstubAllGlobals() })
+
+const panel = () => document.querySelector('[role="dialog"]:not([data-guide-bubble])')
+const tasksButton = () => document.querySelector<HTMLButtonElement>('[data-testid="chat-screen-tasks"]')
+const card = () => document.querySelector<HTMLElement>('[data-testid="chat-screen-tasks-card"]')
+const buttonIn = (el: ParentNode | null, text: string) =>
+  [...(el?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find((b) => b.textContent?.trim() === text)
+const row = (title: string) => document.querySelector(`[data-screen-task="${title}"]`)
+const bubble = () => document.querySelector<HTMLElement>('[data-guide-bubble]')
+const streamBodies = () => fetchMock.mock.calls
+  .filter((c) => c[0] === '/api/chat/v2/stream')
+  .map((c) => JSON.parse(String((c[1] as RequestInit).body)) as { message: string; history: { role: string; content: string }[] })
+
+async function openChat() {
+  render(
+    <ShellScopeProvider>
+      <ShellScope workspace={null} projectId={PROJECT_ID} projects={[{ id: PROJECT_ID, name: 'ERP' }]} groups={GROUPS} persist={false} />
+      <BotPageContextProvider><AssistantChat /></BotPageContextProvider>
+    </ShellScopeProvider>,
+  )
+  await waitFor(() => expect(document.querySelector('button[aria-haspopup="dialog"]')).not.toBeNull())
+  fireEvent.click(document.querySelector('button[aria-haspopup="dialog"]')!)
+  await waitFor(() => expect(tasksButton()?.disabled).toBe(false))
+}
+
+describe('AssistantChat — 「이 화면 할 일」', () => {
+  it('지금 화면에 할 일이 없으면 단추가 흐리고 까닭을 title 로 보인다', async () => {
+    h.hints = []
+    render(
+      <ShellScopeProvider>
+        <ShellScope workspace={null} projectId={PROJECT_ID} projects={[{ id: PROJECT_ID, name: 'ERP' }]} groups={GROUPS} persist={false} />
+        <BotPageContextProvider><AssistantChat /></BotPageContextProvider>
+      </ShellScopeProvider>,
+    )
+    await waitFor(() => expect(document.querySelector('button[aria-haspopup="dialog"]')).not.toBeNull())
+    fireEvent.click(document.querySelector('button[aria-haspopup="dialog"]')!)
+    await waitFor(() => expect(fetchMock.mock.calls.some((c) => String(c[0]).startsWith('/api/chat/context?') && !String(c[0]).includes('probe'))).toBe(true))
+    await act(async () => { await Promise.resolve() })
+    expect(tasksButton()?.disabled).toBe(true)
+    expect(tasksButton()?.title).toBe('이 화면에는 안내할 일이 아직 없습니다')
+    expect(document.querySelector<HTMLButtonElement>('[data-testid="chat-screen-tasks-welcome"]')?.disabled).toBe(true)
+  })
+
+  it('누르면 AI 를 부르지 않고 목록 칸을 넣고, 그 칸은 AI 로 가는 이력에 들어가지 않는다', async () => {
+    await openChat()
+    // 빈 대화에서는 환영 글 아래에도 같은 단추가 있다
+    expect(document.querySelector('[data-testid="chat-screen-tasks-welcome"]')).not.toBeNull()
+    const before = fetchMock.mock.calls.length
+    fireEvent.click(tasksButton()!)
+    expect(card()?.textContent).toContain('「작업 계획」에서 할 수 있는 일')
+    expect(fetchMock.mock.calls.length).toBe(before)
+
+    await act(async () => { buttonIn(row('방금 입력 되돌리기'), '대신 해 줘')!.click(); await new Promise((r) => setTimeout(r, 0)) })
+    await waitFor(() => expect(streamBodies()).toHaveLength(1))
+    expect(streamBodies()[0].message).toBe('「방금 입력 되돌리기」 해 줘')
+    expect(streamBodies()[0].history).toEqual([])
+    await waitFor(() => expect(buttonIn(card(), '이 화면 설명해 줘')?.disabled).toBe(false))
+
+    await act(async () => { buttonIn(card(), '이 화면 설명해 줘')!.click(); await new Promise((r) => setTimeout(r, 0)) })
+    await waitFor(() => expect(streamBodies()).toHaveLength(2))
+    expect(streamBodies()[1].message).toBe('이 화면 설명해 줘')
+    expect(streamBodies()[1].history.map((m) => m.content)).toEqual(['「방금 입력 되돌리기」 해 줘', '네'])
+  })
+
+  it('[따라하기] 는 말풍선을 띄우고, [그만] 이면 채팅에 멈춤 한 줄을 남긴다', async () => {
+    await openChat()
+    fireEvent.click(tasksButton()!)
+    fireEvent.click(buttonIn(row('보고 싶은 작업만 보기'), '따라하기')!)
+    await waitFor(() => expect(bubble()?.textContent).toContain('보기 메뉴를 봅니다.'))
+    expect(panel()).not.toBeNull()   // 넓은 화면은 패널을 그대로 둔다
+    fireEvent.click(buttonIn(bubble(), '그만')!)
+    await waitFor(() => expect(bubble()).toBeNull())
+    expect(document.body.textContent).toContain('「보고 싶은 작업만 보기」 따라하기를 멈췄습니다.')
+  })
+
+  it('진행 중에 다시 시작하면 앞 것을 멈춘 것으로 끝내고 새로 시작한다', async () => {
+    await openChat()
+    fireEvent.click(tasksButton()!)
+    fireEvent.click(buttonIn(row('보고 싶은 작업만 보기'), '따라하기')!)
+    await waitFor(() => expect(bubble()).not.toBeNull())
+    fireEvent.click(buttonIn(bubble(), '다음')!)
+    await waitFor(() => expect(bubble()?.textContent).toContain('끝입니다.'))
+    fireEvent.click(buttonIn(row('보고 싶은 작업만 보기'), '따라하기')!)
+    await waitFor(() => expect(bubble()?.textContent).toContain('보기 메뉴를 봅니다.'))
+    expect(document.querySelectorAll('[data-guide-bubble]')).toHaveLength(1)
+    expect(document.body.textContent).toContain('「보고 싶은 작업만 보기」 따라하기를 멈췄습니다.')
+  })
+
+  it('좁은 화면이면 따라하는 동안 패널을 접고, 마치면 다시 편다', async () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 500 })
+    await openChat()
+    fireEvent.click(tasksButton()!)
+    fireEvent.click(buttonIn(row('보고 싶은 작업만 보기'), '따라하기')!)
+    await waitFor(() => expect(bubble()).not.toBeNull())
+    expect(tasksButton()).toBeNull()   // 패널이 접혔다
+    fireEvent.click(buttonIn(bubble(), '다음')!)
+    fireEvent.click(buttonIn(bubble(), '다음')!)
+    await waitFor(() => expect(bubble()).toBeNull())
+    await waitFor(() => expect(tasksButton()).not.toBeNull())
+    expect(document.body.textContent).toContain('「보고 싶은 작업만 보기」 따라하기를 마쳤습니다.')
+  })
+
+  it('말풍선의 [대신 해 줘] 는 따라하기를 내리고 「<일>」 <n>단계부터 대신 해 줘 를 같은 보내기 길로 보낸다', async () => {
+    await openChat()
+    fireEvent.click(tasksButton()!)
+    fireEvent.click(buttonIn(row('보고 싶은 작업만 보기'), '따라하기')!)
+    await waitFor(() => expect(bubble()).not.toBeNull())
+    fireEvent.click(buttonIn(bubble(), '다음')!)
+    await act(async () => { buttonIn(bubble(), '대신 해 줘')!.click(); await new Promise((r) => setTimeout(r, 0)) })
+    await waitFor(() => expect(streamBodies()).toHaveLength(1))
+    expect(streamBodies()[0].message).toBe('「보고 싶은 작업만 보기」 2단계부터 대신 해 줘')
+    expect(bubble()).toBeNull()
+    expect(document.body.textContent).not.toContain('따라하기를 멈췄습니다')
+  })
+})

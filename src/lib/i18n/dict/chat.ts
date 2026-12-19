@@ -153,4 +153,16 @@ export const chatKo = {
   'chat.guide.done': '「{task}」 따라하기를 마쳤습니다.',
   'chat.guide.screenChanged': '화면이 바뀌어 따라하기를 멈췄습니다.',
   'chat.guide.stopped': '「{task}」 따라하기를 멈췄습니다.',
+  /** 따라하기 말풍선의 [대신 해 줘] 가 채팅으로 보내는 말 */
+  'chat.guide.handOffSend': '「{task}」 {n}단계부터 대신 해 줘',
+  // 「이 화면 할 일」 — 스펙 2026-12-20 §5. AI 를 부르지 않고 지금 화면의 할 일을 보인다
+  'chat.tasks.button': '이 화면 할 일',
+  'chat.tasks.none': '이 화면에는 안내할 일이 아직 없습니다',
+  'chat.tasks.heading': '「{screen}」에서 할 수 있는 일',
+  'chat.tasks.guide': '따라하기',
+  'chat.tasks.doIt': '대신 해 줘',
+  /** [대신 해 줘] 가 채팅으로 보내는 말 */
+  'chat.tasks.doItSend': '「{task}」 해 줘',
+  /** 마지막 줄 — 단추 글자이자 보내는 말 */
+  'chat.tasks.explain': '이 화면 설명해 줘',
 } as const

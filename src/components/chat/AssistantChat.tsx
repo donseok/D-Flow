@@ -21,6 +21,7 @@ import {
   ChevronDown,
   ChevronUp,
   Download,
+  ListChecks,
   Loader2,
   Sparkles,
   SquarePen,
@@ -36,6 +37,8 @@ import { ChatText } from './ChatText'
 import { A2uiCard } from './A2uiCard'
 import { FeedbackRow, type FeedbackRating, type FeedbackState } from './FeedbackRow'
 import { ChangesCard } from './ChangesCard'
+import { GuideTour } from './GuideTour'
+import { ScreenTasksCard } from './ScreenTasksCard'
 import { VoiceInputButton, type VoiceInputButtonHandle } from './VoiceInputButton'
 import { ASSISTANT_NAME } from '@/lib/branding'
 import { useCurrentBotPageContext } from './BotPageContextProvider'
@@ -66,9 +69,11 @@ import { buildFeedbackPayload, didWork, shouldAskFeedback, type FeedbackSource }
 import { IMAGES_MAX, prepareImages, type PreparedImage } from '@/lib/ai/agent/image-input'
 import { findProjectRef, flattenMenuEntries, resolveProjectSection, runMenuCli, type MenuEntry } from '@/lib/ai/agent/menu-cli'
 import {
-  labelOfGroups, openedScreenPayload, questionScreenPayload, screenIdForHref, type ScreenPayloadInput,
+  labelOfGroups, openedScreenPayload, questionScreenPayload, scopedHints, screenIdForHref, type ScreenPayloadInput,
 } from '@/lib/ai/hints/render'
-import type { ScreenHint } from '@/lib/manual/hints'
+import { screenTasksFor, type ScreenTaskItem } from '@/lib/ai/hints/screen-tasks'
+import { chatRequestHistory } from '@/lib/ai/chat/history'
+import type { ScreenGuide, ScreenHint } from '@/lib/manual/hints'
 import { runScreenCode, type ConfirmRequest } from '@/lib/ai/agent/code-runner'
 import { runAgentTurn, type AgentPhase } from '@/lib/ai/agent/loop'
 import type { AgentCapabilities, AgentStepReply, TurnRecord } from '@/lib/ai/agent/types'
@@ -86,7 +91,8 @@ import {
 } from '@/lib/ai/agent/panel-width'
 
 type Role = 'user' | 'assistant'
-type MsgKind = 'user' | 'assistant' | 'error' | 'changes' | 'code'
+/** tasks = 「이 화면 할 일」 목록 칸(AI 를 부르지 않고 넣는다 — AI 로 가는 이력에 들어가지 않는다) */
+type MsgKind = 'user' | 'assistant' | 'error' | 'changes' | 'code' | 'tasks'
 
 interface Msg {
   id: number
@@ -116,6 +122,7 @@ interface Msg {
   turnId?: string
   question?: string
   modelLabel?: string
+  tasks?: { screenName: string; items: readonly ScreenTaskItem[] }
 }
 
 interface ChatModel { id: number; name: string; model: string }
@@ -182,6 +189,15 @@ const PHASE_KEY: Readonly<Record<AgentPhase, DictKey>> = {
   help: 'chat.panel.phase.help',
   code: 'chat.panel.phase.code',
   confirm: 'chat.panel.phase.confirm',
+}
+
+/** 따라하기를 시작할 때 채팅 패널을 접는 화면 폭(px 미만) — 떠 있는 패널이 짚은 곳을 가리지 않게 */
+const NARROW_SCREEN_PX = 768
+/** 따라하기가 끝난 까닭 → 채팅에 남기는 한 줄 */
+const GUIDE_END_KEY: Readonly<Record<'done' | 'stopped' | 'screenChanged', DictKey>> = {
+  done: 'chat.guide.done',
+  stopped: 'chat.guide.stopped',
+  screenChanged: 'chat.guide.screenChanged',
 }
 
 function appendSpokenText(base: string, spoken: string, maxLength: number): string {
@@ -791,7 +807,7 @@ export function AssistantChat({ model = '' }: { model?: string }) {
 
   // 마지막 열린 A2UI 카드 ID
   const liveUiId = useMemo(() => {
-    const lastTalk = [...messages].reverse().find(m => m.kind !== 'code' && m.kind !== 'changes')
+    const lastTalk = [...messages].reverse().find(m => m.kind !== 'code' && m.kind !== 'changes' && m.kind !== 'tasks')
     return lastTalk && lastTalk.role === 'assistant' && lastTalk.ui && !lastTalk.uiLocked ? lastTalk.id : null
   }, [messages])
 
@@ -836,9 +852,7 @@ export function AssistantChat({ model = '' }: { model?: string }) {
       const imageDataUrls = attached.map(img => img.dataUrl)
       lastQuestionRef.current = { text, images: attached }
 
-      const history = messages
-        .filter(m => m.kind !== 'code' && m.kind !== 'changes' && m.kind !== 'error')
-        .map(m => ({ role: m.role, content: m.content }))
+      const history = chatRequestHistory(messages)
 
       setMessages(prev => [
         ...prev,
@@ -1262,6 +1276,58 @@ export function AssistantChat({ model = '' }: { model?: string }) {
     ],
   )
 
+  // ── 「이 화면 할 일」·따라하기(스펙 2026-12-20 §4.5·§5) — 목록은 AI 를 부르지 않는다. 보내는 말은 입력칸 보내기와 같은 send 로 간다 ──
+  const screenTasks = useMemo(() => {
+    const groups = shellScope?.groups ?? []
+    const screenId = screenIdForHref(pageContext.pathname, groups)
+    // 프로젝트 안이면 낡은 projectOnly 를 뗀 힌트로 본다(범위를 건너온 직후 힌트를 다시 받기 전)
+    const items = screenTasksFor(scopedHints(groups, ctx?.hints ?? []), screenId)
+    return { screenName: screenId ? labelOfGroups(groups, t)(screenId) : currentScreenName, items }
+  }, [shellScope?.groups, pageContext.pathname, ctx?.hints, t, currentScreenName])
+
+  const showScreenTasks = () => {
+    if (loading || screenTasks.items.length === 0) return
+    setMessages(prev => [...prev, { id: nextId(), kind: 'tasks', role: 'assistant', content: '', tasks: screenTasks }])
+  }
+
+  /** 진행 중인 따라하기 — 한 번에 하나. key 로 새 각본마다 새로 그린다(guide 는 힌트의 객체 그대로라 응답 중 다시 그려도 같은 참조) */
+  const [tour, setTour] = useState<{ key: number; guide: ScreenGuide } | null>(null)
+  const tourRef = useRef(tour)
+  /** 좁은 화면에서 따라하기가 패널을 접었다 — 끝나면 이때만 다시 편다 */
+  const tourCollapsedRef = useRef(false)
+  const sayGuideLine = (content: string) =>
+    setMessages(prev => [...prev, { id: nextId(), kind: 'assistant', role: 'assistant', content }])
+  const finishTour = () => {
+    tourRef.current = null
+    setTour(null)
+    if (tourCollapsedRef.current) {
+      tourCollapsedRef.current = false
+      setCollapsed(false)
+    }
+  }
+  const startTour = (guide: ScreenGuide) => {
+    // 앞 것을 멈춘 것으로 끝낸다 — 내리면 GuideTour 는 onEnd 를 부르지 않으므로 여기서 한 줄을 남긴다
+    const prev = tourRef.current
+    if (prev) sayGuideLine(t('chat.guide.stopped').replace('{task}', () => prev.guide.task))
+    const next = { key: nextId(), guide }
+    tourRef.current = next
+    setTour(next)
+    if (window.innerWidth < NARROW_SCREEN_PX && !collapsed) {
+      tourCollapsedRef.current = true
+      setCollapsed(true)
+    }
+  }
+  const endTour = (task: string, reason: 'done' | 'stopped' | 'screenChanged') => {
+    sayGuideLine(t(GUIDE_END_KEY[reason]).replace('{task}', () => task))
+    finishTour()
+  }
+  // [대신 해 줘] — 말풍선은 스스로 숨고 onEnd 를 부르지 않는다. 먼저 내린 뒤 보낸다
+  const handOffTour = (task: string, stepNo: number) => {
+    finishTour()
+    void send(t('chat.guide.handOffSend').replace('{task}', () => task).replace('{n}', String(stepNo)), { skipImages: true })
+  }
+  const tourEl = tour ? <GuideTour key={tour.key} guide={tour.guide} onHandOff={handOffTour} onEnd={endTour} /> : null
+
   const handleUndo = useCallback(async (msgId: number) => {
     const found = messages.find(m => m.id === msgId)
     if (!found?.changes?.length || found.undone) return
@@ -1315,7 +1381,8 @@ export function AssistantChat({ model = '' }: { model?: string }) {
 
   const handleDownload = useCallback(() => {
     if (messages.length === 0) return
-    const exportItems: ExportChatItem[] = messages.map(m => ({
+    // 「이 화면 할 일」 목록 칸은 대화가 아니라 단추 묶음이라 내려받기에서 뺀다
+    const exportItems: ExportChatItem[] = messages.flatMap(m => (m.kind === 'tasks' ? [] : [{
       id: String(m.id),
       kind: m.kind ?? m.role,
       text: m.content,
@@ -1325,7 +1392,7 @@ export function AssistantChat({ model = '' }: { model?: string }) {
       links: m.links?.map(l => ({ title: l.title })),
       changes: m.changes?.map(c => ({ label: c.label, before: c.before, after: c.after, fixed: c.fixed })),
       note: m.changeNote,
-    }))
+    }]))
     downloadChat(exportItems)
   }, [messages])
 
@@ -1478,9 +1545,29 @@ export function AssistantChat({ model = '' }: { model?: string }) {
       ? t('min.chat.scope.all')
       : `${t('chat.panel.screenPrefix')}${currentScreenName}`
 
-  const lastTalk = [...messages].reverse().find(m => m.kind !== 'code' && m.kind !== 'changes')
+  const lastTalk = [...messages].reverse().find(m => m.kind !== 'code' && m.kind !== 'changes' && m.kind !== 'tasks')
   const suggestMsgId = !loading && lastTalk?.role === 'assistant' && lastTalk.kind !== 'error' ? lastTalk.id : null
   const lastMsgId = messages[messages.length - 1]?.id
+
+  /** 「이 화면 할 일」 단추 — 도구 줄의 글자 단추, 빈 대화에서는 환영 글 아래 큰 단추 */
+  const screenTasksButton = (big: boolean) => {
+    const none = screenTasks.items.length === 0
+    return (
+      <button
+        type="button"
+        onClick={showScreenTasks}
+        disabled={loading || none}
+        title={none ? t('chat.tasks.none') : undefined}
+        data-testid={big ? 'chat-screen-tasks-welcome' : 'chat-screen-tasks'}
+        className={big
+          ? 'flex w-full items-center justify-center gap-1.5 rounded-(--radius-control) border border-action/30 bg-action-soft px-3 py-2.5 text-sm font-semibold text-action transition duration-(--motion-fast) hover:border-action/50 hover:bg-action-soft/70 disabled:opacity-50'
+          : 'inline-flex h-7 shrink-0 items-center gap-1 rounded-(--radius-control) border border-border bg-surface px-2 text-xs font-medium text-fg-secondary transition duration-(--motion-fast) hover:border-border-input hover:bg-surface-hover hover:text-fg disabled:opacity-50'}
+      >
+        <ListChecks className={big ? 'h-4 w-4 shrink-0' : 'h-3 w-3 shrink-0'} aria-hidden />
+        <span>{t('chat.tasks.button')}</span>
+      </button>
+    )
+  }
 
   const panelHeader = (withCollapse: boolean) => (
     <header className="flex min-h-12 shrink-0 items-center gap-2 border-b border-border bg-surface px-3 py-2 text-fg">
@@ -1621,6 +1708,8 @@ export function AssistantChat({ model = '' }: { model?: string }) {
                   </button>
               </div>
             </div>
+
+            {mode === 'work' && screenTasksButton(true)}
           </div>
         )}
 
@@ -1637,6 +1726,18 @@ export function AssistantChat({ model = '' }: { model?: string }) {
                   {m.content}
                 </pre>
               </details>
+            )
+          }
+          if (m.kind === 'tasks' && m.tasks) {
+            return (
+              <ScreenTasksCard
+                key={m.id}
+                screenName={m.tasks.screenName}
+                items={m.tasks.items}
+                disabled={loading}
+                onSend={text => void send(text, { skipImages: true })}
+                onGuide={startTour}
+              />
             )
           }
           if (m.kind === 'changes' && m.changes) {
@@ -1860,6 +1961,7 @@ export function AssistantChat({ model = '' }: { model?: string }) {
               <Zap className="h-3 w-3 shrink-0" aria-hidden />
               <span>{t('chat.panel.autoRun')}</span>
             </button>
+            {mode === 'work' && screenTasksButton(false)}
 
             <span className="min-w-0 flex-1 truncate text-right text-meta text-fg-muted" data-testid="chat-composer-note">
               {input.length > MAX_INPUT_LENGTH * 0.9
@@ -1927,11 +2029,16 @@ export function AssistantChat({ model = '' }: { model?: string }) {
   )
 
   if (railActive) {
-    return open ? (
-      <RightRail occupant="ai" title={t('chat.dialog')} width={railWidth} onClose={close} header={panelHeader(false)}>
-        {panelBody}
-      </RightRail>
-    ) : null
+    return (
+      <>
+        {tourEl}
+        {open && (
+          <RightRail occupant="ai" title={t('chat.dialog')} width={railWidth} onClose={close} header={panelHeader(false)}>
+            {panelBody}
+          </RightRail>
+        )}
+      </>
+    )
   }
 
   const floating = (
@@ -1984,7 +2091,13 @@ export function AssistantChat({ model = '' }: { model?: string }) {
       )}
     </>
   )
-  return fsHost ? createPortal(floating, fsHost) : floating
+  // 따라하기는 document.body 로 그린다 — 패널을 접거나 닫아도 이어진다
+  return (
+    <>
+      {tourEl}
+      {fsHost ? createPortal(floating, fsHost) : floating}
+    </>
+  )
 }
 
 function Bubble({
