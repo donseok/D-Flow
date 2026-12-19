@@ -24,6 +24,7 @@ export type BotReadCapability = (typeof BOT_READ_CAPABILITIES)[number]
 
 export type CoreBotToolName =
   | 'find_wbs_items'
+  | 'list_wbs_leaves'
   | 'get_wbs_item_detail'
   | 'get_wbs_dependencies'
   | 'get_wbs_change_log'
@@ -45,6 +46,9 @@ export type CoreBotToolName =
   | 'list_members'
   | 'get_member_workload'
   | 'get_safe_project_settings'
+
+/** 포털 조회(screen.portal)만 쓰는 읽기 도구 — 채팅 플래너 카탈로그에 싣지 않는다(사용자 의도로 고르는 도구가 아니다) */
+export type PortalOnlyBotToolName = 'list_wbs_leaves'
 
 export interface ToolExecutionContext {
   userId: string

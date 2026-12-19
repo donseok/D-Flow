@@ -345,6 +345,13 @@ export async function executePortalQuery(input: PortalQueryInput): Promise<Porta
       if (mode === 'detail' && itemId) {
         return runRegistryTool('get_wbs_item_detail', { projectId, itemId }, projectId)
       }
+      if (mode === 'leaves') {
+        // 고른 작업(itemId 또는 query)의 모든 최하위 작업 — 화면의 접힌 줄과 무관하게 서버 스냅샷 전체
+        const leavesQuery = str(input.params.query, 200)
+        return runRegistryTool('list_wbs_leaves', {
+          projectId, ...(itemId ? { itemId } : {}), ...(leavesQuery ? { query: leavesQuery } : {}),
+        }, projectId)
+      }
       if (mode === 'dependencies') {
         return runRegistryTool('get_wbs_dependencies', { projectId, ...(itemId ? { itemId } : {}) }, projectId)
       }

@@ -1,7 +1,10 @@
 import { generateAnswer, type ChatMessage } from '@/lib/ai/llm'
 import type { RequestCalendar } from '@/lib/domain/calendar'
 import { dateAnchors, inclusiveRange, weekRefOf } from './calendarAnchors'
-import type { CoreBotToolName } from '@/lib/ai/tools/types'
+import type { CoreBotToolName, PortalOnlyBotToolName } from '@/lib/ai/tools/types'
+
+/** 플래너가 고를 수 있는 도구 이름 — 포털 조회 전용 도구는 뺀다 */
+export type PlannerToolName = Exclude<CoreBotToolName, PortalOnlyBotToolName>
 import type { SuccessfulToolEvidence } from './evidence'
 import type { BotDomain, ChatRequestV2 } from './protocol'
 
@@ -18,7 +21,7 @@ export interface ToolPlanBinding {
 
 export interface ToolPlanCall {
   id: string
-  tool: CoreBotToolName
+  tool: PlannerToolName
   args: Record<string, unknown>
   bindings?: Record<string, ToolPlanBinding>
 }
@@ -71,7 +74,7 @@ export interface PlannerToolSpec {
  * 통로를 만들게 된다. requiresProjectId는 라우터가 항상 projectId를 실어 보내는 도구다
  * (list_my_meetings·search_minutes는 전역 조회 가능, get_minute_detail은 받지 않음).
  */
-export const PLANNER_TOOL_CATALOG: Record<CoreBotToolName, PlannerToolSpec> = {
+export const PLANNER_TOOL_CATALOG: Record<PlannerToolName, PlannerToolSpec> = {
   find_wbs_items: {
     domain: 'wbs',
     argKeys: ['projectId', 'query', 'limit', 'team', 'status', 'from', 'to', 'dateMode'],
@@ -353,7 +356,7 @@ function validateCall(rawCall: unknown, context: CallValidationContext): CallVal
     ok: true,
     call: {
       id,
-      tool: tool as CoreBotToolName,
+      tool: tool as PlannerToolName,
       args: { ...rawArgs },
       ...(bindings ? { bindings } : {}),
     },
@@ -494,7 +497,7 @@ export function plannerDateAnchors(calendar: RequestCalendar, now: string): {
 
 function plannerSystemPrompt(allowedTools: readonly string[], now: string, calendar: RequestCalendar): string {
   const catalog = allowedTools
-    .filter((tool): tool is CoreBotToolName => tool in PLANNER_TOOL_CATALOG)
+    .filter((tool): tool is PlannerToolName => tool in PLANNER_TOOL_CATALOG)
     .map(tool => {
       const spec = PLANNER_TOOL_CATALOG[tool]
       return `- ${tool} | ${spec.argKeys.join(', ')} | ${spec.purpose}${spec.argHints ? ` | ${spec.argHints}` : ''}`

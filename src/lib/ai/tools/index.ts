@@ -21,5 +21,6 @@ export {
   createGetWbsDependenciesTool,
   createGetWbsItemDetailTool,
   createListWbsAttachmentsTool,
+  createListWbsLeavesTool,
 } from './wbs'
 export * from './types'

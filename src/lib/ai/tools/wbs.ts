@@ -24,7 +24,7 @@ import {
   requestToday,
   validDateRange,
 } from './common'
-import type { BotSource, ReadOnlyBotTool, ToolExecutionContext, ToolExecutionResult } from './types'
+import type { BotSource, ReadOnlyBotTool, ToolExecutionContext, ToolExecutionResult, ToolResult } from './types'
 import { teamOrderMap } from '@/lib/domain/teams'
 import { customSearchLines } from '@/lib/domain/customFields'
 import type { ToolTeamSource } from './teamSource'
@@ -316,6 +316,153 @@ export function createFindWbsItemsTool(
           asOf: context.now,
           truncated,
           warnings: truncated ? [`검색 결과 ${matches.length}건 중 ${records.length}건만 반환했습니다.`] : [],
+        },
+      }
+    },
+  }
+}
+
+/** list_wbs_leaves 한 번에 돌려주는 최하위 작업 상한 */
+export const WBS_LEAF_LIMIT = 200
+const WBS_LEAF_CANDIDATE_LIMIT = 10
+
+export interface WbsLeafRecord {
+  id: string
+  code: string
+  name: string
+  path: string
+  status: Status
+  /** 롤업 값(반올림) */
+  actualPct: number
+  plannedStart: string | null
+  plannedEnd: string | null
+  /** 담당 팀 코드 */
+  owners: string[]
+}
+
+function leafCountOf(item: ComputedItem): number {
+  return item.children.length === 0 ? 1 : item.children.reduce((sum, child) => sum + leafCountOf(child), 0)
+}
+
+function collectLeaves(item: ComputedItem, out: ComputedItem[]): void {
+  if (item.children.length === 0) out.push(item)
+  else for (const child of item.children) collectLeaves(child, out)
+}
+
+/**
+ * 고른 작업(itemId, 없으면 query) 아래의 모든 최하위 작업 — 화면의 접힌 줄과 무관하게 서버 스냅샷 전체를 본다.
+ * query 는 코드·이름·'코드 이름' 제목과 경로(`A > B` 꼴 끝부분)로 찾고 상위 작업도 후보다. 후보가 둘 이상이면 고르지 않고 되묻도록
+ * records 없이 candidates 만 돌려준다(자손이 경로에 부모 이름을 품고 있다는 이유로 후보가 되지는 않는다).
+ */
+export function createListWbsLeavesTool(
+  repository: WbsRepository, teams: ToolTeamSource,
+): ReadOnlyBotTool<WbsLeafRecord> {
+  return {
+    name: 'list_wbs_leaves',
+    requiredCapability: WBS_CAPABILITY,
+    async execute(args, context) {
+      const parsed = loadArgs(args)
+      if (!parsed) return invalidArgument()
+      const itemId = readOptionalString(parsed.raw.itemId, 64)
+      const query = readOptionalString(parsed.raw.query)
+      if (itemId === null || query === null) return invalidArgument()
+      if (!itemId && !query) return invalidArgument('최하위 작업을 읽을 작업(itemId) 또는 검색어(query)가 필요합니다.')
+      const denied = checkProjectAccess(context, parsed.projectId, WBS_CAPABILITY)
+      if (denied) return denied
+      // 팀 목록은 접근 판정 뒤에 읽는다(find_wbs_items 와 같은 순서)
+      const teamCodes = await teams.projectTeamCodes(parsed.projectId)
+
+      const repoResult = await repository.getProjectSnapshot(parsed.projectId)
+      if (!repoResult.ok) return repositoryFailure(repoResult)
+      const asOf = context.now
+      if (!repoResult.data) {
+        return {
+          ok: true,
+          result: {
+            status: 'ok', facts: { projectFound: false }, records: [], sources: [], asOf, truncated: false, warnings: [],
+          },
+        }
+      }
+      if (!isScopedWbsSnapshot(repoResult.data, parsed.projectId)) return repositoryScopeViolation()
+
+      const snapshot = computedSnapshot(
+        repoResult.data.items, repoResult.data.baseDate, repoResult.data.calendar, context, teamCodes,
+      )
+      const noTarget = (warning: string): ToolExecutionResult<WbsLeafRecord> => ({
+        ok: true,
+        result: {
+          status: 'ok', facts: { projectFound: true, leafCount: 0, returned: 0 },
+          records: [], sources: [], asOf, truncated: false, warnings: [warning],
+        },
+      })
+
+      let target: FlatItem | undefined
+      if (itemId) {
+        target = snapshot.flat.find(({ item }) => item.id === itemId)
+        if (!target) return noTarget('고른 작업을 이 프로젝트에서 찾지 못했습니다.')
+      } else {
+        const needle = (query as string).toLocaleLowerCase('ko-KR')
+        const matches = snapshot.flat.filter(({ item, path }) => [item.code, item.name, wbsDisplayTitle(item.code, item.name)]
+          .some(value => value.toLocaleLowerCase('ko-KR').includes(needle))
+          || path.toLocaleLowerCase('ko-KR').endsWith(needle))
+        if (matches.length === 0) return noTarget('검색어에 맞는 작업을 찾지 못했습니다.')
+        if (matches.length > 1) {
+          // candidates 는 배열 — ToolResult.facts 의 스칼라 타입에 안 맞지만 이 도구는 플래너 카탈로그 밖(포털 조회 전용)이라 사실 목록을 거치지 않는다
+          const candidates = matches.slice(0, WBS_LEAF_CANDIDATE_LIMIT).map(({ item }) => ({
+            id: item.id, code: item.code || null, name: item.name, leafCount: leafCountOf(item),
+          }))
+          return {
+            ok: true,
+            result: {
+              status: 'ok',
+              facts: { projectFound: true, ambiguous: true, candidates } as unknown as ToolResult<WbsLeafRecord>['facts'],
+              records: [], sources: [], asOf, truncated: false,
+              warnings: [`검색어에 맞는 작업이 ${matches.length}개입니다. 어느 작업인지 고르세요.`],
+            },
+          }
+        }
+        target = matches[0]
+      }
+
+      const leaves: ComputedItem[] = []
+      collectLeaves(target.item, leaves)
+      const pathOf = new Map(snapshot.flat.map(({ item, path }) => [item.id, path]))
+      const selected = leaves.slice(0, WBS_LEAF_LIMIT)
+      const records: WbsLeafRecord[] = selected.map(item => ({
+        id: item.id,
+        code: item.code,
+        name: item.name,
+        path: pathOf.get(item.id) ?? item.name,
+        status: item.status,
+        actualPct: Math.round(item.rolledActualPct),
+        plannedStart: item.plannedStart,
+        plannedEnd: item.plannedEnd,
+        owners: [...new Set(item.owners.map(owner => owner.team))],
+      }))
+      const truncated = leaves.length > records.length
+      return {
+        ok: true,
+        result: {
+          status: truncated ? 'partial' : 'ok',
+          facts: {
+            projectFound: true, targetId: target.item.id, targetName: target.item.name,
+            leafCount: leaves.length, returned: records.length,
+          },
+          records,
+          sources: selected.map(item => ({
+            id: `wbs:${item.id}`,
+            domain: 'wbs' as const,
+            entityType: 'wbs_item',
+            entityId: item.id,
+            projectId: parsed.projectId,
+            title: wbsDisplayTitle(item.code, item.name),
+            href: wbsItemHref(parsed.projectId, item.id),
+            updatedAt: snapshot.updatedAtById.get(item.id) ?? null,
+            excerpt: shortExcerpt(pathOf.get(item.id) ?? item.name),
+          })),
+          asOf,
+          truncated,
+          warnings: truncated ? [`최하위 작업 ${leaves.length}건 중 ${records.length}건만 반환했습니다.`] : [],
         },
       }
     },
