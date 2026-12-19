@@ -4,6 +4,29 @@ import { NAV_ITEM_IDS, type NavItemId } from '@/lib/nav/ids'
 import type { ManualChapter } from './parse'
 import sources from '@/content/manual/hints.generated.json'
 
+/** 따라하기 각본(스펙 2026-12-20 §4.3) — 단계가 넘어가는 조건: click 눌림·input 입력·next 사용자가 [다음] */
+export type GuideWait = 'click' | 'input' | 'next'
+export interface GuideStep {
+  say: string
+  /** 화면 부품의 data-guide 값 — 같은 표지가 여럿이면 화면에 보이는 첫 번째 */
+  target?: string
+  /** 표지를 달 수 없는 곳은 단추 글자로 찾는다(target 과 함께 쓰지 않는다) */
+  label?: string
+  wait: GuideWait
+  /** 짚을 곳이 없을 때 그 단계만의 설명 */
+  missing?: string
+}
+export interface ScreenGuide {
+  /** 같은 화면 tasks 의 제목과 정확히 같다 */
+  task: string
+  steps: GuideStep[]
+}
+
+/** 각본 한도 — say 글자 수·한 각본의 단계 수·한 화면의 각본 수 */
+export const GUIDE_LIMITS = { say: 120, steps: 8, perScreen: 4 } as const
+const GUIDE_WAITS: readonly string[] = ['click', 'input', 'next']
+const GUIDE_TARGET_RE = /^[a-z0-9]+(\.[a-z0-9-]+)+$/
+
 /** 생성 JSON 한 항목 = 머리말 screens 한 항목 + chapter */
 export interface ScreenHintSource {
   id: NavItemId
@@ -17,6 +40,8 @@ export interface ScreenHintSource {
   tasks: string[]
   terms: Record<string, string>
   tests: { q: string; section: string }[]
+  /** 따라하기 각본(없으면 []) */
+  guides: ScreenGuide[]
 }
 
 /** 브라우저로 가는 화면 힌트 — 매뉴얼 본문은 없다(제목·설명·낱말만) */
@@ -32,6 +57,8 @@ export interface ScreenHint {
   /** 그 장의 ## 제목만 */
   sections: { title: string; ref: string }[]
   terms: Record<string, string>
+  /** 따라하기 각본(없으면 []) — 말·표지만 있고 매뉴얼 본문은 없다 */
+  guides: ScreenGuide[]
   /** 프로젝트 밖에서 내려줄 때 p.* 에 붙는다 — 프로젝트를 고른 뒤에야 열 수 있다 */
   projectOnly?: true
 }
@@ -80,6 +107,8 @@ export function validateHints(
       for (const t of s.tests) if (!titles.has(t.section)) errors.push(`${at}: tests 의 절 「${t.section}」 가 이 장의 절 제목에 없다`)
     }
 
+    validateGuides(s, at, errors)
+
     if (s.keywords.length === 0) warnings.push(`${at}: keywords 가 비었다`)
     if (s.keywords.some(isBlank)) warnings.push(`${at}: keywords 에 빈 글자가 있다`)
     for (const [term, meaning] of Object.entries(s.terms)) {
@@ -93,4 +122,29 @@ export function validateHints(
     if (s.tests.length < HINT_TESTS_MIN) warnings.push(`${at}: tests 가 ${s.tests.length}개다(${HINT_TESTS_MIN}개 이상 권장)`)
   }
   return { errors, warnings }
+}
+
+/** 각본 값 검사 — 모양(키·글 여부)은 빌드가 이미 봤다. 여기서는 길이·한도·task 일치·target/label/wait 짝을 본다 */
+function validateGuides(s: ScreenHintSource, at: string, errors: string[]): void {
+  const guides = s.guides ?? []
+  if (guides.length > GUIDE_LIMITS.perScreen) errors.push(`${at}: guides 는 ${GUIDE_LIMITS.perScreen}개까지다(지금 ${guides.length}개)`)
+  guides.forEach((g, gi) => {
+    const gat = `${at} guides[${gi}]`
+    if (!s.tasks.includes(g.task)) errors.push(`${gat}: task 「${g.task}」 가 같은 화면 tasks 에 없다`)
+    if (g.steps.length === 0) errors.push(`${gat}: 단계가 하나도 없다`)
+    if (g.steps.length > GUIDE_LIMITS.steps) errors.push(`${gat}: 단계는 ${GUIDE_LIMITS.steps}개까지다(지금 ${g.steps.length}개)`)
+    g.steps.forEach((st, si) => {
+      const sat = `${gat} steps[${si}]`
+      const len = [...st.say].length
+      if (isBlank(st.say) || len > GUIDE_LIMITS.say) errors.push(`${sat}: say 는 1~${GUIDE_LIMITS.say}자여야 한다(지금 ${len}자)`)
+      if (!GUIDE_WAITS.includes(st.wait)) errors.push(`${sat}: wait 「${st.wait}」 는 click·input·next 중 하나여야 한다`)
+      if (st.target !== undefined && st.label !== undefined) errors.push(`${sat}: target 과 label 은 함께 쓰지 않는다`)
+      if (st.target !== undefined && !GUIDE_TARGET_RE.test(st.target)) errors.push(`${sat}: target 「${st.target}」 은 소문자·숫자·하이픈을 점으로 이은 꼴(예: wbs.cell.actual)이어야 한다`)
+      if (st.label !== undefined && isBlank(st.label)) errors.push(`${sat}: label 이 빈 글자다`)
+      if (st.missing !== undefined && isBlank(st.missing)) errors.push(`${sat}: missing 이 빈 글자다`)
+      if (st.target === undefined && st.label === undefined && (st.wait === 'click' || st.wait === 'input')) {
+        errors.push(`${sat}: target 이나 label 이 없으면 wait 는 next 여야 한다(짚을 곳이 없다)`)
+      }
+    })
+  })
 }

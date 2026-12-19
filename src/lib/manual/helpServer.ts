@@ -96,6 +96,17 @@ export function screenHintsFor(
       }),
       sections: c.sections.filter((s) => s.depth === 2).map((s) => ({ title: sanitizeMarkers(s.title), ref: refOf(c, s) })),
       terms: Object.fromEntries(Object.entries(h.terms).map(([k, v]) => [sanitizeMarkers(k), sanitizeMarkers(v)])),
+      // 각본은 화면 안내(말·표지)뿐이다 — 매뉴얼 본문이 아니므로 그대로 싣는다. 짚을 곳 표지는 코드 값이라 손대지 않는다
+      guides: (h.guides ?? []).map((g) => ({
+        task: sanitizeMarkers(g.task),
+        steps: g.steps.map((st) => ({
+          say: sanitizeMarkers(st.say),
+          ...(st.target !== undefined ? { target: st.target } : {}),
+          ...(st.label !== undefined ? { label: sanitizeMarkers(st.label) } : {}),
+          wait: st.wait,
+          ...(st.missing !== undefined ? { missing: sanitizeMarkers(st.missing) } : {}),
+        })),
+      })),
       ...(projectOnly ? { projectOnly: true as const } : {}),
     })
   }

@@ -44,9 +44,9 @@ const HELP_HINTS: ScreenHint[] = [
   {
     id: 'p.wbs', chapter: 'wbs', desc: '작업 표', keywords: ['간트', '일정표'],
     notFor: [{ task: '이슈 처리', screen: 'p.issues' }], next: ['p.issues', 'p.wiki'],
-    tasks: [{ title: '진척 입력하기', ref: 'wbs#진척-입력하기' }], sections: [], terms: {},
+    tasks: [{ title: '진척 입력하기', ref: 'wbs#진척-입력하기' }], sections: [], terms: {}, guides: [],
   },
-  { id: 'p.wiki', chapter: 'wiki', desc: '위키 문서', keywords: [], notFor: [], next: [], tasks: [], sections: [], terms: {} },
+  { id: 'p.wiki', chapter: 'wiki', desc: '위키 문서', keywords: [], notFor: [], next: [], tasks: [], sections: [], terms: {}, guides: [] },
 ]
 
 describe('AI 도우미 순수 엔진 & 샌드박스', () => {
@@ -426,7 +426,7 @@ describe('AI 도우미 순수 엔진 & 샌드박스', () => {
         toolCalls: [{ id: 'c1', name: 'menu_cli', input: { command: 'menu open p.issues' } }],
       })
       .mockResolvedValueOnce({ text: '열었습니다.', finish: 'stop', thinking: false, modelLabel: 'm1', remainingToday: 8, toolCalls: [] })
-    const issuesHint: ScreenHint = { id: 'p.issues', chapter: 'issues', desc: '이슈 목록', keywords: [], notFor: [], next: [], tasks: [], sections: [], terms: {} }
+    const issuesHint: ScreenHint = { id: 'p.issues', chapter: 'issues', desc: '이슈 목록', keywords: [], notFor: [], next: [], tasks: [], sections: [], terms: {}, guides: [] }
     const hints = [...HELP_HINTS, issuesHint]
     const payload = { hints, groups: HELP_GROUPS, labelOf: HELP_LABEL }
     const openPage = vi.fn(async (entry: { href: string }) => ({

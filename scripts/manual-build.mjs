@@ -25,7 +25,9 @@ export function renderGenerated(root = process.cwd()) {
 
 const FILE_RE = /^\d{2}-([a-z0-9]+(?:-[a-z0-9]+)*)\.md$/   // parse.ts 의 FILE_RE 와 같은 꼴
 const FRONT_RE = /^---\n([\s\S]*?)\n---(?:\n|$)/            // parse.ts 의 머리말 꼴
-const SCREEN_KEYS = ['id', 'desc', 'keywords', 'notFor', 'next', 'tasks', 'terms', 'tests']
+const GUIDE_KEYS = ['task', 'steps']
+const STEP_KEYS = ['say', 'target', 'label', 'wait', 'missing']
+const SCREEN_KEYS = ['id', 'desc', 'keywords', 'notFor', 'next', 'tasks', 'terms', 'tests', 'guides']
 
 /** @param {unknown} v */
 const isObj = (v) => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -63,6 +65,24 @@ function normalizeScreen(file, chapter, s, i) {
     }
     return Object.fromEntries(keys.map((kk) => [kk, x[kk]]))
   })
+  /** 각본 — 모양만 본다(칸 이름·글 여부). 길이·한도·task 일치는 validateHints */
+  const guides = list('guides').map((g, gi) => {
+    const gw = `${where} guides[${gi}]`
+    if (!isObj(g)) throw new Error(`${gw} 는 칸 묶음이어야 한다`)
+    for (const k of Object.keys(g)) if (!GUIDE_KEYS.includes(k)) throw new Error(`${gw} 모르는 칸 ${k}`)
+    if (typeof g.task !== 'string' || !g.task) throw new Error(`${gw} task 는 비지 않은 글이어야 한다`)
+    if (!Array.isArray(g.steps)) throw new Error(`${gw} steps 는 목록이어야 한다`)
+    const steps = g.steps.map((st, si) => {
+      const sw = `${gw} steps[${si}]`
+      if (!isObj(st)) throw new Error(`${sw} 는 칸 묶음이어야 한다`)
+      for (const k of Object.keys(st)) if (!STEP_KEYS.includes(k)) throw new Error(`${sw} 모르는 칸 ${k}`)
+      for (const k of ['say', 'wait']) if (typeof st[k] !== 'string' || !st[k]) throw new Error(`${sw} ${k} 는 비지 않은 글이어야 한다`)
+      for (const k of ['target', 'label', 'missing']) if (st[k] !== undefined && typeof st[k] !== 'string') throw new Error(`${sw} ${k} 는 글이어야 한다`)
+      // 빠진 선택 칸은 키 없이 둔다(생성물이 조용히 늘지 않게). 순서는 STEP_KEYS 로 고정
+      return Object.fromEntries(STEP_KEYS.filter((k) => st[k] !== undefined).map((k) => [k, st[k]]))
+    })
+    return { task: g.task, steps }
+  })
   const terms = s.terms ?? {}
   if (!isObj(terms) || !Object.values(terms).every((x) => typeof x === 'string')) throw new Error(`${where} terms 는 { 낱말: 뜻 } 꼴이어야 한다`)
   return {
@@ -73,6 +93,7 @@ function normalizeScreen(file, chapter, s, i) {
     tasks: strings('tasks', list('tasks')),
     terms,
     tests: records('tests', list('tests'), ['q', 'section']),
+    guides,
   }
 }
 

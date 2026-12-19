@@ -109,7 +109,7 @@ summary: 프로젝트 설정을 바꾸는 관리자 안내.
 `)
 
 const src = (over: Partial<ScreenHintSource> & Pick<ScreenHintSource, 'id' | 'chapter'>): ScreenHintSource => ({
-  desc: '설명', keywords: [], notFor: [], next: [], tasks: [], terms: {}, tests: [], ...over,
+  desc: '설명', keywords: [], notFor: [], next: [], tasks: [], terms: {}, tests: [], guides: [], ...over,
 })
 
 const HINTS: ScreenHintSource[] = [

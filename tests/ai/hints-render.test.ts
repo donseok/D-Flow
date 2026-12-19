@@ -16,7 +16,7 @@ const plainLabel: LabelOf = id => NAMES[id] ?? id
 
 function hint(over: Partial<ScreenHint> & { id: NavItemId }): ScreenHint {
   return {
-    chapter: 'wbs', desc: '설명', keywords: [], notFor: [], next: [], tasks: [], sections: [], terms: {},
+    chapter: 'wbs', desc: '설명', keywords: [], notFor: [], next: [], tasks: [], sections: [], terms: {}, guides: [],
     ...over,
   }
 }

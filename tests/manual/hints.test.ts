@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { renderHints } from '../../scripts/manual-build.mjs'
 import { manualChapters } from '@/lib/manual/chapters'
 import { parseChapter } from '@/lib/manual/parse'
-import { SCREEN_HINT_SOURCES, validateHints, type ScreenHintSource } from '@/lib/manual/hints'
+import { SCREEN_HINT_SOURCES, validateHints, GUIDE_LIMITS, type ScreenHintSource, type ScreenGuide, type GuideStep } from '@/lib/manual/hints'
+import { screenHintsFor, type HelpSources } from '@/lib/manual/helpServer'
 import { NAV_ITEM_IDS } from '@/lib/nav/ids'
 
 const ROOT = process.cwd()
@@ -48,6 +49,7 @@ function base(over: Partial<ScreenHintSource> = {}): ScreenHintSource {
     tasks: ['실적 입력하기'],
     terms: { 실적: '작업의 실제 진척(%)' },
     tests: [{ q: '실적은 어디서 넣나요?', section: '실적 입력하기' }, { q: '일정은 어디서 보나요?', section: '일정 보기' }],
+    guides: [],
     ...over,
   }
 }
@@ -211,7 +213,7 @@ describe('renderHints', () => {
       expect(out.endsWith('\n')).toBe(true)
       const items = JSON.parse(out) as ScreenHintSource[]
       expect(items.map((s) => [s.chapter, s.id])).toEqual([['a', 'p.wbs'], ['b', 'p.issues'], ['b', 'p.weekly']])
-      expect(items[0]).toEqual({ id: 'p.wbs', chapter: 'a', desc: '하나', keywords: ['WBS', '2026'], notFor: [], next: [], tasks: [], terms: {}, tests: [] })
+      expect(items[0]).toEqual({ id: 'p.wbs', chapter: 'a', desc: '하나', keywords: ['WBS', '2026'], notFor: [], next: [], tasks: [], terms: {}, tests: [], guides: [] })
     })
   })
 
@@ -222,5 +224,136 @@ describe('renderHints', () => {
     withManual({ '01-a.md': `${HEAD}screens:\n  - id: p.wbs\n    desc: 하나\n    keywords: WBS\n---\n` }, (root) => {
       expect(() => renderHints(root)).toThrow(/01-a\.md.*keywords/)
     })
+  })
+})
+
+describe('guides(각본)', () => {
+  const step = (over: Partial<GuideStep> = {}): GuideStep => ({ say: '실적 칸을 누릅니다.', target: 'wbs.cell.actual', wait: 'click', ...over })
+  const guide = (over: Partial<ScreenGuide> = {}): ScreenGuide => ({
+    task: '실적 입력하기',
+    steps: [step(), step({ say: '숫자를 넣습니다.', wait: 'input' }), step({ say: '저장됩니다.', target: undefined, wait: 'next' })],
+    ...over,
+  })
+  const withGuides = (guides: ScreenGuide[]) => base({ guides })
+
+  it('올바른 guides(task 일치·wait:next 단계에 target 없음)는 오류·경고 0', () => {
+    expect(validateHints([CHAPTER], [withGuides([guide()])])).toEqual({ errors: [], warnings: [] })
+  })
+
+  it('label 만 쓴 단계도 통과(target 과 함께 쓰지 않는다)', () => {
+    const g = guide({ steps: [{ say: '저장 단추를 누릅니다.', label: '저장', wait: 'click', missing: '저장 단추가 없습니다.' }] })
+    expect(validateHints([CHAPTER], [withGuides([g])]).errors).toEqual([])
+  })
+
+  it('task 가 같은 화면 tasks 에 없으면 오류', () => {
+    expectOneError([withGuides([guide({ task: '없는 일' })])], 'p.wbs', /guides/, '없는 일')
+  })
+
+  it('say 가 120자는 통과, 121자는 오류', () => {
+    expect(validateHints([CHAPTER], [withGuides([guide({ steps: [step({ say: '가'.repeat(GUIDE_LIMITS.say) })] })])]).errors).toEqual([])
+    expectOneError([withGuides([guide({ steps: [step({ say: '가'.repeat(GUIDE_LIMITS.say + 1) })] })])], 'p.wbs', /say/, /121/)
+  })
+
+  it('say 가 비면 오류', () => {
+    expectOneError([withGuides([guide({ steps: [step({ say: ' ' })] })])], 'p.wbs', /say/)
+  })
+
+  it('단계 8개는 통과, 9개는 오류', () => {
+    expect(validateHints([CHAPTER], [withGuides([guide({ steps: Array.from({ length: 8 }, () => step()) })])]).errors).toEqual([])
+    expectOneError([withGuides([guide({ steps: Array.from({ length: 9 }, () => step()) })])], 'p.wbs', /단계/, /9/)
+  })
+
+  it('단계가 하나도 없으면 오류', () => {
+    expectOneError([withGuides([guide({ steps: [] })])], 'p.wbs', /단계/)
+  })
+
+  it('한 화면 guides 4개는 통과, 5개는 오류', () => {
+    expect(validateHints([CHAPTER], [withGuides(Array.from({ length: 4 }, () => guide()))]).errors).toEqual([])
+    expectOneError([withGuides(Array.from({ length: 5 }, () => guide()))], 'p.wbs', /guides/, /5/)
+  })
+
+  it('target 과 label 을 함께 쓰면 오류', () => {
+    expectOneError([withGuides([guide({ steps: [step({ label: '저장' })] })])], 'p.wbs', /target/, /label/)
+  })
+
+  it('target·label 둘 다 없는데 wait 가 click/input 이면 오류(next 는 통과)', () => {
+    expectOneError([withGuides([guide({ steps: [step({ target: undefined, wait: 'click' })] })])], 'p.wbs', /wait/)
+    expectOneError([withGuides([guide({ steps: [step({ target: undefined, wait: 'input' })] })])], 'p.wbs', /wait/)
+    expect(validateHints([CHAPTER], [withGuides([guide({ steps: [step({ target: undefined, wait: 'next' })] })])]).errors).toEqual([])
+  })
+
+  it('wait 가 세 값 밖이면 오류', () => {
+    expectOneError([withGuides([guide({ steps: [step({ wait: 'hover' as GuideStep['wait'] })] })])], 'p.wbs', /wait/, 'hover')
+  })
+
+  it('target 이 소문자·숫자·점·하이픈 꼴이 아니면 오류', () => {
+    for (const bad of ['Wbs.cell', 'wbs', 'wbs..cell', 'wbs.cell actual', '.wbs.cell', 'wbs.cell.']) {
+      expectOneError([withGuides([guide({ steps: [step({ target: bad })] })])], 'p.wbs', /target/, bad)
+    }
+    expect(validateHints([CHAPTER], [withGuides([guide({ steps: [step({ target: 'wbs.toolbar.hide-done' })] })])]).errors).toEqual([])
+  })
+
+  it('missing 이 있는데 빈 글이면 오류', () => {
+    expectOneError([withGuides([guide({ steps: [step({ missing: ' ' })] })])], 'p.wbs', /missing/)
+  })
+
+  it('생성 JSON 의 모든 화면에 guides 배열이 있다(없던 화면은 [])', () => {
+    for (const s of SCREEN_HINT_SOURCES) expect(Array.isArray(s.guides), s.id).toBe(true)
+  })
+
+  it('screenHintsFor 결과에 guides 가 실린다(말·표지를 그대로)', () => {
+    const g = guide()
+    const src: HelpSources = {
+      chapters: [CHAPTER],
+      hints: [base({ guides: [g] })],
+      topics: {},
+    }
+    const hint = screenHintsFor('member', { projectId: 'p1', wsModules: new Set() }, src).find((h) => h.id === 'p.wbs')
+    expect(hint).toBeDefined()
+    expect(hint!.guides).toEqual([g])
+  })
+
+  it('실제 screenHintsFor 의 p.wbs 항목에 guides 키가 있다', () => {
+    const hint = screenHintsFor('member', { projectId: 'p1', wsModules: new Set() }).find((h) => h.id === 'p.wbs')
+    expect(hint).toBeDefined()
+    expect(Array.isArray(hint!.guides)).toBe(true)
+  })
+})
+
+describe('renderHints guides', () => {
+  const HEAD = '---\ntitle: t\npart: daily\naudience: member\nsummary: s\n'
+  function build(screens: string): string {
+    const root = mkdtempSync(join(tmpdir(), 'hints-g-'))
+    try {
+      mkdirSync(join(root, 'src/content/manual'), { recursive: true })
+      writeFileSync(join(root, 'src/content/manual/01-a.md'), `${HEAD}screens:\n  - id: p.wbs\n    desc: 하나\n${screens}---\n`)
+      return renderHints(root)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  }
+
+  it('guides 를 읽어 단계 칸을 정리한다(빠진 선택 칸은 키 없이)', () => {
+    const out = JSON.parse(build(`    guides:
+      - task: 일 하나
+        steps:
+          - say: 칸을 누릅니다.
+            target: wbs.cell.actual
+            wait: click
+            missing: 칸이 없습니다.
+          - say: 끝냅니다.
+            wait: next
+`)) as ScreenHintSource[]
+    expect(out[0].guides).toEqual([{ task: '일 하나', steps: [
+      { say: '칸을 누릅니다.', target: 'wbs.cell.actual', wait: 'click', missing: '칸이 없습니다.' },
+      { say: '끝냅니다.', wait: 'next' },
+    ] }])
+  })
+
+  it('틀린 모양은 [manual:hints] 접두로 throw', () => {
+    expect(() => build('    guides: 하나\n')).toThrow(/\[manual:hints\].*guides/)
+    expect(() => build('    guides:\n      - task: 일\n        stepz: []\n')).toThrow(/\[manual:hints\].*stepz/)
+    expect(() => build('    guides:\n      - task: 일\n        steps:\n          - say: 말\n            wait: next\n            open: p.issues\n')).toThrow(/\[manual:hints\].*open/)
+    expect(() => build('    guides:\n      - task: 일\n        steps:\n          - say: 말\n')).toThrow(/\[manual:hints\].*wait/)
   })
 })
