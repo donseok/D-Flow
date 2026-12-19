@@ -54,9 +54,9 @@ export function tourReducer(s: TourState, e: TourEvent): TourState {
 /** 따라하기 말풍선 층 — 그 안의 요소는 짚지도, 화면 조작으로 치지도 않는다 */
 export const GUIDE_TOUR_ATTR = 'data-guide-tour'
 
-/** 화면에 보이는가 — 상자가 있고(display:none·떼어짐이 아님) aria-hidden 조상이 없다 */
+/** 화면에 보이는가 — 넓이·높이가 있는 상자가 하나라도 있고(display:none·떼어짐·접힌 줄의 0 높이가 아님) aria-hidden 조상이 없다 */
 export function isGuideVisible(el: HTMLElement): boolean {
-  return el.getClientRects().length > 0 && !el.closest('[aria-hidden="true"]')
+  return Array.from(el.getClientRects()).some((r) => r.width > 0 && r.height > 0) && !el.closest('[aria-hidden="true"]')
 }
 
 /** 단계의 짚을 곳 후보에 드는가 — 표지가 같거나, label 단계면 단추 글자가 같다 */

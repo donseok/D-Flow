@@ -38,7 +38,7 @@ beforeEach(() => {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 })
   Object.defineProperty(window, 'innerHeight', { configurable: true, value: 900 })
   HTMLElement.prototype.getClientRects = function (this: HTMLElement) {
-    return (this.isConnected && !this.closest('[data-hidden]') ? [{}] : []) as unknown as DOMRectList
+    return (this.isConnected && !this.closest('[data-hidden]') ? [{ width: 80, height: 20 }] : []) as unknown as DOMRectList
   }
   HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
     const y = Number(this.getAttribute('data-y') ?? 100)
@@ -219,5 +219,53 @@ describe('GuideTour — 짚어 주기', () => {
     page(`<button data-guide="issues.create">등록</button>`)
     mount(ISSUES)
     expect(HTMLElement.prototype.scrollIntoView).toHaveBeenCalledWith({ block: 'center' })
+  })
+
+  it('짚은 요소가 화면 위로 굴러 나가면 말풍선은 화면 위 가장자리에, 아래로 나가면 아래 가장자리에 붙는다', () => {
+    const host = page(`<button data-guide="issues.create" data-y="-600">등록</button>`)
+    mount(ISSUES)
+    // 말풍선 높이는 흉내 낸 상자의 20px — 화면 안 범위는 [8, 900 - 8 - 20]
+    expect(bubble()?.style.top).toBe('8px')
+    const btn = host.querySelector('button')!
+    btn.setAttribute('data-y', '2000')
+    act(() => { window.dispatchEvent(new Event('scroll')) })
+    expect(bubble()?.style.top).toBe(`${900 - 8 - 20}px`)
+    expect(bubble()?.style.bottom).toBe('')
+  })
+
+  it('[대신 해 줘] 뒤에 화면이 바뀌어도 onEnd 를 부르지 않는다', () => {
+    page(`<button data-guide="issues.create">등록</button>`)
+    const m = mount(ISSUES)
+    fireEvent.click(button('대신 해 줘')!)
+    expect(m.onHandOff).toHaveBeenCalledWith('이슈 등록하기', 1)
+    nav.path = '/p/1/kanban'
+    m.rerender()
+    tick(1000)
+    expect(m.onEnd).not.toHaveBeenCalled()
+  })
+
+  it('말풍선 단추를 눌러도 편집 중인 화면 입력칸의 초점을 빼앗지 않는다(키보드·클릭은 그대로)', () => {
+    page(`<button data-guide="issues.create">등록</button><input id="editing" />`)
+    const { onEnd } = mount(ISSUES)
+    const editing = document.getElementById('editing') as HTMLInputElement
+    act(() => { editing.focus() })
+    for (const label of ['대신 해 줘', '그만']) {
+      const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+      act(() => { button(label)!.dispatchEvent(down) })
+      expect(down.defaultPrevented).toBe(true)
+    }
+    expect(document.activeElement).toBe(editing)
+    fireEvent.click(button('그만')!)
+    expect(onEnd).toHaveBeenCalledWith('이슈 등록하기', 'stopped')
+  })
+
+  it('[다음] 단추도 누를 때 초점을 가져가지 않는다', () => {
+    page(`<button data-guide="issues.create">등록</button><input data-guide="issues.form.title" />`)
+    mount(ISSUES)
+    fireEvent.click(document.querySelector('[data-guide="issues.create"]')!)
+    fireEvent.change(document.querySelector('[data-guide="issues.form.title"]') as HTMLInputElement, { target: { value: '제목' } })
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    act(() => { button('다음')!.dispatchEvent(down) })
+    expect(down.defaultPrevented).toBe(true)
   })
 })

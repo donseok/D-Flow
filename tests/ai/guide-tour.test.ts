@@ -79,7 +79,10 @@ const realRects = HTMLElement.prototype.getClientRects
 function fakeLayout() {
   HTMLElement.prototype.getClientRects = function (this: HTMLElement) {
     const hidden = this.closest('[data-hidden]')
-    return (hidden ? [] : [{ x: 0, y: 0, width: 10, height: 10 }]) as unknown as DOMRectList
+    // data-zero — 배치는 됐지만 0×0(빈 칸), data-flat — 높이 0(접힌 줄)
+    const width = this.closest('[data-zero]') ? 0 : 10
+    const height = this.closest('[data-zero],[data-flat]') ? 0 : 10
+    return (hidden ? [] : [{ x: 0, y: 0, width, height }]) as unknown as DOMRectList
   }
 }
 afterEach(() => { HTMLElement.prototype.getClientRects = realRects; document.body.innerHTML = '' })
@@ -93,6 +96,19 @@ describe('findGuideTarget — 화면에 보이는 첫 표지', () => {
       <button data-guide="issues.create" id="c">보임</button>
       <button data-guide="issues.create" id="d">보임2</button>`
     expect(findGuideTarget(document, { say: 's', target: 'issues.create', wait: 'click' })?.id).toBe('c')
+  })
+  it('상자는 있지만 크기가 0(0×0·높이 0 접힌 줄)이면 건너뛰고 다음 크기 있는 요소를 고른다', () => {
+    fakeLayout()
+    document.body.innerHTML = `
+      <div data-zero><div data-guide="wbs.cell.actual" id="a">0×0</div></div>
+      <div data-flat><div data-guide="wbs.cell.actual" id="b">접힘</div></div>
+      <div data-guide="wbs.cell.actual" id="c">보임</div>`
+    expect(findGuideTarget(document, { say: 's', target: 'wbs.cell.actual', wait: 'click' })?.id).toBe('c')
+  })
+  it('크기 0 요소만 있으면 null', () => {
+    fakeLayout()
+    document.body.innerHTML = `<div data-zero><div data-guide="wbs.cell.actual">0×0</div></div><div data-flat><div data-guide="wbs.cell.actual">접힘</div></div>`
+    expect(findGuideTarget(document, { say: 's', target: 'wbs.cell.actual', wait: 'click' })).toBeNull()
   })
   it('label 이면 button·a·[role=button] 가운데 앞뒤 공백 뺀 글자가 같은 것', () => {
     fakeLayout()

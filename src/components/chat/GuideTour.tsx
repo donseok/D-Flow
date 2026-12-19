@@ -3,7 +3,7 @@
 /* ── 따라하기 오버레이(스펙 2026-12-20 §4.5) — 화면의 실제 요소(data-guide 표지)를 굵은 테두리로 짚고 말풍선을 띄운다.
    사용자가 실제로 그 요소를 누르거나 입력하면 다음 단계로 넘어간다. 덮개는 누름을 막지 않는다(pointer-events-none) — 말풍선만 누를 수 있다.
    상태 기계·짚을 곳 찾기는 순수 모듈(src/lib/ai/guide/tour.ts)에 있다. 각본이 바뀌면 호출부가 key 로 새로 그린다. ── */
-import { useEffect, useReducer, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useReducer, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { usePathname } from 'next/navigation'
 import { useLocale } from '@/components/providers/LocaleProvider'
@@ -20,11 +20,13 @@ const POLL_MS = 200
 const PAD = 4
 /** 말풍선과 요소·화면 가장자리 사이 */
 const GAP = 8
-/** 말풍선 높이 어림 — 아래에 이만큼 자리가 없으면 요소 위에 띄운다 */
+/** 말풍선 높이 어림 — 처음 그리기 전에만 쓰고, 그린 뒤에는 실제 높이를 잰다 */
 const BUBBLE_EST_H = 160
 const BUBBLE_MAX_W = 320
 /** Esc 는 따라하기를 먼저 멈춘다 — 열린 모달·칸 편집·메뉴보다 앞 */
 const GUIDE_ESC_PRIORITY = ESC_PRIORITY.PICKER + 10
+
+const keepFocus = (e: { preventDefault: () => void }) => e.preventDefault()
 
 type EndReason = 'done' | 'stopped' | 'screenChanged'
 interface Box { top: number; left: number; width: number; height: number; vw: number; vh: number }
@@ -37,16 +39,17 @@ function boxOf(el: HTMLElement): Box {
 const sameBox = (a: Box | null, b: Box) =>
   !!a && a.top === b.top && a.left === b.left && a.width === b.width && a.height === b.height && a.vw === b.vw && a.vh === b.vh
 
-/** 말풍선 자리 — 짚은 요소 아래(자리 없으면 위), 화면 밖으로 나가지 않게. 짚을 곳이 없으면 화면 가운데 */
-function bubbleStyle(box: Box | null): CSSProperties {
+/** 말풍선 자리 — 짚은 요소 아래(자리 없으면 위), 늘 화면 안. 요소가 화면 밖으로 굴러 나가면 위·아래 가장자리에 붙는다.
+ *  height 는 그려진 말풍선의 실제 높이(재기 전에는 어림). 짚을 곳이 없으면 화면 가운데 */
+function bubbleStyle(box: Box | null, height: number): CSSProperties {
   if (!box) return { left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }
   const width = Math.min(BUBBLE_MAX_W, box.vw - GAP * 2)
   const left = Math.min(Math.max(GAP, box.left), box.vw - width - GAP)
-  const below = box.top + box.height + GAP
-  if (below + BUBBLE_EST_H <= box.vh) return { left, top: below }
-  const above = box.vh - box.top + GAP
-  if (box.top - GAP - BUBBLE_EST_H >= 0) return { left, bottom: above }
-  return { left, bottom: GAP }
+  const below = box.top + box.height + PAD + GAP
+  const above = box.top - PAD - GAP - height
+  const maxTop = Math.max(GAP, box.vh - GAP - height)
+  const top = below + height <= box.vh - GAP ? below : above >= GAP ? above : below
+  return { left, top: Math.min(Math.max(GAP, top), maxTop) }
 }
 
 export function GuideTour({ guide, onHandOff, onEnd }: {
@@ -77,18 +80,27 @@ export function GuideTour({ guide, onHandOff, onEnd }: {
 
   // 시작 때와 다른 화면이면 끝낸다(뒤로 가기·다른 메뉴)
   useEffect(() => {
-    if (pathname !== startPath.current) dispatch({ type: 'screenChanged' })
-  }, [pathname])
+    if (!handedOff && pathname !== startPath.current) dispatch({ type: 'screenChanged' })
+  }, [pathname, handedOff])
 
-  // 끝나면 한 번만 알린다
+  // 끝나면 한 번만 알린다 — [대신 해 줘]로 넘긴 뒤에는 알리지 않는다(넘긴 일이 화면을 옮겨도 「멈췄습니다」가 남지 않게)
   const endedRef = useRef(false)
   useEffect(() => {
-    if (!isTourOver(status) || endedRef.current) return
+    if (handedOff || !isTourOver(status) || endedRef.current) return
     endedRef.current = true
     onEndRef.current(guide.task, status as EndReason)
-  }, [status, guide.task])
+  }, [status, guide.task, handedOff])
 
   useEscHandler(() => { dispatch({ type: 'stop' }) }, { priority: GUIDE_ESC_PRIORITY, enabled: active })
+
+  // 말풍선의 실제 높이 — 위·아래 자리 고르기와 화면 안 고정에 쓴다(문구 길이마다 다르다)
+  const bubbleRef = useRef<HTMLDivElement>(null)
+  const [bubbleH, setBubbleH] = useState(BUBBLE_EST_H)
+  useLayoutEffect(() => {
+    const h = bubbleRef.current?.getBoundingClientRect().height ?? 0
+    if (h > 0 && h !== bubbleH) setBubbleH(h)
+    // 높이는 문구(단계·못 찾음)와 폭(화면 크기)에 따라 바뀐다
+  }, [bubbleH, index, status, box])
 
   // 단계가 바뀌면 누름 기록을 비운다
   useEffect(() => { pressedRef.current = false }, [index])
@@ -201,20 +213,22 @@ export function GuideTour({ guide, onHandOff, onEnd }: {
         />
       )}
       <div
+        ref={bubbleRef}
         data-guide-bubble
         role="dialog"
         aria-label={guide.task}
         aria-live="polite"
         className="pointer-events-auto absolute w-[min(20rem,calc(100vw-1rem))] rounded-(--radius-panel) border border-border bg-surface-raised p-4 text-fg shadow-(--shadow-popover)"
-        style={bubbleStyle(highlight)}
+        style={bubbleStyle(highlight, bubbleH)}
       >
         <div className="text-meta font-semibold text-fg-muted">{stepNo}</div>
         <p className="mt-1 break-words text-sm">{text}</p>
+        {/* 단추는 눌러도 초점을 가져가지 않는다 — 편집 중인 칸(작업 계획 실적 입력칸 등)이 blur 로 저장·취소되지 않게. 키보드로는 그대로 누른다 */}
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <button type="button" className="btn btn-ghost btn-sm" onClick={handOff}>{t('chat.guide.handOff')}</button>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => dispatch({ type: 'stop' })}>{t('chat.guide.stop')}</button>
+          <button type="button" className="btn btn-ghost btn-sm" onMouseDown={keepFocus} onClick={handOff}>{t('chat.guide.handOff')}</button>
+          <button type="button" className="btn btn-ghost btn-sm" onMouseDown={keepFocus} onClick={() => dispatch({ type: 'stop' })}>{t('chat.guide.stop')}</button>
           {!missing && step.wait === 'next' && (
-            <button type="button" className="btn btn-primary btn-sm ml-auto" onClick={() => dispatch({ type: 'advance' })}>{t('chat.guide.next')}</button>
+            <button type="button" className="btn btn-primary btn-sm ml-auto" onMouseDown={keepFocus} onClick={() => dispatch({ type: 'advance' })}>{t('chat.guide.next')}</button>
           )}
         </div>
       </div>
