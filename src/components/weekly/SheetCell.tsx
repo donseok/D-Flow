@@ -95,7 +95,8 @@ export function SheetCell(p: SheetCellProps) {
   return (
     // min-h-24: 빈 행 최소 높이 바닥. h-full+내부 min-h-full로 입력창이 셀 전체를 채워
     // 포커스 링이 셀을 통째로 감싸고, 셀 아래 빈 영역 클릭도 곧바로 입력이 된다.
-    <div className="relative h-full min-h-24" onMouseDown={p.onMouseDown} onMouseEnter={p.onMouseEnter} onDoubleClick={p.onDoubleClick}>
+    // data-guide: 따라하기 표지 — 쓸 수 있는 칸에만(조회 전용 칸은 짚지 않는다)
+    <div className="relative h-full min-h-24" data-guide={p.readOnly ? undefined : 'weekly.cell.body'} onMouseDown={p.onMouseDown} onMouseEnter={p.onMouseEnter} onDoubleClick={p.onDoubleClick}>
       {/* 배경(L0)은 <td>가 담당 → textarea는 bg-transparent라 틴트가 비쳐 보임(§0). */}
       <textarea
         ref={ref} value={p.value} rows={3} aria-label={p.ariaLabel} data-sheet-cell="1"

@@ -128,6 +128,9 @@ export function validateHints(
 function validateGuides(s: ScreenHintSource, at: string, errors: string[]): void {
   const guides = s.guides ?? []
   if (guides.length > GUIDE_LIMITS.perScreen) errors.push(`${at}: guides 는 ${GUIDE_LIMITS.perScreen}개까지다(지금 ${guides.length}개)`)
+  // 「이 화면 할 일」의 한 줄에 [따라하기] 하나 — 같은 일의 각본이 둘이면 어느 것을 틀지 정할 수 없다
+  const dupGuides = [...new Set(guides.map((g) => g.task).filter((t, i, all) => all.indexOf(t) !== i))]
+  if (dupGuides.length > 0) errors.push(`${at}: guides 의 task 가 겹친다(${dupGuides.map((t) => `「${t}」`).join(', ')})`)
   guides.forEach((g, gi) => {
     const gat = `${at} guides[${gi}]`
     if (!s.tasks.includes(g.task)) errors.push(`${gat}: task 「${g.task}」 가 같은 화면 tasks 에 없다`)

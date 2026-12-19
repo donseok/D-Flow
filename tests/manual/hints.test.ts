@@ -36,6 +36,14 @@ screens:
 ## 보기 바꾸기
 
 본문.
+
+## 작업 찾기
+
+본문.
+
+## 되돌리기
+
+본문.
 `)
 
 /** 오류·경고가 하나도 없는 기준 항목 — 시험마다 한 칸만 망가뜨린다 */
@@ -268,8 +276,15 @@ describe('guides(각본)', () => {
   })
 
   it('한 화면 guides 4개는 통과, 5개는 오류', () => {
-    expect(validateHints([CHAPTER], [withGuides(Array.from({ length: 4 }, () => guide()))]).errors).toEqual([])
-    expectOneError([withGuides(Array.from({ length: 5 }, () => guide()))], 'p.wbs', /guides/, /5/)
+    // 각본마다 task 가 달라야 하므로(같은 task 두 번은 따로 오류) 다섯 절 제목을 tasks 로 둔다
+    const titles = ['실적 입력하기', '일정 보기', '보기 바꾸기', '작업 찾기', '되돌리기']
+    const many = (n: number) => base({ tasks: titles, guides: titles.slice(0, n).map((task) => guide({ task })) })
+    expect(validateHints([CHAPTER], [many(4)]).errors).toEqual([])
+    expectOneError([many(5)], 'p.wbs', /guides/, /5/)
+  })
+
+  it('한 화면에 같은 task 의 각본이 둘이면 오류', () => {
+    expectOneError([withGuides([guide(), guide()])], 'p.wbs', /guides/, '실적 입력하기')
   })
 
   it('target 과 label 을 함께 쓰면 오류', () => {

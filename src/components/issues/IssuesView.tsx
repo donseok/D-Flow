@@ -401,7 +401,7 @@ export function IssuesView({
               <Presentation className="h-3.5 w-3.5" />
               {t('issue.analysis.open')}
             </button>}
-            <button onClick={openWrite} className="btn btn-primary inline-flex items-center gap-1.5 text-xs">
+            <button onClick={openWrite} data-guide="issues.create" className="btn btn-primary inline-flex items-center gap-1.5 text-xs">
               <Plus className="h-3.5 w-3.5" />{t('issue.new')}
             </button>
           </div>
@@ -690,7 +690,7 @@ export function IssuesView({
           title={filtered ? t('issue.emptyFiltered.title') : t('issue.empty.title')}
           description={filtered ? t('issue.emptyFiltered.desc') : t('issue.empty.desc')}
           action={!filtered && canWrite ? (
-            <button onClick={openWrite} className="btn btn-primary inline-flex items-center gap-1.5 text-xs">
+            <button onClick={openWrite} data-guide="issues.create" className="btn btn-primary inline-flex items-center gap-1.5 text-xs">
               <Plus className="h-3.5 w-3.5" />{t('issue.new')}
             </button>
           ) : undefined}

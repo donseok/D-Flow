@@ -11,7 +11,7 @@ screens:
       - { task: "워크스페이스 계정 만들기·비밀번호 재설정(워크스페이스 관리자)", screen: ws.members }
       - { task: "휴가·출장 기록 보기", screen: p.attendance }
     next: [p.attendance]
-    tasks: [내 권한 확인하기, 명단 고치기는 관리자 화면에서]
+    tasks: [내 권한 확인하기]
     terms:
       실효 역할: "워크스페이스 권한까지 합쳐 실제로 갖게 되는 프로젝트 역할"
       조회 전용: "명단에 없거나 권한 칸이 비어 있어 보기만 할 수 있는 상태"

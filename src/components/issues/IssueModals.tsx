@@ -925,7 +925,7 @@ export function IssueFormModal({
         <div className="flex w-full items-center justify-end gap-2">
           {!title.trim() && <span className="mr-auto text-xs text-fg-muted">{t('issue.form.saveHintTitle')}</span>}
           <button onClick={closeIfIdle} disabled={pending} className="btn btn-ghost text-xs">{t('issue.form.cancel')}</button>
-          <button onClick={submit} disabled={pending || submittingRef.current || !context || !title.trim() || needsAreaSetup || (customWriteNeeded && (!customReady || customUnreadable || customStale))} className="btn btn-primary text-xs">{t('issue.form.save')}</button>
+          <button onClick={submit} data-guide={isEdit ? undefined : 'issues.form.save'} disabled={pending || submittingRef.current || !context || !title.trim() || needsAreaSetup || (customWriteNeeded && (!customReady || customUnreadable || customStale))} className="btn btn-primary text-xs">{t('issue.form.save')}</button>
         </div>
       }
     >
@@ -961,7 +961,7 @@ export function IssueFormModal({
         )}
         <label className="block">
           <span className="mb-1.5 block text-xs font-semibold text-fg-secondary">{t('issue.form.title')} *</span>
-          <input className="app-input" data-issue-field="title" aria-invalid={errorField === 'title' || undefined} value={title} onChange={e => { setTitle(e.target.value); edited('title') }} placeholder={t('issue.form.titlePh')} maxLength={200} />
+          <input className="app-input" data-issue-field="title" data-guide={isEdit ? undefined : 'issues.form.title'} aria-invalid={errorField === 'title' || undefined} value={title} onChange={e => { setTitle(e.target.value); edited('title') }} placeholder={t('issue.form.titlePh')} maxLength={200} />
           <FieldError show={errorField === 'title'} message={error} />
         </label>
         <label className="block">

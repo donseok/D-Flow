@@ -1733,6 +1733,7 @@ export function WbsGanttSheet({
           <button
             type="button"
             data-wbs-columns-toggle
+            data-guide="wbs.toggle.columns"
             onClick={() => setPlanningColsChoice(!planningColsHidden)}
             aria-expanded={!planningColsHidden}
             title={t(planningColsHidden ? 'wbs.showPlanningColumns' : 'wbs.hidePlanningColumns')}
@@ -1760,6 +1761,7 @@ export function WbsGanttSheet({
         <button
           type="button"
           data-wbs-hide-done-toggle
+          data-guide="wbs.toggle.hide-done"
           onClick={toggleHideDone}
           aria-pressed={hideDone}
           title={t('wbs.hideDoneTitle')}
@@ -1942,6 +1944,7 @@ export function WbsGanttSheet({
                 <div
                   role="group"
                   aria-label={t('wbs.expandToLevelGroup')}
+                  data-guide="wbs.expand-level"
                   className="flex min-w-0 items-center gap-px overflow-x-auto"
                 >
                   {Array.from({ length: Math.min(deepestLevel, 8) }, (_, i) => i + 1).map(lvl => (
@@ -2395,6 +2398,8 @@ export function WbsGanttSheet({
                   {...gridCell('pactual')}
                   aria-readonly={!editableA}
                   data-wbs-editable={editableA ? '' : undefined}
+                  // 따라하기 표지 — 고칠 수 있는 칸에만(남의 팀·합산 줄을 짚지 않게). 입력칸은 이 칸 안에 그려져 같은 표지 안에서 입력이 잡힌다
+                  data-guide={editableA ? 'wbs.cell.actual' : undefined}
                   data-wbs-col="pactual"
                   className={`${cellBase} relative justify-end overflow-hidden border-r border-border font-medium tabular-nums ${
                     editableA ? 'cursor-pointer' : ''

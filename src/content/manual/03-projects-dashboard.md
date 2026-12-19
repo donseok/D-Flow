@@ -27,7 +27,7 @@ screens:
       - { task: "여러 프로젝트를 한 표로 비교", screen: ws.portfolio }
       - { task: "로그인 직후 내 하루 요약 보기", screen: ws.home }
     next: [p.wbs, p.issues, p.weekly]
-    tasks: [주간보고서 요약 내려받기, 개요를 읽는 순서]
+    tasks: [주간보고서 요약 내려받기]
     terms:
       SPI: "실적 ÷ 계획. 1.0보다 크면 계획보다 빠르다"
       편차: "실적에서 계획을 뺀 값(%p). 음수면 계획보다 뒤처짐"
