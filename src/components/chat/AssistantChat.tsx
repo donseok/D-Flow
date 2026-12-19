@@ -74,6 +74,7 @@ import {
 import { screenTasksFor, type ScreenTaskItem } from '@/lib/ai/hints/screen-tasks'
 import { chatRequestHistory } from '@/lib/ai/chat/history'
 import type { ScreenGuide, ScreenHint } from '@/lib/manual/hints'
+import type { NavItemId } from '@/lib/nav/ids'
 import { runScreenCode, type ConfirmRequest } from '@/lib/ai/agent/code-runner'
 import { runAgentTurn, type AgentPhase } from '@/lib/ai/agent/loop'
 import type { AgentCapabilities, AgentStepReply, TurnRecord } from '@/lib/ai/agent/types'
@@ -122,7 +123,8 @@ interface Msg {
   turnId?: string
   question?: string
   modelLabel?: string
-  tasks?: { screenName: string; items: readonly ScreenTaskItem[] }
+  /** screenId — 목록을 만든 화면. 지금 화면과 다르면 카드 단추를 막는다 */
+  tasks?: { screenId: NavItemId | null; screenName: string; items: readonly ScreenTaskItem[] }
 }
 
 interface ChatModel { id: number; name: string; model: string }
@@ -1282,7 +1284,7 @@ export function AssistantChat({ model = '' }: { model?: string }) {
     const screenId = screenIdForHref(pageContext.pathname, groups)
     // 프로젝트 안이면 낡은 projectOnly 를 뗀 힌트로 본다(범위를 건너온 직후 힌트를 다시 받기 전)
     const items = screenTasksFor(scopedHints(groups, ctx?.hints ?? []), screenId)
-    return { screenName: screenId ? labelOfGroups(groups, t)(screenId) : currentScreenName, items }
+    return { screenId, screenName: screenId ? labelOfGroups(groups, t)(screenId) : currentScreenName, items }
   }, [shellScope?.groups, pageContext.pathname, ctx?.hints, t, currentScreenName])
 
   const showScreenTasks = () => {
@@ -1326,7 +1328,10 @@ export function AssistantChat({ model = '' }: { model?: string }) {
     finishTour()
     void send(t('chat.guide.handOffSend').replace('{task}', () => task).replace('{n}', String(stepNo)), { skipImages: true })
   }
-  const tourEl = tour ? <GuideTour key={tour.key} guide={tour.guide} onHandOff={handOffTour} onEnd={endTour} /> : null
+  // 응답 중·확인 대기에는 send 가 말을 버리거나 확인 답으로 읽으므로 말풍선의 [대신 해 줘]를 막는다(따라하기는 이어진다)
+  const tourEl = tour
+    ? <GuideTour key={tour.key} guide={tour.guide} onHandOff={handOffTour} onEnd={endTour} handOffDisabled={loading || !!confirm} />
+    : null
 
   const handleUndo = useCallback(async (msgId: number) => {
     const found = messages.find(m => m.id === msgId)
@@ -1735,6 +1740,7 @@ export function AssistantChat({ model = '' }: { model?: string }) {
                 screenName={m.tasks.screenName}
                 items={m.tasks.items}
                 disabled={loading}
+                stale={m.tasks.screenId !== screenTasks.screenId}
                 onSend={text => void send(text, { skipImages: true })}
                 onGuide={startTour}
               />

@@ -10,19 +10,24 @@ import type { ScreenGuide } from '@/lib/manual/hints'
 const BTN =
   'shrink-0 rounded-(--radius-control) border border-border bg-surface px-2 py-1 text-xs font-medium text-fg-secondary transition duration-(--motion-fast) hover:border-border-input hover:bg-surface-hover hover:text-fg disabled:opacity-50'
 
-export function ScreenTasksCard({ screenName, items, disabled, onSend, onGuide }: {
+export function ScreenTasksCard({ screenName, items, disabled, stale = false, onSend, onGuide }: {
   screenName: string
   items: readonly ScreenTaskItem[]
   /** 응답 중 — 모든 단추를 막는다 */
   disabled: boolean
+  /** 다른 화면에서 만든 목록 — 모든 단추를 막고 다시 누르라고 알린다(그 화면의 각본·일이 지금 화면에 맞지 않는다) */
+  stale?: boolean
   /** 입력칸에서 보내기와 같은 길로 보낸다 */
   onSend: (text: string) => void
   onGuide: (guide: ScreenGuide) => void
 }) {
   const { t } = useLocale()
+  const off = disabled || stale
+  const title = stale ? t('chat.tasks.otherScreen') : undefined
   return (
     <div
       data-testid="chat-screen-tasks-card"
+      data-stale={stale || undefined}
       className="rounded-(--radius-panel) border border-border border-l-[3px] border-l-action bg-surface p-3 text-xs text-fg shadow-(--shadow-card)"
     >
       <div className="flex items-center gap-1.5 font-semibold text-fg">
@@ -37,13 +42,13 @@ export function ScreenTasksCard({ screenName, items, disabled, onSend, onGuide }
               <span aria-hidden className="text-fg-muted">•</span>
               <span className="min-w-0 flex-1 text-fg-secondary [overflow-wrap:anywhere]">{item.title}</span>
               {guide && (
-                <button type="button" disabled={disabled} onClick={() => onGuide(guide)} className={BTN}>
+                <button type="button" disabled={off} title={title} onClick={() => onGuide(guide)} className={BTN}>
                   {t('chat.tasks.guide')}
                 </button>
               )}
               <button
                 type="button"
-                disabled={disabled}
+                disabled={off} title={title}
                 onClick={() => onSend(t('chat.tasks.doItSend').replace('{task}', () => item.title))}
                 className={BTN}
               >
@@ -56,7 +61,7 @@ export function ScreenTasksCard({ screenName, items, disabled, onSend, onGuide }
           <span aria-hidden className="text-fg-muted">•</span>
           <button
             type="button"
-            disabled={disabled}
+            disabled={off} title={title}
             onClick={() => onSend(t('chat.tasks.explain'))}
             className="rounded-(--radius-control) px-0.5 py-0.5 text-left text-xs font-medium text-action transition duration-(--motion-fast) hover:underline disabled:opacity-50"
           >

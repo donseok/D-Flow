@@ -8,9 +8,9 @@ import { fireEvent, render, waitFor } from '../shell/_dom'
 Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() })
 Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() })
 const PROJECT_ID = '12345678-1234-1234-1234-123456789abc'
-const h = vi.hoisted(() => ({ hints: [] as unknown[] }))
+const h = vi.hoisted(() => ({ hints: [] as unknown[], path: '', hang: false }))
 vi.mock('next/navigation', () => ({
-  usePathname: () => `/p/${PROJECT_ID}/wbs`,
+  usePathname: () => h.path,
   useSearchParams: () => new URLSearchParams(''),
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
 }))
@@ -41,11 +41,14 @@ const fetchMock = vi.fn()
 beforeEach(() => {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 })
   h.hints = [WBS_HINT]
+  h.path = `/p/${PROJECT_ID}/wbs`
+  h.hang = false
   fetchMock.mockReset()
   fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
     const url = String(input)
     if (url.startsWith('/api/chat/context')) return Response.json({ currentProject: null, totalProjects: 1, weekStartCount: 0, hints: h.hints })
     if (url === '/api/chat/v2/stream') {
+      if (h.hang) return new Promise<Response>(() => {})   // 응답 중으로 남겨 둔다
       return new Response(`${JSON.stringify({ v: 1, requestId: 'r', type: 'delta', text: '네' })}\n${JSON.stringify({ v: 1, requestId: 'r', type: 'done', asOf: '2026-12-20T10:00:00+09:00', timezone: 'Asia/Seoul', tools: [], truncated: false })}\n`,
         { headers: { 'Content-Type': 'application/x-ndjson' } })
     }
@@ -66,17 +69,25 @@ const streamBodies = () => fetchMock.mock.calls
   .filter((c) => c[0] === '/api/chat/v2/stream')
   .map((c) => JSON.parse(String((c[1] as RequestInit).body)) as { message: string; history: { role: string; content: string }[] })
 
+const tree = () => (
+  <ShellScopeProvider>
+    <ShellScope workspace={null} projectId={PROJECT_ID} projects={[{ id: PROJECT_ID, name: 'ERP' }]} groups={GROUPS} persist={false} />
+    <BotPageContextProvider><AssistantChat /></BotPageContextProvider>
+  </ShellScopeProvider>
+)
+function setTextarea(textarea: HTMLTextAreaElement, value: string) {
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(textarea, value)
+  textarea.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
 async function openChat() {
-  render(
-    <ShellScopeProvider>
-      <ShellScope workspace={null} projectId={PROJECT_ID} projects={[{ id: PROJECT_ID, name: 'ERP' }]} groups={GROUPS} persist={false} />
-      <BotPageContextProvider><AssistantChat /></BotPageContextProvider>
-    </ShellScopeProvider>,
-  )
+  const r = render(tree())
   await waitFor(() => expect(document.querySelector('button[aria-haspopup="dialog"]')).not.toBeNull())
   fireEvent.click(document.querySelector('button[aria-haspopup="dialog"]')!)
   await waitFor(() => expect(tasksButton()?.disabled).toBe(false))
+  return r
 }
+const countOf = (text: string) => (document.body.textContent ?? '').split(text).length - 1
 
 describe('AssistantChat — 「이 화면 할 일」', () => {
   it('지금 화면에 할 일이 없으면 단추가 흐리고 까닭을 title 로 보인다', async () => {
@@ -138,7 +149,8 @@ describe('AssistantChat — 「이 화면 할 일」', () => {
     fireEvent.click(buttonIn(row('보고 싶은 작업만 보기'), '따라하기')!)
     await waitFor(() => expect(bubble()?.textContent).toContain('보기 메뉴를 봅니다.'))
     expect(document.querySelectorAll('[data-guide-bubble]')).toHaveLength(1)
-    expect(document.body.textContent).toContain('「보고 싶은 작업만 보기」 따라하기를 멈췄습니다.')
+    // 앞 것을 멈춘 줄은 정확히 한 번 — 내린 GuideTour 가 onEnd 로 한 줄을 더 남기지 않는다
+    expect(countOf('「보고 싶은 작업만 보기」 따라하기를 멈췄습니다.')).toBe(1)
   })
 
   it('좁은 화면이면 따라하는 동안 패널을 접고, 마치면 다시 편다', async () => {
@@ -166,5 +178,39 @@ describe('AssistantChat — 「이 화면 할 일」', () => {
     expect(streamBodies()[0].message).toBe('「보고 싶은 작업만 보기」 2단계부터 대신 해 줘')
     expect(bubble()).toBeNull()
     expect(document.body.textContent).not.toContain('따라하기를 멈췄습니다')
+  })
+
+  it('응답 중에는 말풍선의 [대신 해 줘]가 막히고 따라하기는 이어진다', async () => {
+    await openChat()
+    fireEvent.click(tasksButton()!)
+    fireEvent.click(buttonIn(row('보고 싶은 작업만 보기'), '따라하기')!)
+    await waitFor(() => expect(bubble()).not.toBeNull())
+    h.hang = true
+    await act(async () => { setTextarea(document.querySelector('textarea')!, '진행률 알려줘') })
+    await act(async () => { document.querySelector<HTMLButtonElement>('[data-testid="chat-send"]')!.click(); await new Promise((r) => setTimeout(r, 0)) })
+    await waitFor(() => expect(buttonIn(bubble(), '대신 해 줘')?.disabled).toBe(true))
+    fireEvent.click(buttonIn(bubble(), '대신 해 줘')!)
+    expect(bubble()?.textContent).toContain('보기 메뉴를 봅니다.')
+    expect(streamBodies().map((b) => b.message)).toEqual(['진행률 알려줘'])
+  })
+
+  it('다른 화면에서 만든 목록 칸은 단추가 모두 막히고 다시 누르라고 알린다', async () => {
+    const r = await openChat()
+    fireEvent.click(tasksButton()!)
+    expect(card()?.hasAttribute('data-stale')).toBe(false)
+    h.path = `/p/${PROJECT_ID}/issues`
+    r.rerender(tree())
+    await waitFor(() => expect(card()?.getAttribute('data-stale')).toBe('true'))
+    const all = [...card()!.querySelectorAll<HTMLButtonElement>('button')]
+    expect(all.length).toBe(4)
+    for (const b of all) {
+      expect(b.disabled).toBe(true)
+      expect(b.title).toBe('다른 화면의 목록입니다 — 「이 화면 할 일」을 다시 눌러 주세요')
+    }
+    // 처음 화면으로 돌아오면 다시 쓸 수 있다
+    h.path = `/p/${PROJECT_ID}/wbs`
+    r.rerender(tree())
+    await waitFor(() => expect(card()?.hasAttribute('data-stale')).toBe(false))
+    expect(buttonIn(card(), '이 화면 설명해 줘')?.disabled).toBe(false)
   })
 })

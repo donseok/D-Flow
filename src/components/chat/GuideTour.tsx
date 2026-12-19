@@ -52,10 +52,12 @@ function bubbleStyle(box: Box | null, height: number): CSSProperties {
   return { left, top: Math.min(Math.max(GAP, top), maxTop) }
 }
 
-export function GuideTour({ guide, onHandOff, onEnd }: {
+export function GuideTour({ guide, onHandOff, onEnd, handOffDisabled = false }: {
   guide: ScreenGuide
   /** [대신 해 줘] — stepNo 는 1부터. 부른 뒤 말풍선은 사라진다(onEnd 는 부르지 않는다) */
   onHandOff: (task: string, stepNo: number) => void
+  /** 채팅이 응답 중·확인 대기라 넘길 수 없다 — [대신 해 줘]를 막는다(눌러도 보낼 수 없는데 말풍선만 사라지지 않게) */
+  handOffDisabled?: boolean
   onEnd: (task: string, reason: EndReason) => void
 }) {
   const { t } = useLocale()
@@ -191,6 +193,7 @@ export function GuideTour({ guide, onHandOff, onEnd }: {
   const text = missing ? (step.missing ?? t('chat.guide.missing')) : step.say
   const stepNo = t('chat.guide.step').replace('{n}', String(index + 1)).replace('{total}', String(guide.steps.length))
   const handOff = () => {
+    if (handOffDisabled) return
     setHandedOff(true)
     onHandOff(guide.task, index + 1)
   }
@@ -225,7 +228,7 @@ export function GuideTour({ guide, onHandOff, onEnd }: {
         <p className="mt-1 break-words text-sm">{text}</p>
         {/* 단추는 눌러도 초점을 가져가지 않는다 — 편집 중인 칸(작업 계획 실적 입력칸 등)이 blur 로 저장·취소되지 않게. 키보드로는 그대로 누른다 */}
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <button type="button" className="btn btn-ghost btn-sm" onMouseDown={keepFocus} onClick={handOff}>{t('chat.guide.handOff')}</button>
+          <button type="button" className="btn btn-ghost btn-sm" disabled={handOffDisabled} onMouseDown={keepFocus} onClick={handOff}>{t('chat.guide.handOff')}</button>
           <button type="button" className="btn btn-ghost btn-sm" onMouseDown={keepFocus} onClick={() => dispatch({ type: 'stop' })}>{t('chat.guide.stop')}</button>
           {!missing && step.wait === 'next' && (
             <button type="button" className="btn btn-primary btn-sm ml-auto" onMouseDown={keepFocus} onClick={() => dispatch({ type: 'advance' })}>{t('chat.guide.next')}</button>

@@ -16,12 +16,12 @@ const ITEMS: ScreenTaskItem[] = [
   { title: '방금 입력 되돌리기', ref: 'wbs#방금-입력-되돌리기', guide: null },
 ]
 
-function mount(disabled = false) {
+function mount(disabled = false, stale = false) {
   const onSend = vi.fn()
   const onGuide = vi.fn()
   const r = render(
     <LocaleProvider>
-      <ScreenTasksCard screenName="작업 계획" items={ITEMS} disabled={disabled} onSend={onSend} onGuide={onGuide} />
+      <ScreenTasksCard screenName="작업 계획" items={ITEMS} disabled={disabled} stale={stale} onSend={onSend} onGuide={onGuide} />
     </LocaleProvider>,
   )
   const rows = () => [...r.container.querySelectorAll<HTMLElement>('[data-screen-task]')]
@@ -64,6 +64,17 @@ describe('ScreenTasksCard', () => {
     expect(all.length).toBe(4)
     for (const b of all) {
       expect(b.disabled).toBe(true)
+      fireEvent.click(b)
+    }
+    expect(onSend).not.toHaveBeenCalled()
+    expect(onGuide).not.toHaveBeenCalled()
+  })
+
+  it('stale(다른 화면의 목록)이면 단추가 모두 막히고 title 로 까닭을 보인다', () => {
+    const { container, buttonsIn, onSend, onGuide } = mount(false, true)
+    for (const b of buttonsIn(container)) {
+      expect(b.disabled).toBe(true)
+      expect(b.title).toBe('다른 화면의 목록입니다 — 「이 화면 할 일」을 다시 눌러 주세요')
       fireEvent.click(b)
     }
     expect(onSend).not.toHaveBeenCalled()

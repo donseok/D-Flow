@@ -165,4 +165,6 @@ export const chatKo = {
   'chat.tasks.doItSend': '「{task}」 해 줘',
   /** 마지막 줄 — 단추 글자이자 보내는 말 */
   'chat.tasks.explain': '이 화면 설명해 줘',
+  /** 다른 화면에서 만든 목록 칸의 단추 title */
+  'chat.tasks.otherScreen': '다른 화면의 목록입니다 — 「이 화면 할 일」을 다시 눌러 주세요',
 } as const
