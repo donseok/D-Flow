@@ -1,7 +1,7 @@
 // Storage 객체 키 규약(SP2 §3.1) — ws/<wid>/p/<pid 또는 _>/<entity>/<id>/<파일>. 스토리지 RLS(0007)의 storage_ws·storage_project·
 // storage_entity_id 가 같은 세그먼트(2·4·6번째)를 읽는다. 파서는 형식이 틀리면 null — 호출부가 거부 사유로 쓴다(throw 금지).
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const ENTITIES = ['minutes', 'minute-files', 'deliverables', 'issue-attachments'] as const
+const ENTITIES = ['minutes', 'minute-files', 'deliverables', 'issue-attachments', 'change-files'] as const
 export type StorageEntity = (typeof ENTITIES)[number]
 export interface StoragePathParts { workspaceId: string; projectId: string | null; entity: StorageEntity; entityId: string; fileName: string }
 

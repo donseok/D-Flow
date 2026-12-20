@@ -226,7 +226,7 @@ export function sanitizeFileName(name: string): string {
 }
 
 /** `SANITIZED_NAME_MAX` 를 넘는 이름을 확장자를 보존하며 잘라낸다. 이미 상한 이내면 그대로 반환. */
-function truncateFileName(name: string, maxLen: number, maxExt: number): string {
+export function truncateFileName(name: string, maxLen: number, maxExt: number): string {
   if (name.length <= maxLen) return name
   const dot = name.lastIndexOf('.')
   let ext = dot > 0 ? name.slice(dot) : ''

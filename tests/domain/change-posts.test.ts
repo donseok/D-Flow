@@ -1,0 +1,137 @@
+import { describe, it, expect } from 'vitest'
+import {
+  validateChangeInput, normalizeChangeQuery, encodeChangeCursor, parseChangeCursor, makeChangeFileKey, isChangeFileKeyFor,
+  checkNewFiles, sniffImageMime, storedChangeMime, isChangePreviewMime, CHANGE_FILE_MAX_BYTES,
+} from '@/lib/domain/changePosts'
+import { parseStoragePath } from '@/lib/domain/storagePath'
+
+const W = '11111111-1111-4111-8111-111111111111'
+const P = '22222222-2222-4222-8222-222222222222'
+const F = '33333333-3333-4333-8333-333333333333'
+const U = '44444444-4444-4444-8444-444444444444'
+
+describe('validateChangeInput', () => {
+  it('앞뒤 공백을 자른다', () => {
+    expect(validateChangeInput({ title: '  a ', body: ' b\n' })).toEqual({ ok: true, title: 'a', body: 'b' })
+  })
+  it('제목 오류', () => {
+    expect(validateChangeInput({ title: '   ', body: 'x' })).toEqual({ ok: false, error: 'titleRequired' })
+    expect(validateChangeInput({ title: 'a'.repeat(121), body: 'x' })).toEqual({ ok: false, error: 'titleTooLong' })
+    expect(validateChangeInput({ title: 'a'.repeat(120), body: 'x' }).ok).toBe(true)
+    expect(validateChangeInput({ title: 'a\nb', body: 'x' })).toEqual({ ok: false, error: 'titleNewline' })
+    expect(validateChangeInput({ title: 'a\rb', body: 'x' })).toEqual({ ok: false, error: 'titleNewline' })
+  })
+  it('내용 오류', () => {
+    expect(validateChangeInput({ title: 't', body: 'x'.repeat(3001) })).toEqual({ ok: false, error: 'bodyTooLong' })
+    expect(validateChangeInput({ title: 't', body: 'x'.repeat(3000) }).ok).toBe(true)
+    expect(validateChangeInput({ title: 't', body: ' \n ' })).toEqual({ ok: false, error: 'bodyRequired' })
+    expect(validateChangeInput({ title: 't', body: '줄1\n줄2' })).toEqual({ ok: true, title: 't', body: '줄1\n줄2' })
+  })
+  it('문자열이 아니면 필수 오류', () => {
+    expect(validateChangeInput({ title: 1, body: 'x' })).toEqual({ ok: false, error: 'titleRequired' })
+    expect(validateChangeInput({ title: 't', body: null })).toEqual({ ok: false, error: 'bodyRequired' })
+  })
+  it('normalizesNfd: NFD 한글을 NFC 로 저장·검색한다', () => {
+    const nfd = '가'.normalize('NFD')
+    expect(nfd).not.toBe('가')
+    const r = validateChangeInput({ title: nfd, body: 'x' })
+    expect(r.ok && r.title).toBe('가')
+    expect(normalizeChangeQuery(`  ${nfd} `)).toBe('가')
+  })
+})
+
+describe('normalizeChangeQuery', () => {
+  it('100자로 자르고 문자열이 아니면 빈 값', () => {
+    expect(normalizeChangeQuery('a'.repeat(101))).toBe('a'.repeat(100))
+    expect(normalizeChangeQuery(123)).toBe('')
+    expect(normalizeChangeQuery(undefined)).toBe('')
+  })
+})
+
+describe('커서', () => {
+  it('µs 를 보존하는 왕복', () => {
+    const c = { createdAt: '2026-12-20T01:02:03.123456+00:00', id: U }
+    expect(parseChangeCursor(encodeChangeCursor(c))).toEqual(c)
+    expect(parseChangeCursor(`2026-12-20T01:02:03Z|${U.toUpperCase()}`)).toEqual({ createdAt: '2026-12-20T01:02:03Z', id: U.toUpperCase() })
+  })
+  it.each([
+    'x|y', `2026-12-20T01:02:03Z|${U},id.eq.1`, 'a|b|c', `2026-12-20T01:02:03.1234567Z|${U}`, `2026-12-20 01:02:03Z|${U}`, '', null, 5,
+    `2026-12-20T01:02:03Z,id.eq.1|${U}`, `2026-12-20T01:02:03Z|${U}\n`,
+  ])('주입·잘못된 꼴은 null: %s', (raw) => { expect(parseChangeCursor(raw)).toBeNull() })
+})
+
+describe('첨부 키', () => {
+  it('규약 접두 + parseStoragePath 가 change-files 로 읽는다', () => {
+    const k = makeChangeFileKey(W, P, F, '보고서 (최종).pdf')
+    expect(k.startsWith(`ws/${W}/p/_/change-files/${P}/${F}-`)).toBe(true)
+    const p = parseStoragePath(k)
+    expect(p).toMatchObject({ workspaceId: W, projectId: null, entity: 'change-files', entityId: P })
+    expect(k.endsWith('.pdf')).toBe(true)
+  })
+  it('DB 가 받는 접두 꼴과 같다(0065 RPC·저장소 정책)', () => {
+    const k = makeChangeFileKey(W.toUpperCase(), P.toUpperCase(), F.toUpperCase(), 'a.png')
+    expect(k.startsWith('ws/' + W + '/p/_/change-files/' + P + '/' + F + '-')).toBe(true)
+    // 저장소 정책: 4번째 세그먼트 '_' · 5번째 'change-files'
+    const seg = k.split('/')
+    expect(seg[3]).toBe('_')
+    expect(seg[4]).toBe('change-files')
+    expect(seg).toHaveLength(7)
+  })
+  it('300자 이름도 마지막 세그먼트 ≤ 200, 확장자 보존', () => {
+    const k = makeChangeFileKey(W, P, F, `${'가'.repeat(300)}.xlsx`)
+    expect(k.split('/').pop()!.length).toBeLessThanOrEqual(200)
+    expect(k.endsWith('.xlsx')).toBe(true)
+    const k2 = makeChangeFileKey(W, P, F, `${'a'.repeat(300)}.pdf`)
+    expect(k2.split('/').pop()!.length).toBeLessThanOrEqual(200)
+  })
+  it('isChangeFileKeyFor 는 다른 W·P·F 에 false', () => {
+    const k = makeChangeFileKey(W, P, F, 'a.pdf')
+    expect(isChangeFileKeyFor(k, W, P, F)).toBe(true)
+    expect(isChangeFileKeyFor(k, U, P, F)).toBe(false)
+    expect(isChangeFileKeyFor(k, W, U, F)).toBe(false)
+    expect(isChangeFileKeyFor(k, W, P, U)).toBe(false)
+    expect(isChangeFileKeyFor('garbage', W, P, F)).toBe(false)
+    expect(isChangeFileKeyFor(`ws/${W}/p/_/minutes/${P}/${F}-a.pdf`, W, P, F)).toBe(false)
+  })
+})
+
+describe('checkNewFiles', () => {
+  const two = [{ name: 'a', size: 1 }, { name: 'b', size: 2 }]
+  it('개수', () => {
+    expect(checkNewFiles(8, two)).toEqual({ ok: true })
+    expect(checkNewFiles(9, two)).toEqual({ ok: false, error: 'tooMany' })
+  })
+  it('크기', () => {
+    expect(checkNewFiles(0, [{ name: 'big', size: CHANGE_FILE_MAX_BYTES + 1 }])).toEqual({ ok: false, error: 'tooLarge', name: 'big' })
+    expect(checkNewFiles(0, [{ name: 'ok', size: CHANGE_FILE_MAX_BYTES }])).toEqual({ ok: true })
+    expect(checkNewFiles(0, [{ name: 'nan', size: NaN }])).toEqual({ ok: false, error: 'tooLarge', name: 'nan' })
+  })
+})
+
+describe('이미지 판정', () => {
+  const b = (...n: number[]) => new Uint8Array(n)
+  it('sniffImageMime 네 서명', () => {
+    expect(sniffImageMime(b(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0))).toBe('image/png')
+    expect(sniffImageMime(b(0xff, 0xd8, 0xff, 0xe0))).toBe('image/jpeg')
+    expect(sniffImageMime(b(0x47, 0x49, 0x46, 0x38, 0x39, 0x61))).toBe('image/gif')
+    expect(sniffImageMime(b(0x47, 0x49, 0x46, 0x38, 0x37, 0x61))).toBe('image/gif')
+    expect(sniffImageMime(b(0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4, 0x57, 0x45, 0x42, 0x50))).toBe('image/webp')
+  })
+  it('이미지가 아니면 null', () => {
+    expect(sniffImageMime(new TextEncoder().encode('<html>'))).toBeNull()
+    expect(sniffImageMime(b(0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4, 0x57, 0x41, 0x56, 0x45))).toBeNull()
+    expect(sniffImageMime(b())).toBeNull()
+  })
+  it('storedChangeMime', () => {
+    expect(storedChangeMime('image/png', null)).toBe('application/octet-stream')
+    expect(storedChangeMime('application/pdf', null)).toBe('application/pdf')
+    expect(storedChangeMime('image/png', 'image/gif')).toBe('image/gif')
+    expect(storedChangeMime('', null)).toBe('application/octet-stream')
+    expect(storedChangeMime('x'.repeat(256), null)).toBe('application/octet-stream')
+  })
+  it('isChangePreviewMime', () => {
+    expect(isChangePreviewMime('image/webp')).toBe(true)
+    expect(isChangePreviewMime('image/svg+xml')).toBe(false)
+    expect(isChangePreviewMime(null)).toBe(false)
+  })
+})

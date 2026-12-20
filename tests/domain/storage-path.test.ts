@@ -14,6 +14,11 @@ describe('storagePath', () => {
     expect(b).toBe(`ws/${W}/p/_/minutes/${E}/m.md`)
     expect(parseStoragePath(b)?.projectId).toBeNull()
   })
+  it('change-files 왕복(프로젝트 없는 \'_\' 경로)', () => {
+    const a = makeStoragePath({ workspaceId: W, projectId: null, entity: 'change-files', entityId: E, fileName: `${P}-a.pdf` })
+    expect(a).toBe(`ws/${W}/p/_/change-files/${E}/${P}-a.pdf`)
+    expect(parseStoragePath(a)).toEqual({ workspaceId: W, projectId: null, entity: 'change-files', entityId: E, fileName: `${P}-a.pdf` })
+  })
   it.each([
     'garbage', `${E}/1700-a.pdf`, `ws/not-a-uuid/p/_/minutes/${E}/f`, `ws/${W}/p/xx/minutes/${E}/f`,
     `ws/${W}/p/_/unknown/${E}/f`, `ws/${W}/p/_/minutes/${E}/`, `ws/${W}/p/_/minutes/${E}/a/b`, `ws/${W}/p/_/minutes/${E}/..`,
