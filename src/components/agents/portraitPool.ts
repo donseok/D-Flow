@@ -172,6 +172,30 @@ export const PORTRAIT_POOL: readonly PortraitProfile[] = [
     id: 'p36', // 다현 (다크 브라운 레이어드 단발 · 헤더 그레이 하프집 카라 니트 · 화이트 이어버드)
     work: '/agent-portraits/p36-work.webp',
   },
+  {
+    id: 'p37', // 지혜 (딥 네이비블랙 울프컷 · 다크브론즈 원형 안경 · 슬레이트 블루 니트 베스트)
+    work: '/agent-portraits/p37-work.webp',
+  },
+  {
+    id: 'p38', // 예지 (오번 브라운 컬리 중단발 · 톨토이즈 헤어핀 · 번트 시에나 모크넥 니트)
+    work: '/agent-portraits/p38-work.webp',
+  },
+  {
+    id: 'p39', // 세영 (다크 에스프레소 칼단발 · 톨토이즈 사각 안경 · 크림·포레스트 스트라이프 럭비 니트)
+    work: '/agent-portraits/p39-work.webp',
+  },
+  {
+    id: 'p40', // 현아 (제트블랙 하이 번 · 실버 헤드폰 · 차콜 플리스 집업 · 세이지 민트 티)
+    work: '/agent-portraits/p40-work.webp',
+  },
+  {
+    id: 'p41', // 정원 (제트블랙 숏 픽시보브 · 블랙 반무테 안경 · 포레스트 올리브 맨투맨)
+    work: '/agent-portraits/p41-work.webp',
+  },
+  {
+    id: 'p42', // 소민 (버건디 에스프레소 로우 포니테일 · 실버 이어커프 · 웜 카멜 카라 니트)
+    work: '/agent-portraits/p42-work.webp',
+  },
 ]
 
 const LEGACY_INDEX: Record<CharacterName, number> = {
