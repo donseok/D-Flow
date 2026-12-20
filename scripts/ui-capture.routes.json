@@ -18,6 +18,7 @@
     { "key": "ws-minutes", "path": "/w/{wsSlug}/minutes", "file": "(app)/w/[slug]/minutes/page.tsx", "grade": "member", "tags": ["W", "S"], "since": "UI-2a", "pair": "minutes" },
     { "key": "minute", "path": "/minutes/{minuteId}", "file": "(app)/minutes/[id]/page.tsx", "grade": "member", "tags": ["W"], "since": "b4283c0", "until": "UI-2a", "expectFinal": "/w/{wsSlug}/minutes/{minuteId}", "baseFinal": "/minutes/{minuteId}" },
     { "key": "ws-minute", "path": "/w/{wsSlug}/minutes/{minuteId}", "file": "(app)/w/[slug]/minutes/[id]/page.tsx", "grade": "member", "tags": ["W"], "since": "UI-2a", "pair": "minute" },
+    { "key": "ws-changes", "path": "/w/{wsSlug}/changes", "file": "(app)/w/[slug]/changes/page.tsx", "grade": "member", "tags": ["W"], "since": "C" },
     { "key": "agents", "path": "/agents", "file": "(app)/agents/page.tsx", "grade": "member", "tags": ["W"], "since": "b4283c0", "until": "UI-2a", "expectFinal": "/w/{wsSlug}/agents", "baseFinal": "/agents", "init": { "dflow.office.chatter": "0" }, "expect": ["[data-roster-desk]"],
       "mask": ["[data-roster-desk] .tabular-nums", "[data-roster-profile] > section:last-of-type > h3", "[data-roster-profile] > section:last-of-type i"], "hide": ["[aria-label=\"표시 범위\"] + div"] },
     { "key": "ws-agents", "path": "/w/{wsSlug}/agents", "file": "(app)/w/[slug]/agents/page.tsx", "grade": "member", "tags": ["W"], "since": "UI-2a", "pair": "agents", "init": { "dflow.office.chatter": "0" }, "expect": ["[data-roster-desk]"],
