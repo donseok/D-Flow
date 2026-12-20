@@ -25,7 +25,7 @@ vi.mock('@/lib/supabase/server', () => ({
   }),
 }))
 
-import { getUnreadAnnouncementSummary } from '@/app/actions/announcements'
+import { getUnreadAnnouncementSummary } from '@/lib/announcements/unread'
 import { makeProjectConfig } from '../helpers/projectConfigFixture'
 
 const ROW = { id: 'a2', title: '정기 점검 안내', category: 'important', is_pinned: true, created_at: '2026-12-20T01:02:03.123456+00:00', publish_from: '2026-12-20' }
@@ -44,7 +44,7 @@ describe('getUnreadAnnouncementSummary', () => {
   it('가장 최근 안읽음 1건과 안읽음 수를 돌려준다(카멜 표기)', async () => {
     expect(await getUnreadAnnouncementSummary('p1')).toEqual({
       count: 3,
-      newest: { id: 'a2', title: '정기 점검 안내', category: 'important', isPinned: true, createdAt: ROW.created_at, publishFrom: '2026-12-20' },
+      newest: { projectId: 'p1', id: 'a2', title: '정기 점검 안내', category: 'important', isPinned: true, createdAt: ROW.created_at, publishFrom: '2026-12-20' },
     })
   })
   it('배지와 같은 조건 — 프로젝트·게시중 두 경계·워터마크 이후, 최신순 1건·정확한 수', async () => {

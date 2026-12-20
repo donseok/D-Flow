@@ -10,7 +10,7 @@ const h = vi.hoisted(() => ({
 vi.mock('@/lib/authz/visibility', () => ({ getHiddenProjectIds: h.getHiddenProjectIds }))
 vi.mock('@/app/actions/inbox', () => ({ getInboxFeed: h.getInboxFeed }))
 vi.mock('@/app/actions/notifications', () => ({ getNotifications: h.getNotifications }))
-vi.mock('@/app/actions/announcements', () => ({ getUnreadAnnouncementSummary: h.getUnreadAnnouncementSummary }))
+vi.mock('@/lib/announcements/unread', () => ({ getUnreadAnnouncementSummary: h.getUnreadAnnouncementSummary }))
 vi.mock('@/lib/data/agentApprovals', () => ({ getPendingApprovalCount: h.getPendingApprovalCount }))
 vi.mock('@/lib/data/portal', () => ({ countMyReview: h.countMyReview }))
 vi.mock('@/lib/authz', () => ({ getActorViewState: h.getActorViewState }))
@@ -22,7 +22,7 @@ import { makeActor, makeSuperuser } from '../fixtures/actor'
 const WA = '00000000-0000-0000-7e57-000000001741', WB = '00000000-0000-0000-7e57-000000001742'
 const P = '00000000-0000-0000-7e57-000000001743', PB = '00000000-0000-0000-7e57-000000001744'
 const get = (q: string) => GET(new NextRequest(new URL(`/api/shell?${q}`, 'http://127.0.0.1:3201')))
-const NEWEST = { id: 'a1', title: '정기 점검', category: 'important', isPinned: true, createdAt: '2026-12-20T01:00:00.123456+00:00', publishFrom: '2026-12-20' }
+const NEWEST = { projectId: '00000000-0000-0000-7e57-000000001743', id: 'a1', title: '정기 점검', category: 'important', isPinned: true, createdAt: '2026-12-20T01:00:00.123456+00:00', publishFrom: '2026-12-20' }
 const member = () => makeActor({ workspaceRoles: new Map([[WA, 'member']]), projectWorkspace: new Map([[P, WA]]), projectRoles: new Map([[P, 'member']]) })
 
 let errSpy: ReturnType<typeof vi.spyOn>

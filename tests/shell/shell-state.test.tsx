@@ -43,7 +43,7 @@ describe('ShellStateProvider(새 계약)', () => {
     expect(seen!.notifs).toHaveLength(1)
   })
   it('공지 최신 1건(projectAnnouncementNewest)을 그대로 싣고, 다음 이동에서 바뀌면 배지 객체도 바뀐다(알림 줄이 따라온다)', async () => {
-    const A1 = { id: 'a1', title: '점검', category: 'general', isPinned: false, createdAt: '2026-12-20T01:00:00.000001+00:00', publishFrom: '2026-12-20' }
+    const A1 = { projectId: P, id: 'a1', title: '점검', category: 'general', isPinned: false, createdAt: '2026-12-20T01:00:00.000001+00:00', publishFrom: '2026-12-20' }
     const A2 = { ...A1, id: 'a2', createdAt: '2026-12-20T02:00:00.000001+00:00' }
     let newest: unknown = A1
     fetchMock.mockImplementation(async () => ({ ok: true, json: async () => payload({ badges: { myWorkReview: 4, projectApprovals: 1, projectUnreadAnnouncements: 2, projectAnnouncementNewest: newest } }) }))

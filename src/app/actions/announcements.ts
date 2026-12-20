@@ -8,15 +8,14 @@ import { enqueueIndexChange } from '@/lib/ai/index/enqueueChange'
 import { revalidatePath } from 'next/cache'
 import { expandMeetings } from '@/lib/domain/meetings'
 import { composeAnnouncementFromMeeting, isoMicros, validateAnnouncementInput, type AnnouncementInput } from '@/lib/domain/announcements'
-import type { AnnouncementCategory, MeetingCategory, MeetingRecurrence } from '@/lib/domain/types'
-import { todayIn } from '@/lib/domain/calendar'
-import { projectTimezone } from '@/lib/calendar/load'
-import { getProjectConfig } from '@/lib/settings/projectConfig'
-import { configText, CONFIG_MESSAGES, ConfigKeyError, ConfigUnavailableError } from '@/lib/settings/errors'
+import type { MeetingCategory, MeetingRecurrence } from '@/lib/domain/types'
 import { serverTranslator } from '@/lib/i18n/server'
+import { projectToday } from '@/lib/announcements/projectToday'
 
 // 입력 타입·검증은 도메인(순수)이 정본 — 폼과 액션이 같은 규칙을 쓴다(0091 마일스톤 일자 포함).
 export type { AnnouncementInput }
+// 셸 공지 요약의 타입 — 조회 자체는 세션 액션이 아니라 /api/shell 전용 lib(비공개 판정 뒤에서만 부른다)
+export type { UnreadAnnouncementNewest, UnreadAnnouncementSummary } from '@/lib/announcements/unread'
 
 export interface AnnouncementActionResult {
   ok: boolean
@@ -187,88 +186,6 @@ export async function markAnnouncementsSeen(
   return advanceSeenWatermark(projectId, user.id, clamped)
 }
 
-/** 셸이 싣는 가장 최근 안읽음 공지 — 목록 행에서 고른 칸만(프로젝트 화면 위 '새 공지' 알림 줄이 그린다) */
-export interface UnreadAnnouncementNewest {
-  id: string
-  title: string
-  category: AnnouncementCategory
-  isPinned: boolean
-  createdAt: string
-  /** 게시 시작일('YYYY-MM-DD', 프로젝트 시간대의 날짜) — 옛 행은 null 일 수 있다 */
-  publishFrom: string | null
-}
-export interface UnreadAnnouncementSummary { count: number; newest: UnreadAnnouncementNewest | null }
-
-/**
- * 셸용 안읽음 공지 요약(/api/shell — 프로젝트 내비 '공지' 배지·벨·화면 위 알림 줄) — 워터마크 이후 생성된 "오늘 게시중" 공지의 수와 그중 최신 1건.
- * 한 쿼리(count exact + 최신순 1행)라 예전 수 조회와 왕복이 같다.
- * 조회·달력 실패는 null(모름 + 로그 — 0 으로 위장하지 않는다, 3원칙 ①, D34·A-4 리뷰 N9). 그 밖의 예외는 셸 라우트가 null 로 바꾼다.
- * 모듈 꺼짐·세션 없음은 오류가 아니라 빈 값(0건).
- * 게시기간 필터가 없으면 만료 공지가 영구 안읽음으로 남는다(일반 사용자는 만료 공지를
- * 목록에서 볼 수 없어 워터마크가 그것을 넘지 못함). 게시중 조건은 publish_from·publish_to 두 경계(옛 티커의 상위 공지 조회와 같았다).
- */
-export async function getUnreadAnnouncementSummary(projectId: string): Promise<UnreadAnnouncementSummary | null> {
-  const empty: UnreadAnnouncementSummary = { count: 0, newest: null }
-  const user = await getSession()
-  if (!user) return empty
-  const mod = await requireModule({ projectId }, 'announcements')            // 셸 배지 — 꺼지면 빈 값(§4.2 셸 행)
-  if (!mod.ok) return empty
-  const r = await queryUnread(projectId, user.id)
-  return r.ok ? { count: r.count, newest: r.newest } : null
-}
-
-type UnreadRow = { id: string; title: string; category: AnnouncementCategory; is_pinned: boolean; created_at: string; publish_from: string | null }
-
-/**
- * 안읽음 공지 조회 — 워터마크 이후 생성된 "오늘 게시중" 공지의 수와 그중 최신 1건.
- * 실패(워터마크·달력·공지 조회)는 { ok:false } — 원인은 여기서 로그한다(표시 = 로깅). 관문은 호출자가 먼저 지난다.
- */
-async function queryUnread(
-  projectId: string,
-  userId: string,
-): Promise<{ ok: true; count: number; newest: UnreadAnnouncementNewest | null } | { ok: false }> {
-  const sb = await createServerClient()
-  const { data: seen, error: seenError } = await sb
-    .from('announcement_seen')
-    .select('last_seen_at')
-    .eq('user_id', userId)
-    .eq('project_id', projectId)
-    .maybeSingle()
-  // 실패는 모름(A-4 리뷰 N9): '읽지 않은 공지 0'으로 위장하지 않는다. 셸은 null 을 그대로 싣고(D34 — 받는 쪽이 '모름'으로 그린다,
-  // 별도 실패 표지 없음 — A-5 리뷰 O5). 원인은 로그(표시 = 로깅)
-  if (seenError) {
-    console.error('[announcements] 셸 — 읽음 워터마크 조회 실패:', { projectId, cause: seenError.message })
-    return { ok: false }
-  }
-
-  // '오늘' = 그 프로젝트 tz 의 오늘(SP5 계획 D-22d). 달력을 못 읽으면 모름(projectToday 가 원인을 로그로 남긴다)
-  const pt = await projectToday(projectId)
-  if (!pt.ok) return { ok: false }
-  const today = pt.today
-  // 게시중만: (from is null 또는 from<=today) AND (to is null 또는 to>=today).
-  // .or() 는 서로 AND 결합 — 각 경계를 별도 .or() 로 건다.
-  let query = sb
-    .from('announcements')
-    .select('id, title, category, is_pinned, created_at, publish_from', { count: 'exact' })
-    .eq('project_id', projectId)
-    .or(`publish_from.is.null,publish_from.lte.${today}`)
-    .or(`publish_to.is.null,publish_to.gte.${today}`)
-  if (seen?.last_seen_at) query = query.gt('created_at', seen.last_seen_at as string)
-  const { data, count, error } = await query.order('created_at', { ascending: false }).limit(1)
-  if (error) {
-    console.error('[announcements] 셸 — 안읽음 조회 실패:', { projectId, cause: error.message })
-    return { ok: false }
-  }
-  const row = ((data ?? []) as unknown as UnreadRow[])[0]
-  return {
-    ok: true,
-    count: count ?? 0,
-    newest: row
-      ? { id: row.id, title: row.title, category: row.category, isPinned: row.is_pinned, createdAt: row.created_at, publishFrom: row.publish_from ?? null }
-      : null,
-  }
-}
-
 /**
  * 회의 1회차를 바탕으로 공지사항 1건을 생성한다(원클릭 등록). 회의는 그대로 둔다.
  * 해당 프로젝트의 관리자 전용. occurrenceDate 가 실제 규칙상 회차인지 서버에서 재검증하고
@@ -345,22 +262,4 @@ export async function createAnnouncementFromMeeting(
   }
   revalidateAnnouncements(projectId)
   return { ok: true }
-}
-
-/** 그 프로젝트 tz 의 오늘(SP5 계획 D-22d) — 설정 조회 실패·달력 손상은 고정 문구 + 로그(원문은 응답에 싣지 않는다) */
-async function projectToday(projectId: string): Promise<{ ok: true; today: string } | { ok: false; error: string }> {
-  const t = await serverTranslator()
-  try {
-    return { ok: true, today: todayIn(projectTimezone(await getProjectConfig(projectId)), new Date()) }
-  } catch (e) {
-    if (e instanceof ConfigUnavailableError) {
-      console.error('[announcements] 프로젝트 설정 조회 실패:', { projectId, cause: e.message })
-      return { ok: false, error: configText(t, CONFIG_MESSAGES.CONFIG_UNAVAILABLE) }
-    }
-    if (e instanceof ConfigKeyError) {
-      console.error('[announcements] 프로젝트 달력 손상:', { projectId, key: e.key })
-      return { ok: false, error: `${configText(t, CONFIG_MESSAGES[e.code])} (${e.key})` }
-    }
-    throw e
-  }
 }

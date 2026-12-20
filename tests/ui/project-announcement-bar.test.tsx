@@ -6,7 +6,7 @@ import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, fireEvent, waitFor } from '../shell/_dom'
 
-type Newest = { id: string; title: string; category: 'general' | 'important' | 'event'; isPinned: boolean; createdAt: string; publishFrom: string | null }
+type Newest = { projectId: string; id: string; title: string; category: 'general' | 'important' | 'event'; isPinned: boolean; createdAt: string; publishFrom: string | null }
 const h = vi.hoisted(() => ({
   pathname: '/p/p1/dashboard',
   badges: { myWorkReview: null, projectApprovals: null, projectUnreadAnnouncements: 3 as number | null, projectAnnouncementNewest: null as unknown },
@@ -25,7 +25,7 @@ vi.mock('@/app/actions/announcements', () => ({ markAnnouncementsSeen: h.seen })
 import { ProjectAnnouncementBar, HideWhileAnnouncementBar } from '@/components/announcements/ProjectAnnouncementBar'
 import { resetAnnouncementAcks } from '@/components/announcements/announcementBarState'
 
-const NEWEST: Newest = { id: 'a2', title: '12월 정기 점검 안내', category: 'important', isPinned: true, createdAt: '2026-12-20T01:02:03.123456+00:00', publishFrom: '2026-12-20' }
+const NEWEST: Newest = { projectId: 'p1', id: 'a2', title: '12월 정기 점검 안내', category: 'important', isPinned: true, createdAt: '2026-12-20T01:02:03.123456+00:00', publishFrom: '2026-12-20' }
 const NEWER: Newest = { ...NEWEST, id: 'a3', title: '두 번째 공지', isPinned: false, createdAt: '2026-12-20T02:00:00.000001+00:00' }
 const bar = () => document.querySelector<HTMLElement>('[data-announcement-bar]')
 const strip = () => document.querySelector('[data-strip]')
@@ -147,8 +147,19 @@ describe('ProjectAnnouncementBar — 셸 상태만 읽는다', () => {
     fireEvent.click(control('확인')!)
     await waitFor(() => expect(h.refresh).toHaveBeenCalled())
     h.pathname = '/p/p2/dashboard'
+    setShell(2, { ...NEWEST, projectId: 'p2', id: 'b1' })
     r.rerender(ui({ projectId: 'p2' }))
     expect(bar()).not.toBeNull()
+  })
+
+  it('프로젝트를 바꾼 직후 셸에 남은 다른 프로젝트의 최신 공지는 그리지 않고, 띠도 숨기지 않으며, 「확인」을 부를 수 없다', () => {
+    h.pathname = '/p/p2/dashboard'
+    setShell(3, NEWEST)                                   // p1 의 값이 아직 남아 있다
+    mount({ projectId: 'p2' })
+    expect(bar()).toBeNull()
+    expect(strip()).not.toBeNull()
+    expect(control('확인')).toBeUndefined()
+    expect(h.seen).not.toHaveBeenCalled()
   })
 })
 

@@ -9,7 +9,7 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { getInboxFeed } from '@/app/actions/inbox'
 import { getNotifications } from '@/app/actions/notifications'
-import { getUnreadAnnouncementSummary } from '@/app/actions/announcements'
+import { getUnreadAnnouncementSummary } from '@/lib/announcements/unread'
 import { getPendingApprovalCount } from '@/lib/data/agentApprovals'
 import { projectsWithModule } from '@/lib/modules/gate'
 import { countMyReview } from '@/lib/data/portal'
@@ -51,7 +51,7 @@ async function loadShellState(req: NextRequest) {
     ws && actor ? nullOnFail('검토 대기 수', countMyReview(ws, actor)) : Promise.resolve(null),
     // 결재 배지는 액션이 아니라(열거 게이트 밖) 여기서 agents 판정 — 꺼진 프로젝트면 0(꺼짐은 실패가 아니다)
     project ? nullOnFail('결재 대기 수', projectsWithModule([project], 'agents').then((on) => (on.length ? getPendingApprovalCount(project) : 0))) : Promise.resolve(null),
-    // 공지 배지 + 최신 안읽음 1건(화면 위 알림 줄) — 한 조회. 액션이 달력·조회 실패를 null(모름 + 로그)로 돌려준다(A-4 리뷰 N9·A-5 리뷰 O5).
+    // 공지 배지 + 최신 안읽음 1건(화면 위 알림 줄) — 한 조회(셸 전용 lib — 위 비공개 판정을 지난 project 만). 달력·조회 실패를 null(모름 + 로그)로 돌려준다(A-4 리뷰 N9·A-5 리뷰 O5).
     // 그 밖의 예외는 nullOnFail 이 null 로. 수를 모르면 최신 건도 싣지 않는다(둘은 한 판정이다)
     project ? nullOnFail('공지 안읽음', getUnreadAnnouncementSummary(project)) : Promise.resolve(null),
   ])

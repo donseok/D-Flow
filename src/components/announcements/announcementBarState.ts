@@ -3,7 +3,7 @@
  * '새 공지' 알림 줄의 보임 판정 — 셸 상태(배지 projectUnreadAnnouncements + projectAnnouncementNewest)만 읽는다. 따로 조회하지 않는다.
  * 셸은 이동마다 다시 읽으므로, 「확인」·공지 화면 방문 직후 셸이 따라오기 전까지는 이 탭에서 확인한 시각(acked)으로 먼저 가린다 —
  * 그보다 새로 생성된 공지가 셸에 실리면 다시 보인다. 알림 줄과 개요의 공지 띠가 같은 판정을 써서 둘 중 하나만 보인다.
- * 셸이 아직 모르면(null — 첫 조회 전·실패) 줄은 없다.
+ * 셸이 아직 모르면(null — 첫 조회 전·실패) 줄은 없다. 셸 값이 다른 프로젝트의 것(범위 전환 직후)이어도 없다.
  */
 import { useSyncExternalStore } from 'react'
 import { useShellBadges } from '@/components/app/ShellStateProvider'
@@ -41,6 +41,8 @@ export function useUnreadAnnouncementBar(projectId: string): UnreadAnnouncementB
   const count = b.projectUnreadAnnouncements
   const newest = b.projectAnnouncementNewest
   if (!count || !newest) return null
+  // 범위를 바꾼 직후 셸에 남은 다른 프로젝트의 값은 쓰지 않는다 — 그 공지 시각으로 이 프로젝트를 읽음 처리하면 워터마크가 틀린다
+  if (newest.projectId !== projectId) return null
   const a = acked.get(projectId)
   if (a !== undefined && micros(newest.createdAt) <= micros(a)) return null
   return { newest, count }
