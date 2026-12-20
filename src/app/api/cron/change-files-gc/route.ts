@@ -28,8 +28,8 @@ export async function GET(req: Request): Promise<Response> {
     console.error(`[changes] 첨부 정리 ${result.stage === 'refs' ? '참조' : '목록'} 조회 실패 — 아무것도 지우지 않았다:`, result.error)
     return Response.json({ error: result.stage === 'refs' ? 'REFS_FAILED' : 'LIST_FAILED' }, { status: 500 })
   }
-  const { scanned, deleted, failed, skippedYoung, skippedNoTime, skippedReferenced } = result
-  const counts = { scanned, deleted, failed, skippedYoung, skippedNoTime, skippedReferenced }
+  const { scanned, deleted, failed, skippedYoung, skippedNoTime, skippedReferenced, alreadyGone } = result
+  const counts = { scanned, deleted, failed, skippedYoung, skippedNoTime, skippedReferenced, alreadyGone }
   // 일부 삭제 실패도 성공으로 위장하지 않는다 — 수량은 그대로 싣고 500 으로 알린다.
   if (counts.failed > 0) return Response.json({ error: 'REMOVE_FAILED', ...counts }, { status: 500 })
   return Response.json({ ok: true, ...counts })

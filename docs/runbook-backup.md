@@ -16,10 +16,10 @@
 | 대상 | 내용 | 백업 수단 |
 |---|---|---|
 | Postgres | 앱 스키마(`public`), 계정·세션(`auth`), Storage 의 **객체 목록**(`storage.objects` — 파일 본문이 아니라 행) | `pg_dump -Fc`(§1·§2) |
-| Storage 객체(파일 본문) | 버킷 다섯: `minutes`(회의록 원본·첨부), `issue-attachments`, `deliverables`(작업 산출물), `form-templates`(보고서 양식), `branding`(로고) | 객체 복사(§3) |
+| Storage 객체(파일 본문) | 버킷 여섯: `minutes`(회의록 원본·첨부), `issue-attachments`, `deliverables`(작업 산출물), `form-templates`(보고서 양식), `branding`(로고), `change-files`(변화관리 첨부) | 객체 복사(§3) |
 | 배포 환경 변수 | Supabase 좌표·service_role 키, `CRON_SECRET`, SMTP·LLM 값 | 운영자의 비밀 저장소(이 리포·백업 파일에 넣지 않는다) |
 
-- 버킷 목록의 정본은 마이그레이션이다(`supabase/migrations/` 의 `insert into storage.buckets` — 기준선의 셋 + `branding`·`form-templates`). 버킷이 늘면 이 표를 같이 고친다.
+- 버킷 목록의 정본은 마이그레이션이다(`supabase/migrations/` 의 `insert into storage.buckets` — 기준선의 셋 + `branding`(0012)·`form-templates`(0031)·`change-files`(0065)). 버킷이 늘면 이 표를 같이 고친다.
 - DB 덤프에는 계정 이메일과 비밀번호 해시가 들어 있다. **덤프 파일은 저장소·대화·티켓에 올리지 않는다.** 보관 위치는 권한을 좁힌다(디렉터리 700, 파일 600).
 - 설정 이력·권한 이력은 지워지지 않는 기록(WORM)이라 덤프에 그대로 담긴다. 복구는 "그 시점의 DB 전체"로 돌아가는 것이지 일부 표만 골라 되돌리는 것이 아니다.
 
@@ -75,11 +75,11 @@ sha256sum "$D/full.dump" > "$D/full.dump.sha256"
 DB 덤프의 `storage.objects` 는 **파일 목록**일 뿐이다. 파일 본문이 없으면 복구 뒤 첨부·회의록 원본·로고·양식이 "목록에는 있는데 열리지 않는" 상태가 된다.
 
 - **자체호스트 Supabase(파일 백엔드)**: Storage 가 디스크 디렉터리(또는 연결한 S3 호환 버킷)에 객체를 둔다. 그 디렉터리·버킷을 DB 덤프와 **같은 시각대에** 복사한다(`rsync -a` 또는 저장소의 스냅샷). 경로는 Storage 컨테이너의 볼륨 설정을 따른다 — 호스트마다 다르므로 첫 구성 때 실제 경로를 여기에 적는다.
-- **관리형 Supabase**: Storage 는 S3 호환 주소를 제공한다. S3 클라이언트(`rclone`·`aws s3 sync`)로 버킷 다섯을 백업 저장소로 동기화한다. 접근 키는 Storage 설정에서 발급하고 권한 600 인 설정 파일에 둔다.
+- **관리형 Supabase**: Storage 는 S3 호환 주소를 제공한다. S3 클라이언트(`rclone`·`aws s3 sync`)로 버킷 여섯을 백업 저장소로 동기화한다. 접근 키는 Storage 설정에서 발급하고 권한 600 인 설정 파일에 둔다.
 
 ```bash
 # 예시(미검증) — rclone 원격 이름 dflow-storage 는 운영자가 S3 호환 주소·키로 미리 만든다
-for b in minutes issue-attachments deliverables form-templates branding; do
+for b in minutes issue-attachments deliverables form-templates branding change-files; do
   rclone sync "dflow-storage:$b" "/var/backups/dflow-storage/$b" --checksum
 done
 ```
