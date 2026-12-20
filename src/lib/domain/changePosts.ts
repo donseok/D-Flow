@@ -14,7 +14,19 @@ export const CHANGE_BUCKET = 'change-files'
 export const CHANGE_PREVIEW_MIMES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const
 export type ChangePreviewMime = (typeof CHANGE_PREVIEW_MIMES)[number]
 
-export type ChangeInputError = 'titleRequired' | 'titleTooLong' | 'titleNewline' | 'bodyRequired' | 'bodyTooLong'
+export type ChangeInputError = 'titleRequired' | 'titleTooLong' | 'titleNewline' | 'titleInvalid' | 'bodyRequired' | 'bodyTooLong' | 'bodyInvalid'
+
+/** 짝 없는 서로게이트 — JSON·DB(UTF-8)로 못 간다. */
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
+/** DB char_length 는 코드 포인트 수 — JS length(UTF-16 단위)가 아니라 이것으로 센다. */
+function cpLen(s: string): number {
+  let n = 0
+  for (const _ of s) n++ // eslint-disable-line @typescript-eslint/no-unused-vars
+  return n
+}
+function hasInvalidChar(s: string): boolean {
+  return s.includes('\u0000') || LONE_SURROGATE.test(s)
+}
 
 /** 저장·검색 전 정규화 — NFC(맥 NFD 한글 대응) 뒤 JS trim(). */
 export function normalizeChangeText(s: string): string {
@@ -25,23 +37,28 @@ export function validateChangeInput(i: { title: unknown; body: unknown }):
   { ok: true; title: string; body: string } | { ok: false; error: ChangeInputError } {
   const title = typeof i.title === 'string' ? normalizeChangeText(i.title) : ''
   if (!title) return { ok: false, error: 'titleRequired' }
+  if (hasInvalidChar(title)) return { ok: false, error: 'titleInvalid' }
   if (/[\r\n]/.test(title)) return { ok: false, error: 'titleNewline' }
-  if (title.length > CHANGE_TITLE_MAX) return { ok: false, error: 'titleTooLong' }
+  if (cpLen(title) > CHANGE_TITLE_MAX) return { ok: false, error: 'titleTooLong' }
   const body = typeof i.body === 'string' ? normalizeChangeText(i.body) : ''
   if (!body) return { ok: false, error: 'bodyRequired' }
-  if (body.length > CHANGE_BODY_MAX) return { ok: false, error: 'bodyTooLong' }
+  if (hasInvalidChar(body)) return { ok: false, error: 'bodyInvalid' }
+  if (cpLen(body) > CHANGE_BODY_MAX) return { ok: false, error: 'bodyTooLong' }
   return { ok: true, title, body }
 }
 
 export function normalizeChangeQuery(q: unknown): string {
   if (typeof q !== 'string') return ''
-  return normalizeChangeText(q).slice(0, CHANGE_SEARCH_MAX)
+  // NUL·짝 없는 서로게이트는 지우고(검색은 거부하지 않는다), 코드 포인트 경계에서 자른다.
+  const clean = q.replace(/\u0000/g, '').replace(new RegExp(LONE_SURROGATE.source, 'g'), '')
+  return [...normalizeChangeText(clean)].slice(0, CHANGE_SEARCH_MAX).join('')
 }
 
 /** 목록 커서 — createdAt 은 PostgREST 가 준 원문 문자열(µs 보존)을 그대로, id 는 타이브레이크. */
 export interface ChangeCursor { createdAt: string; id: string }
 
 const CURSOR_AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$/
+const LOWER_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const CURSOR_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export function encodeChangeCursor(c: ChangeCursor): string {
@@ -68,11 +85,13 @@ export function makeChangeFileKey(workspaceId: string, postId: string, fileId: s
   })
 }
 
-/** 키가 그 워크스페이스·글·파일의 것인지(접두 `<fileId>-` 까지). 다른 id 를 끼운 키를 거른다. */
+/** 키가 그 워크스페이스·글·파일의 것인지(접두 `<fileId>-` 까지). 다른 id 를 끼운 키를 거른다. 인자·키 모두 소문자 정본 uuid 여야 한다(DB 의 uuid::text 접두와 같은 비교). */
 export function isChangeFileKeyFor(key: string, workspaceId: string, postId: string, fileId: string): boolean {
+  if (![workspaceId, postId, fileId].every(id => LOWER_UUID.test(id))) return false
   const p = parseStoragePath(key)
-  return !!p && p.workspaceId === workspaceId.toLowerCase() && p.projectId === null && p.entity === 'change-files'
-    && p.entityId === postId.toLowerCase() && p.fileName.startsWith(`${fileId.toLowerCase()}-`)
+  if (!p || p.projectId !== null || p.entity !== 'change-files') return false
+  const seg = key.split('/') // 파서는 대소문자를 접으므로 원문 세그먼트가 소문자 정본인지 따로 본다
+  return seg[1] === workspaceId && seg[5] === postId && seg[6].startsWith(`${fileId}-`)
 }
 
 export function checkNewFiles(existingCount: number, files: readonly { name: string; size: number }[]):

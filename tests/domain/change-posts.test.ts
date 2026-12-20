@@ -40,6 +40,30 @@ describe('validateChangeInput', () => {
   })
 })
 
+describe('코드 포인트·잘못된 문자', () => {
+  it('120/3000 은 코드 포인트로 센다(DB char_length 와 같다)', () => {
+    expect(validateChangeInput({ title: '😀'.repeat(120), body: 'x' }).ok).toBe(true)
+    expect(validateChangeInput({ title: '😀'.repeat(121), body: 'x' })).toEqual({ ok: false, error: 'titleTooLong' })
+    expect(validateChangeInput({ title: 't', body: '😀'.repeat(3000) }).ok).toBe(true)
+    expect(validateChangeInput({ title: 't', body: '😀'.repeat(3001) })).toEqual({ ok: false, error: 'bodyTooLong' })
+  })
+  it('NUL·짝 없는 서로게이트는 거부', () => {
+    expect(validateChangeInput({ title: 'a\u0000b', body: 'x' })).toEqual({ ok: false, error: 'titleInvalid' })
+    expect(validateChangeInput({ title: 'a\uD83D', body: 'x' })).toEqual({ ok: false, error: 'titleInvalid' })
+    expect(validateChangeInput({ title: 't', body: 'a\uDE00b' })).toEqual({ ok: false, error: 'bodyInvalid' })
+    expect(validateChangeInput({ title: 't', body: 'a\u0000' })).toEqual({ ok: false, error: 'bodyInvalid' })
+    expect(validateChangeInput({ title: 't😀', body: 'x😀' }).ok).toBe(true)
+  })
+  it('검색어는 지우고, 서로게이트 쌍을 가르지 않는다', () => {
+    expect(normalizeChangeQuery('a\u0000b\uD83Dc')).toBe('abc')
+    const cut = normalizeChangeQuery('😀'.repeat(101))
+    expect([...cut]).toHaveLength(100)
+    expect(cut).toBe('😀'.repeat(100))
+    expect(parseOk(cut)).toBe(true)
+  })
+})
+function parseOk(s: string): boolean { return !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(s) }
+
 describe('normalizeChangeQuery', () => {
   it('100자로 자르고 문자열이 아니면 빈 값', () => {
     expect(normalizeChangeQuery('a'.repeat(101))).toBe('a'.repeat(100))
@@ -91,7 +115,15 @@ describe('첨부 키', () => {
     expect(isChangeFileKeyFor(k, W, U, F)).toBe(false)
     expect(isChangeFileKeyFor(k, W, P, U)).toBe(false)
     expect(isChangeFileKeyFor('garbage', W, P, F)).toBe(false)
-    expect(isChangeFileKeyFor(`ws/${W}/p/_/minutes/${P}/${F}-a.pdf`, W, P, F)).toBe(false)
+    // 대문자·정본이 아닌 id 는 거부(키가 소문자여도, 인자가 대문자여도) — 16진 글자가 든 id 로 확인
+    const w = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', p = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', f = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+    const k2 = makeChangeFileKey(w, p, f, 'a.pdf')
+    expect(isChangeFileKeyFor(k2, w, p, f)).toBe(true)
+    expect(isChangeFileKeyFor(k2, w.toUpperCase(), p, f)).toBe(false)
+    expect(isChangeFileKeyFor(k2, w, p.toUpperCase(), f)).toBe(false)
+    expect(isChangeFileKeyFor(k2, w, p, f.toUpperCase())).toBe(false)
+    expect(isChangeFileKeyFor(k2.replace(f, f.toUpperCase()), w, p, f)).toBe(false)
+    expect(isChangeFileKeyFor(k2.replace(w, w.toUpperCase()), w, p, f)).toBe(false)
   })
 })
 
@@ -121,6 +153,12 @@ describe('이미지 판정', () => {
     expect(sniffImageMime(new TextEncoder().encode('<html>'))).toBeNull()
     expect(sniffImageMime(b(0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4, 0x57, 0x41, 0x56, 0x45))).toBeNull()
     expect(sniffImageMime(b())).toBeNull()
+  })
+  it('잘린 머리말은 null', () => {
+    expect(sniffImageMime(b(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a))).toBeNull()
+    expect(sniffImageMime(b(0xff, 0xd8))).toBeNull()
+    expect(sniffImageMime(b(0x47, 0x49, 0x46, 0x38, 0x39))).toBeNull()
+    expect(sniffImageMime(b(0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4, 0x57, 0x45, 0x42))).toBeNull()
   })
   it('storedChangeMime', () => {
     expect(storedChangeMime('image/png', null)).toBe('application/octet-stream')
