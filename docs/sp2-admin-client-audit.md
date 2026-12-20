@@ -113,7 +113,9 @@
 ① 서버가 정한 키(`ws/<wid>/p/_/change-files/<글>/<파일>-…`)의 서명 업로드 URL 발급(토큰은 그 관리자 응답에만 — 저장소 INSERT 정책은 심층 방어로 남는다),
 ② 그 키의 60초 서명 URL 로 앞 16바이트·저장된 Content-Type 읽기(이미지 판정), ③ DEFINER RPC `create_change_post`·`update_change_post`
 (p_actor = 가드 결과, RPC 가 `actor_is_workspace_admin` 으로 등급을 다시 판정하고 키 경로·업로드 여부를 다시 본다), ④ 수정 RPC 가 성공해 돌려준
-`removed_keys` 중 이 글 접두의 키만 지우기(RPC 실패면 지우지 않는다). 보관된 워크스페이스는 가드(buildActor)와 RPC 등급 판정이 닫는다.
+`removed_keys` 중 이 글 접두의 키만 지우기(RPC 실패면 지우지 않는다). 그리고 읽기 하나 — ⑤ `prepareChangeUpload` 의 `isNew`(새 글 등록의
+실패한 파일만 다시 올리기)는 앞서 받은 새 글 id 의 `change_posts` 행이 어느 워크스페이스에도 없는지 `id` 한 열로 전역 확인한다(세션 RLS 는 제 워크스페이스
+글만 보여 줘서 남의 글 id 를 못 거른다 — 있으면 거부, 존재 여부 말고는 돌려주지 않는다). 보관된 워크스페이스는 가드(buildActor)와 RPC 등급 판정이 닫는다.
 `createAdminClient` 를 직접 부르지 않아 표에 오르지 않는다.
 
 ## 수정한 파일(경계 넘음 → 고침)

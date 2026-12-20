@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   uploadChangeFiles: vi.fn(),
   onSaved: vi.fn(),
   onCancel: vi.fn(),
+  onConflict: vi.fn(),
 }))
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {}, refresh: () => {} }) }))
@@ -38,7 +39,6 @@ import { ChangePostForm } from '@/components/changes/ChangePostForm'
 
 const WS = '11111111-1111-4111-8111-111111111111'
 const NEW_POST = '22222222-2222-4222-8222-222222222222'
-const NEW_POST_2 = '22222222-2222-4222-8222-000000000002'
 const EXISTING: ChangePostView = {
   id: '55555555-5555-4555-8555-555555555555', title: '기존 제목', body: '기존 본문', version: 3,
   createdAt: '2026-12-18T00:30:00+00:00', createdByName: '이서연', updatedAt: null, updatedByName: null,
@@ -77,7 +77,7 @@ afterEach(() => {
 
 const text = () => container.textContent ?? ''
 const render = (post: ChangePostView | null = null) => act(async () => root.render(
-  <ChangePostForm workspaceId={WS} post={post} onCancel={mocks.onCancel} onSaved={mocks.onSaved} />,
+  <ChangePostForm workspaceId={WS} post={post} onCancel={mocks.onCancel} onSaved={mocks.onSaved} onConflict={mocks.onConflict} />,
 ))
 const titleInput = () => container.querySelector<HTMLInputElement>('input:not([type=file])')!
 const bodyInput = () => container.querySelector<HTMLTextAreaElement>('textarea')!
@@ -228,13 +228,13 @@ describe('업로드 실패와 재시도', () => {
     expect((input as { expectedVersion: number }).expectedVersion).toBe(3)
   })
 
-  it('등록 — 아직 없는 글 id 로는 다시 준비할 수 없어 고른 파일을 모두 새 글 id 로 다시 올리고, 그 id 로 등록한다', async () => {
+  it('등록 — 실패한 파일만 앞서 받은 새 글 id 로 다시 준비(isNew)해 올리고, 그 id 로 등록한다', async () => {
     mocks.prepareChangeUpload
       .mockImplementationOnce(async () => ({ ok: true, postId: NEW_POST, uploads: [slot(1, NEW_POST), slot(2, NEW_POST)] }))
-      .mockImplementationOnce(async () => ({ ok: true, postId: NEW_POST_2, uploads: [slot(3, NEW_POST_2), slot(4, NEW_POST_2)] }))
+      .mockImplementationOnce(async () => ({ ok: true, postId: NEW_POST, uploads: [slot(3, NEW_POST)] }))
     mocks.uploadChangeFiles
       .mockImplementationOnce(async () => [{ fileIndex: 0, ok: true }, { fileIndex: 1, ok: false, error: 'network' }])
-      .mockImplementationOnce(async () => [{ fileIndex: 0, ok: true }, { fileIndex: 1, ok: true }])
+      .mockImplementationOnce(async () => [{ fileIndex: 0, ok: true }])
     mocks.createChangePost.mockResolvedValue({ ok: true, status: 'created', post: null })
     await render()
     await fill('제목', '내용')
@@ -242,10 +242,42 @@ describe('업로드 실패와 재시도', () => {
     await submit()
     expect(mocks.createChangePost).not.toHaveBeenCalled()
     await act(async () => { buttonByText('실패한 파일만 다시 올리기')!.click() })
-    expect(mocks.prepareChangeUpload.mock.calls[1][1]).toMatchObject({ postId: null, files: [{ name: 'a.pdf', size: 10 }, { name: 'b.pdf', size: 10 }] })
+    expect(mocks.prepareChangeUpload.mock.calls[1][1]).toEqual({ postId: NEW_POST, isNew: true, existingCount: 1, files: [{ name: 'b.pdf', size: 10 }] })
+    expect((mocks.uploadChangeFiles.mock.calls[1][1] as File[]).map(f => f.name)).toEqual(['b.pdf'])
     const [, input] = mocks.createChangePost.mock.calls[0]
-    expect(input).toMatchObject({ postId: NEW_POST_2 })
-    expect((input as { newFiles: { objectKey: string }[] }).newFiles.every(f => f.objectKey.includes(NEW_POST_2))).toBe(true)
+    expect(input).toMatchObject({ postId: NEW_POST })
+    expect((input as { newFiles: { name: string; fileId: string }[] }).newFiles.map(f => [f.name, f.fileId]))
+      .toEqual([['a.pdf', slot(1, NEW_POST).fileId], ['b.pdf', slot(3, NEW_POST).fileId]])
+  })
+
+  it('서버가 올린 파일을 확인하지 못하면(fileMissing) 안내하고, 다음 제출은 같은 글 id 로 파일을 모두 다시 올린다', async () => {
+    mocks.createChangePost
+      .mockResolvedValueOnce({ ok: false, error: '올린 파일을 확인하지 못했습니다. 다시 올려 주세요.', code: 'fileMissing' })
+      .mockResolvedValueOnce({ ok: true, status: 'created', post: null })
+    await render()
+    await fill('제목', '내용')
+    await pick(file('a.pdf'))
+    await submit()
+    expect(alertText()).toBe('올린 파일을 확인하지 못했습니다. 다시 올려 주세요.')
+    expect(text()).toContain('a.pdf')
+    await submit()
+    expect(mocks.prepareChangeUpload.mock.calls[1][1]).toMatchObject({ postId: NEW_POST, isNew: true, files: [{ name: 'a.pdf', size: 10 }] })
+    expect(mocks.uploadChangeFiles).toHaveBeenCalledTimes(2)
+    expect(mocks.createChangePost).toHaveBeenCalledTimes(2)
+    expect(mocks.onSaved).toHaveBeenCalledWith({ status: 'created', post: null })
+  })
+
+  it('저장하는 동안 「제거」 단추는 잠긴다', async () => {
+    const pending = deferred<unknown>()
+    mocks.updateChangePost.mockReturnValueOnce(pending.promise)
+    await render(EXISTING)
+    await pick(file('새.pdf'))
+    await submit()
+    const removes = buttons().filter(b => b.textContent?.trim() === '제거')
+    expect(removes.length).toBe(3)
+    expect(removes.every(b => b.disabled)).toBe(true)
+    await act(async () => { pending.resolve({ ok: false, error: '저장하지 못했습니다. 다시 시도해 주세요.' }) })
+    expect(buttons().filter(b => b.textContent?.trim() === '제거').every(b => !b.disabled)).toBe(true)
   })
 })
 
@@ -263,7 +295,7 @@ describe('수정', () => {
     expect((input as { keepFileIds: string[] }).keepFileIds).toEqual([EXISTING.files[1].id])
   })
 
-  it('버전 충돌이면 안내하고 입력을 그대로 둔다', async () => {
+  it('버전 충돌이면 안내하고 입력을 그대로 두며 화면에 알린다(onConflict)', async () => {
     mocks.updateChangePost.mockResolvedValue({ ok: false, error: '다른 사람이 먼저 고쳤습니다.', code: 'conflict' })
     await render(EXISTING)
     await fill('내가 고친 제목', '내가 고친 본문')
@@ -272,6 +304,7 @@ describe('수정', () => {
     expect(titleInput().value).toBe('내가 고친 제목')
     expect(bodyInput().value).toBe('내가 고친 본문')
     expect(mocks.onSaved).not.toHaveBeenCalled()
+    expect(mocks.onConflict).toHaveBeenCalledTimes(1)
   })
 
   it('취소는 onCancel 만 부른다', async () => {

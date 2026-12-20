@@ -323,8 +323,10 @@ async function savedResult(workspaceId: string, postId: string, status: 'created
  * 토큰은 이 관리자의 응답에만 싣는다(토큰만 있으면 누구 세션이든 그 키 하나를 올릴 수 있다 — 저장소 INSERT 정책은 심층 방어로 남는다).
  * 개수 상한의 기존 파일 수는 DB 값을 넘지 않는 화면 값(수정 화면에서 뺀 파일을 빼고 센다)이다 — 최종 판정은 저장 RPC 가 남길 파일 + 새 파일로 다시 한다.
  * 실패·취소로 남은 객체는 아무도 읽지 못하고(읽기 정책이 연결 행을 요구) 정리 잡이 지운다.
+ * isNew: 앞서 이 액션이 내준 새 글 id 로 다시 준비한다(새 글 등록의 실패한 파일만 다시 올리기) — 그 id 의 글이 어느 워크스페이스에도 없을 때만.
+ * 글이 이미 있으면(응답을 못 받은 등록이 실제로는 저장됐거나 남의 글 id) 거부한다 — 이 길로 기존 글에 첨부를 붙이지 않는다. 개수는 화면이 센 값(올려 둔 새 파일 수)만.
  */
-export async function prepareChangeUpload(workspaceId: string, input: { postId: string | null; existingCount: number; files: { name: string; size: number }[] }):
+export async function prepareChangeUpload(workspaceId: string, input: { postId: string | null; isNew?: boolean; existingCount: number; files: { name: string; size: number }[] }):
   Promise<{ ok: true; postId: string; uploads: { fileId: string; objectKey: string; token: string }[] } | { ok: false; error: string }> {
   if (!isWorkspaceArg(workspaceId)) return { ok: false, error: ERR_MISSING }
   const g = await requireWorkspaceAdmin(workspaceId)
@@ -334,12 +336,30 @@ export async function prepareChangeUpload(workspaceId: string, input: { postId: 
   const wid = m.workspaceId
   if (!input || typeof input !== 'object' || !Array.isArray(input.files)) return { ok: false, error: ERR_MISSING }
   const { postId: rawPost, files } = input
+  const isNew = input.isNew === true
+  if (input.isNew !== undefined && typeof input.isNew !== 'boolean') return { ok: false, error: ERR_MISSING }
   if (rawPost !== null && (typeof rawPost !== 'string' || !UUID_RE.test(rawPost))) return { ok: false, error: ERR_MISSING }
+  if (isNew && rawPost === null) return { ok: false, error: ERR_MISSING }
   if (!files.every(f => f && typeof f === 'object' && typeof f.name === 'string' && typeof f.size === 'number')) return { ok: false, error: ERR_MISSING }
   const t = await serverTranslator()
 
   let existing = 0
-  if (rawPost !== null) {
+  if (isNew) {
+    // 전역으로 본다(세션 RLS 는 이 워크스페이스 글만 보여 준다) — 다른 워크스페이스의 글 id 도 거부한다. 읽기 전용, id 열만
+    try {
+      const { admin } = adminFor({ workspaceId: wid })
+      const found = await admin.from('change_posts').select('id').eq('id', (rawPost as string).toLowerCase()).limit(1)
+      if (found.error) {
+        console.error('[changes] 업로드 준비 — 새 글 id 확인 실패:', found.error.message)
+        return { ok: false, error: t('changes.err.uploadPrepare') }
+      }
+      if ((found.data ?? []).length > 0) return { ok: false, error: t('changes.err.requestReused') }
+    } catch (e) {
+      console.error('[changes] 업로드 준비 — 새 글 id 확인 실패:', e instanceof Error ? e.message : e)
+      return { ok: false, error: t('changes.err.uploadPrepare') }
+    }
+    existing = Number.isInteger(input.existingCount) && input.existingCount >= 0 ? input.existingCount : 0
+  } else if (rawPost !== null) {
     const sb = await createServerClient()
     const post = await sb.from('change_posts').select('id').eq('workspace_id', wid).eq('id', rawPost).limit(1)
     if (post.error) {

@@ -301,6 +301,32 @@ describe('등록·수정·취소', () => {
     expect(document.activeElement?.getAttribute('aria-label')).toBe('고친 둘째 글 수정')
   })
 
+  it('버전 충돌 뒤 취소하면 목록을 다시 읽어, 다시 「수정」할 때 새 버전을 싣는다', async () => {
+    const a = post({ title: '첫 글', version: 3 })
+    await render(page([a]))
+    mocks.updateChangePost
+      .mockResolvedValueOnce({ ok: false, error: '다른 사람이 먼저 고쳤습니다.', code: 'conflict' })
+      .mockResolvedValueOnce({ ok: true, status: 'updated', post: { ...a, version: 5 } })
+    mocks.fetchChangePosts.mockResolvedValue(page([{ ...a, title: '남이 고친 첫 글', version: 4 }]))
+    await click(buttonByText('수정'))
+    await act(async () => { container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) })
+    expect(mocks.updateChangePost.mock.calls[0][2]).toMatchObject({ expectedVersion: 3 })
+    await click(buttonByText('취소'))
+    expect(mocks.fetchChangePosts).toHaveBeenCalledWith(WS, '', null)
+    expect(container.querySelector('article h2')!.textContent).toBe('남이 고친 첫 글')
+    await click(buttonByText('수정'))
+    expect(container.querySelector<HTMLInputElement>('form input:not([type=file])')!.value).toBe('남이 고친 첫 글')
+    await act(async () => { container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) })
+    expect(mocks.updateChangePost.mock.calls[1][2]).toMatchObject({ expectedVersion: 4 })
+  })
+
+  it('충돌이 없던 취소는 다시 읽지 않는다', async () => {
+    await render(page([post()]))
+    await click(buttonByText('수정'))
+    await click(buttonByText('취소'))
+    expect(mocks.fetchChangePosts).not.toHaveBeenCalled()
+  })
+
   it('바뀐 것이 없으면 「바뀐 내용이 없습니다.」', async () => {
     const a = post({ title: '첫 글' })
     await render(page([a]))
@@ -333,12 +359,62 @@ describe('첨부', () => {
     expect(text()).toContain('파일 링크를 만들지 못했습니다.')
   })
 
+  it('미리보기 URL 은 읽은 쪽 전체를 한 번에 받고, 50초 안에 폼을 열고 닫아도 다시 받지 않는다', async () => {
+    const IMG2 = { ...IMG, id: '33333333-3333-4333-8333-000000000002', name: '둘째.png' }
+    mocks.getChangePreviewUrls.mockResolvedValue({ ok: true, urls: { [IMG.id]: 'https://storage.test/1.png', [IMG2.id]: 'https://storage.test/2.png' } })
+    await render(page([post({ files: [IMG, DOC] }), post({ title: '둘째 글', files: [IMG2] })]))
+    expect(mocks.getChangePreviewUrls).toHaveBeenCalledTimes(1)
+    expect(mocks.getChangePreviewUrls).toHaveBeenCalledWith(WS, [IMG.id, IMG2.id])
+    expect(container.querySelectorAll('article img').length).toBe(2)
+    await click(buttonByText('등록'))
+    await click(buttonByText('취소'))
+    expect(mocks.getChangePreviewUrls).toHaveBeenCalledTimes(1)
+    expect(container.querySelectorAll('article img').length).toBe(2)
+  })
+
+  it('50초가 지난 미리보기 URL 은 목록이 다시 그려질 때 새로 받는다', async () => {
+    const now = vi.spyOn(Date, 'now')
+    now.mockReturnValue(1_000_000)
+    mocks.getChangePreviewUrls.mockResolvedValue({ ok: true, urls: { [IMG.id]: 'https://storage.test/old.png' } })
+    await render(page([post({ files: [IMG] })]))
+    await click(buttonByText('등록'))
+    now.mockReturnValue(1_000_000 + 50_000)
+    mocks.getChangePreviewUrls.mockResolvedValue({ ok: true, urls: { [IMG.id]: 'https://storage.test/new.png' } })
+    await click(buttonByText('취소'))
+    expect(mocks.getChangePreviewUrls).toHaveBeenCalledTimes(2)
+    expect(container.querySelector('article img')!.getAttribute('src')).toBe('https://storage.test/new.png')
+    now.mockRestore()
+  })
+
   it('미리보기 URL 이 없는 이미지는 처음부터 내려받기 단추', async () => {
     mocks.getChangePreviewUrls.mockResolvedValue({ ok: true, urls: {} })
     await render(page([post({ files: [IMG] })]))
     expect(container.querySelector('img')).toBeNull()
     expect(buttons().some(b => b.getAttribute('aria-label') === '운영 배포 절차.png 미리보기')).toBe(false)
     expect(buttons().some(b => b.textContent?.includes('운영 배포 절차.png'))).toBe(true)
+  })
+
+  it('확대한 이미지가 깨지면 창 안에 파일 링크를 보이고, 닫으면 그 파일 칸의 단추로 포커스가 돌아온다', async () => {
+    mocks.getChangePreviewUrls.mockResolvedValue({ ok: true, urls: { [IMG.id]: 'https://storage.test/batch.png' } })
+    mocks.getChangeFileUrl.mockResolvedValue({ ok: true, url: 'https://storage.test/fresh.png' })
+    await render(page([post({ files: [IMG] })]))
+    const trigger = buttons().find(b => b.getAttribute('aria-label') === '운영 배포 절차.png 미리보기')!
+    trigger.focus()
+    await click(trigger)
+    const dialog = document.querySelector('[role=dialog]')!
+    await act(async () => { dialog.querySelector('img')!.dispatchEvent(new Event('error')) })
+    expect(dialog.querySelector('img')).toBeNull()
+    expect(Array.from(dialog.querySelectorAll('button')).some(b => b.textContent?.includes('운영 배포 절차.png'))).toBe(true)
+    await click(Array.from(dialog.querySelectorAll('button')).find(b => b.getAttribute('aria-label') === '닫기' && b.tabIndex !== -1))
+    expect(document.activeElement?.closest('[data-change-file]')?.getAttribute('data-change-file')).toBe(IMG.id)
+  })
+
+  it('확대 창의 URL 을 받는 동안 읽을 수 있는 상태 이름이 있다', async () => {
+    mocks.getChangePreviewUrls.mockResolvedValue({ ok: true, urls: { [IMG.id]: 'https://storage.test/batch.png' } })
+    mocks.getChangeFileUrl.mockReturnValue(new Promise(() => {}))
+    await render(page([post({ files: [IMG] })]))
+    await click(buttons().find(b => b.getAttribute('aria-label') === '운영 배포 절차.png 미리보기'))
+    expect(document.querySelector('[role=dialog] [role=status]')!.getAttribute('aria-label')).toBe('미리보기를 불러오는 중')
   })
 
   it('확대는 새 미리보기 URL 을 받아 그리고, 닫으면 미리보기 단추로 포커스가 돌아온다', async () => {

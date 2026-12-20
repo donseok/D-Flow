@@ -5,10 +5,10 @@
 // 실패한 파일 이름과 「실패한 파일만 다시 올리기」를 보인다. 실패해도 입력·고른 파일은 그대로 둔다.
 // - 요청 키(requestId)는 폼이 열릴 때 한 번 만들고 같은 폼의 재시도에 그대로 쓴다 — 응답을 못 받은 재시도는 RPC 가 replayed 로 돌려준다.
 // - 새 글의 id 도 저장 전에 prepareChangeUpload 로 받아(첨부가 없어도) 재시도에 그대로 쓴다 — 두 번 누름이 다른 글 id 로 가서 REQUEST_REUSED 가 되지 않게.
-// - 수정은 실패한 파일만 다시 준비한다(그 글 id 로). 새 글은 서버가 아직 없는 글 id 로 업로드를 준비해 주지 않으므로(prepareChangeUpload 가 글을 찾는다)
-//   다시 올릴 때 고른 파일을 모두 새 글 id 로 다시 준비해 올린다 — 앞서 올린 객체는 연결 행이 없어 아무도 읽지 못하고 정리 잡이 지운다.
+// - 다시 올릴 때는 실패한 파일만 다시 준비한다 — 수정은 그 글 id 로, 새 글은 앞서 받은 새 글 id 로(isNew — 서버가 그 id 의 글이 아직 없을 때만 받는다).
+//   실패로 남은 객체는 연결 행이 없어 아무도 읽지 못하고 정리 잡이 지운다.
 import { useEffect, useId, useRef, useState } from 'react'
-import { Paperclip } from 'lucide-react'
+import { File as FileIcon, Paperclip } from 'lucide-react'
 import { useLocale } from '@/components/providers/LocaleProvider'
 import type { DictKey } from '@/lib/i18n/dict'
 import { fill } from '@/lib/i18n/translate'
@@ -21,7 +21,9 @@ import {
   CHANGE_BODY_MAX, CHANGE_FILE_MAX_BYTES, CHANGE_FILE_MAX_COUNT, CHANGE_TITLE_MAX, checkNewFiles, validateChangeInput,
   type ChangeFileView, type ChangeInputError, type ChangePostView,
 } from '@/lib/domain/changePosts'
-import { CHANGE_FILE_ITEM, ChangeAttachments } from './ChangeAttachments'
+import {
+  CHANGE_FILE_ICON, CHANGE_FILE_ITEM, CHANGE_FILE_REMOVE, CHANGE_FILE_TEXT, ChangeAttachments, type ChangePreviewUrls,
+} from './ChangeAttachments'
 
 const INPUT_ERROR_KEY: Readonly<Record<ChangeInputError, DictKey>> = {
   titleRequired: 'changes.err.titleRequired', titleTooLong: 'changes.err.titleTooLong', titleNewline: 'changes.err.titleNewline',
@@ -34,11 +36,15 @@ interface Picked { key: string; file: File }
 /** 저장 성공의 상태 — created·replayed(등록), updated·unchanged·replayed(수정) */
 export type ChangeSavedStatus = Extract<ChangeSaveResult, { ok: true }>['status']
 
-export function ChangePostForm({ workspaceId, post, onCancel, onSaved }: {
+export function ChangePostForm({ workspaceId, post, previews, onCancel, onSaved, onConflict }: {
   workspaceId: string
   post: ChangePostView | null
+  /** 기존 첨부의 미리보기 URL(화면이 받아 둔 것). 없으면 기존 이미지는 내려받기 단추로 그린다 */
+  previews?: ChangePreviewUrls
   onCancel(): void
   onSaved(r: { status: ChangeSavedStatus; post: ChangePostView | null }): void
+  /** 수정이 버전 충돌로 거부됐다 — 화면은 폼을 닫을 때 목록을 다시 읽는다 */
+  onConflict?(): void
 }) {
   const { t } = useLocale()
   const ids = useId()
@@ -128,18 +134,26 @@ export function ChangePostForm({ workspaceId, post, onCancel, onSaved }: {
     try {
       const files = picked
       let pending = files.filter(p => !uploadedRef.current.has(p.key))
-      if (post === null && (postIdRef.current === null || pending.length > 0)) {
-        // 새 글 — 글 id 를 받는다(첨부가 없어도). 다시 올릴 때는 고른 파일 전부를 새 id 로(위 머리말)
+      const meta = (list: Picked[]) => list.map(p => ({ name: p.file.name, size: p.file.size }))
+      if (post === null && postIdRef.current === null) {
+        // 새 글 — 저장 전에 글 id 를 받는다(첨부가 없어도). 이 폼의 재시도는 이 id 를 그대로 쓴다
         uploadedRef.current.clear()
         pending = files
-        const prep = await prepareChangeUpload(workspaceId, { postId: null, existingCount: 0, files: pending.map(p => ({ name: p.file.name, size: p.file.size })) })
+        const prep = await prepareChangeUpload(workspaceId, { postId: null, existingCount: 0, files: meta(pending) })
         if (!prep.ok) { setErrors([prep.error]); return }
         postIdRef.current = prep.postId
         if (pending.length > 0 && !(await upload(prep.uploads, pending))) return
+      } else if (post === null && pending.length > 0) {
+        // 새 글의 다시 올리기 — 앞서 받은 새 글 id 로 남은 파일만
+        const prep = await prepareChangeUpload(workspaceId, {
+          postId: postIdRef.current, isNew: true, existingCount: uploadedRef.current.size, files: meta(pending),
+        })
+        if (!prep.ok) { setErrors([prep.error]); return }
+        if (!(await upload(prep.uploads, pending))) return
       } else if (post !== null && pending.length > 0) {
         const prep = await prepareChangeUpload(workspaceId, {
           postId: post.id, existingCount: kept.length + uploadedRef.current.size,
-          files: pending.map(p => ({ name: p.file.name, size: p.file.size })),
+          files: meta(pending),
         })
         if (!prep.ok) { setErrors([prep.error]); return }
         if (!(await upload(prep.uploads, pending))) return
@@ -154,6 +168,7 @@ export function ChangePostForm({ workspaceId, post, onCancel, onSaved }: {
       if (!res.ok) {
         // 올린 파일을 서버가 확인하지 못했다 — 다음 제출에서 다시 올린다
         if (res.code === 'fileMissing') uploadedRef.current.clear()
+        if (res.code === 'conflict') onConflict?.()
         setErrors([res.code === 'conflict' ? t('changes.err.conflict') : res.error])
         return
       }
@@ -167,6 +182,7 @@ export function ChangePostForm({ workspaceId, post, onCancel, onSaved }: {
     }
   }
 
+  const keptPreviews: ChangePreviewUrls = previews ?? Object.fromEntries(kept.map(f => [f.id, null]))
   const limitsId = `${ids}-limits`
   return (
     <form noValidate className="max-w-[800px] space-y-4 py-5" onSubmit={e => { e.preventDefault(); void submit() }}>
@@ -190,17 +206,19 @@ export function ChangePostForm({ workspaceId, post, onCancel, onSaved }: {
       </div>
       {(kept.length > 0 || picked.length > 0) && (
         <div>
-          <ChangeAttachments workspaceId={workspaceId} files={kept} editable={{ onRemove: removeKept }} />
+          <ChangeAttachments workspaceId={workspaceId} files={kept} previews={keptPreviews}
+            editable={{ onRemove: removeKept, disabled: busy }} />
           {picked.length > 0 && (
             <div className="mt-2.5 flex flex-wrap gap-2">
               {picked.map(p => (
                 <div key={p.key} className={CHANGE_FILE_ITEM} data-picked-file>
-                  <span className="inline-flex min-w-0 items-center gap-2 px-3 py-2 text-sm text-fg [overflow-wrap:anywhere]">
+                  <span className={`${CHANGE_FILE_TEXT} px-3 py-2 text-fg-secondary`}>
+                    <FileIcon {...CHANGE_FILE_ICON} className="shrink-0 text-fg-muted" />
                     <span className="min-w-0">{p.file.name}</span>
                     <small className="shrink-0 text-meta text-fg-muted">{formatBytes(p.file.size)}</small>
                   </span>
-                  <button type="button" onClick={() => removePicked(p.key)} aria-label={fill(t('changes.removeAria'), { name: p.file.name })}
-                    className="btn btn-sm mr-1 shrink-0 text-danger">
+                  <button type="button" onClick={() => removePicked(p.key)} disabled={busy}
+                    aria-label={fill(t('changes.removeAria'), { name: p.file.name })} className={CHANGE_FILE_REMOVE}>
                     {t('changes.remove')}
                   </button>
                 </div>

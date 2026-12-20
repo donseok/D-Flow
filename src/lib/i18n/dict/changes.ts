@@ -23,6 +23,7 @@ export const changesKo = {
   'changes.removeAria': '{name} 제거',
   'changes.previewAria': '{name} 미리보기',
   'changes.downloadOriginal': '원본 내려받기',
+  'changes.previewLoading': '미리보기를 불러오는 중',
   'changes.stamp.created': '작성',
   'changes.stamp.updated': '최종 수정',
   'changes.deletedUser': '삭제된 사용자',

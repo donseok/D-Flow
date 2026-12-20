@@ -20,6 +20,9 @@ const h = vi.hoisted(() => ({
   session: {} as Record<string, { data?: unknown; count?: number | null; error: { message: string } | null }>,
   sessionCalls: [] as unknown[][],
   heads: {} as Record<string, { bytes: number[]; type: string | null; status?: number; size?: number }>,
+  // service_role 표 읽기(새 글 id 의 전역 확인)
+  adminRows: { data: [] as unknown[] | null, error: null as { message: string } | null },
+  adminCalls: [] as unknown[][],
 }))
 vi.mock('@/lib/authz', () => ({ requireWorkspaceAdmin: (...a: unknown[]) => h.requireWorkspaceAdmin(...a), getActor: vi.fn() }))
 vi.mock('@/lib/data/changes', () => ({ getChangePost: (...a: unknown[]) => h.getChangePost(...a), listChangePosts: vi.fn() }))
@@ -69,7 +72,15 @@ beforeEach(() => {
   h.requireWorkspaceAdmin.mockResolvedValue({ ok: true, actor: ADMIN })
   vi.mocked(requireModule).mockResolvedValue({ ok: true })
   h.storageFrom.mockImplementation(() => ({ createSignedUploadUrl: h.createSignedUploadUrl, createSignedUrl: h.createSignedUrl, info: h.info, remove: h.remove }))
-  h.adminFor.mockImplementation((scope: { workspaceId: string }) => ({ ...scope, admin: { rpc: h.rpc, storage: { from: h.storageFrom } } }))
+  const adminFrom = (table: string) => {
+    const b: Record<string, unknown> = {}
+    for (const m of ['select', 'eq', 'limit']) b[m] = (...a: unknown[]) => { h.adminCalls.push([table, m, ...a]); return b }
+    b.then = (ok: (r: unknown) => unknown, bad: (e: unknown) => unknown) => Promise.resolve(h.adminRows).then(ok, bad)
+    return b
+  }
+  h.adminFor.mockImplementation((scope: { workspaceId: string }) => ({ ...scope, admin: { rpc: h.rpc, storage: { from: h.storageFrom }, from: adminFrom } }))
+  h.adminRows = { data: [], error: null }
+  h.adminCalls = []
   h.createSignedUploadUrl.mockImplementation(async (k: string) => ({ data: { signedUrl: `https://s/up/${k}?token=tk`, token: `tk-${k}`, path: k }, error: null }))
   h.createSignedUrl.mockImplementation(async (k: string) => ({ data: { signedUrl: `https://s/get/${encodeURIComponent(k)}` }, error: null }))
   h.remove.mockResolvedValue({ data: [], error: null })
@@ -470,6 +481,52 @@ describe('prepareChangeUpload', () => {
       expect(await prepareChangeUpload(WS, bad as never)).toEqual({ ok: false, error: ERR_MISSING })
     }
     expect(h.createSignedUploadUrl).not.toHaveBeenCalled()
+  })
+
+  it('isNew — 앞서 받은 새 글 id 가 어디에도 없으면 그 id 로 다시 준비한다(실패한 파일만 다시 올리기)', async () => {
+    const r = await prepareChangeUpload(WS, { postId: POST.toUpperCase(), isNew: true, existingCount: 1, files: [{ name: 'b.pdf', size: 20 }] })
+    if (!r.ok) throw new Error(r.error)
+    expect(r.postId).toBe(POST)
+    expect(r.uploads).toHaveLength(1)
+    expect(r.uploads[0].objectKey).toBe(makeChangeFileKey(WS, POST, r.uploads[0].fileId, 'b.pdf'))
+    // 전역 확인 — 워크스페이스 조건 없이 그 id 만
+    expect(h.adminCalls).toContainEqual(['change_posts', 'eq', 'id', POST])
+    expect(h.adminCalls.some(c => c[2] === 'workspace_id')).toBe(false)
+    expect(h.sessionCalls).toEqual([])
+  })
+
+  it('isNew — 그 id 의 글이 이미 있으면(어느 워크스페이스든) 거부하고 서명하지 않는다', async () => {
+    h.adminRows = { data: [{ id: POST }], error: null }
+    expect(await prepareChangeUpload(WS, { postId: POST, isNew: true, existingCount: 0, files: [{ name: 'a', size: 1 }] }))
+      .toEqual({ ok: false, error: t('changes.err.requestReused') })
+    expect(h.createSignedUploadUrl).not.toHaveBeenCalled()
+  })
+
+  it('isNew — 확인 조회가 실패하면 uploadPrepare 로 중단', async () => {
+    h.adminRows = { data: null, error: { message: 'down' } }
+    expect(await prepareChangeUpload(WS, { postId: POST, isNew: true, existingCount: 0, files: [{ name: 'a', size: 1 }] }))
+      .toEqual({ ok: false, error: t('changes.err.uploadPrepare') })
+    expect(h.createSignedUploadUrl).not.toHaveBeenCalled()
+  })
+
+  it('isNew — 개수는 화면이 센 올려 둔 파일 + 새 파일로 10개까지', async () => {
+    expect(await prepareChangeUpload(WS, { postId: POST, isNew: true, existingCount: 9, files: [{ name: 'a', size: 1 }, { name: 'b', size: 1 }] }))
+      .toEqual({ ok: false, error: t('changes.err.tooMany') })
+  })
+
+  it('isNew — 멤버(관리자 가드 거부)는 확인 조회·서명 전에 막힌다', async () => {
+    h.requireWorkspaceAdmin.mockResolvedValueOnce({ ok: false, error: ERR_DENIED })
+    expect(await prepareChangeUpload(WS, { postId: POST, isNew: true, existingCount: 0, files: [{ name: 'a', size: 1 }] }))
+      .toEqual({ ok: false, error: ERR_DENIED })
+    expect(h.adminCalls).toEqual([])
+    expect(h.createSignedUploadUrl).not.toHaveBeenCalled()
+  })
+
+  it('isNew 모양 — 글 id 없이 isNew, 불리언이 아닌 isNew 는 ERR_MISSING', async () => {
+    for (const bad of [{ postId: null, isNew: true, existingCount: 0, files: [] }, { postId: POST, isNew: 'yes', existingCount: 0, files: [] }]) {
+      expect(await prepareChangeUpload(WS, bad as never)).toEqual({ ok: false, error: ERR_MISSING })
+    }
+    expect(h.adminCalls).toEqual([])
   })
 
   it('파일 0개면 글 id 만 돌려준다(첨부 없는 등록이 미리 id 를 받을 때)', async () => {

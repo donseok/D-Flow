@@ -2,7 +2,9 @@
 // 변화관리 화면 — 워크스페이스 구성원 모두가 같은 글을 최신 등록 순으로 읽는다. 목록에서 제목·본문·첨부·작성/최종 수정을 바로 읽고(상세 화면 없음),
 // 관리자는 같은 자리에 폼을 펼쳐 등록·수정한다. 검색은 제목·본문(서버, 300ms 디바운스) — 늦게 온 옛 응답은 버린다(요청 순번).
 // 조회 실패는 빈 목록으로 위장하지 않는다(LoadErrorNotice + 다시 시도).
-import { useCallback, useEffect, useRef, useState } from 'react'
+// 미리보기 URL 은 읽은 쪽마다 한 번에 받는다(글마다 부르면 서버 액션이 하나씩 돌아 줄을 선다). URL 은 60초라 50초가 지난 것만 목록이 다시
+// 그려질 때(폼을 닫을 때 등) 새로 받는다.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Plus, Search } from 'lucide-react'
 import { PageFrame } from '@/components/app/PageFrame'
 import { PageHeader } from '@/components/app/PageHeader'
@@ -10,12 +12,16 @@ import { LoadErrorNotice } from '@/components/ui/LoadErrorNotice'
 import { useLocale } from '@/components/providers/LocaleProvider'
 import { fill } from '@/lib/i18n/translate'
 import { formatStampIn } from '@/lib/i18n/format'
-import { fetchChangePosts } from '@/app/actions/changes'
+import { fetchChangePosts, getChangePreviewUrls } from '@/app/actions/changes'
 import type { ChangeListResult, ChangePostView } from '@/lib/domain/changePosts'
-import { ChangeAttachments } from './ChangeAttachments'
+import { ChangeAttachments, type ChangePreviewUrls } from './ChangeAttachments'
 import { ChangePostForm, type ChangeSavedStatus } from './ChangePostForm'
 
 const SEARCH_DEBOUNCE_MS = 300
+/** 미리보기 URL 을 다시 받는 나이 — 서명 수명(60초)보다 조금 앞 */
+const PREVIEW_STALE_MS = 50_000
+/** getChangePreviewUrls 한 번에 넣는 id 수(액션 상한 200) */
+const PREVIEW_BATCH = 200
 const ICON = { size: 16, strokeWidth: 1.75, 'aria-hidden': true } as const
 
 type Mode = { kind: 'list' } | { kind: 'create' } | { kind: 'edit'; post: ChangePostView }
@@ -42,6 +48,10 @@ export function ChangesView({ workspaceId, timeZone, canWrite, initial }: {
   const listRef = useRef<HTMLDivElement>(null)
   /** 폼이 닫힌 뒤 포커스를 돌려줄 곳 — 'add'(등록 단추) 또는 글 id(그 글의 「수정」) */
   const focusAfter = useRef<string | null>(null)
+  /** 수정 충돌을 겪었다 — 폼을 닫을 때 목록을 다시 읽어 다음 수정이 새 버전을 싣게 한다 */
+  const staleAfterConflict = useRef(false)
+  const [previews, setPreviews] = useState<Readonly<Record<string, { url: string | null; at: number }>>>({})
+  const previewInflight = useRef(new Set<string>())
 
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current)
@@ -74,6 +84,33 @@ export function ChangesView({ workspaceId, timeZone, canWrite, initial }: {
     setLoadError(res.error)
     return 'failed'
   }, [workspaceId, t])
+
+  // 미리보기 URL — 보이는 글의 이미지 가운데 아직 없거나 오래된 것만 묶어서 받는다
+  useEffect(() => {
+    const now = Date.now()
+    const need = [...new Set(posts.flatMap(p => p.files.filter(f => f.preview).map(f => f.id)))]
+      .filter(id => !previewInflight.current.has(id) && (!previews[id] || now - previews[id].at >= PREVIEW_STALE_MS))
+    if (need.length === 0) return
+    for (let i = 0; i < need.length; i += PREVIEW_BATCH) {
+      const ids = need.slice(i, i + PREVIEW_BATCH)
+      for (const id of ids) previewInflight.current.add(id)
+      const settle = (urls: Record<string, string>) => {
+        const at = Date.now()
+        for (const id of ids) previewInflight.current.delete(id)
+        setPreviews(prev => {
+          const next = { ...prev }
+          for (const id of ids) next[id] = { url: urls[id] ?? null, at }   // 없는 URL 은 내려받기 단추로
+          return next
+        })
+      }
+      getChangePreviewUrls(workspaceId, ids).then(
+        r => settle(r.ok ? r.urls : {}),
+        (e: unknown) => { console.error('[changes] 미리보기 링크를 받지 못했습니다:', e); settle({}) },
+      )
+    }
+  }, [posts, mode, previews, workspaceId])
+  const previewUrls = useMemo<ChangePreviewUrls>(
+    () => Object.fromEntries(Object.entries(previews).map(([id, v]) => [id, v.url])), [previews])
 
   async function loadMore() {
     if (!nextCursor || loadingMore) return
@@ -112,6 +149,10 @@ export function ChangesView({ workspaceId, timeZone, canWrite, initial }: {
   function closeForm(focus: string) {
     focusAfter.current = focus
     setMode({ kind: 'list' })
+    if (staleAfterConflict.current) {
+      staleAfterConflict.current = false
+      void load(query)
+    }
   }
 
   useEffect(() => {
@@ -171,6 +212,8 @@ export function ChangesView({ workspaceId, timeZone, canWrite, initial }: {
       ) : (
         <ChangePostForm key={mode.kind === 'edit' ? mode.post.id : 'new'} workspaceId={workspaceId}
           post={mode.kind === 'edit' ? mode.post : null}
+          previews={previewUrls}
+          onConflict={() => { staleAfterConflict.current = true }}
           onCancel={() => closeForm(mode.kind === 'edit' ? mode.post.id : 'add')}
           onSaved={r => void onSaved(r)} />
       )}
@@ -188,7 +231,7 @@ export function ChangesView({ workspaceId, timeZone, canWrite, initial }: {
               <article key={p.id} className="border-b border-border py-4 [overflow-wrap:anywhere]">
                 <h2 className="text-base font-semibold text-fg">{p.title}</h2>
                 <p className="mt-1.5 whitespace-pre-wrap text-sm leading-6 text-fg-secondary">{p.body}</p>
-                <ChangeAttachments workspaceId={workspaceId} files={p.files} />
+                <ChangeAttachments workspaceId={workspaceId} files={p.files} previews={previewUrls} />
                 <div className="mt-2 flex items-center justify-between gap-2">
                   <div className="flex flex-wrap gap-x-4 gap-y-1">
                     {stamp(t('changes.stamp.created'), p.createdByName, p.createdAt)}
