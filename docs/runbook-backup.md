@@ -84,7 +84,7 @@ for b in minutes issue-attachments deliverables form-templates branding; do
 done
 ```
 
-- **순서**: DB 덤프 → Storage 복사. 그 사이에 올라온 파일은 "DB 에 없는 객체"로 남는데, 이것은 해가 없다(청소 잡 `minutes-attachments-gc`·`form-templates-gc` 가 고아 객체를 지운다). 반대 순서면 "DB 에는 있는데 파일이 없는" 행이 생긴다.
+- **순서**: DB 덤프 → Storage 복사. 그 사이에 올라온 파일은 "DB 에 없는 객체"로 남는데, 이것은 해가 없다(청소 잡 `minutes-attachments-gc`·`form-templates-gc`·`change-files-gc` 가 고아 객체를 지운다). 반대 순서면 "DB 에는 있는데 파일이 없는" 행이 생긴다.
 - `sync` 는 원본에서 지워진 파일을 백업에서도 지운다. 지운 파일까지 보관하려면 백업 저장소의 버전 관리를 켜거나 날짜별 디렉터리로 `copy` 한다.
 
 ## 4. 복구 (미검증)

@@ -374,6 +374,7 @@ export const ROUTE_GATES: Readonly<Record<string, GateEntry>> = {
   [`${R('cron/ai-index')}#POST`]: nul('cronSecret', 'CRON_SECRET(잡 ai-index 수동 모드 — 옛 chat/index/worker) — 잡마다 moduleState(과제 22)'),
   [`${R('cron/form-templates-gc')}#GET`]: nul('cronSecret', 'CRON_SECRET(잡 form-templates-gc) — 양식 업로드 고아 incoming 정리(core 잡, 수량만 돌려준다)'),
   [`${R('cron/minutes-attachments-gc')}#GET`]: nul('cronSecret', 'CRON_SECRET(잡 minutes-attachments-gc) — 회의록 첨부 청소(고아 객체·미정리 톰스톤. core 잡, 수량만 돌려준다)'),
+  [`${R('cron/change-files-gc')}#GET`]: nul('cronSecret', 'CRON_SECRET(잡 change-files-gc) — 변화관리 첨부의 미연결 객체 정리(24시간 유예. core 잡, 수량만 돌려준다)'),
   [`${R('cron/inbox-retention')}#GET`]: nul('cronSecret', 'CRON_SECRET(잡 inbox-retention) — 알림함 보존(셸)'),
   [`${R('export')}#GET`]: { guard: 'projectMember', module: null, note: '정본 §4.8 — requireProjectMember. wbs 는 core 라 모듈 관문은 없다. form=1 은 양식, 그 밖은 프로파일 라운드트립' },
   [`${R('csp-report')}#POST`]: nul('public', 'CSP 위반 보고 수집 — 무인증(브라우저가 직접 보낸다). 표·RPC 를 읽지 않고 저장하지 않는다: 지시어와 차단된 주소(쿼리 제거)만 서버 로그에 남긴다. 콘텐츠 타입·본문 상한·IP 별 요청 제한'),
@@ -439,6 +440,7 @@ export const CORE_ROUTE_ALLOW: Readonly<Record<string, string>> = {
   '/api/cron/inbox-retention': '크론 — 알림함 보존 정리',
   '/api/cron/minutes-attachments-gc': '크론 — 회의록 첨부의 고아 객체·미정리 톰스톤 정리(SP5 D26 — 판정은 수동 스크립트와 같은 함수)',
   '/api/cron/form-templates-gc': '크론 — 양식 업로드의 고아 incoming 객체 정리(정본 §3.2.2 core API·§4.7.1)',
+  '/api/cron/change-files-gc': '크론 — 변화관리 첨부의 미연결 객체 정리(24시간 유예 — 어느 change_post_files 행도 가리키지 않는 객체만)',
 }
 
 /** 메타데이터 라우트(icon·opengraph-image·sitemap 등 — 요청마다 서버 코드로 그린다) 닫힌 허용 목록(판정 F12). 모듈 경로 아래의 메타데이터는 모듈 데이터를

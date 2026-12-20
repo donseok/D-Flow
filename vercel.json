@@ -18,6 +18,10 @@
       "schedule": "0 20 * * *"
     },
     {
+      "path": "/api/cron/change-files-gc",
+      "schedule": "30 20 * * *"
+    },
+    {
       "path": "/api/cron/ai-index",
       "schedule": "0 18 * * *"
     },
