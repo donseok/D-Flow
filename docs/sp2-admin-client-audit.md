@@ -106,6 +106,15 @@
 지금 워크스페이스를 함께 쓰는 계정만 보여 줘서, 빠진 구성원·비소속 플랫폼 관리자가 쓴 글의 작성자가 비어 보였다(설계 §2.2 — 자리표시는 삭제된 계정만).
 보관된 워크스페이스는 글 조회(RLS)가 0건이라 이 조회에 닿지 않는다(id 가 없으면 adminFor 를 만들지 않는다). `createAdminClient` 를 직접 부르지 않아 표에 오르지 않는다.
 
+표 밖의 service_role 쓰기(변화관리, 2026-12-20): `src/app/actions/changes.ts` 의 `prepareChangeUpload`·`createChangePost`·`updateChangePost` — 분류로는
+`세션 가드 뒤 id 스코프`. 셋 다 `requireWorkspaceAdmin(wid)` → `requireModule({ workspaceId }, 'changes')` → 입력 검증(워크스페이스 uuid·글/파일 id·
+키가 정확히 이 워크스페이스·이 글·이 파일 id 의 것인지) 뒤에만 `adminFor({ workspaceId })` 를 만든다. 하는 일은 넷뿐이다 —
+① 서버가 정한 키(`ws/<wid>/p/_/change-files/<글>/<파일>-…`)의 서명 업로드 URL 발급(토큰은 그 관리자 응답에만 — 저장소 INSERT 정책은 심층 방어로 남는다),
+② 그 키의 60초 서명 URL 로 앞 16바이트·저장된 Content-Type 읽기(이미지 판정), ③ DEFINER RPC `create_change_post`·`update_change_post`
+(p_actor = 가드 결과, RPC 가 `actor_is_workspace_admin` 으로 등급을 다시 판정하고 키 경로·업로드 여부를 다시 본다), ④ 수정 RPC 가 성공해 돌려준
+`removed_keys` 중 이 글 접두의 키만 지우기(RPC 실패면 지우지 않는다). 보관된 워크스페이스는 가드(buildActor)와 RPC 등급 판정이 닫는다.
+`createAdminClient` 를 직접 부르지 않아 표에 오르지 않는다.
+
 ## 수정한 파일(경계 넘음 → 고침)
 
 | 파일 | 이전 | 이후 |

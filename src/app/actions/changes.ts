@@ -1,17 +1,25 @@
 'use server'
 // 변화관리(워크스페이스 공통 게시판) 서버 액션. 읽기는 세션 클라이언트로 — 표 RLS(is_ws_member)와 저장소 읽기 정책(연결된 행 요구)을
 // 그대로 다시 지난다. 순서는 소속 확인 → 모듈 관문(requireModule) → 입력 검증 → 조회(P17).
+// 쓰기(업로드 준비·등록·수정)는 워크스페이스 관리자 가드 → 모듈 관문 → 입력 검증 뒤 service_role(adminFor)로 — 서명 업로드 URL 발급·올린 바이트 판정·
+// DEFINER RPC(create_change_post·update_change_post, 안에서 actor_is_workspace_admin 재판정). 표·저장소에 세션 쓰기 길은 없다(0065).
+import { revalidatePath } from 'next/cache'
 import { createServerClient } from '@/lib/supabase/server'
-import { getActor } from '@/lib/authz'
-import { ERR_ANON, ERR_LOOKUP, ERR_MISSING } from '@/lib/authz/errors'
+import { adminFor, type AdminClient } from '@/lib/supabase/adminFor'
+import { getActor, requireWorkspaceAdmin } from '@/lib/authz'
+import { ERR_ANON, ERR_DENIED, ERR_LOOKUP, ERR_MISSING } from '@/lib/authz/errors'
 import { isWorkspaceMember, type Actor } from '@/lib/domain/authz'
 import { SAFE_ID_RE, UUID_RE } from '@/lib/domain/validate'
 import { requireModule } from '@/lib/modules/gate'
 import { serverTranslator } from '@/lib/i18n/server'
+import type { ServerTranslate } from '@/lib/i18n/serverDict'
+import { fill } from '@/lib/i18n/translate'
 import { SIGNED_URL_TTL_SEC } from '@/lib/domain/signedUrl'
-import { listChangePosts } from '@/lib/data/changes'
+import { getChangePost, listChangePosts } from '@/lib/data/changes'
 import {
-  CHANGE_BUCKET, CHANGE_PREVIEW_MIMES, isChangePreviewMime, parseChangeCursor, type ChangeListResult,
+  CHANGE_BUCKET, CHANGE_FILE_MAX_COUNT, CHANGE_PREVIEW_MIMES, checkNewFiles, isChangeFileKeyFor, isChangePreviewMime,
+  makeChangeFileKey, parseChangeCursor, sniffImageMime, storedChangeMime, validateChangeInput,
+  type ChangeInputError, type ChangeListResult, type ChangePostView,
 } from '@/lib/domain/changePosts'
 
 const PREVIEW_IDS_MAX = 200
@@ -108,4 +116,368 @@ export async function getChangeFileUrl(workspaceId: string, fileId: string, mode
     return { ok: false, error: t('changes.err.linkFailed') }
   }
   return { ok: true, url: signed.signedUrl }
+}
+
+// ───────────────────────────── 쓰기 ─────────────────────────────
+
+/** 등록·수정에 실어 보내는 새 첨부 — prepareChangeUpload 가 준 fileId·objectKey 와 브라우저가 아는 원본 이름·주장 mime. */
+export interface NewChangeFile { fileId: string; objectKey: string; name: string; mime: string }
+export type ChangeSaveResult =
+  | { ok: true; status: 'created' | 'replayed' | 'updated' | 'unchanged'; post: ChangePostView | null }
+  | { ok: false; error: string; code?: 'conflict' | 'fileMissing' }
+type SaveFail = Extract<ChangeSaveResult, { ok: false }>
+
+const CHANGES_PAGE = '/w/[slug]/changes'
+const HEAD_BYTES = 16
+const SNIFF_URL_TTL_SEC = 60
+const HEAD_TIMEOUT_MS = 10_000
+const OCTET = 'application/octet-stream'
+/** 주장 mime 의 모양(type/subtype, RFC 6838 문자) — 안 맞으면 버리고 octet-stream 으로 둔다(헤더 주입·잡문자열 저장 방지). */
+const MIME_RE = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$/i
+/** 원본 이름에서 지울 문자 — 제어 문자(C0·C1)·줄/문단 구분자(DB [[:cntrl:]] 검사에 걸릴 수 있다)·짝 없는 서로게이트. */
+const NAME_STRIP = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g
+
+/** 쓰기 가드 앞 모양 검사 — 빈 값·로그 오염(회의록·계정 관문과 같은 이유). 가드는 각 액션이 직접 부른다(p_actor 출처 불변식 — 가드 결과의 actor.userId). */
+function isWorkspaceArg(workspaceId: unknown): workspaceId is string {
+  return typeof workspaceId === 'string' && SAFE_ID_RE.test(workspaceId)
+}
+
+/** 가드 다음 — 모듈 관문 → 워크스페이스 id 모양(플랫폼 관리자는 어떤 id 로도 가드를 지나므로 uuid 판정은 여기서, service_role 을 만들기 전에). */
+async function changeWriteModule(workspaceId: string): Promise<{ ok: true; workspaceId: string } | { ok: false; error: string }> {
+  const mod = await requireModule({ workspaceId }, 'changes')
+  if (!mod.ok) return { ok: false, error: mod.error }
+  if (!UUID_RE.test(workspaceId)) return { ok: false, error: ERR_MISSING }
+  return { ok: true, workspaceId: workspaceId.toLowerCase() }
+}
+
+function cleanFileName(name: string): string {
+  const s = [...name.normalize('NFC').replace(NAME_STRIP, '').trim()].slice(0, 255).join('')
+  return s || 'file'
+}
+function claimedMime(m: unknown): string {
+  return typeof m === 'string' && MIME_RE.test(m) ? m.toLowerCase() : ''
+}
+const inputError = (t: ServerTranslate, e: ChangeInputError): SaveFail => ({ ok: false, error: t(`changes.err.${e}`) })
+
+/** 새 첨부 목록 — 각 키가 정확히 이 워크스페이스·이 글·이 파일 id 의 것이어야 한다(다른 워크스페이스·글의 키를 끼운 요청은 「없음」). */
+function parseNewFiles(raw: unknown, workspaceId: string, postId: string, t: ServerTranslate):
+  { ok: true; files: NewChangeFile[] } | SaveFail {
+  if (!Array.isArray(raw)) return { ok: false, error: ERR_MISSING }
+  if (raw.length > CHANGE_FILE_MAX_COUNT) return { ok: false, error: t('changes.err.tooMany') }
+  const files: NewChangeFile[] = []
+  for (const f of raw as unknown[]) {
+    if (!f || typeof f !== 'object') return { ok: false, error: ERR_MISSING }
+    const { fileId, objectKey, name, mime } = f as Record<string, unknown>
+    if (typeof fileId !== 'string' || typeof objectKey !== 'string' || typeof name !== 'string') return { ok: false, error: ERR_MISSING }
+    if (!isChangeFileKeyFor(objectKey, workspaceId, postId, fileId)) return { ok: false, error: ERR_MISSING }
+    files.push({ fileId, objectKey, name: cleanFileName(name), mime: claimedMime(mime) })
+  }
+  return { ok: true, files }
+}
+
+async function readHead(res: Response, n: number): Promise<Uint8Array> {
+  const reader = res.body?.getReader()
+  if (!reader) return new Uint8Array(await res.arrayBuffer()).subarray(0, n)
+  const out = new Uint8Array(n)
+  let len = 0
+  try {
+    while (len < n) {
+      const { done, value } = await reader.read()
+      if (done) break
+      const take = Math.min(value.length, n - len)
+      out.set(value.subarray(0, take), len)
+      len += take
+    }
+  } finally {
+    reader.cancel().catch(() => {})   // Range 를 무시하고 전체를 보내도 앞부분만 읽고 끊는다
+  }
+  return out.subarray(0, len)
+}
+
+type Inspected = { contentType: string | null; head: Uint8Array | null }
+
+/**
+ * 올린 객체의 저장된 Content-Type(info)과 앞 16바이트(이미지 판정). Range 끝은 객체 크기 안으로 자른다 — storage-api 는 끝이 크기를 넘는 Range 에
+ * 응답하지 않고 멈춘다(로컬 v1.35.3 실측: 10바이트 객체에 bytes=0-15). 읽기 실패는 로그하고 null — 미리보기만 빠진다(존재 판정은 RPC 가 한다).
+ */
+async function inspectUploaded(admin: AdminClient, key: string): Promise<Inspected> {
+  const bucket = admin.storage.from(CHANGE_BUCKET)
+  let contentType: string | null = null
+  let size: number
+  try {
+    const { data, error } = await bucket.info(key)
+    if (error || !data) {
+      console.error('[changes] 첨부 정보 조회 실패:', error?.message ?? 'no data')
+      return { contentType: null, head: null }
+    }
+    contentType = (data.contentType ?? '').split(';')[0].trim().toLowerCase() || null
+    size = Number(data.size)
+  } catch (e) {
+    console.error('[changes] 첨부 정보 조회 실패:', e instanceof Error ? e.message : e)
+    return { contentType: null, head: null }
+  }
+  if (!Number.isSafeInteger(size) || size < 1) return { contentType, head: Number.isSafeInteger(size) && size === 0 ? new Uint8Array(0) : null }
+  const n = Math.min(size, HEAD_BYTES)
+  try {
+    const { data, error } = await bucket.createSignedUrl(key, SNIFF_URL_TTL_SEC)
+    if (error || !data?.signedUrl) {
+      console.error('[changes] 첨부 판정용 서명 실패:', error?.message ?? 'no url')
+      return { contentType, head: null }
+    }
+    const res = await fetch(data.signedUrl, { headers: { Range: `bytes=0-${n - 1}` }, cache: 'no-store', signal: AbortSignal.timeout(HEAD_TIMEOUT_MS) })
+    if (res.status !== 200 && res.status !== 206) {
+      console.error('[changes] 첨부 앞부분 읽기 실패:', res.status)
+      res.body?.cancel().catch(() => {})
+      return { contentType, head: null }
+    }
+    return { contentType, head: await readHead(res, n) }
+  } catch (e) {
+    console.error('[changes] 첨부 앞부분 읽기 실패:', e instanceof Error ? e.message : e)
+    return { contentType, head: null }
+  }
+}
+
+/**
+ * RPC 에 넘길 첨부 원소 — mime 은 서버가 읽은 바이트 판정이 우선이고, 미리보기 mime 은 저장된 Content-Type 도 같은 이미지일 때만 준다
+ * (업로드 루프는 바이트 판정 이미지 mime 아니면 octet-stream 으로 올린다 — uploadChangeFiles). 저장된 Content-Type 이 octet-stream·미리보기 이미지 밖
+ * (text/html 등)이거나, 바이트를 읽었는데 이미지 Content-Type 이 바이트와 다르면 — 우리 업로드 루프를 거치지 않은 객체 — 저장하지 않는다.
+ */
+async function rpcFiles(admin: AdminClient, files: NewChangeFile[], t: ServerTranslate):
+  Promise<{ ok: true; files: { id: string; object_key: string; original_name: string; mime: string }[] } | SaveFail> {
+  const seen = await Promise.all(files.map(f => inspectUploaded(admin, f.objectKey)))
+  const out: { id: string; object_key: string; original_name: string; mime: string }[] = []
+  for (const [i, f] of files.entries()) {
+    const { contentType, head } = seen[i]
+    const sniffed = head ? sniffImageMime(head) : null
+    const typeOk = contentType === null || contentType === OCTET || (isChangePreviewMime(contentType) && (head === null || contentType === sniffed))
+    if (!typeOk) {
+      console.error('[changes] 저장된 Content-Type 이 업로드 규칙과 다르다:', f.objectKey, contentType, sniffed)
+      return { ok: false, error: t('changes.err.fileMissing'), code: 'fileMissing' }
+    }
+    const preview = sniffed !== null && contentType === sniffed ? sniffed : null
+    out.push({ id: f.fileId, object_key: f.objectKey, original_name: f.name, mime: storedChangeMime(f.mime, preview) })
+  }
+  return { ok: true, files: out }
+}
+
+function mapRpcError(error: { message?: string; code?: string }, t: ServerTranslate): SaveFail {
+  const reason = /CHANGE_[A-Z_]+/.exec(error.message ?? '')?.[0]
+  switch (reason) {
+    case 'CHANGE_POST_VERSION_CONFLICT': return { ok: false, error: t('changes.err.conflict'), code: 'conflict' }
+    case 'CHANGE_FILE_NOT_UPLOADED':
+    case 'CHANGE_FILE_PATH_INVALID': return { ok: false, error: t('changes.err.fileMissing'), code: 'fileMissing' }
+    case 'CHANGE_FILES_TOO_MANY': return { ok: false, error: t('changes.err.tooMany') }
+    // RPC 는 어느 파일인지 알리지 않는다 — 이름 자리를 빼고 상한만 알린다
+    case 'CHANGE_FILE_TOO_LARGE': return { ok: false, error: t('changes.err.tooLarge').replace(/^\{name\}:\s*/, '') }
+    case 'CHANGE_REQUEST_REUSED': return { ok: false, error: t('changes.err.requestReused') }
+    case 'CHANGE_ACTOR_FORBIDDEN': return { ok: false, error: ERR_DENIED }
+    case 'CHANGE_POST_NOT_FOUND':
+    case 'CHANGE_FILE_NOT_FOUND': return { ok: false, error: ERR_MISSING }
+    default:
+      console.error('[changes] 저장 RPC 실패:', error.code ?? '', error.message ?? '')
+      return { ok: false, error: t('changes.err.saveFailed') }
+  }
+}
+
+type RpcOutcome = { status: string; removed_keys?: unknown }
+const CREATE_STATUSES = new Set(['created', 'replayed'])
+const UPDATE_STATUSES = new Set(['updated', 'unchanged', 'replayed'])
+
+/** 저장 뒤 — 화면 갱신 표시 후 그 글을 세션으로 다시 읽는다(읽기 실패는 post: null — 저장은 이미 끝났다). */
+async function savedResult(workspaceId: string, postId: string, status: 'created' | 'replayed' | 'updated' | 'unchanged'): Promise<ChangeSaveResult> {
+  revalidatePath(CHANGES_PAGE, 'page')
+  try {
+    const r = await getChangePost(workspaceId, postId)
+    return { ok: true, status, post: r.ok ? r.post : null }
+  } catch (e) {
+    console.error('[changes] 저장 뒤 글 다시 읽기 실패:', e instanceof Error ? e.message : e)
+    return { ok: true, status, post: null }
+  }
+}
+
+/**
+ * 첨부 업로드 준비 — 글 id(새 글이면 서버가 만든다)·파일 id·객체 키를 서버가 정하고 service_role 로 서명 업로드 URL 을 발급한다.
+ * 토큰은 이 관리자의 응답에만 싣는다(토큰만 있으면 누구 세션이든 그 키 하나를 올릴 수 있다 — 저장소 INSERT 정책은 심층 방어로 남는다).
+ * 개수 상한의 기존 파일 수는 DB 값을 넘지 않는 화면 값(수정 화면에서 뺀 파일을 빼고 센다)이다 — 최종 판정은 저장 RPC 가 남길 파일 + 새 파일로 다시 한다.
+ * 실패·취소로 남은 객체는 아무도 읽지 못하고(읽기 정책이 연결 행을 요구) 정리 잡이 지운다.
+ */
+export async function prepareChangeUpload(workspaceId: string, input: { postId: string | null; existingCount: number; files: { name: string; size: number }[] }):
+  Promise<{ ok: true; postId: string; uploads: { fileId: string; objectKey: string; token: string }[] } | { ok: false; error: string }> {
+  if (!isWorkspaceArg(workspaceId)) return { ok: false, error: ERR_MISSING }
+  const g = await requireWorkspaceAdmin(workspaceId)
+  if (!g.ok) return { ok: false, error: g.error }
+  const m = await changeWriteModule(workspaceId)
+  if (!m.ok) return m
+  const wid = m.workspaceId
+  if (!input || typeof input !== 'object' || !Array.isArray(input.files)) return { ok: false, error: ERR_MISSING }
+  const { postId: rawPost, files } = input
+  if (rawPost !== null && (typeof rawPost !== 'string' || !UUID_RE.test(rawPost))) return { ok: false, error: ERR_MISSING }
+  if (!files.every(f => f && typeof f === 'object' && typeof f.name === 'string' && typeof f.size === 'number')) return { ok: false, error: ERR_MISSING }
+  const t = await serverTranslator()
+
+  let existing = 0
+  if (rawPost !== null) {
+    const sb = await createServerClient()
+    const post = await sb.from('change_posts').select('id').eq('workspace_id', wid).eq('id', rawPost).limit(1)
+    if (post.error) {
+      console.error('[changes] 업로드 준비 — 글 조회 실패:', post.error.message)
+      return { ok: false, error: t('changes.err.uploadPrepare') }
+    }
+    if (!(post.data ?? []).length) return { ok: false, error: ERR_MISSING }
+    const cnt = await sb.from('change_post_files').select('id', { count: 'exact', head: true }).eq('workspace_id', wid).eq('post_id', rawPost)
+    if (cnt.error || typeof cnt.count !== 'number') {
+      console.error('[changes] 업로드 준비 — 첨부 수 조회 실패:', cnt.error?.message ?? 'no count')
+      return { ok: false, error: t('changes.err.uploadPrepare') }
+    }
+    const shown = Number.isInteger(input.existingCount) && input.existingCount >= 0 ? input.existingCount : cnt.count
+    existing = Math.min(shown, cnt.count)
+  }
+  const check = checkNewFiles(existing, files)
+  if (!check.ok) {
+    return { ok: false, error: check.error === 'tooMany' ? t('changes.err.tooMany') : fill(t('changes.err.tooLarge'), { name: check.name }) }
+  }
+
+  const postId = rawPost === null ? crypto.randomUUID() : rawPost.toLowerCase()
+  if (files.length === 0) return { ok: true, postId, uploads: [] }
+  try {
+    const { admin } = adminFor({ workspaceId: wid })
+    const bucket = admin.storage.from(CHANGE_BUCKET)
+    const uploads: { fileId: string; objectKey: string; token: string }[] = []
+    for (const f of files) {
+      const fileId = crypto.randomUUID()
+      const objectKey = makeChangeFileKey(wid, postId, fileId, f.name)
+      const { data, error } = await bucket.createSignedUploadUrl(objectKey)
+      if (error || !data?.token) {
+        console.error('[changes] 서명 업로드 URL 발급 실패:', error?.message ?? 'no token')
+        return { ok: false, error: t('changes.err.uploadPrepare') }
+      }
+      uploads.push({ fileId, objectKey, token: data.token })
+    }
+    return { ok: true, postId, uploads }
+  } catch (e) {
+    console.error('[changes] 서명 업로드 URL 발급 실패:', e instanceof Error ? e.message : e)
+    return { ok: false, error: t('changes.err.uploadPrepare') }
+  }
+}
+
+/**
+ * 등록 — 제목·내용 필수, 첨부는 prepareChangeUpload 로 올린 것만. 요청 키(requestId)는 제출 한 번에 하나이고, 같은 제출의 재시도는 같은 키를 다시 보낸다
+ * (RPC 가 같은 키·같은 글·같은 내용이면 replayed). postId 가 null 이면 첨부가 없어야 하고, 같은 요청 키의 글이 이미 있으면 그 id 로 다시 부른다
+ * (응답을 못 받은 재시도가 새 id 로 「다른 요청」이 되지 않게) — 없으면 새 uuid.
+ */
+export async function createChangePost(workspaceId: string, input: { requestId: string; postId: string | null; title: string; body: string; newFiles: NewChangeFile[] }): Promise<ChangeSaveResult> {
+  if (!isWorkspaceArg(workspaceId)) return { ok: false, error: ERR_MISSING }
+  const g = await requireWorkspaceAdmin(workspaceId)
+  if (!g.ok) return { ok: false, error: g.error }
+  const m = await changeWriteModule(workspaceId)
+  if (!m.ok) return m
+  const wid = m.workspaceId
+  if (!input || typeof input !== 'object') return { ok: false, error: ERR_MISSING }
+  const t = await serverTranslator()
+  const v = validateChangeInput(input)
+  if (!v.ok) return inputError(t, v.error)
+  const { requestId, postId: rawPost } = input
+  if (typeof requestId !== 'string' || !UUID_RE.test(requestId)) return { ok: false, error: ERR_MISSING }
+  if (rawPost !== null && (typeof rawPost !== 'string' || !UUID_RE.test(rawPost))) return { ok: false, error: ERR_MISSING }
+
+  let postId: string
+  let newFiles: NewChangeFile[] = []
+  if (rawPost === null) {
+    if (!Array.isArray(input.newFiles) || input.newFiles.length > 0) return { ok: false, error: ERR_MISSING }
+    const sb = await createServerClient()
+    const prior = await sb.from('change_posts').select('id').eq('workspace_id', wid).eq('request_id', requestId.toLowerCase()).limit(1)
+    if (prior.error) {
+      console.error('[changes] 등록 — 요청 키 조회 실패:', prior.error.message)
+      return { ok: false, error: t('changes.err.saveFailed') }
+    }
+    postId = ((prior.data ?? []) as { id: string }[])[0]?.id ?? crypto.randomUUID()
+  } else {
+    postId = rawPost.toLowerCase()
+    const parsed = parseNewFiles(input.newFiles, wid, postId, t)
+    if (!parsed.ok) return parsed
+    newFiles = parsed.files
+  }
+
+  try {
+    const { admin } = adminFor({ workspaceId: wid })
+    const prepared = await rpcFiles(admin, newFiles, t)
+    if (!prepared.ok) return prepared
+    const { data, error } = await admin.rpc('create_change_post', {
+      p_actor: g.actor.userId, p_workspace_id: wid, p_post_id: postId, p_request_id: requestId.toLowerCase(),
+      p_title: v.title, p_body: v.body, p_files: prepared.files,
+    })
+    if (error) return mapRpcError(error, t)
+    const out = data as RpcOutcome | null
+    if (!out || !CREATE_STATUSES.has(out.status)) {
+      console.error('[changes] 등록 RPC 응답 모양이 다르다:', JSON.stringify(out))
+      return { ok: false, error: t('changes.err.saveFailed') }
+    }
+    return savedResult(wid, postId, out.status as 'created' | 'replayed')
+  } catch (e) {
+    console.error('[changes] 등록 실패:', e instanceof Error ? e.message : e)
+    return { ok: false, error: t('changes.err.saveFailed') }
+  }
+}
+
+/**
+ * 수정 — 제목·내용·남길 기존 첨부·새 첨부를 한 RPC 로(버전이 다르면 덮어쓰지 않는다). 작성자·작성일시는 그대로, 수정자·수정일시는 RPC 가 정한다.
+ * 뺀 첨부의 객체는 RPC 가 성공해 removed_keys 를 돌려준 뒤에만 지운다 — RPC 가 실패하면 저장소를 건드리지 않는다(지우기 실패는 로그만, 고아는 정리 잡).
+ */
+export async function updateChangePost(workspaceId: string, postId: string, input: { expectedVersion: number; title: string; body: string; keepFileIds: string[]; newFiles: NewChangeFile[] }): Promise<ChangeSaveResult> {
+  if (!isWorkspaceArg(workspaceId)) return { ok: false, error: ERR_MISSING }
+  const g = await requireWorkspaceAdmin(workspaceId)
+  if (!g.ok) return { ok: false, error: g.error }
+  const m = await changeWriteModule(workspaceId)
+  if (!m.ok) return m
+  const wid = m.workspaceId
+  if (typeof postId !== 'string' || !UUID_RE.test(postId) || !input || typeof input !== 'object') return { ok: false, error: ERR_MISSING }
+  const pid = postId.toLowerCase()
+  const t = await serverTranslator()
+  const v = validateChangeInput(input)
+  if (!v.ok) return inputError(t, v.error)
+  const { expectedVersion, keepFileIds } = input
+  if (!Number.isInteger(expectedVersion) || expectedVersion < 1 || expectedVersion > 2_147_483_647) return { ok: false, error: ERR_MISSING }
+  if (!Array.isArray(keepFileIds) || keepFileIds.length > CHANGE_FILE_MAX_COUNT
+    || !keepFileIds.every(id => typeof id === 'string' && UUID_RE.test(id))) return { ok: false, error: ERR_MISSING }
+  const keep = [...new Set(keepFileIds.map(id => id.toLowerCase()))]
+  const parsed = parseNewFiles(input.newFiles, wid, pid, t)
+  if (!parsed.ok) return parsed
+
+  let removedKeys: string[] = []
+  let status: 'updated' | 'unchanged' | 'replayed'
+  let admin: AdminClient
+  try {
+    admin = adminFor({ workspaceId: wid }).admin
+    const prepared = await rpcFiles(admin, parsed.files, t)
+    if (!prepared.ok) return prepared
+    const { data, error } = await admin.rpc('update_change_post', {
+      p_actor: g.actor.userId, p_workspace_id: wid, p_post_id: pid, p_expected_version: expectedVersion,
+      p_title: v.title, p_body: v.body, p_keep_file_ids: keep, p_new_files: prepared.files,
+    })
+    if (error) return mapRpcError(error, t)
+    const out = data as RpcOutcome | null
+    if (!out || !UPDATE_STATUSES.has(out.status)) {
+      console.error('[changes] 수정 RPC 응답 모양이 다르다:', JSON.stringify(out))
+      return { ok: false, error: t('changes.err.saveFailed') }
+    }
+    status = out.status as typeof status
+    // 이 글 아래 키만 지운다(service_role 의 지우기가 다른 글·워크스페이스로 새지 않게)
+    const prefix = `ws/${wid}/p/_/change-files/${pid}/`
+    removedKeys = Array.isArray(out.removed_keys)
+      ? (out.removed_keys as unknown[]).filter((k): k is string => typeof k === 'string' && k.startsWith(prefix) && !k.includes('..'))
+      : []
+  } catch (e) {
+    console.error('[changes] 수정 실패:', e instanceof Error ? e.message : e)
+    return { ok: false, error: t('changes.err.saveFailed') }
+  }
+
+  if (removedKeys.length > 0) {
+    try {
+      const { error } = await admin.storage.from(CHANGE_BUCKET).remove(removedKeys)
+      if (error) console.error('[changes] 뺀 첨부 객체 지우기 실패(정리 잡이 치운다):', error.message)
+    } catch (e) {
+      console.error('[changes] 뺀 첨부 객체 지우기 실패(정리 잡이 치운다):', e instanceof Error ? e.message : e)
+    }
+  }
+  return savedResult(wid, pid, status)
 }
