@@ -10,6 +10,7 @@ screens:
     notFor:
       - { task: "내게 온 알림 확인", screen: ws.my_work }
       - { task: "회의 일정 등록", screen: p.meetings }
+      - { task: "워크스페이스 전체에 바뀐 기준 알리기", screen: ws.changes }
     next: [p.dashboard]
     tasks: [공지 쓰기, 마일스톤 타임라인에 표시하기, 공지 고치기, 공지 지우기, 종류별로 걸러 보기]
     terms:

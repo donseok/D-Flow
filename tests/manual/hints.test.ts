@@ -104,7 +104,7 @@ describe('화면 힌트 원천(장 머리말 screens)', () => {
     }
   })
 
-  it('내비 화면 27개를 모두 보강한다', () => {
+  it('내비 화면 28개를 모두 보강한다', () => {
     const covered = new Set(SCREEN_HINT_SOURCES.map((s) => s.id))
     expect(NAV_ITEM_IDS.filter((id) => !covered.has(id))).toEqual([])
   })
