@@ -103,7 +103,7 @@ describe('AssistantChat — 상위 작업 펼침(옛 결정형 길)', () => {
     expect(updateActual).toHaveBeenCalledTimes(1)
     fireEvent.click(document.querySelector<HTMLButtonElement>('button[aria-label="접기"]')!)
     await waitFor(() => expect(bulkCard()).toBeNull())
-    fireEvent.click(document.querySelector<HTMLButtonElement>('button[aria-label="AI 어시스턴트 펼치기"]')!)
+    fireEvent.click(document.querySelector<HTMLButtonElement>('button[aria-label="길잡이 펼치기"]')!)
     await waitFor(() => expect(bulkCard()).not.toBeNull())
     // 다시 그린 카드는 로컬 잠금이 풀려 단추가 살아 있지만, 메시지 단위 적용 중 표시가 막는다
     const again = document.querySelector<HTMLButtonElement>('[data-testid="chat-bulk-apply"]')!

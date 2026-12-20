@@ -214,7 +214,7 @@ export const minutesKo = {
   'min.timeFix.skippedInvalidTime': '녹취 시간 줄의 시각이 올바르지 않아(예: 25:00) 보정하지 않고 원문 그대로 저장했습니다.',
   'min.timeFix.skippedCalendar': '회의록 범위의 달력 설정을 읽지 못해 녹취 시간(UTC)을 보정하지 않고 원문 그대로 저장했습니다.',
   'min.chat.doc.title': '이 회의록에 질문',
-  'min.chat.archive.title': '회의록 챗봇',
+  'min.chat.archive.title': '회의록 길잡이',
   'min.chat.placeholder': '예: 결정사항만 요약해줘',
   'min.chat.typing': '답변 준비 중',
   'min.chat.send': '보내기',

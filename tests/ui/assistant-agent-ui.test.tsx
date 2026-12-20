@@ -148,7 +148,7 @@ describe('통합 AI 도우미 UI(dmes-standard 동등 기능)', () => {
       )
     })
 
-    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="AI 어시스턴트 열기"]')!.click())
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="길잡이 열기"]')!.click())
 
     // 헤더: 화면 부제, 내려받기, 새 대화
     expect(container.textContent).toContain('화면: 이슈')
@@ -219,7 +219,7 @@ describe('통합 AI 도우미 UI(dmes-standard 동등 기능)', () => {
     }
 
     await renderWith('ws-1', PROJECT_ID)
-    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="AI 어시스턴트 열기"]')!.click())
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="길잡이 열기"]')!.click())
 
     expect(container.querySelector('[role="tab"]')).toBeNull()
 
@@ -289,7 +289,7 @@ describe('통합 AI 도우미 UI(dmes-standard 동등 기능)', () => {
         </ShellScopeProvider>,
       )
     })
-    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="AI 어시스턴트 열기"]')!.click())
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="길잡이 열기"]')!.click())
 
     // 찾는 말 지름길 — AI 호출 없이 작업 계획으로
     await act(async () => { setTextarea(container.querySelector('textarea')!, '간트 열어줘') })

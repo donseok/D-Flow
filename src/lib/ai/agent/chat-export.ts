@@ -102,8 +102,8 @@ export function chatHtml(items: readonly ExportChatItem[], now: Date, truncated 
   return `<!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
-<title>AI 도우미 대화 ${esc(time)}</title><style>${STYLE}</style></head>
-<body><header class="title" role="heading" aria-level="1">AI 도우미 대화</header><p class="m">내려받은 시각 ${esc(time)}${truncated ? ' · 앞부분은 빠졌습니다' : ''}</p>
+<title>길잡이 대화 ${esc(time)}</title><style>${STYLE}</style></head>
+<body><header class="title" role="heading" aria-level="1">길잡이 대화</header><p class="m">내려받은 시각 ${esc(time)}${truncated ? ' · 앞부분은 빠졌습니다' : ''}</p>
 ${items.map(itemHtml).join('\n')}
 </body></html>
 `

@@ -161,7 +161,7 @@ describe('AssistantChat — 상위 작업 펼침(에이전트 길)', () => {
     expect(updateActual).toHaveBeenCalledTimes(1)
     fireEvent.click(document.querySelector<HTMLButtonElement>('button[aria-label="접기"]')!)
     await waitFor(() => expect(bulkCard()).toBeNull())
-    fireEvent.click(document.querySelector<HTMLButtonElement>('button[aria-label="AI 어시스턴트 펼치기"]')!)
+    fireEvent.click(document.querySelector<HTMLButtonElement>('button[aria-label="길잡이 펼치기"]')!)
     await waitFor(() => expect(bulkCard()).not.toBeNull())
     const again = document.querySelector<HTMLButtonElement>('[data-testid="chat-bulk-apply"]')!
     expect(again.disabled).toBe(false)   // 로컬 잠금은 풀렸다

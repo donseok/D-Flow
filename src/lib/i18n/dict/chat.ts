@@ -1,6 +1,6 @@
 // chat 화면 사전 — 이 파일은 chat 영역 담당만 수정한다.
 export const chatKo = {
-  'chat.model.required': '기본 AI 모델을 사용할 수 없어 기본 조회만 가능합니다. 회의록 통합 검색과 코드 실행을 사용하려면 내 계정의 AI 도우미에서 답변 모델을 선택해 주세요. 목록이 비어 있으면 관리자에게 모델 등록을 요청해 주세요.',
+  'chat.model.required': '기본 AI 모델을 사용할 수 없어 기본 조회만 가능합니다. 회의록 통합 검색과 코드 실행을 사용하려면 내 계정의 길잡이 설정에서 답변 모델을 선택해 주세요. 목록이 비어 있으면 관리자에게 모델 등록을 요청해 주세요.',
   'chat.model.empty': '관리자가 채팅을 허용한 Claude, OpenAI, Gemini 등의 모델이 여기에 표시됩니다.',
   'chat.model.error': '모델 설정을 불러오거나 저장하지 못했습니다. 다시 시도해 주세요.',
   'chat.model': '답변 모델',
@@ -25,10 +25,10 @@ export const chatKo = {
   'chat.suggestion.attendance': '오늘 근태 현황을 알려 줘',
   'chat.suggestion.announcements': '최근 공지사항을 보여 줘',
   'chat.suggestion.wiki': '최근 위키 문서를 찾아 줘',
-  'chat.open': 'AI 어시스턴트 열기',
-  'chat.dialog': 'AI 어시스턴트 채팅',
+  'chat.open': '길잡이 열기',
+  'chat.dialog': '길잡이 채팅',
   'chat.collapse': '접기',
-  'chat.expand': 'AI 어시스턴트 펼치기',
+  'chat.expand': '길잡이 펼치기',
   'chat.reset': '대화 초기화',
   'chat.inputPlaceholder': '질문을 입력하세요 (Enter 보내기, Shift+Enter 줄바꿈)\n그림은 붙여넣거나 끌어 놓으세요 (3장까지)',
   'chat.inputAria': '질문 입력',
@@ -37,7 +37,7 @@ export const chatKo = {
   'chat.error.empty': '답변을 가져오지 못했어요.',
   'chat.error.retry': '죄송해요, 답변 중 문제가 발생했어요. 잠시 후 다시 시도해 주세요.',
   'chat.error.noScope': '지금 화면의 워크스페이스를 아직 확인하지 못했어요. 잠시 후 다시 물어봐 주세요.',
-  'chat.welcome.greeting': '안녕하세요, AI 어시스턴트입니다.',
+  'chat.welcome.greeting': '안녕하세요, D-Flow 길잡이입니다.',
   'chat.welcome.ask': '궁금한 점을 자유롭게 질문하세요!',
   'chat.welcome.currentProject': '현재 프로젝트',
   // 조합형 문장 조각 — t()에 파라미터 치환이 없어 prefix + 숫자 + suffix 로 조립한다.
@@ -104,7 +104,7 @@ export const chatKo = {
   'chat.bulk.agentCancelled': '{parent}: 사용자가 펼친 적용을 취소했습니다',
   'chat.bulk.agentPickLeaf': '상위 작업 「{parent}」의 날짜는 바꾸지 않습니다 — 최하위 작업 이름으로 다시 명령하세요. 최하위 작업: {list}{more}',
   // AI 도우미 통합 패널(dmes-standard 동등 기능)
-  'chat.panel.title': 'AI 도우미',
+  'chat.panel.title': '길잡이',
   'chat.panel.aiBadge': 'AI',
   'chat.panel.quickTitle': '빠른 질문',
   'chat.panel.statTasks': '작업',

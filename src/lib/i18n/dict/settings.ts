@@ -62,13 +62,13 @@ export const settingsKo = {
   'settings.exportLayoutSavedPlain': '저장된 양식({date})',
   'settings.exportLayoutDateUnknown': '저장일 미상',
   // AI 어시스턴트 색인 섹션
-  'settings.assistantTitle': 'AI 어시스턴트 의미검색 색인',
+  'settings.assistantTitle': '길잡이 의미검색 색인',
   'settings.assistantDesc1':
-    'AI 어시스턴트가 최신 작업을 검색·답변하도록 WBS·멤버를 임베딩 색인합니다. WBS를 가져오면 자동으로 갱신되며, WBS를 편집한 뒤에는 위 배지에 ',
+    '길잡이가 최신 작업을 검색·답변하도록 WBS·멤버를 임베딩 색인합니다. WBS를 가져오면 자동으로 갱신되며, WBS를 편집한 뒤에는 위 배지에 ',
   'settings.assistantDescBadge': '재색인 필요',
   'settings.assistantDesc2': '가 표시될 때 수동으로 재생성하세요.',
   'settings.assistantDesc3':
-    'AI 검색이 준비되지 않은 상태에서도 AI 어시스턴트는 구조화된 데이터로 정확히 답변하며, 준비가 완료되면 의미검색이 자동으로 활성화됩니다.',
+    'AI 검색이 준비되지 않은 상태에서도 길잡이는 구조화된 데이터로 정확히 답변하며, 준비가 완료되면 의미검색이 자동으로 활성화됩니다.',
   // 서버 LLM 설정 섹션
   'settings.llmTitle': '서버 LLM 설정',
   'settings.llmGlobalBadge': '서버 전역',
@@ -193,7 +193,7 @@ export const settingsKo = {
   'settings.reindexPartialSeg2': '개 건너뜀(쿼터/길이 초과). 잠시 후 재시도하면 나머지도 색인돼요.',
   'settings.reindexDone': 'AI 색인 완료',
   'settings.reindexDoneSuffix': '개 문서를 색인했어요.',
-  'settings.reindexAria': 'AI 어시스턴트 의미검색 색인 재생성',
+  'settings.reindexAria': '길잡이 의미검색 색인 재생성',
   'settings.reindexing': '색인 중…',
   'settings.reindexButton': 'AI 색인 재생성',
   // ProjectPrivacyToggle — 공개 범위 (슈퍼유저 전용)
@@ -202,7 +202,7 @@ export const settingsKo = {
   'settings.privacyPublicChip': '전체 공개',
   'settings.privacyDesc1': '비공개로 전환하면 이 프로젝트는 ',
   'settings.privacyDescStrong': '프로젝트 관리자·멤버, 워크스페이스 관리자, 플랫폼 관리자',
-  'settings.privacyDesc2': '에게만 보입니다. 그 밖의 사람에게는 프로젝트 목록·검색·챗봇·회의록 화면에서 빠지고, 링크(URL)로 열어도 찾을 수 없는 화면(404)이 나옵니다. 화면에서 숨기는 것이며 데이터베이스의 접근 권한을 바꾸지는 않습니다.',
+  'settings.privacyDesc2': '에게만 보입니다. 그 밖의 사람에게는 프로젝트 목록·검색·길잡이·회의록 화면에서 빠지고, 링크(URL)로 열어도 찾을 수 없는 화면(404)이 나옵니다. 화면에서 숨기는 것이며 데이터베이스의 접근 권한을 바꾸지는 않습니다.',
   'settings.privacyToPrivate': '비공개로 전환',
   'settings.privacyToPublic': '전체 공개로 전환',
   'settings.privacyApplied': '공개 범위를 변경했습니다.',
@@ -248,7 +248,7 @@ export const settingsKo = {
   'settings.creditPvHint': '행을 누르면 그 값이 슬라이더 위에 현재 위치(◆)로 표시됩니다. 수기 입력 행의 숫자는 직접 바꿔 볼 수 있습니다. 진척은 실적%를 계획 진척과 비교해 판정하므로, 같은 실적%라도 계획을 어디까지 잡았느냐에 따라 지연이 되기도 합니다. 미리보기는 저장되지 않습니다.',
   // 설정 레지스트리 키(SP3a) — settings.<키>.label · .desc. 라벨은 화면 제목, 설명은 그 아래 한 줄
   'settings.modules.allowed.label': '허용 모듈', 'settings.modules.allowed.desc': '이 워크스페이스의 프로젝트가 켤 수 있는 모듈입니다(플랫폼 관리자만 바꿉니다).',
-  'settings.ai.enabled.label': 'AI 기능', 'settings.ai.enabled.desc': '끄면 위키·챗봇 등 AI 모듈이 워크스페이스 전체에서 꺼집니다.',
+  'settings.ai.enabled.label': 'AI 기능', 'settings.ai.enabled.desc': '끄면 위키·길잡이 등 AI 모듈이 워크스페이스 전체에서 꺼집니다.',
   'settings.invites.allowed_domains.label': '초대 허용 도메인', 'settings.invites.allowed_domains.desc': '이 도메인의 이메일만 초대할 수 있습니다. 비우면 초대할 수 없고, 미설정이면 배포 기본값을 씁니다.',
   'settings.branding.product_name.label': '제품 이름', 'settings.branding.product_name.desc': '메일·내보내기 파일에 쓰는 이름입니다(1~40자).',
   'settings.branding.logo.label': '로고', 'settings.branding.logo.desc': '가로형·마크 두 슬롯. PNG·JPG·WebP, 256KB 이하.',

@@ -32,7 +32,7 @@ export const HELP_TOPICS: Readonly<Record<HelpTopicId, HelpTopic>> = {
   'project.thresholds': topic('project.thresholds', 'settings.dashboard.thresholds.title', ['dashboard.due_soon_days', 'dashboard.delayed_red_count'], 'project-admin', '대시보드 판정 기준 바꾸기'),
   'project.privacy': topic('project.privacy', 'settings.privacyTitle', [], 'project-admin', '공개 범위 바꾸기'),
   'project.import-export': topic('project.import-export', 'settings.importExportTitle', ['wbs.excel_profile'], 'project-admin', 'WBS를 엑셀로 가져오기'),
-  'project.assistant-index': topic('project.assistant-index', 'settings.assistantTitle', [], 'project-admin', 'AI 어시스턴트 색인 관리'),
+  'project.assistant-index': topic('project.assistant-index', 'settings.assistantTitle', [], 'project-admin', '길잡이 색인 관리'),
   'project.modules': topic('project.modules', 'pages.projSettings.nav.modules', ['modules.enabled'], 'project-admin', '기능 켜고 끄기'),
   'project.views-default': topic('project.views-default', 'settings.views.default.label', ['views.default'], 'project-admin', '작업 계획 기본 보기'),
   'project.teams': topic('project.teams', 'pages.projSettings.teamsTitle', [], 'project-admin', '팀 관리'),

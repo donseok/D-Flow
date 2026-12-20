@@ -18,7 +18,7 @@ export const libUiKo = {
   'module.agents': '에이전트',
   'module.minutes': '회의록',
   'module.minutes_integration': '회의록 외부 연동',
-  'module.chatbot': '챗봇',
+  'module.chatbot': '길잡이',
   'module.portfolio': '포트폴리오',
   'module.usage': '사용 현황',
   // lib/domain/seatmap.ts — ageLabel

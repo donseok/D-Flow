@@ -36,11 +36,11 @@ beforeEach(() => {
 describe('회의록 Q&A 프롬프트의 제품 이름', () => {
   it('문서 모드 — 라우트가 넘긴 워크스페이스의 이름이 실린다', async () => {
     await drain(await streamDocAnswer({ minuteId: 'm-1', message: '요약해줘', history: [], workspaceId: A }))
-    expect(system()).toContain('너는 Acme Flow 의 회의록 어시스턴트야')
+    expect(system()).toContain('너는 Acme Flow 의 회의록 길잡이야')
   })
   it('보관함 모드 — 그 워크스페이스의 이름이 실린다', async () => {
     await drain(await streamArchiveAnswer({ workspaceId: A, message: '결정 사항 알려줘', history: [], filters: {} }))
-    expect(system()).toContain('너는 Acme Flow 의 회의록 보관함 어시스턴트야')
+    expect(system()).toContain('너는 Acme Flow 의 회의록 보관함 길잡이야')
   })
   it('격리 — B 의 질문에는 B 의 이름만(읽는 설정도 B 하나)', async () => {
     await drain(await streamArchiveAnswer({ workspaceId: B, message: '결정 사항 알려줘', history: [], filters: {} }))
@@ -50,7 +50,7 @@ describe('회의록 Q&A 프롬프트의 제품 이름', () => {
   })
   it('워크스페이스를 받지 못한 문서 질문은 배포 기본 이름 — 설정을 읽지 않는다', async () => {
     await drain(await streamDocAnswer({ minuteId: 'm-1', message: '요약해줘', history: [] }))
-    expect(system()).toContain('너는 D-Flow 의 회의록 어시스턴트야')
+    expect(system()).toContain('너는 D-Flow 의 회의록 길잡이야')
     expect(m.getWorkspaceConfig).not.toHaveBeenCalled()
   })
   it('AI 를 쓰지 않으면 이름을 읽으러 가지 않는다', async () => {

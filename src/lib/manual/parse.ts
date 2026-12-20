@@ -11,6 +11,8 @@ export interface ManualBlock { sectionId: string | null; sectionTitle: string | 
 export interface ManualChapter {
   file: string; slug: string; order: number
   title: string; part: ManualPart; audience: ManualAudience; summary: string
+  /** 머리말 keywords — 이 장의 모든 절을 찾을 때 쓰는 말(옛 이름 같은 별칭). 본문에는 두지 않는다. 없으면 빈 목록 */
+  keywords?: string[]
   /** 머리말을 뺀 마크다운 */
   body: string
   sections: ManualSection[]
@@ -158,6 +160,12 @@ export function sectionPlainLines(body: string): Map<string, string[]> {
   return out
 }
 
+/** 머리말의 `[가, 나]` 한 줄 목록 — 빈 항목은 버린다 */
+function parseInlineList(v: string): string[] {
+  const inner = /^\[(.*)\]$/.exec(v.trim())?.[1] ?? v
+  return inner.split(',').map((x) => x.trim()).filter(Boolean)
+}
+
 export function parseChapter(file: string, raw: string): ManualChapter {
   const m = FILE_RE.exec(file)
   if (!m) fail(file, '파일 이름은 NN-slug.md 꼴이어야 한다')
@@ -198,6 +206,7 @@ export function parseChapter(file: string, raw: string): ManualChapter {
   return {
     file, slug: m[2], order: Number(m[1]),
     title: meta.title, part: meta.part as ManualPart, audience: meta.audience as ManualAudience, summary: meta.summary,
+    ...(meta.keywords ? { keywords: parseInlineList(meta.keywords) } : {}),
     body, sections, blocks: blocks.filter((b) => b.sectionId !== null || b.text),   // 비어 있는 들어가는 말 블록만 버린다
   }
 }

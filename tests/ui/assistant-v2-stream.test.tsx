@@ -135,7 +135,7 @@ describe('AssistantChat v2 스트림', () => {
     })
 
     await act(async () => {
-      container.querySelector<HTMLButtonElement>('button[aria-label="AI 어시스턴트 열기"]')!.click()
+      container.querySelector<HTMLButtonElement>('button[aria-label="길잡이 열기"]')!.click()
       await new Promise(resolve => setTimeout(resolve, 0))
     })
     await act(async () => {

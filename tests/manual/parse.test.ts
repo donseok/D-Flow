@@ -33,6 +33,11 @@ describe('parseChapter', () => {
     expect(ch).toMatchObject({ file: '06-weekly.md', slug: 'weekly', order: 6, title: '주간보고', part: 'daily', audience: 'member', summary: '업무영역별 주간 실적을 씁니다.' })
     expect(ch.body.startsWith('---')).toBe(false)
   })
+  it('머리말 keywords 한 줄 목록을 읽고, 없으면 칸 자체가 없다', () => {
+    expect(ch.keywords).toBeUndefined()
+    const withKw = parseChapter('06-weekly.md', RAW.replace('summary: 업무영역별 주간 실적을 씁니다.', 'summary: 업무영역별 주간 실적을 씁니다.\nkeywords: [주간 업무, 위클리, ]'))
+    expect(withKw.keywords).toEqual(['주간 업무', '위클리'])
+  })
   it('## ·### 만 절이고 코드 블록 안은 건너뛰며, 같은 제목은 -2 가 붙는다', () => {
     expect(ch.sections).toEqual([
       { id: '시트-열기', title: '시트 열기', depth: 2 },

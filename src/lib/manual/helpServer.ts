@@ -136,7 +136,7 @@ function makeDocs(audience: ManualAudience, src: HelpSources): HelpDoc[] {
       const body = textOf.get(s.id)
       docs.push({
         kind: 'section', key: refOf(c, s), title: s.title, ref: refOf(c, s), chapterTitle: c.title,
-        fields: { heading: [s.title], desc: [c.summary], ...(body ? { body: [body] } : {}) },
+        fields: { heading: [s.title], desc: [c.summary], ...(c.keywords?.length ? { keywords: [...c.keywords] } : {}), ...(body ? { body: [body] } : {}) },
       })
     }
   }

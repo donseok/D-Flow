@@ -16,4 +16,4 @@ export const BRAND = {
 } as const
 
 /** AI 어시스턴트 표시명 — 고객 브랜드와 무관한 중립명. */
-export const ASSISTANT_NAME = { ko: 'AI 어시스턴트' } as const
+export const ASSISTANT_NAME = { ko: '길잡이' } as const
