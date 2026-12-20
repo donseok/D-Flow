@@ -1,7 +1,11 @@
 // 변화관리 읽기 로더 — 세션 클라이언트(RLS: is_ws_member)로 읽고 workspace_id 로 다시 거른다. 권한·모듈 판정은 호출자(페이지·액션)가 먼저 한다.
 // 목록은 created_at desc, id desc 로 한 쪽(20건)씩 — 커서는 PostgREST 가 준 created_at 원문(µs)과 id 다(JS Date 로 돌리면 ms 로 잘린다).
 // 조회 실패는 빈 목록·첨부 없음으로 위장하지 않는다(에러 처리 3원칙 ①). 이름은 표시용이라 못 읽으면 로그하고 '' 로 둔다.
+// 이름만은 service_role(adminFor)로 읽는다 — 세션 profiles_read 는 지금 워크스페이스를 함께 쓰는 계정만 보여 줘서, 빠진 구성원·비소속
+// 플랫폼 관리자가 쓴 글의 작성자가 비어 보인다(설계 §2.2: 자리표시는 삭제된 계정만). 읽는 id 는 RLS 를 지난 이 쪽 글의 created_by·updated_by 뿐이고
+// 열은 user_id·display_name 뿐이다. 보관된 워크스페이스는 글 조회(RLS)가 0건이라 이 조회까지 오지 않는다.
 import { createServerClient } from '@/lib/supabase/server'
+import { adminFor } from '@/lib/supabase/adminFor'
 import { ilikeOrPattern } from '@/lib/domain/minutes'
 import { UUID_RE } from '@/lib/domain/validate'
 import { ERR_MISSING } from '@/lib/authz/errors'
@@ -20,26 +24,36 @@ interface FileRow { id: string; post_id: string; original_name: string; mime: st
 
 const POST_COLUMNS = 'id, title, body, version, created_at, created_by, updated_at, updated_by'
 
+/** 작성·수정자 표시 이름(읽기 전용). 실패는 로그하고 빈 표 — 호출부가 '' (모름)로 그린다. null(삭제된 계정)과 섞지 않는다. */
+async function displayNames(workspaceId: string, userIds: string[]): Promise<Map<string, string>> {
+  const names = new Map<string, string>()
+  if (userIds.length === 0) return names
+  try {
+    const { admin } = adminFor({ workspaceId })
+    const { data, error } = await admin.from('profiles').select('user_id, display_name').in('user_id', userIds)
+    if (error) console.error('[changes] 작성자 이름 조회 실패(이름 없이 표시):', error.message)
+    else for (const p of (data ?? []) as { user_id: string; display_name: string | null }[]) names.set(p.user_id, p.display_name ?? '')
+  } catch (e) {
+    console.error('[changes] 작성자 이름 조회 실패(이름 없이 표시):', e instanceof Error ? e.message : e)
+  }
+  return names
+}
+
 /** 글 행에 첨부(position 순)와 작성·수정자 이름을 붙인다. 글이 없으면 아무것도 읽지 않는다. 첨부 조회 실패는 실패다. */
 async function hydrate(sb: ServerClient, workspaceId: string, rows: PostRow[]): Promise<{ ok: true; posts: ChangePostView[] } | { ok: false }> {
   if (rows.length === 0) return { ok: true, posts: [] }
   const postIds = rows.map(r => r.id)
   const userIds = [...new Set(rows.flatMap(r => [r.created_by, r.updated_by]).filter((v): v is string => !!v))]
 
-  const [files, profiles] = await Promise.all([
+  const [files, names] = await Promise.all([
     sb.from('change_post_files').select('id, post_id, original_name, mime, byte_size, position')
       .eq('workspace_id', workspaceId).in('post_id', postIds).order('position', { ascending: true }),
-    userIds.length
-      ? sb.from('profiles').select('user_id, display_name').in('user_id', userIds)
-      : Promise.resolve({ data: [] as { user_id: string; display_name: string | null }[], error: null }),
+    displayNames(workspaceId, userIds),
   ])
   if (files.error) {
     console.error('[changes] 첨부 조회 실패:', files.error.message)
     return { ok: false }
   }
-  const names = new Map<string, string>()
-  if (profiles.error) console.error('[changes] 작성자 이름 조회 실패(이름 없이 표시):', profiles.error.message)
-  else for (const p of (profiles.data ?? []) as { user_id: string; display_name: string | null }[]) names.set(p.user_id, p.display_name ?? '')
 
   const byPost = new Map<string, ChangeFileView[]>()
   for (const f of (files.data ?? []) as FileRow[]) {

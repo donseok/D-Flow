@@ -100,6 +100,12 @@
 직접 부르지 않아 표에 오르지 않는다(불변식은 그 이름을 언급하는 파일 = 표 행을 요구한다). 설정 표 직접 접근은
 `tests/invariants/settings-writes.test.ts` 가 막는다.
 
+표 밖의 service_role 읽기(변화관리, 2026-12-20): `src/lib/data/changes.ts` 의 작성·수정자 이름(`displayNames`) — 분류로는 `세션 가드 뒤 id 스코프`.
+호출부(변화관리 페이지의 `requireModulePage`, 읽기 액션의 소속 확인 → `requireModule`)를 지난 뒤, 세션(RLS `is_ws_member`)으로 읽은 그 쪽 글의
+`created_by`·`updated_by` id 만 `adminFor({ workspaceId })` 로 `profiles` 의 `user_id, display_name` 두 열을 읽는다(쓰기 없음). 세션 `profiles_read` 는
+지금 워크스페이스를 함께 쓰는 계정만 보여 줘서, 빠진 구성원·비소속 플랫폼 관리자가 쓴 글의 작성자가 비어 보였다(설계 §2.2 — 자리표시는 삭제된 계정만).
+보관된 워크스페이스는 글 조회(RLS)가 0건이라 이 조회에 닿지 않는다(id 가 없으면 adminFor 를 만들지 않는다). `createAdminClient` 를 직접 부르지 않아 표에 오르지 않는다.
+
 ## 수정한 파일(경계 넘음 → 고침)
 
 | 파일 | 이전 | 이후 |

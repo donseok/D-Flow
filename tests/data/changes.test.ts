@@ -18,6 +18,10 @@ function builder(table: string) {
 }
 const from = vi.fn((table: string) => builder(table))
 vi.mock('@/lib/supabase/server', () => ({ createServerClient: async () => ({ from }) }))
+// 이름은 service_role(adminFor)로 읽는다 — 세션 profiles_read 가 워크스페이스를 떠난 계정을 가리기 때문
+const adminFrom = vi.fn((table: string) => builder(table))
+const adminFor = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/supabase/adminFor', () => ({ adminFor: (...a: unknown[]) => adminFor(...a) }))
 
 import { listChangePosts, getChangePost } from '@/lib/data/changes'
 import { ilikeOrPattern } from '@/lib/domain/minutes'
@@ -32,7 +36,9 @@ const calls = (t: string) => state.calls.get(t) ?? []
 const orArgs = (t: string) => calls(t).filter(c => c[0] === 'or').map(c => c[1])
 
 beforeEach(() => {
-  state.calls.clear(); state.results.clear(); from.mockClear()
+  state.calls.clear(); state.results.clear(); from.mockClear(); adminFrom.mockClear()
+  adminFor.mockReset()
+  adminFor.mockImplementation((scope: { workspaceId: string }) => ({ ...scope, admin: { from: adminFrom } }))
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 
@@ -94,9 +100,12 @@ describe('listChangePosts — 쿼리 모양', () => {
     expect(orArgs('change_posts')).toEqual([`title.ilike.${ilikeOrPattern('변화')},body.ilike.${ilikeOrPattern('변화')}`])
   })
 
-  it('검색어와 커서를 함께 주면 .or 두 번(AND)', async () => {
+  it('검색어와 커서를 함께 주면 .or 두 번 — PostgREST 는 or= 매개변수들을 AND 로 묶는다(로컬 실측: 25건 일치, 20+5 쪽, 중복·누락 0)', async () => {
     await listChangePosts(W, { q: '용어', cursor: { createdAt: MICROS, id: pid(3) } })
-    expect(orArgs('change_posts')).toHaveLength(2)
+    expect(orArgs('change_posts')).toEqual([
+      `title.ilike.${ilikeOrPattern('용어')},body.ilike.${ilikeOrPattern('용어')}`,
+      `created_at.lt.${MICROS},and(created_at.eq.${MICROS},id.lt.${pid(3)})`,
+    ])
   })
 
   it('공백만인 검색어는 검색하지 않는다', async () => {
@@ -111,6 +120,7 @@ describe('listChangePosts — 첨부·이름', () => {
     const r = await listChangePosts(W, { q: '', cursor: null })
     expect(r).toEqual({ ok: true, posts: [], nextCursor: null })
     expect(from.mock.calls.map(c => c[0])).toEqual(['change_posts'])
+    expect(adminFor).not.toHaveBeenCalled()
   })
 
   it('그 페이지 글 id 로 파일을 한 번, 작성·수정자 id 로 이름을 한 번 읽어 붙인다', async () => {
@@ -122,7 +132,9 @@ describe('listChangePosts — 첨부·이름', () => {
     state.results.set('profiles', { data: [{ user_id: 'u-a', display_name: '가' }, { user_id: 'u-b', display_name: '나' }], error: null })
     const r = await listChangePosts(W, { q: '', cursor: null })
     if (!r.ok) throw new Error(r.error)
-    expect(from.mock.calls.map(c => c[0]).sort()).toEqual(['change_post_files', 'change_posts', 'profiles'])
+    expect(from.mock.calls.map(c => c[0]).sort()).toEqual(['change_post_files', 'change_posts'])   // 세션은 글·첨부만
+    expect(adminFor).toHaveBeenCalledWith({ workspaceId: W })
+    expect(adminFrom.mock.calls.map(c => c[0])).toEqual(['profiles'])                            // 이름만 service_role
     const fc = calls('change_post_files')
     expect(fc).toContainEqual(['select', 'id, post_id, original_name, mime, byte_size, position'])
     expect(fc).toContainEqual(['eq', 'workspace_id', W])
@@ -181,6 +193,35 @@ describe('listChangePosts — 첨부·이름', () => {
     const r = await listChangePosts(W, { q: '', cursor: null })
     if (!r.ok) throw new Error(r.error)
     expect(r.posts[0].updatedByName).toBeNull()
+  })
+})
+
+describe('listChangePosts — 이름(service_role, 읽기 전용)', () => {
+  it('워크스페이스를 떠난 계정(세션 profiles_read 로는 안 보이는 행)도 이름이 보인다 — 이름은 세션이 아니라 adminFor 로 읽는다', async () => {
+    state.results.set('change_posts', { data: [post(1, { created_by: 'u-left' })], error: null })
+    state.results.set('profiles', { data: [{ user_id: 'u-left', display_name: '떠난 사람' }], error: null })
+    const r = await listChangePosts(W, { q: '', cursor: null })
+    if (!r.ok) throw new Error(r.error)
+    expect(r.posts[0].createdByName).toBe('떠난 사람')
+    expect(from).not.toHaveBeenCalledWith('profiles')
+    expect(calls('profiles')).toEqual([['select', 'user_id, display_name'], ['in', 'user_id', ['u-left']]])
+  })
+
+  it('작성·수정자가 모두 null(삭제된 계정)이면 이름 조회를 하지 않고 null 로 둔다', async () => {
+    state.results.set('change_posts', { data: [post(1, { created_by: null })], error: null })
+    const r = await listChangePosts(W, { q: '', cursor: null })
+    if (!r.ok) throw new Error(r.error)
+    expect(r.posts[0].createdByName).toBeNull()
+    expect(adminFor).not.toHaveBeenCalled()
+  })
+
+  it('adminFor 가 throw 해도 목록은 ok — 이름은 \'\'(모름)이지 null(삭제)이 아니다', async () => {
+    adminFor.mockImplementation(() => { throw new Error('adminFor: 스코프 id 가 올바르지 않다') })
+    state.results.set('change_posts', { data: [post(1, { created_by: 'u-a' })], error: null })
+    const r = await listChangePosts(W, { q: '', cursor: null })
+    if (!r.ok) throw new Error(r.error)
+    expect(r.posts[0].createdByName).toBe('')
+    expect(console.error).toHaveBeenCalled()
   })
 })
 
