@@ -28,7 +28,7 @@ const ISSUES: ScreenGuide = {
   ],
 }
 
-/** jsdom 은 배치가 없다 — 연결돼 있고 data-hidden 아래가 아니면 상자 하나, 위치는 data-y 로 흉내 낸다 */
+/** jsdom 은 배치가 없다 — 연결돼 있고 data-hidden 아래가 아니면 상자 하나, 위치는 data-x(기본 50)·data-y(기본 100)로 흉내 낸다 */
 const realRects = HTMLElement.prototype.getClientRects
 const realBox = HTMLElement.prototype.getBoundingClientRect
 beforeEach(() => {
@@ -41,8 +41,9 @@ beforeEach(() => {
     return (this.isConnected && !this.closest('[data-hidden]') ? [{ width: 80, height: 20 }] : []) as unknown as DOMRectList
   }
   HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+    const x = Number(this.getAttribute('data-x') ?? 50)
     const y = Number(this.getAttribute('data-y') ?? 100)
-    return { x: 50, y, left: 50, top: y, width: 80, height: 20, right: 130, bottom: y + 20, toJSON: () => ({}) } as DOMRect
+    return { x, y, left: x, top: y, width: 80, height: 20, right: x + 80, bottom: y + 20, toJSON: () => ({}) } as DOMRect
   }
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() })
 })
@@ -222,15 +223,47 @@ describe('GuideTour — 짚어 주기', () => {
   })
 
   it('짚은 요소가 화면 위로 굴러 나가면 말풍선은 화면 위 가장자리에, 아래로 나가면 아래 가장자리에 붙는다', () => {
-    const host = page(`<button data-guide="issues.create" data-y="-600">등록</button>`)
+    const host = page(`<button data-guide="issues.create" data-y="100">등록</button>`)
     mount(ISSUES)
+    const btn = host.querySelector('button')!
+    // 짚은 뒤에 사용자가 굴려 화면 밖으로 보내도 놓친 것으로 치지 않고 따라간다
+    btn.setAttribute('data-y', '-600')
+    act(() => { window.dispatchEvent(new Event('scroll')) })
     // 말풍선 높이는 흉내 낸 상자의 20px — 화면 안 범위는 [8, 900 - 8 - 20]
     expect(bubble()?.style.top).toBe('8px')
-    const btn = host.querySelector('button')!
     btn.setAttribute('data-y', '2000')
     act(() => { window.dispatchEvent(new Event('scroll')) })
     expect(bubble()?.style.top).toBe(`${900 - 8 - 20}px`)
     expect(bubble()?.style.bottom).toBe('')
+  })
+
+  it('표지가 화면 밖(가로로 굴러가는 칸)이면 한 번 가로·세로 가운데로 굴린 뒤 짚는다', () => {
+    const host = page(`<div data-guide="wbs.cell.actual" data-x="-274" id="c1">10%</div>`)
+    const cell = host.querySelector<HTMLElement>('#c1')!
+    const scroll = vi.fn(function (this: HTMLElement, arg?: ScrollIntoViewOptions) { if (arg?.inline === 'center') this.setAttribute('data-x', '480') })
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scroll })
+    mount(WBS)
+    expect(scroll).toHaveBeenCalledWith({ block: 'center', inline: 'center' })
+    expect(scroll.mock.contexts[0]).toBe(cell)
+    expect(highlight()?.style.left).toBe(`${480 - 4}px`)
+    expect(bubble()?.textContent).toContain('실적% 칸을 누릅니다.')
+  })
+
+  it('표지가 덮여 있으면(sticky 열 아래) 짚지 않고 — 굴려 보는 것은 단계마다 한 번 — 3,000ms 뒤 찾지 못함', () => {
+    page(`<div id="sticky" data-y="100">작업명</div><div data-guide="wbs.cell.actual" data-y="100" id="c1">10%</div>`)
+    const sticky = document.getElementById('sticky')!
+    Object.defineProperty(document, 'elementsFromPoint', { configurable: true, value: () => [sticky] })
+    try {
+      mount(WBS)
+      expect(highlight()).toBeNull()
+      tick(3000)
+      expect(bubble()?.textContent).toContain('실적을 넣을 칸이 없습니다.')
+      expect(highlight()).toBeNull()
+      const reveals = vi.mocked(HTMLElement.prototype.scrollIntoView).mock.calls.filter(([a]) => (a as ScrollIntoViewOptions | undefined)?.inline === 'center')
+      expect(reveals).toHaveLength(1)
+    } finally {
+      delete (document as { elementsFromPoint?: unknown }).elementsFromPoint
+    }
   })
 
   it('[대신 해 줘] 뒤에 화면이 바뀌어도 onEnd 를 부르지 않는다', () => {

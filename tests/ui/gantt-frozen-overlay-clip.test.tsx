@@ -122,4 +122,22 @@ describe('간트 오버레이 동결 열 클리핑', () => {
     })
     expect(region.style.getPropertyValue('--wbs-scroll-x')).toBe('500px')
   })
+
+  it('굴러가는 데이터 칸은 동결 열 폭의 합만큼 scroll-margin-left 를 갖는다(따라하기 짚기가 칸을 동결 열 오른쪽으로 데려오게)', () => {
+    renderSheet()
+    const heads = [...document.querySelectorAll<HTMLElement>('[data-wbs-col-kind="header"]')]
+    const frozenW = heads.filter(h => h.style.position === 'sticky').reduce((sum, h) => sum + parseFloat(h.style.width), 0)
+    expect(frozenW).toBeGreaterThan(0)
+    const cells = [...document.querySelectorAll<HTMLElement>('[role="row"] [data-wbs-col]:not([data-wbs-col-kind="header"])')]
+    const actual = cells.filter(c => c.getAttribute('data-wbs-col') === 'pactual')
+    expect(actual.length).toBeGreaterThan(0)
+    for (const c of actual) expect(c.style.scrollMarginLeft).toBe(`${frozenW}px`)
+    // 동결 열 자신은 여백이 없다 — sticky 라 늘 보인다
+    for (const c of cells.filter(c => c.style.position === 'sticky')) expect(c.style.scrollMarginLeft).toBe('')
+    // 다른 굴러가는 칸도 같다
+    for (const key of ['owners', 'pstart', 'pplan', 'achieve']) {
+      const c = cells.find(x => x.getAttribute('data-wbs-col') === key)
+      expect(c?.style.scrollMarginLeft, key).toBe(`${frozenW}px`)
+    }
+  })
 })

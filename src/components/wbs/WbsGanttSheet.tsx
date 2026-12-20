@@ -545,6 +545,10 @@ export function WbsGanttSheet({
   const showCol = (key: string) => visibleCols.some(c => c.key === key)
   const LEFT_W = visibleCols.reduce((sum, col) => sum + col.w, 0)
   const FROZEN_W = visibleCols.filter(col => col.frozen).reduce((sum, col) => sum + col.w, 0)
+  // 굴러가는 데이터 칸의 왼쪽 스크롤 여백 = 동결 열(번호·개요 번호·작업명 — sticky, left 가 sk 로 쌓인다) 폭의 합.
+  // scrollIntoView(따라하기가 실적% 칸을 짚을 때)가 칸을 동결 열 아래가 아니라 그 오른쪽으로 데려온다(2026-12-20 브라우저 점검)
+  const scrollCell = (key: string, extra?: React.CSSProperties): React.CSSProperties =>
+    ({ ...CELL_FOCUS, width: W(key), scrollMarginLeft: FROZEN_W, ...extra })
   // 타임라인 오버레이(이정표·오늘선·의존선)의 동결 열 침범 방지 clip.
   // 행이 z-10 스태킹 컨텍스트라 동결 셀 zIndex는 행 내부에서만 유효하고, 형제인 오버레이가 항상
   // 그 위에 그려진다 — z 로는 "행 콘텐츠 위 + 동결 셀 아래"를 동시에 만족할 수 없어 clip 으로 자른다.
@@ -2116,7 +2120,7 @@ export function WbsGanttSheet({
             // 동결을 푼 열(좁은 상자의 개요 번호 열 — buildCols)은 폭만 준다. 작업명 칸(sticky·z 20)이 그 위를 덮고 지나간다
             const frozen = (key: string, z = 20): React.CSSProperties => {
               const c = colOf(key)
-              return c.frozen ? { ...CELL_FOCUS, width: c.w, position: 'sticky', left: c.sk, zIndex: z } : { ...CELL_FOCUS, width: c.w }
+              return c.frozen ? { ...CELL_FOCUS, width: c.w, position: 'sticky', left: c.sk, zIndex: z } : { ...CELL_FOCUS, width: c.w, scrollMarginLeft: FROZEN_W }
             }
 
             return (
@@ -2267,7 +2271,7 @@ export function WbsGanttSheet({
                     {...gridCell('owners')}
                     data-wbs-col="owners"
                     className={`${cellBase} border-r border-border ${cellBg}`}
-                    style={{ ...CELL_FOCUS, width: W('owners') }}
+                    style={scrollCell('owners')}
                   >
                     <OwnerBadges owners={n.owners} nowrap />
                   </div>
@@ -2278,7 +2282,7 @@ export function WbsGanttSheet({
                     {...gridCell('assignee')}
                     data-wbs-col="assignee"
                     className={`${cellBase} overflow-hidden border-r border-border text-fg-secondary ${cellBg}`}
-                    style={{ ...CELL_FOCUS, width: W('assignee') }}
+                    style={scrollCell('assignee')}
                   >
                     <span className="block truncate">
                       {!n.assigneeMemberId
@@ -2293,7 +2297,7 @@ export function WbsGanttSheet({
                     {...gridCell('status')}
                     data-wbs-col="status"
                     className={`${cellBase} overflow-hidden border-r border-border justify-center ${cellBg}`}
-                    style={{ ...CELL_FOCUS, width: W('status'), paddingInline: 4 }}
+                    style={scrollCell('status', { paddingInline: 4 })}
                   >
                     <span
                       className={`chip max-w-full overflow-hidden whitespace-nowrap ${STATUS[n.status].chip}`}
@@ -2315,7 +2319,7 @@ export function WbsGanttSheet({
                     {...gridCell('stage')}
                     data-wbs-col="stage"
                     className={`${cellBase} overflow-hidden border-r border-border justify-center ${cellBg}`}
-                    style={{ ...CELL_FOCUS, width: W('stage'), paddingInline: 4 }}
+                    style={scrollCell('stage', { paddingInline: 4 })}
                   >
                     {n.stage ? <StageChip stage={n.stage} t={t} /> : <span className="text-fg-muted">-</span>}
                   </div>
@@ -2326,7 +2330,7 @@ export function WbsGanttSheet({
                     {...gridCell('deliverable')}
                     data-wbs-col="deliverable"
                     className={`${cellBase} overflow-hidden border-r border-border text-fg-secondary ${cellBg}`}
-                    style={{ ...CELL_FOCUS, width: W('deliverable') }}
+                    style={scrollCell('deliverable')}
                   >
                     <span className="block truncate" title={n.deliverable ?? undefined}>
                       {n.deliverable ?? '-'}
@@ -2342,7 +2346,7 @@ export function WbsGanttSheet({
                     data-out-of-range={outOfRange || undefined}
                     title={dateCellTitle(shown.startDerived, outOfRange)}
                     className={`${cellBase} overflow-hidden whitespace-nowrap border-r border-border justify-center tabular-nums ${dateCellTone(shown.startDerived, outOfRange)} ${cellBg}`}
-                    style={{ ...CELL_FOCUS, width: W('pstart') }}
+                    style={scrollCell('pstart')}
                   >
                     {fmtDate(shown.start)}
                   </div>
@@ -2356,7 +2360,7 @@ export function WbsGanttSheet({
                     data-out-of-range={outOfRange || undefined}
                     title={dateCellTitle(shown.endDerived, outOfRange)}
                     className={`${cellBase} overflow-hidden whitespace-nowrap border-r border-border justify-center tabular-nums ${dateCellTone(shown.endDerived, outOfRange)} ${cellBg}`}
-                    style={{ ...CELL_FOCUS, width: W('pend') }}
+                    style={scrollCell('pend')}
                   >
                     {fmtDate(shown.end)}
                   </div>
@@ -2370,7 +2374,7 @@ export function WbsGanttSheet({
                   className={`${cellBase} overflow-hidden border-r border-border justify-end tabular-nums ${
                     editableW ? 'cursor-pointer' : ''
                   } ${n.weight == null ? 'text-fg-muted' : 'text-fg'} ${cellBg}`}
-                  style={{ ...CELL_FOCUS, width: W('weight') }}
+                  style={scrollCell('weight')}
                   // 키보드 진입(Enter·F2·Space·숫자)은 표의 onGridKeyDown 이 같은 startEdit 로 한다
                   onClick={() =>
                     editableW &&
@@ -2387,7 +2391,7 @@ export function WbsGanttSheet({
                   {...gridCell('pplan')}
                   data-wbs-col="pplan"
                   className={`${cellBase} overflow-hidden border-r border-border justify-end tabular-nums text-fg-secondary ${cellBg}`}
-                  style={{ ...CELL_FOCUS, width: W('pplan') }}
+                  style={scrollCell('pplan')}
                 >
                   {formatPct1(n.plannedPct)}%
                 </div>
@@ -2404,7 +2408,7 @@ export function WbsGanttSheet({
                   className={`${cellBase} relative justify-end overflow-hidden border-r border-border font-medium tabular-nums ${
                     editableA ? 'cursor-pointer' : ''
                   } ${n.status === 'delayed' ? 'text-danger' : 'text-fg'} ${cellBg}`}
-                  style={{ ...CELL_FOCUS, width: W('pactual') }}
+                  style={scrollCell('pactual')}
                   onClick={() =>
                     editableA && !editingActual && startEdit(n.id, 'actual', String(n.rolledActualPct))
                   }
@@ -2431,7 +2435,7 @@ export function WbsGanttSheet({
                   {...gridCell('achieve')}
                   data-wbs-col="achieve"
                   className={`${cellBase} flex-col items-end justify-center gap-0.5 border-r border-border tabular-nums ${cellBg}`}
-                  style={{ ...CELL_FOCUS, width: W('achieve') }}
+                  style={scrollCell('achieve')}
                 >
                   <span
                     className={`leading-none ${

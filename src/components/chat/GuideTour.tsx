@@ -10,8 +10,8 @@ import { useLocale } from '@/components/providers/LocaleProvider'
 import { useEscHandler, ESC_PRIORITY } from '@/lib/ui/escStack'
 import type { ScreenGuide } from '@/lib/manual/hints'
 import {
-  findGuideTarget, GUIDE_FIND_TIMEOUT_MS, GUIDE_TOUR_ATTR, guideTargetOf, isGuideVisible, isTourOver,
-  preferredGuideTarget, startTour, stepHasTarget, tourReducer,
+  findGuideTarget, GUIDE_FIND_TIMEOUT_MS, GUIDE_TOUR_ATTR, guideTargetOf, isGuideOnScreen, isGuideVisible, isTourOver,
+  preferredGuideTarget, revealGuideTarget, startTour, stepHasTarget, tourReducer,
 } from '@/lib/ai/guide/tour'
 
 /** 짚을 곳을 다시 보는 간격 — 찾기·사라짐 확인·위치 다시 잡기 */
@@ -72,6 +72,8 @@ export function GuideTour({ guide, onHandOff, onEnd, handOffDisabled = false }: 
   const preferredRef = useRef<HTMLElement | null>(null)
   /** 이 단계에서 짚은 곳 안을 눌렀다 — 그 뒤 요소가 사라지면(창 닫힘 등) 해낸 것으로 본다 */
   const pressedRef = useRef(false)
+  /** 화면 밖·덮인 후보를 가운데로 굴려 본 단계 — 단계마다 한 번만(다시 찾을 때마다 굴리면 사용자의 스크롤과 다툰다) */
+  const revealedRef = useRef<number | null>(null)
   const onEndRef = useRef(onEnd)
   useEffect(() => { onEndRef.current = onEnd }, [onEnd])
 
@@ -111,7 +113,15 @@ export function GuideTour({ guide, onHandOff, onEnd, handOffDisabled = false }: 
   useEffect(() => {
     if (!active || !step || (status !== 'locating' && status !== 'missing')) return
     const tryFind = () => {
-      const el = preferredGuideTarget(preferredRef.current, step) ?? findGuideTarget(document, step)
+      let el = preferredGuideTarget(preferredRef.current, step) ?? findGuideTarget(document, step)
+      // 그려졌지만 화면 밖·덮인 후보뿐이면 첫 후보를 한 번 가운데로 굴려 본다(가로로 굴러가는 표의 칸 — WBS 실적%)
+      if (!el && revealedRef.current !== index) {
+        const revealed = revealGuideTarget(document, step)
+        if (revealed) {
+          revealedRef.current = index
+          if (isGuideOnScreen(revealed)) el = revealed
+        }
+      }
       if (!el) return false
       el.scrollIntoView?.({ block: 'center' })
       // 상자를 바로 잡아 둔다 — 앞 단계 자리에 한 번 그려졌다가 옮겨 가지 않게
@@ -128,7 +138,7 @@ export function GuideTour({ guide, onHandOff, onEnd, handOffDisabled = false }: 
       if (status === 'locating' && waited >= GUIDE_FIND_TIMEOUT_MS) dispatch({ type: 'notFound' })
     }, POLL_MS)
     return () => window.clearInterval(id)
-  }, [active, status, step])
+  }, [active, status, step, index])
 
   // 짚는 동안 — 위치를 다시 잡고, 요소가 사라지면 누른 뒤면 다음 단계, 아니면 다시 찾는다
   useEffect(() => {
