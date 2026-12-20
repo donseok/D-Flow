@@ -153,6 +153,28 @@ describe('AssistantChat — 대화 유지', () => {
     expect(u2Raw).not.toContain('u1 메모리 질문')
   })
 
+  it('사용자 id 가 잠깐 비었다가(u1 → 없음 → u2) 다른 사용자로 오면 그래도 메모리 대화를 비운다', async () => {
+    const r = await openChat()
+    await send('u1 사이 질문')
+    await waitFor(() => expect(persistedKeys()).toHaveLength(1))
+
+    // 다른 프로젝트 — 컨텍스트 응답에 사용자 id 가 없다
+    h.viewer = null
+    h.path = `/p/${PROJECT_2}/wbs`
+    r.rerender(tree(null, PROJECT_2))
+    await waitFor(() => expect(contextCalls()).toHaveLength(2))
+    await tick()
+
+    // 처음 프로젝트로 돌아오며 u2 — 메모리에 보관된 u1 의 묶음을 되살리지 않는다
+    h.viewer = 'u2'
+    h.path = `/p/${PROJECT_ID}/wbs`
+    r.rerender(tree(null, PROJECT_ID))
+    await waitFor(() => expect(contextCalls()).toHaveLength(3))
+    await tick()
+    expect(panel()?.textContent).not.toContain('u1 사이 질문')
+    expect(persistedKeys().filter(k => k.startsWith('dflow.chat.v1:u2:'))).toEqual([])
+  })
+
   it('워크스페이스를 바꾸면 앞 워크스페이스의 저장본이 지워진다', async () => {
     const r = await openChat(tree(ws('ws-1')))
     await send('ws-1 질문')

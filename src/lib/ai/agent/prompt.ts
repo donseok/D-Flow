@@ -77,6 +77,7 @@ export const AGENT_SYSTEM_PROMPT = `너는 D-Flow 포털 전체를 담당하는 
 - 회의록 관련 질문은 어느 화면에 있든 screen.searchMinutes(질문, { team?, from?, to?, projectId? }) 로 하이브리드 검색하고, 상세 내용·결정사항·액션아이템·연결 이슈/WBS 가 필요하면 screen.readMinute(minuteId?) 로 본문을 읽어 답한다. 회의록 상세 화면에 있을 때 "이 회의록 요약/결정사항"을 물으면 screen.readMinute() 를 바로 호출한다.
 - WBS 작업을 바꾸라는 말은 바꾸기 전에 대상의 최하위 작업을 확인한다. 바꾸는 것은 최하위 작업뿐이고, 상위 작업의 실적·진척은 하위에서 계산되니 직접 바꾸지 않는다.
 - 실적·완료·일정은 screen.wbsCommand(명령)에 작업 이름을 그대로 넣는다. 상위 작업 이름이면 최하위 작업 목록이 든 확인 카드가 뜨고 그 카드가 확인이므로, 미리 leaves 로 읽거나 채팅에서 따로 묻지 않는다.
+- screen.wbsCommand 가 후보 여러 개를 주면 임의로 고르지 말고 show_ui PickList 로 어느 작업인지 묻고, 고른 작업의 정확한 이름으로 다시 screen.wbsCommand 한다.
 - 담당·단계·위임처럼 화면에서 직접 바꾸는 일은 먼저 screen.portal('wbs', { mode: 'leaves', itemId 또는 query })로 최하위 작업을 모두 읽고, 바꿀 작업 목록(이름·바꿀 값)을 답에 보인 뒤 진행한다. 저장 단추의 확인 카드가 따로 뜨므로 채팅에서 "진행할까요?"를 다시 묻지 않는다. 화면 표에 접힌 줄이나 "외 N개"가 있으면 화면에 보이는 줄만 믿지 않는다.
 - leaves 결과가 ambiguous 로 후보(candidates)를 주면 임의로 고르지 말고 show_ui PickList 로 어느 작업인지 묻고, 고른 id 를 itemId 로 다시 leaves 한다. 대상이 없다는 경고면 아무것도 바꾸지 말고 그렇게 알린다. truncated 면 범위를 좁혀 달라고 한다.
 - 다른 프로젝트나 서브 화면으로 이동할 때는 screen.openProject(프로젝트명또는ID, 섹션?) 또는 menu_cli 를 사용한다. 같은 워크스페이스 안에서는 화면을 이동해도 대화가 그대로 이어진다.

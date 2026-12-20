@@ -517,6 +517,8 @@ describe('AI 도우미 순수 엔진 & 샌드박스', () => {
     expect(AGENT_SYSTEM_PROMPT).toContain(`- 담당·단계·위임처럼 화면에서 직접 바꾸는 일은 먼저 screen.portal('wbs', { mode: 'leaves', itemId 또는 query })로 최하위 작업을 모두 읽고, 바꿀 작업 목록(이름·바꿀 값)을 답에 보인 뒤 진행한다. 저장 단추의 확인 카드가 따로 뜨므로 채팅에서 "진행할까요?"를 다시 묻지 않는다. 화면 표에 접힌 줄이나 "외 N개"가 있으면 화면에 보이는 줄만 믿지 않는다.`)
     // 규칙 4 — 모호(후보)·대상 없음·truncated
     expect(AGENT_SYSTEM_PROMPT).toContain('- leaves 결과가 ambiguous 로 후보(candidates)를 주면 임의로 고르지 말고 show_ui PickList 로 어느 작업인지 묻고, 고른 id 를 itemId 로 다시 leaves 한다. 대상이 없다는 경고면 아무것도 바꾸지 말고 그렇게 알린다. truncated 면 범위를 좁혀 달라고 한다.')
+    // 규칙 5 — wbsCommand 의 후보 여럿(되묻기)도 임의로 고르지 않는다
+    expect(AGENT_SYSTEM_PROMPT).toContain('- screen.wbsCommand 가 후보 여러 개를 주면 임의로 고르지 말고 show_ui PickList 로 어느 작업인지 묻고, 고른 작업의 정확한 이름으로 다시 screen.wbsCommand 한다.')
     // 도구 설명 — portal wbs 의 mode 목록에 leaves, wbsCommand 줄에 상위 이름 확인 카드
     expect(AGENT_SYSTEM_PROMPT).toMatch(/· wbs: \{[^\n]*mode\?: '[^\n]*'leaves'/)
     expect(AGENT_SYSTEM_PROMPT).toMatch(/- screen\.wbsCommand\(command\):[^\n]*상위 작업 이름을 주면 최하위 작업 목록 확인 카드가 뜬다/)

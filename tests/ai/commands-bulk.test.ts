@@ -9,7 +9,7 @@ import type { ComputedItem } from '@/lib/domain/types'
 import { collectTargets, collectCandidates, matchCandidates } from '@/lib/ai/commands/match'
 import { buildProposal } from '@/lib/ai/commands/propose'
 import { runCommandPipeline } from '@/lib/ai/commands/pipeline'
-import { applyBulkProposal, BULK_CONFLICT_TEXT, BULK_UNKNOWN_ERROR, type ProposalActions } from '@/lib/ai/commands/apply'
+import { applyBulkProposal, type ProposalActions } from '@/lib/ai/commands/apply'
 import { leafJudgeFor } from '@/lib/ai/commands/judge'
 import { BULK_LEAF_LIMIT, type BulkProposal, type LeafJudge } from '@/lib/ai/commands/types'
 import { makeAdminActor, makeMemberActor } from '../fixtures/actor'
@@ -97,6 +97,15 @@ describe('buildProposal — 상위 하나면 최하위로 펼친다', () => {
     expect(b.rows.map(r => [r.id, r.after])).toEqual([['d1', 80], ['d2', 80], ['d4', 80]])
     expect(b.unchanged).toBe(0)
     expect(b.blocked.map(x => x.reason)).toEqual(['not_owner'])
+  })
+
+  it('이미 같은 값은 원시 실적으로 비교한다 — 79.6 → 80 은 바꿀 줄이다(쓰기의 기대값도 원시 값)', () => {
+    const t = design()
+    t[0].children[0] = node({ ...t[0].children[0], actualPct: 79.6, rolledActualPct: 79.6 })
+    const b = propose(t, { action: 'set_actual', targetQuery: '설계', actualPct: 80 }) as BulkProposal
+    expect(b.rows.map(r => r.id)).toContain('d1')
+    expect(b.rows.find(r => r.id === 'd1')).toMatchObject({ currentActual: 79.6, displayActual: 80, after: 80 })
+    expect(b.unchanged).toBe(0)
   })
 
   it('모두 막히거나 이미 같으면 rows 는 0 — 까닭별 건수만 남는다', () => {
@@ -233,7 +242,7 @@ describe('applyBulkProposal — 줄마다 기존 적용 길, 실패해도 이어
     expect(r.failed).toEqual([{ id: 'd2', name: '설계 문서', error: '저장 실패' }])
   })
 
-  it('충돌은 "그새 바뀜" 문구, 던진 오류도 실패로 적고(원문은 로그로만) 이어 간다', async () => {
+  it('충돌은 conflict 표시만(문구는 사전 — 화면에서 옮긴다), 던진 오류도 까닭 없는 실패로 적고(원문은 로그로만) 이어 간다', async () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {})
     const a = act(async id => {
       if (id === 'd1') return { ok: false, conflict: true, latest: 70 }
@@ -242,10 +251,11 @@ describe('applyBulkProposal — 줄마다 기존 적용 길, 실패해도 이어
     })
     const r = await applyBulkProposal(bulk(), ['d1', 'd2', 'd4'], a)
     expect(r.failed).toEqual([
-      { id: 'd1', name: '화면 설계', error: BULK_CONFLICT_TEXT, conflict: true },
-      { id: 'd2', name: '설계 문서', error: BULK_UNKNOWN_ERROR },
+      { id: 'd1', name: '화면 설계', conflict: true },
+      { id: 'd2', name: '설계 문서' },
     ])
     expect('conflict' in r.failed[1]).toBe(false)
+    expect('error' in r.failed[0] || 'error' in r.failed[1]).toBe(false)
     expect(r.applied.map(x => x.id)).toEqual(['d4'])
     expect(err).toHaveBeenCalledTimes(1)
     err.mockRestore()

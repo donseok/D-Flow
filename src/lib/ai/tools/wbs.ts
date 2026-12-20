@@ -351,8 +351,9 @@ function collectLeaves(item: ComputedItem, out: ComputedItem[]): void {
 
 /**
  * 고른 작업(itemId, 없으면 query) 아래의 모든 최하위 작업 — 화면의 접힌 줄과 무관하게 서버 스냅샷 전체를 본다.
- * query 는 코드·이름·'코드 이름' 제목과 경로(`A > B` 꼴 끝부분)로 찾고 상위 작업도 후보다. 후보가 둘 이상이면 고르지 않고 되묻도록
- * records 없이 candidates 만 돌려준다(자손이 경로에 부모 이름을 품고 있다는 이유로 후보가 되지는 않는다).
+ * query 는 코드·이름·'코드 이름' 제목에서 찾고(대소문자 무시) 상위 작업도 후보다. 셋 중 하나가 query(앞뒤 공백 뺌)와 꼭 같은 작업이
+ * 하나뿐이면 부분 일치가 여럿이어도 그 작업이다(「설계」 아래 「화면설계」·「상세설계」가 있어도 「설계」). 그 밖에 후보가 둘 이상이면
+ * 고르지 않고 되묻도록 records 없이 candidates 만 돌려준다(자손이 경로에 부모 이름을 품고 있다는 이유로 후보가 되지는 않는다).
  */
 export function createListWbsLeavesTool(
   repository: WbsRepository, teams: ToolTeamSource,
@@ -401,12 +402,15 @@ export function createListWbsLeavesTool(
         target = snapshot.flat.find(({ item }) => item.id === itemId)
         if (!target) return noTarget('고른 작업을 이 프로젝트에서 찾지 못했습니다.')
       } else {
-        const needle = (query as string).toLocaleLowerCase('ko-KR')
-        const matches = snapshot.flat.filter(({ item, path }) => [item.code, item.name, wbsDisplayTitle(item.code, item.name)]
-          .some(value => value.toLocaleLowerCase('ko-KR').includes(needle))
-          || path.toLocaleLowerCase('ko-KR').endsWith(needle))
+        const needle = (query as string).trim().toLocaleLowerCase('ko-KR')
+        const keysOf = (item: ComputedItem) => [item.code, item.name, wbsDisplayTitle(item.code, item.name)]
+          .map(value => value.trim().toLocaleLowerCase('ko-KR'))
+        const matches = snapshot.flat.filter(({ item }) => keysOf(item).some(value => value.includes(needle)))
         if (matches.length === 0) return noTarget('검색어에 맞는 작업을 찾지 못했습니다.')
-        if (matches.length > 1) {
+        // 꼭 같은 작업이 하나면 그 작업 — 짧은 상위 이름이 자기를 품은 하위 이름들 때문에 되묻기로 빠지지 않게
+        const exact = matches.filter(({ item }) => keysOf(item).includes(needle))
+        if (exact.length === 1) target = exact[0]
+        else if (matches.length > 1) {
           // candidates 는 배열 — ToolResult.facts 의 스칼라 타입에 안 맞지만 이 도구는 플래너 카탈로그 밖(포털 조회 전용)이라 사실 목록을 거치지 않는다
           const candidates = matches.slice(0, WBS_LEAF_CANDIDATE_LIMIT).map(({ item }) => ({
             id: item.id, code: item.code || null, name: item.name, leafCount: leafCountOf(item),
@@ -420,8 +424,7 @@ export function createListWbsLeavesTool(
               warnings: [`검색어에 맞는 작업이 ${matches.length}개입니다. 어느 작업인지 고르세요.`],
             },
           }
-        }
-        target = matches[0]
+        } else target = matches[0]
       }
 
       const leaves: ComputedItem[] = []

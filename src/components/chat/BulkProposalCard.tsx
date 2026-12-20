@@ -7,7 +7,7 @@ import { useState } from 'react'
 import { Layers } from 'lucide-react'
 import { useLocale } from '@/components/providers/LocaleProvider'
 import type { BulkApplyResult } from '@/lib/ai/commands/apply'
-import { blockedCounts } from '@/lib/ai/commands/bulk-summary'
+import { blockedCounts, bulkFailText } from '@/lib/ai/commands/bulk-summary'
 import type { BulkProposal } from '@/lib/ai/commands/types'
 
 export type BulkCardState = 'pending' | 'applied' | 'cancelled' | 'expired'
@@ -135,7 +135,7 @@ export function BulkProposalCard({ proposal, state, result, onApply, onCancel }:
             <div>{t('chat.bulk.result').replace('{a}', String(result.applied.length)).replace('{f}', String(result.failed.length))}</div>
             {result.failed.length > 0 && (
               <ul className="mt-0.5 space-y-0.5 text-danger">
-                {result.failed.map(f => <li key={f.id} className="[overflow-wrap:anywhere]">{f.name}: {f.error}</li>)}
+                {result.failed.map(f => <li key={f.id} className="[overflow-wrap:anywhere]">{f.name}: {bulkFailText(f, t)}</li>)}
               </ul>
             )}
           </div>

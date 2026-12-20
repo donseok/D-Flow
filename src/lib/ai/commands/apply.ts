@@ -47,13 +47,11 @@ export async function applyCommandProposal(p: Proposal, act: ProposalActions): P
   return { ok: false, error: r.error }
 }
 
-/** 펼친 제안 적용 중 충돌(제안을 만든 뒤 그 줄의 실적이 바뀜)의 문구 — 이 모듈은 순수(사전 없음)라 고정 문구로 둔다 */
-export const BULK_CONFLICT_TEXT = '그새 다른 사람이 바꿨습니다'
-/** 액션이 까닭 없이 실패했을 때의 문구 */
-export const BULK_UNKNOWN_ERROR = '저장하지 못했습니다'
-
-/** failed[].conflict — 그새 다른 사람이 바꿔 쓰지 않은 줄(문구는 error 에도 BULK_CONFLICT_TEXT 로 있다) */
-export interface BulkApplyResult { applied: { id: string; name: string }[]; failed: { id: string; name: string; error: string; conflict?: true }[] }
+/**
+ * failed[] — 쓰지 못한 줄. conflict: 그새 다른 사람이 바꿔 쓰지 않았다. error: 서버 액션이 준 까닭(있을 때만).
+ * 둘 다 없으면 까닭을 모르는 실패다. 화면·AI 글의 문구는 사전에서 꺼낸다(bulk-summary 의 bulkFailText) — 이 모듈은 순수하다.
+ */
+export interface BulkApplyResult { applied: { id: string; name: string }[]; failed: { id: string; name: string; error?: string; conflict?: true }[] }
 
 /**
  * 펼친 제안 적용 — 고른 줄(selectedIds 중 rows 에 있는 것만, rows 순서)을 하나씩 기존 길(updateActual)로 쓴다. 새 쓰기 길은 없다.
@@ -72,12 +70,12 @@ export async function applyBulkProposal(
     try {
       const r = await act.updateActual(row.id, row.after, row.currentActual)
       if (r.ok) out.applied.push({ id: row.id, name: row.name })
-      else if (r.conflict) out.failed.push({ id: row.id, name: row.name, error: BULK_CONFLICT_TEXT, conflict: true })
-      else out.failed.push({ id: row.id, name: row.name, error: r.error || BULK_UNKNOWN_ERROR })
+      else if (r.conflict) out.failed.push({ id: row.id, name: row.name, conflict: true })
+      else out.failed.push({ id: row.id, name: row.name, ...(r.error ? { error: r.error } : {}) })
     } catch (e) {
-      // 던진 오류(네트워크·서버 예외)의 원문은 사용자에게 보이지 않는다 — 로그로 남기고 고정 문구로 적는다(표시 = 로깅)
+      // 던진 오류(네트워크·서버 예외)의 원문은 사용자에게 보이지 않는다 — 로그로 남기고 까닭 없는 실패로 적는다(표시 = 로깅)
       console.error('[applyBulkProposal] 줄 적용 실패:', row.id, e instanceof Error ? e.message : e)
-      out.failed.push({ id: row.id, name: row.name, error: BULK_UNKNOWN_ERROR })
+      out.failed.push({ id: row.id, name: row.name })
     }
   }
   return out

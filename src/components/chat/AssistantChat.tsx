@@ -65,7 +65,7 @@ import type {
 } from '@/lib/ai/chat/protocol'
 import { updateActual, updateWbsFields } from '@/app/actions/wbs'
 import { applyBulkProposal, applyCommandProposal } from '@/lib/ai/commands/apply'
-import { agentBulkOutcome, pickLeafAgentMessage } from '@/lib/ai/commands/bulk-summary'
+import { agentBulkOutcome, disambiguateAgentMessage, leafDatesText, pickLeafAgentMessage } from '@/lib/ai/commands/bulk-summary'
 import { describeCurrentScreen } from '@/lib/screen-ops'
 import { confirmAnswer, isUiCancelWord, type A2uiSpec } from '@/lib/ai/agent/a2ui'
 import { downloadChat, type ExportChatItem } from '@/lib/ai/agent/chat-export'
@@ -385,6 +385,8 @@ export function AssistantChat({ model = '' }: { model?: string }) {
   const [viewerId, setViewerId] = useState<string | null>(null)
   const viewerIdRef = useRef<string | null>(null)
   viewerIdRef.current = viewerId
+  /** 마지막으로 알았던 사용자 id — 응답에 id 가 없어(null) 지워지지 않는다. u1 → 없음 → u2 로 와도 바뀐 사용자를 알아본다 */
+  const lastKnownViewerRef = useRef<string | null>(null)
   const restoredKeysRef = useRef(new Set<string>())
   const streamAbortRef = useRef<AbortController | null>(null)
   const fabRef = useRef<HTMLButtonElement | null>(null)
@@ -530,8 +532,10 @@ export function AssistantChat({ model = '' }: { model?: string }) {
     const previous = loadedKeyRef.current
     if (previous) {
       threads.current.set(previous, {
-        // 에이전트 길에서 기다리던 펼침 카드는 아래 abort 로 취소된다 — 보관본도 취소로 닫아 돌아왔을 때 누를 수 없게 한다
-        messages: messages.map(m => (bulkWaitRef.current.has(m.id) && m.proposalState === 'pending' ? { ...m, proposalState: 'cancelled' as const } : m)),
+        // 에이전트 길에서 기다리던 펼침 카드는 아래 abort 로 취소된다 — 보관본도 취소로 닫아 돌아왔을 때 누를 수 없게 한다.
+        // 적용 중인 카드(applyingRef)도 결과가 이 묶음에 적히지 않으니 저장 effect 처럼 취소로 닫는다(돌아와서 다시 적용하지 못하게)
+        messages: messages.map(m => ((bulkWaitRef.current.has(m.id) || applyingRef.current.has(m.id)) && m.proposalState === 'pending'
+          ? { ...m, proposalState: 'cancelled' as const } : m)),
         state: conversationStateRef.current,
         agentHistory: agentHistoryRef.current,
       })
@@ -589,8 +593,12 @@ export function AssistantChat({ model = '' }: { model?: string }) {
         if (!c) { fetchedKey.current = null; return }
         if (available) {
           const nextViewer = typeof c.viewerId === 'string' && c.viewerId ? c.viewerId : null
-          // 한 탭에 마운트된 채 사용자가 바뀌면 워크스페이스 바뀜처럼 메모리 대화를 먼저 비운다 — 앞 사용자의 대화가 새 사용자 열쇠로 써지지 않게
-          if (viewerIdRef.current && nextViewer && viewerIdRef.current !== nextViewer) resetConversationSession()
+          // 한 탭에 마운트된 채 사용자가 바뀌면 워크스페이스 바뀜처럼 메모리 대화를 먼저 비운다 — 앞 사용자의 대화가 새 사용자 열쇠로 써지지 않게.
+          // 사이에 id 없는 응답이 끼어도(u1 → 없음 → u2) 마지막으로 알았던 사용자와 견준다
+          if (nextViewer) {
+            if (lastKnownViewerRef.current && lastKnownViewerRef.current !== nextViewer) resetConversationSession()
+            lastKnownViewerRef.current = nextViewer
+          }
           setViewerId(nextViewer)
         }
         setModels(c.models ?? [])
@@ -1275,6 +1283,8 @@ export function AssistantChat({ model = '' }: { model?: string }) {
                   return { ok: false, message: t('chat.bulk.tooMany').replace('{parent}', () => proposal.parent.name).replace('{n}', String(proposal.parent.leafCount)) }
                 }
                 if (proposal.kind === 'pick_leaf') return { ok: false, message: pickLeafAgentMessage(proposal.parent, proposal.leaves, t) }
+                // 후보 여럿 — 상위도 후보라 부분 이름이면 자주 온다. "찾지 못함"이 아니라 후보를 돌려주고 AI 가 PickList 로 묻게 한다(지시문)
+                if (proposal.kind === 'disambiguate') return { ok: false, message: disambiguateAgentMessage(proposal.targetQuery || cmd, proposal.candidates, t) }
                 if (proposal.kind !== 'proposal') {
                   return { ok: false, message: proposal.kind === 'error' ? proposal.message : t('chat.cmd.notFound').replace('{q}', () => cmd) }
                 }
@@ -1417,9 +1427,10 @@ export function AssistantChat({ model = '' }: { model?: string }) {
     finishTour()
     void send(t('chat.guide.handOffSend').replace('{task}', () => task).replace('{n}', String(stepNo)), { skipImages: true })
   }
-  // 응답 중·확인 대기에는 send 가 말을 버리거나 확인 답으로 읽으므로 말풍선의 [대신 해 줘]를 막는다(따라하기는 이어진다)
+  // 응답 중·확인 대기에는 send 가 말을 버리거나 확인 답으로 읽으므로 말풍선의 [대신 해 줘]를 막는다(따라하기는 이어진다).
+  // 업무 길이 아니면(회의록 길) 보낸 말이 회의록 대화로 가므로 그때도 막는다
   const tourEl = tour
-    ? <GuideTour key={tour.key} guide={tour.guide} onHandOff={handOffTour} onEnd={endTour} handOffDisabled={loading || !!confirm} />
+    ? <GuideTour key={tour.key} guide={tour.guide} onHandOff={handOffTour} onEnd={endTour} handOffDisabled={loading || !!confirm || mode !== 'work'} />
     : null
 
   const handleUndo = useCallback(async (msgId: number) => {
@@ -2427,6 +2438,8 @@ export function ProposalCard({
                   className="rounded-(--radius-control) border border-border bg-canvas px-2.5 py-1.5 text-xs font-medium text-fg-secondary transition hover:border-action/40 hover:bg-action-soft/40 hover:text-action disabled:opacity-50"
                 >
                   {c.name} <span className="opacity-60">({c.phaseName})</span>
+                  {/* 날짜 명령의 최하위 고르기 — 어느 작업의 날짜인지 보고 고르게 계획 기간을 붙인다(§6.1) */}
+                  {p.kind === 'pick_leaf' && <span className="opacity-60 tabular-nums"> · {leafDatesText(c, t)}</span>}
                   {c.leafCount !== undefined && (
                     <span className="opacity-60"> ({t('chat.bulk.childCount').replace('{n}', String(c.leafCount))})</span>
                   )}

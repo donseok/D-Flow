@@ -58,7 +58,8 @@ function expandParent(cmd: ParsedCommand, target: CommandCandidate, ctx: Ctx): C
     // 바꿀 수 없는 줄을 먼저 거른다 — 서버가 거절할 줄을 체크 칸으로 내지 않는다
     const reason = ctx.judge(leaf, pct)
     if (reason) { out.blocked.push({ id: leaf.id, name: leaf.name, reason }); continue }
-    if (Math.round(leaf.rolledActualPct) === pct) { out.unchanged++; continue }
+    // 원시 값으로 비교한다 — 쓰기의 기대값도 원시 값이라 79.6 → 80 은 바뀌는 줄이다(표시는 둘 다 80% 여도)
+    if (leaf.rolledActualPct === pct) { out.unchanged++; continue }
     out.rows.push({ ...leafCandidate(leaf, target.phaseName), after: pct })
   }
   return out

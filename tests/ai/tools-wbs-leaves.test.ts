@@ -66,8 +66,8 @@ describe('list_wbs_leaves', () => {
     expect((result.records as WbsLeafRecord[]).map(r => r.id)).toEqual(['A2'])
   })
 
-  it('query 가 A1 과 A1-1 둘에 걸리면 ambiguous + candidates(records 없음)', async () => {
-    const result = await run(TREE, { query: '기초 공사' })
+  it('query 가 A1 과 A1-1 둘에 부분 일치로만 걸리면 ambiguous + candidates(records 없음)', async () => {
+    const result = await run(TREE, { query: '기초' })
     // A1(이름), A1-1(이름) 둘만 — 자손이라는 이유로 A1-2 까지 후보가 되지 않는다
     expect(result.records).toEqual([])
     expect(result.facts).toMatchObject({ projectFound: true, ambiguous: true })
@@ -75,6 +75,39 @@ describe('list_wbs_leaves', () => {
       { id: 'A1', code: 'A1', name: '기초 공사', leafCount: 2 },
       { id: 'A11', code: 'A1-1', name: '기초 공사 검측', leafCount: 1 },
     ])
+  })
+
+  it('이름이 검색어와 꼭 같은 작업이 하나면 부분 일치가 여럿이어도 그 작업 — 「설계」(하위 화면설계·상세설계)', async () => {
+    const DESIGN = snapshot([
+      row('D', null, 'D', '설계'),
+      row('D1', 'D', 'D1', '화면설계'),
+      row('D2', 'D', 'D2', '상세설계'),
+    ])
+    const result = await run(DESIGN, { query: ' 설계 ' })
+    expect(result.facts.ambiguous).toBeUndefined()
+    expect(result.facts).toMatchObject({ targetId: 'D', leafCount: 2 })
+    expect((result.records as WbsLeafRecord[]).map(r => r.id)).toEqual(['D1', 'D2'])
+  })
+
+  it('코드나 "코드 이름" 제목이 꼭 같은 작업 하나도 그 작업으로 간다', async () => {
+    const byCode = await run(TREE, { query: 'A1' })
+    expect(byCode.facts).toMatchObject({ targetId: 'A1', leafCount: 2 })
+    const byTitle = await run(TREE, { query: 'A1 기초 공사' })
+    expect(byTitle.facts).toMatchObject({ targetId: 'A1', leafCount: 2 })
+    // 이름이 꼭 같은 A1 — 「기초 공사 검측」(A1-1)도 부분 일치지만 되묻지 않는다
+    const byName = await run(TREE, { query: '기초 공사' })
+    expect(byName.facts).toMatchObject({ targetId: 'A1', leafCount: 2 })
+  })
+
+  it('꼭 같은 작업이 둘이면 여전히 되묻는다', async () => {
+    const TWIN = snapshot([
+      row('R', null, 'R', '루트'),
+      row('X1', 'R', 'X1', '검토'),
+      row('X2', 'R', 'X2', '검토'),
+    ])
+    const result = await run(TWIN, { query: '검토' })
+    expect(result.facts).toMatchObject({ ambiguous: true })
+    expect((result.facts.candidates as unknown as { id: string }[]).map(c => c.id)).toEqual(['X1', 'X2'])
   })
 
   it('후보는 최대 10개', async () => {

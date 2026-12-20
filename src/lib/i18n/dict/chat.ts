@@ -91,6 +91,12 @@ export const chatKo = {
   'chat.bulk.blocked.notOwner': '내 팀 담당 아님 {n}',
   'chat.bulk.blocked.locked': '승인 단계로만 완료 {n}',
   'chat.bulk.result': '적용 {a}건 · 실패 {f}건',
+  /** 실패 줄의 까닭 — 적용 결과는 충돌 표시(conflict)·서버 까닭(error)만 싣고 이 문구는 그릴 때 꺼낸다 */
+  'chat.bulk.failConflict': '그새 다른 사람이 바꿨습니다',
+  'chat.bulk.failUnknown': '저장하지 못했습니다',
+  /** 날짜 명령의 최하위 고르기 — 단추·AI 글에 붙이는 계획 기간("시작~종료", 없으면 미정) */
+  'chat.bulk.leafDates': '{start}~{end}',
+  'chat.bulk.dateUnset': '미정',
   /** 하위 작업 수 — 되묻기 단추의 상위 후보 옆 "(하위 N개)" */
   'chat.bulk.childCount': '하위 {n}개',
   'chat.bulk.more': '외 {n}개',
@@ -102,6 +108,8 @@ export const chatKo = {
   /** 변경 기록 칸(ChangesCard)의 줄 이름 */
   'chat.bulk.changeLabel': '{name} · 실적',
   'chat.bulk.agentCancelled': '{parent}: 사용자가 펼친 적용을 취소했습니다',
+  /** wbsCommand 의 대상 후보가 여럿 — 후보는 "이름 · 단계[ · 하위 N개]" */
+  'chat.cmd.agentDisambiguate': '"{q}" 에 맞는 작업이 여러 개입니다 — 임의로 고르지 말고 사용자에게 어느 작업인지 물은 뒤, 고른 작업의 정확한 이름으로 다시 명령하세요. 후보: {list}',
   'chat.bulk.agentPickLeaf': '상위 작업 「{parent}」의 날짜는 바꾸지 않습니다 — 최하위 작업 이름으로 다시 명령하세요. 최하위 작업: {list}{more}',
   // AI 도우미 통합 패널(dmes-standard 동등 기능)
   'chat.panel.title': '길잡이',

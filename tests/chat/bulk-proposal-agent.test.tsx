@@ -228,6 +228,38 @@ describe('AssistantChat — 상위 작업 펼침(에이전트 길)', () => {
     await openAndSend({ kind: 'pick_leaf', parent: { id: 'ph', name: '설계', leafCount: 3 }, leaves: [cand('d1', '화면 설계', 0), cand('d3', '표 설계', 0)] })
     await waitFor(() => expect(h.outs).toHaveLength(1))
     expect(h.outs[0].ok).toBe(false)
-    expect(h.outs[0].message).toContain('최하위 작업: 화면 설계, 표 설계 외 1개')
+    expect(h.outs[0].message).toContain('최하위 작업: 화면 설계 (미정~미정), 표 설계 (미정~미정) 외 1개')
+  })
+
+  it('disambiguate → 후보(이름 · 단계 · 하위 N개)를 늘어놓은 ok:false 글 — "찾지 못함"이 아니다', async () => {
+    await openAndSend({
+      kind: 'disambiguate', targetQuery: '설계',
+      candidates: [{ ...cand('ph', '설계', 0), leafCount: 4 }, cand('d1', '화면 설계', 40)],
+    })
+    await waitFor(() => expect(h.outs).toHaveLength(1))
+    expect(h.outs[0].ok).toBe(false)
+    expect(h.outs[0].message).not.toContain('찾지 못했어요')
+    expect(h.outs[0].message).toContain('설계 · 설계 · 하위 4개, 화면 설계 · 설계')
+    expect(bulkCard()).toBeNull()
+  })
+
+  it('적용 중에 모델(스레드)을 바꾸면 보관된 카드는 취소로 닫혀 돌아와도 다시 적용할 수 없다', async () => {
+    let release: (v: { ok: boolean }) => void = () => {}
+    updateActual.mockImplementationOnce(() => new Promise((r) => { release = r }))
+    const r = await openAndSend(BULK)
+    await waitFor(() => expect(bulkCard()?.getAttribute('data-state')).toBe('pending'))
+    await act(async () => { document.querySelector<HTMLButtonElement>('[data-testid="chat-bulk-apply"]')!.click(); await new Promise((res) => setTimeout(res, 0)) })
+    expect(updateActual).toHaveBeenCalledTimes(1)
+    r.rerender(tree('m2'))
+    await waitFor(() => expect(bulkCard()).toBeNull())
+    await act(async () => { release({ ok: true }); await new Promise((res) => setTimeout(res, 0)) })
+    await waitFor(() => expect(h.outs).toHaveLength(1))
+    r.rerender(tree(''))
+    await waitFor(() => expect(bulkCard()).not.toBeNull())
+    expect(bulkCard()!.getAttribute('data-state')).toBe('cancelled')
+    const again = document.querySelector<HTMLButtonElement>('[data-testid="chat-bulk-apply"]')!
+    expect(again.disabled).toBe(true)
+    await act(async () => { again.click(); await new Promise((res) => setTimeout(res, 0)) })
+    expect(updateActual).toHaveBeenCalledTimes(2)   // 두 줄을 한 번씩만
   })
 })

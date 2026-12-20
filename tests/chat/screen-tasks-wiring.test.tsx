@@ -8,7 +8,7 @@ import { fireEvent, render, waitFor } from '../shell/_dom'
 Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() })
 Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() })
 const PROJECT_ID = '12345678-1234-1234-1234-123456789abc'
-const h = vi.hoisted(() => ({ hints: [] as unknown[], path: '', hang: false }))
+const h = vi.hoisted(() => ({ hints: [] as unknown[], path: '', hang: false, mode: null as null | 'doc' | 'archive' }))
 vi.mock('next/navigation', () => ({
   usePathname: () => h.path,
   useSearchParams: () => new URLSearchParams(''),
@@ -20,6 +20,16 @@ vi.mock('@/components/providers/LocaleProvider', async () => {
   return { useLocale: () => ({ t: ko }) }
 })
 vi.mock('@/app/actions/wbs', () => ({ updateActual: vi.fn(), updateWbsFields: vi.fn() }))
+// 회의록 길(doc·archive)로 바뀐 경우만 흉내 낸다 — 나머지는 실제 판정 그대로
+vi.mock('@/components/chat/useAssistantScope', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/components/chat/useAssistantScope')>()
+  return {
+    useAssistantScope: (...args: Parameters<typeof real.useAssistantScope>) => {
+      const r = real.useAssistantScope(...args)
+      return h.mode ? { ...r, mode: h.mode } : r
+    },
+  }
+})
 import { AssistantChat } from '@/components/chat/AssistantChat'
 import { BotPageContextProvider } from '@/components/chat/BotPageContextProvider'
 import { ShellScope, ShellScopeProvider } from '@/components/app/ShellScope'
@@ -43,6 +53,7 @@ beforeEach(() => {
   h.hints = [WBS_HINT]
   h.path = `/p/${PROJECT_ID}/wbs`
   h.hang = false
+  h.mode = null
   fetchMock.mockReset()
   fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
     const url = String(input)
@@ -192,6 +203,19 @@ describe('AssistantChat — 「이 화면 할 일」', () => {
     fireEvent.click(buttonIn(bubble(), '대신 해 줘')!)
     expect(bubble()?.textContent).toContain('보기 메뉴를 봅니다.')
     expect(streamBodies().map((b) => b.message)).toEqual(['진행률 알려줘'])
+  })
+
+  it('길잡이가 업무 길이 아니면(회의록 길) 말풍선의 [대신 해 줘]가 막힌다 — 보내기가 회의록 길로 가지 않게', async () => {
+    const r = await openChat()
+    fireEvent.click(tasksButton()!)
+    fireEvent.click(buttonIn(row('보고 싶은 작업만 보기'), '따라하기')!)
+    await waitFor(() => expect(bubble()).not.toBeNull())
+    expect(buttonIn(bubble(), '대신 해 줘')?.disabled).toBe(false)
+    h.mode = 'doc'
+    r.rerender(tree())
+    await waitFor(() => expect(buttonIn(bubble(), '대신 해 줘')?.disabled).toBe(true))
+    fireEvent.click(buttonIn(bubble(), '대신 해 줘')!)
+    expect(streamBodies()).toEqual([])
   })
 
   it('다른 화면에서 만든 목록 칸은 단추가 모두 막히고 다시 누르라고 알린다', async () => {

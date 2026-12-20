@@ -112,13 +112,16 @@ describe('BulkProposalCard', () => {
       applied: [{ id: 'a', name: '화면 설계' }],
       failed: [
         { id: 'b', name: '표 설계', error: '권한이 없습니다' },
-        { id: 'c', name: '권한 설계', error: '그새 다른 사람이 바꿨습니다', conflict: true },
+        { id: 'c', name: '권한 설계', conflict: true },
+        { id: 'd', name: '끊긴 설계' },
       ],
     }
     const { text, boxes, apply } = mount(BULK, 'applied', result)
-    expect(text()).toContain('적용 1건 · 실패 2건')
+    expect(text()).toContain('적용 1건 · 실패 3건')
     expect(text()).toContain('표 설계: 권한이 없습니다')
+    // 충돌·까닭 없음 문구는 결과가 아니라 사전에서 그린다
     expect(text()).toContain('권한 설계: 그새 다른 사람이 바꿨습니다')
+    expect(text()).toContain('끊긴 설계: 저장하지 못했습니다')
     expect(boxes().every(b => b.disabled)).toBe(true)
     expect(apply()!.disabled).toBe(true)
   })
