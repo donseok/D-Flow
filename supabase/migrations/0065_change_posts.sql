@@ -26,7 +26,8 @@
 --   CHANGE_FILES_TOO_MANY(22023 — 기존 포함 10개 초과) · CHANGE_FILE_PATH_INVALID(22023) · CHANGE_FILE_TOO_LARGE(22023) ·
 --   CHANGE_FILE_NOT_UPLOADED(P0002 — 객체 없음·크기를 못 읽음) · CHANGE_FILE_DUPLICATE(23505) · CHANGE_REQUEST_REUSED(23505) ·
 --   CHANGE_POST_NOT_FOUND(P0002 — 다른 워크스페이스 글 포함) · CHANGE_FILE_NOT_FOUND(P0002 — keep id 가 그 글의 첨부가 아님) ·
---   CHANGE_POST_VERSION_CONFLICT(40001).
+--   CHANGE_POST_VERSION_CONFLICT(P0001 — 40001 이 아니다: PostgREST 는 40001(serialization_failure)을 재시도 대상으로 보고 같은 호출을 되풀이해
+--   게이트웨이 시간 초과까지 응답하지 않는다. 0012 SETTINGS_REVISION_CONFLICT 와 같은 코드).
 -- 프로젝트 삭제(0058): 두 표는 projects 를 참조하지 않는다 — project_delete_unknown_references() 는 그대로 null 이다(사후검사가 확인한다).
 -- 데이터: 적용만으로 바뀌는 행은 없다(새 표는 비어 있고, 버킷 하나가 생긴다).
 -- 롤백: supabase/rollbacks/*_change_posts_rollback.sql(글이나 change-files 객체가 하나라도 있으면 멈춘다).
@@ -318,7 +319,7 @@ begin
   end if;
   -- 6. 버전 — 그 사이 다른 수정이 있었다(덮어쓰지 않는다)
   if v_post.version <> p_expected_version then
-    raise exception using errcode = '40001', message = 'CHANGE_POST_VERSION_CONFLICT';
+    raise exception using errcode = 'P0001', message = 'CHANGE_POST_VERSION_CONFLICT';
   end if;
   -- 7. 무변경 — 아무것도 쓰지 않는다(수정자·수정일시·버전 그대로)
   if v_post.title = p_title and v_post.body = p_body and pg_catalog.jsonb_array_length(p_new_files) = 0
