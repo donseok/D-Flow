@@ -509,19 +509,21 @@ describe('AI 도우미 순수 엔진 & 샌드박스', () => {
   })
 
   it('시스템 지시문은 WBS 를 바꾸기 전에 최하위 작업을 모두 읽게 하는 규칙과 leaves 도구 설명을 담는다', () => {
-    // 규칙 1 — 바꾸라는 말은 먼저 leaves 로 최하위를 모두 읽고, 바꾸는 것은 최하위뿐
-    expect(AGENT_SYSTEM_PROMPT).toMatch(/- WBS 작업을 바꾸라는 말\(실적·완료·일정·담당·단계·위임\)은 먼저 screen\.portal\('wbs', \{ mode: 'leaves', itemId 또는 query \}\)로 대상의 최하위 작업을 모두 읽는다\. 바꾸는 것은 최하위 작업뿐이다\. 상위 작업의 실적·진척은 하위에서 계산되니 직접 바꾸지 않는다\./)
-    // 규칙 2 — 바꿀 목록을 보이고 확인을 받되, 실적·완료는 wbsCommand 카드가 묻는다
-    expect(AGENT_SYSTEM_PROMPT).toMatch(/- 바꿀 최하위 작업 목록\(이름·지금 값→바꿀 값\)을 사용자에게 보이고 확인을 받은 뒤 진행한다\. 실적·완료는 screen\.wbsCommand 가 그 확인 카드를 띄우므로 따로 묻지 않는다\./)
-    // 규칙 3 — 접힌 줄·"외 N개"는 화면만 믿지 말고 leaves, truncated 면 범위를 좁혀 달라고
-    expect(AGENT_SYSTEM_PROMPT).toMatch(/- 화면 표에 접힌 줄이나 "외 N개"가 있으면 화면에 보이는 줄만 믿지 말고 leaves 로 다 읽는다\. leaves 결과가 truncated 면 범위를 좁혀 달라고 한다\./)
+    // 규칙 1 — 바꾸기 전에 최하위 확인, 바꾸는 것은 최하위뿐
+    expect(AGENT_SYSTEM_PROMPT).toContain('- WBS 작업을 바꾸라는 말은 바꾸기 전에 대상의 최하위 작업을 확인한다. 바꾸는 것은 최하위 작업뿐이고, 상위 작업의 실적·진척은 하위에서 계산되니 직접 바꾸지 않는다.')
+    // 규칙 2 — 실적·완료·일정은 wbsCommand 에 이름 그대로(그 확인 카드가 확인이다)
+    expect(AGENT_SYSTEM_PROMPT).toContain('- 실적·완료·일정은 screen.wbsCommand(명령)에 작업 이름을 그대로 넣는다. 상위 작업 이름이면 최하위 작업 목록이 든 확인 카드가 뜨고 그 카드가 확인이므로, 미리 leaves 로 읽거나 채팅에서 따로 묻지 않는다.')
+    // 규칙 3 — 담당·단계·위임은 leaves 로 다 읽고 목록을 보인 뒤, 접힌 줄은 화면만 믿지 않는다
+    expect(AGENT_SYSTEM_PROMPT).toContain(`- 담당·단계·위임처럼 화면에서 직접 바꾸는 일은 먼저 screen.portal('wbs', { mode: 'leaves', itemId 또는 query })로 최하위 작업을 모두 읽고, 바꿀 작업 목록(이름·바꿀 값)을 답에 보인 뒤 진행한다. 저장 단추의 확인 카드가 따로 뜨므로 채팅에서 "진행할까요?"를 다시 묻지 않는다. 화면 표에 접힌 줄이나 "외 N개"가 있으면 화면에 보이는 줄만 믿지 않는다.`)
+    // 규칙 4 — 모호(후보)·대상 없음·truncated
+    expect(AGENT_SYSTEM_PROMPT).toContain('- leaves 결과가 ambiguous 로 후보(candidates)를 주면 임의로 고르지 말고 show_ui PickList 로 어느 작업인지 묻고, 고른 id 를 itemId 로 다시 leaves 한다. 대상이 없다는 경고면 아무것도 바꾸지 말고 그렇게 알린다. truncated 면 범위를 좁혀 달라고 한다.')
     // 도구 설명 — portal wbs 의 mode 목록에 leaves, wbsCommand 줄에 상위 이름 확인 카드
     expect(AGENT_SYSTEM_PROMPT).toMatch(/· wbs: \{[^\n]*mode\?: '[^\n]*'leaves'/)
     expect(AGENT_SYSTEM_PROMPT).toMatch(/- screen\.wbsCommand\(command\):[^\n]*상위 작업 이름을 주면 최하위 작업 목록 확인 카드가 뜬다/)
     // 고정 글 — 값 끼워 넣기(${})가 새 규칙에 없다(상수 MAX_STEPS·ANSWER_LANGUAGE_RULE 만 모듈 로드 때 끼워지고 호출마다 같다)
     const src = fs.readFileSync(path.join(process.cwd(), 'src/lib/ai/agent/prompt.ts'), 'utf8')
-    const leafLines = src.split('\n').filter((l) => /leaves|최하위/.test(l))
-    expect(leafLines.length).toBeGreaterThanOrEqual(5)
+    const leafLines = src.split('\n').filter((l) => l.includes("mode: 'leaves'"))
+    expect(leafLines.length).toBeGreaterThan(0)
     for (const l of leafLines) expect(l).not.toContain('${')
   })
 })

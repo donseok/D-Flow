@@ -57,7 +57,7 @@ HELP_EVAL_VERBOSE=1 npx vitest run tests/ai/help-eval/retrieval.test.ts --report
   "이 시험에서는 실행하지 않습니다" 로 답한다.
 - 문항: `questions.json` 50 + 지금도 되는 질문 10(화면 열기·현재 화면 질문, 파일 안 `REGRESSION`) + 길잡이 2차 8(파일 안 `GUIDE2`) = 68.
   - 최하위 확인 `leaf` 5(`l01`~`l05`): 상위 이름으로 완료·실적·일정·담당 바꾸기 4 + 표에 접힌 줄("외 12개", `screenNote` 로 화면 JSON 에 끼움)이 있는 화면 1.
-    기대: **첫 `run_code` 호출**에 `mode: 'leaves'` 또는 `screen.wbsCommand` 가 있다(상위 작업을 바로 바꾸는 코드는 빗나감). `run_code` 는 실행하지 않으므로 코드는 `codes`·`toolCalls` 에 남는다.
+    기대(`expect.firstCall`): 실적·완료·일정(l01·l02·l03·l05)은 **첫 `run_code`** 가 `screen.wbsCommand`(상위 이름이면 그 확인 카드가 확인이라 미리 leaves 로 읽지 않는다), 담당(l04)은 첫 `run_code` 가 `mode: 'leaves'`. `run_code` 는 실행하지 않으므로 코드는 `codes`·`toolCalls` 에 남는다.
   - 이 화면 할 일 `todo` 3(`t01`~`t03`, "여기서 뭐 할 수 있어?" 류): 기대: `run_code` 없이, 다른 화면을 열지 않고 `help card` 나 `[지금 화면 안내]` 근거로 답한다.
   - 둘 다 자동 판정은 어림이다 — 사람이 `answer`·`toolCalls` 를 보고 확정한다.
 - 문항마다 고른 화면(마지막 `menu open`, 없으면 답 속에 처음 나온 화면 id·이름), 실제 읽은 절(`helpRefs`), AI 호출 수, 걸린 ms, 답(1,500자)을

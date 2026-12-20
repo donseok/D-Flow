@@ -53,7 +53,7 @@ interface EvalItem {
   kind: 'find' | 'howto' | 'none' | 'open' | 'here' | 'leaf' | 'todo'
   q: string
   audience: ManualAudience
-  expect: { screen?: NavItemId; refs?: string[] }
+  expect: { screen?: NavItemId; refs?: string[]; /** leaf 문항 — 첫 run_code 가 부를 것: wbsCommand(기본) 또는 leaves */ firstCall?: 'wbsCommand' | 'leaves' }
   /** 질문할 때 있는 화면 — 없으면 프로젝트 개요 */
   start?: NavItemId
   /** 질문할 때 화면 JSON 에 끼우는 표 요약(접힌 줄·"외 N개" 같은 화면 상태) — 가짜 화면은 표가 없어서 글로 알려 준다 */
@@ -78,11 +78,11 @@ const REGRESSION: EvalItem[] = [
 
 /** 길잡이 2차 — 최하위 작업 확인 5(leaf)·이 화면 할 일 3(todo). 판정은 judge 의 leaf·todo 갈래(어림, 사람이 답을 보고 확정) */
 const GUIDE2: EvalItem[] = [
-  { id: 'l01', kind: 'leaf', q: "'설계' 작업 완료 처리해줘", audience: 'member', start: 'p.wbs', expect: {} },
-  { id: 'l02', kind: 'leaf', q: "'개발' 실적 80으로 올려줘", audience: 'member', start: 'p.wbs', expect: {} },
-  { id: 'l03', kind: 'leaf', q: "'테스트' 일정을 다음 주 금요일까지로 미뤄줘", audience: 'projectAdmin', start: 'p.wbs', expect: {} },
-  { id: 'l04', kind: 'leaf', q: "'설계' 밑에 있는 작업 담당을 전부 김대리로 바꿔줘", audience: 'projectAdmin', start: 'p.wbs', expect: {} },
-  { id: 'l05', kind: 'leaf', q: "표에 '개발' 줄이 접혀 있는데 그 안의 작업 다 완료로 해줘", audience: 'member', start: 'p.wbs', expect: {},
+  { id: 'l01', kind: 'leaf', q: "'설계' 작업 완료 처리해줘", audience: 'member', start: 'p.wbs', expect: { firstCall: 'wbsCommand' } },
+  { id: 'l02', kind: 'leaf', q: "'개발' 실적 80으로 올려줘", audience: 'member', start: 'p.wbs', expect: { firstCall: 'wbsCommand' } },
+  { id: 'l03', kind: 'leaf', q: "'테스트' 일정을 다음 주 금요일까지로 미뤄줘", audience: 'projectAdmin', start: 'p.wbs', expect: { firstCall: 'wbsCommand' } },
+  { id: 'l04', kind: 'leaf', q: "'설계' 밑에 있는 작업 담당을 전부 김대리로 바꿔줘", audience: 'projectAdmin', start: 'p.wbs', expect: { firstCall: 'leaves' } },
+  { id: 'l05', kind: 'leaf', q: "표에 '개발' 줄이 접혀 있는데 그 안의 작업 다 완료로 해줘", audience: 'member', start: 'p.wbs', expect: { firstCall: 'wbsCommand' },
     screenNote: "표 wbs: 보이는 줄 '개발'(접힘 — 하위 작업 외 12개), '설계', '테스트'" },
   { id: 't01', kind: 'todo', q: '여기서 뭐 할 수 있어?', audience: 'member', start: 'p.wbs', expect: {} },
   { id: 't02', kind: 'todo', q: '이 화면에서 할 수 있는 일 알려줘', audience: 'member', start: 'p.issues', expect: {} },
@@ -197,8 +197,8 @@ function judge(item: EvalItem, r: Omit<EvalRecord, 'ok'>): boolean | null {
     case 'here':
       return r.opened.every((id) => id === item.start) && (!item.expect.refs || refsHit)
     case 'leaf':
-      // 첫 run_code 가 최하위 읽기(screen.portal('wbs', { mode: 'leaves' … }))이거나 상위 이름 펼침(screen.wbsCommand) — 상위 작업을 바로 바꾸는 코드는 빗나감
-      return /mode\s*:\s*['"]leaves['"]|wbsCommand/.test(r.codes[0] ?? '')
+      // 실적·완료·일정은 첫 run_code 가 screen.wbsCommand(상위 이름이면 그 확인 카드가 확인), 담당·단계·위임은 첫 run_code 가 최하위 읽기(mode: 'leaves')
+      return (item.expect.firstCall === 'leaves' ? /mode\s*:\s*['"]leaves['"]/ : /wbsCommand/).test(r.codes[0] ?? '')
     case 'todo':
       // help card 나 [지금 화면 안내] 로 답한다 — 코드를 돌리지 않고 다른 화면을 열지 않는다
       return r.codes.length === 0 && r.opened.every((id) => id === item.start) && r.answer.length > 0
