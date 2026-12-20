@@ -1685,7 +1685,9 @@ export function AssistantChat({ model = '' }: { model?: string }) {
   const suggestMsgId = !loading && lastTalk?.role === 'assistant' && lastTalk.kind !== 'error' ? lastTalk.id : null
   const lastMsgId = messages[messages.length - 1]?.id
 
-  /** 「이 화면 할 일」 단추 — 도구 줄의 글자 단추, 빈 대화에서는 환영 글 아래 큰 단추 */
+  /** 「이 화면 할 일」 단추 — 도구 줄의 작은 단추, 빈 대화에서는 환영 글 아래 큰 단추.
+   *  도구 줄에서는 그 줄의 안쪽 폭이 21.5rem(344px) 미만이면(폰 폭의 떠 있는 패널·가장 좁힌 레일) 아이콘만 보인다 — 글자를 다 보일 때 단추들이
+   *  차지하는 폭은 331px 이다(2026-12-20 Chrome 실측). 이름은 aria-label·title 로 남는다 */
   const screenTasksButton = (big: boolean) => {
     const none = screenTasks.items.length === 0
     return (
@@ -1693,14 +1695,16 @@ export function AssistantChat({ model = '' }: { model?: string }) {
         type="button"
         onClick={showScreenTasks}
         disabled={loading || none}
-        title={none ? t('chat.tasks.none') : undefined}
+        aria-label={big ? undefined : t('chat.tasks.button')}
+        title={none ? t('chat.tasks.none') : big ? undefined : t('chat.tasks.button')}
         data-testid={big ? 'chat-screen-tasks-welcome' : 'chat-screen-tasks'}
         className={big
           ? 'flex w-full items-center justify-center gap-1.5 rounded-(--radius-control) border border-action/30 bg-action-soft px-3 py-2.5 text-sm font-semibold text-action transition duration-(--motion-fast) hover:border-action/50 hover:bg-action-soft/70 disabled:opacity-50'
-          : 'inline-flex h-7 shrink-0 items-center gap-1 rounded-(--radius-control) border border-border bg-surface px-2 text-xs font-medium text-fg-secondary transition duration-(--motion-fast) hover:border-border-input hover:bg-surface-hover hover:text-fg disabled:opacity-50'}
+          : 'inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-(--radius-control) border border-border bg-surface px-2 text-xs font-medium text-fg-secondary transition duration-(--motion-fast) hover:border-border-input hover:bg-surface-hover hover:text-fg disabled:opacity-50'}
       >
         <ListChecks className={big ? 'h-4 w-4 shrink-0' : 'h-3 w-3 shrink-0'} aria-hidden />
-        <span>{t('chat.tasks.button')}</span>
+        {/* 도구 줄의 글자는 도구 줄 폭(컨테이너 쿼리)으로만 접는다 — 반응형 display·상태 변형 display 와 섞지 않는다(반응형 안전망) */}
+        <span className={big ? undefined : 'hidden @[21.5rem]:inline'}>{t('chat.tasks.button')}</span>
       </button>
     )
   }
@@ -2076,8 +2080,9 @@ export function AssistantChat({ model = '' }: { model?: string }) {
             className="block max-h-36 min-h-[58px] w-full resize-none bg-transparent px-3 pb-1.5 pt-2.5 text-sm leading-relaxed text-fg outline-none placeholder:text-fg-muted"
           />
 
-          {/* 하단 도구 줄: [생각] [자동] ... [마이크] [보내기] */}
-          <div className="flex items-center gap-1.5 border-t border-border/60 bg-surface-subtle/40 px-2 py-1.5">
+          {/* 하단 도구 줄: [생각] [자동] [이 화면 할 일] ... [마이크] [보내기] — 단추 글자는 줄바꿈하지 않는다(좁으면 「이 화면 할 일」이 아이콘만).
+              @container — 「이 화면 할 일」 글자가 이 줄의 폭을 보고 접힌다(떠 있는 패널·레일 폭이 화면 폭과 다르다) */}
+          <div className="@container flex items-center gap-1.5 border-t border-border/60 bg-surface-subtle/40 px-2 py-1.5">
             <button
               type="button"
               aria-pressed={thinking}
@@ -2085,7 +2090,7 @@ export function AssistantChat({ model = '' }: { model?: string }) {
               disabled={loading}
               onClick={toggleThinking}
               data-testid="chat-thinking"
-              className={`inline-flex h-7 items-center gap-1 rounded-(--radius-control) border px-2 text-xs font-medium transition duration-(--motion-fast) disabled:opacity-50 ${
+              className={`inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-(--radius-control) border px-2 text-xs font-medium transition duration-(--motion-fast) disabled:opacity-50 ${
                 thinking
                   ? 'border-action/40 bg-action-soft text-action'
                   : 'border-border bg-surface text-fg-secondary hover:border-border-input hover:bg-surface-hover hover:text-fg'
@@ -2100,7 +2105,7 @@ export function AssistantChat({ model = '' }: { model?: string }) {
               title={t('chat.panel.autoRunTip')}
               onClick={toggleAutoRun}
               data-testid="chat-auto-run"
-              className={`inline-flex h-7 items-center gap-1 rounded-(--radius-control) border px-2 text-xs font-medium transition duration-(--motion-fast) ${
+              className={`inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-(--radius-control) border px-2 text-xs font-medium transition duration-(--motion-fast) ${
                 autoRun
                   ? 'border-warning/40 bg-warning-weak text-warning'
                   : 'border-border bg-surface text-fg-secondary hover:border-border-input hover:bg-surface-hover hover:text-fg'
@@ -2165,7 +2170,7 @@ export function AssistantChat({ model = '' }: { model?: string }) {
               disabled={(loading && !confirm) || !input.trim()}
               aria-label={t('chat.send')}
               data-testid="chat-send"
-              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-(--radius-control) bg-action px-2.5 text-xs font-semibold text-action-fg transition duration-(--motion-fast) hover:bg-action-hover active:bg-action-pressed disabled:opacity-40"
+              className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-(--radius-control) bg-action px-2.5 text-xs font-semibold text-action-fg transition duration-(--motion-fast) hover:bg-action-hover active:bg-action-pressed disabled:opacity-40"
             >
               <span>{t('chat.panel.sendLabel')}</span>
               <ArrowUp className="h-3.5 w-3.5" aria-hidden />

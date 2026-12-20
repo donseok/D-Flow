@@ -118,6 +118,29 @@ describe('AssistantChat — 「이 화면 할 일」', () => {
     expect(document.querySelector<HTMLButtonElement>('[data-testid="chat-screen-tasks-welcome"]')?.disabled).toBe(true)
   })
 
+  // 390px 실제 브라우저 점검(2026-12-20) — 「이 화면 할 일」이 자리를 차지해 「생각」「자동」이 한 글자씩 줄바꿈됐다
+  it('도구 줄 — 단추 글자는 줄바꿈하지 않고, 좁은 패널에서 「이 화면 할 일」은 아이콘만(이름은 aria-label·title 로 남는다)', async () => {
+    await openChat()
+    const btn = tasksButton()!
+    expect(btn.getAttribute('aria-label')).toBe('이 화면 할 일')
+    expect(btn.title).toBe('이 화면 할 일')
+    // 폭은 도구 줄 자신의 폭(컨테이너 쿼리)이 고른다 — 반응형 display·상태 변형 display 와 섞지 않는다(CLAUDE.md CSS 규칙)
+    const toolbar = btn.parentElement!
+    expect(toolbar.className.split(/\s+/)).toContain('@container')
+    const label = [...btn.querySelectorAll('span')].find((s) => s.textContent === '이 화면 할 일')!
+    const cls = label.className.split(/\s+/)
+    expect(cls).toContain('hidden')
+    expect(cls.some((c) => /^@\[[^\]]+\]:inline$/.test(c))).toBe(true)
+    expect(cls.some((c) => /^(sm|md|lg|xl|2xl|max-[a-z0-9]+):/.test(c))).toBe(false)
+    for (const id of ['chat-thinking', 'chat-auto-run', 'chat-screen-tasks', 'chat-send']) {
+      const b = document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!
+      expect(b.className.split(/\s+/), id).toEqual(expect.arrayContaining(['whitespace-nowrap', 'shrink-0']))
+    }
+    // 빈 대화의 큰 단추는 글자를 그대로 보인다
+    const big = document.querySelector<HTMLElement>('[data-testid="chat-screen-tasks-welcome"]')!
+    expect([...big.querySelectorAll('span')].find((s) => s.textContent === '이 화면 할 일')?.className ?? '').not.toMatch(/(^|\s)hidden(\s|$)/)
+  })
+
   it('누르면 AI 를 부르지 않고 목록 칸을 넣고, 그 칸은 AI 로 가는 이력에 들어가지 않는다', async () => {
     await openChat()
     // 빈 대화에서는 환영 글 아래에도 같은 단추가 있다
