@@ -79,6 +79,30 @@ export const chatKo = {
   'chat.proposal.apply': '적용',
   'chat.proposal.applied': '적용됨',
   'chat.proposal.cancelled': '취소됨',
+  /** 대화를 되살릴 때 누를 수 없게 닫힌 제안 카드(예/아니요 카드·펼침 카드 공통) */
+  'chat.proposal.expired': '새로 고침으로 닫힌 제안입니다 — 다시 요청해 주세요',
+  // 상위 작업 펼침(길잡이 2차 §6.1) — 상위 작업 명령은 그 아래 최하위 작업 전부를 펼쳐 줄마다 확인받는다
+  'chat.bulk.heading': '「{parent}」 아래 최하위 작업 {n}개',
+  'chat.bulk.all': '전체 선택',
+  'chat.bulk.apply': '{n}건 적용',
+  'chat.bulk.none': '바꿀 작업이 없습니다',
+  'chat.bulk.unchanged': '이미 같은 값 {n}건',
+  'chat.bulk.blocked': '바꿀 수 없음 {n}건',
+  'chat.bulk.blocked.notOwner': '내 팀 담당 아님 {n}',
+  'chat.bulk.blocked.locked': '승인 단계로만 완료 {n}',
+  'chat.bulk.result': '적용 {a}건 · 실패 {f}건',
+  /** 하위 작업 수 — 되묻기 단추의 상위 후보 옆 "(하위 N개)" */
+  'chat.bulk.childCount': '하위 {n}개',
+  'chat.bulk.more': '외 {n}개',
+  'chat.bulk.tooMany': '「{parent}」 아래 최하위 작업이 {n}개라 한 번에 바꿀 수 없습니다 — 단계를 더 좁혀 주세요',
+  'chat.bulk.pickLeaf': '상위 작업 「{parent}」의 날짜는 바꾸지 않습니다 — 날짜를 바꿀 최하위 작업을 골라 주세요:',
+  // AI(에이전트 길)에게 돌려주는 글
+  'chat.bulk.agentResult': '{parent}: 적용 {a}건, 실패 {f}건{fails}, 이미 같은 값 {u}건, 바꿀 수 없음 {b}건',
+  'chat.bulk.agentFailMore': ' 외 {n}건',
+  /** 변경 기록 칸(ChangesCard)의 줄 이름 */
+  'chat.bulk.changeLabel': '{name} · 실적',
+  'chat.bulk.agentCancelled': '{parent}: 사용자가 펼친 적용을 취소했습니다',
+  'chat.bulk.agentPickLeaf': '상위 작업 「{parent}」의 날짜는 바꾸지 않습니다 — 최하위 작업 이름으로 다시 명령하세요. 최하위 작업: {list}{more}',
   // AI 도우미 통합 패널(dmes-standard 동등 기능)
   'chat.panel.title': 'AI 도우미',
   'chat.panel.aiBadge': 'AI',

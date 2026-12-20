@@ -39,6 +39,7 @@ import { FeedbackRow, type FeedbackRating, type FeedbackState } from './Feedback
 import { ChangesCard } from './ChangesCard'
 import { GuideTour } from './GuideTour'
 import { ScreenTasksCard } from './ScreenTasksCard'
+import { BulkProposalCard } from './BulkProposalCard'
 import { VoiceInputButton, type VoiceInputButtonHandle } from './VoiceInputButton'
 import { ASSISTANT_NAME } from '@/lib/branding'
 import { useCurrentBotPageContext } from './BotPageContextProvider'
@@ -52,7 +53,7 @@ import type { DictKey } from '@/lib/i18n/dict'
 import type { ManualHit } from '@/lib/manual/search'
 import { QUICK_SUGGESTIONS } from '@/lib/ai/intent'
 import { isCommandUtterance } from '@/lib/ai/commands/cue'
-import type { CommandProposal, CommandCandidate } from '@/lib/ai/commands/types'
+import type { BulkProposal, CommandProposal, CommandCandidate } from '@/lib/ai/commands/types'
 import type {
   BotDomain,
   BotSource,
@@ -61,7 +62,8 @@ import type {
   ConversationStateV1,
 } from '@/lib/ai/chat/protocol'
 import { updateActual, updateWbsFields } from '@/app/actions/wbs'
-import { applyCommandProposal } from '@/lib/ai/commands/apply'
+import { applyBulkProposal, applyCommandProposal, type BulkApplyResult } from '@/lib/ai/commands/apply'
+import { agentBulkOutcome, pickLeafAgentMessage } from '@/lib/ai/commands/bulk-summary'
 import { describeCurrentScreen, type ScreenChange } from '@/lib/screen-ops'
 import { confirmAnswer, isUiCancelWord, type A2uiSpec } from '@/lib/ai/agent/a2ui'
 import { downloadChat, type ExportChatItem } from '@/lib/ai/agent/chat-export'
@@ -106,7 +108,10 @@ interface Msg {
   links?: AssistantLink[]
   proposal?: CommandProposal
   command?: string
-  proposalState?: 'pending' | 'applied' | 'cancelled'
+  /** expired — 대화를 되살릴 때 누를 수 없게 닫은 제안(새로 고침 전의 제안은 다시 요청해야 한다) */
+  proposalState?: 'pending' | 'applied' | 'cancelled' | 'expired'
+  /** 펼친 제안(bulk)의 적용 결과 — 카드가 건수·실패 까닭을 보인다 */
+  bulkResult?: BulkApplyResult
   sources?: BotSource[]
   asOf?: string
   asOfTimezone?: string
@@ -415,6 +420,8 @@ export function AssistantChat({ model = '' }: { model?: string }) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const applyingRef = useRef<Set<number>>(new Set())
+  /** 에이전트 길에서 사용자의 선택을 기다리는 펼침 카드(메시지 id → 고른 줄 id, 취소·중단은 null) */
+  const bulkWaitRef = useRef(new Map<number, (ids: string[] | null) => void>())
   const conversationStateRef = useRef<ConversationStateV1>(EMPTY_CONVERSATION_STATE)
   const streamAbortRef = useRef<AbortController | null>(null)
   const fabRef = useRef<HTMLButtonElement | null>(null)
@@ -710,14 +717,16 @@ export function AssistantChat({ model = '' }: { model?: string }) {
           : proposal.kind === 'disambiguate' ? t('chat.cmd.disambiguate')
           : proposal.kind === 'not_found' ? t('chat.cmd.notFound').replace('{q}', () => proposal.targetQuery)
           : proposal.kind === 'error' ? proposal.message
-          // 상위 작업 펼침(bulk·too_many·pick_leaf)은 아직 화면이 없다 — 못 찾음과 같은 안내로 둔다(쓰지 않는다)
-          : t('chat.cmd.notFound').replace('{q}', () => message)
+          // 상위 작업 펼침(§6.1) — bulk 는 펼침 카드, pick_leaf 는 최하위 고르기 단추, too_many 는 안내 글만
+          : proposal.kind === 'bulk' ? t('chat.cmd.confirm')
+          : proposal.kind === 'pick_leaf' ? t('chat.bulk.pickLeaf').replace('{parent}', () => proposal.parent.name)
+          : t('chat.bulk.tooMany').replace('{parent}', () => proposal.parent.name).replace('{n}', String(proposal.parent.leafCount))
         setMessages(prev => [...prev, {
           id: nextId(),
           kind: 'assistant',
           role: 'assistant',
           content,
-          ...(proposal.kind === 'proposal' || proposal.kind === 'disambiguate'
+          ...(proposal.kind === 'proposal' || proposal.kind === 'disambiguate' || proposal.kind === 'bulk' || proposal.kind === 'pick_leaf'
             ? { proposal, command: message, proposalState: 'pending' as const } : {}),
         }])
         return 'handled' as const
@@ -806,6 +815,25 @@ export function AssistantChat({ model = '' }: { model?: string }) {
         onYes: () => finish(true),
         onNo: () => finish(false),
       })
+    })
+  }, [t])
+
+  // 에이전트 길의 펼침 카드 — 카드 메시지의 [적용]/[취소]를 기다린다. 「자동」·이전 승인과 무관하게 늘 기다린다(§6.1). 중단되면 취소로 닫는다
+  const waitBulk = useCallback((msgId: number, signal: AbortSignal): Promise<string[] | null> => {
+    return new Promise<string[] | null>(resolve => {
+      const finish = (ids: string[] | null) => {
+        signal.removeEventListener('abort', onAbort)
+        bulkWaitRef.current.delete(msgId)
+        resolve(ids)
+      }
+      const onAbort = () => {
+        setMessages(prev => prev.map(m => (m.id === msgId && m.proposalState === 'pending' ? { ...m, proposalState: 'cancelled' } : m)))
+        finish(null)
+      }
+      if (signal.aborted) return onAbort()
+      setStreamStatus(t('chat.panel.phase.confirm'))
+      signal.addEventListener('abort', onAbort, { once: true })
+      bulkWaitRef.current.set(msgId, finish)
     })
   }, [t])
 
@@ -1188,6 +1216,28 @@ export function AssistantChat({ model = '' }: { model?: string }) {
                 })
                 if (!res.ok) return { ok: false, message: t('chat.error.generic') }
                 const proposal = (await res.json()) as CommandProposal
+                // 상위 작업 펼침(§6.1) — 펼침 카드는 「자동」(autoRunRef)·이전 승인(approvedRef)과 상관없이 늘 사용자에게 묻고, 이 승인은 기억하지 않는다
+                if (proposal.kind === 'bulk') {
+                  if (genRef.current !== gen) return { ok: false, message: t('chat.proposal.cancelled') }
+                  const msgId = nextId()
+                  // 바꿀 줄이 없으면 기다리지 않는다 — 건수만 보이는 닫힌 카드를 남기고 AI 에게 건수를 돌려준다
+                  const nothing = proposal.rows.length === 0
+                  setMessages(prev => [...prev, {
+                    id: msgId, kind: 'assistant', role: 'assistant', content: t('chat.cmd.confirm'),
+                    proposal, command: cmd, proposalState: nothing ? 'cancelled' : 'pending',
+                  }])
+                  const choice = nothing ? [] : await waitBulk(msgId, abortController.signal)
+                  const { result, out } = await agentBulkOutcome(proposal, choice, ids => applyBulkProposal(proposal, ids, { updateActual }), t)
+                  if (result) {
+                    setMessages(prev => prev.map(m => (m.id === msgId ? { ...m, proposalState: 'applied', bulkResult: result } : m)))
+                    router.refresh()
+                  }
+                  return out
+                }
+                if (proposal.kind === 'too_many') {
+                  return { ok: false, message: t('chat.bulk.tooMany').replace('{parent}', () => proposal.parent.name).replace('{n}', String(proposal.parent.leafCount)) }
+                }
+                if (proposal.kind === 'pick_leaf') return { ok: false, message: pickLeafAgentMessage(proposal.parent, proposal.leaves, t) }
                 if (proposal.kind !== 'proposal') {
                   return { ok: false, message: proposal.kind === 'error' ? proposal.message : t('chat.cmd.notFound').replace('{q}', () => cmd) }
                 }
@@ -1276,7 +1326,7 @@ export function AssistantChat({ model = '' }: { model?: string }) {
       confirm, cutVoice, clearInput, loading, liveUiId, lockUiCard, t, draftImages, messages,
       target, currentProjectId, currentWorkspaceId, ctx, model,
       pageContext, shellScope?.groups, requestProposal, scopeQuery, requestHeaders,
-      handleModelUnavailable, available, navigateAndWait, queryDflowData, askConfirm, router, hintInput, hintKeywords,
+      handleModelUnavailable, available, navigateAndWait, queryDflowData, askConfirm, waitBulk, router, hintInput, hintKeywords,
     ],
   )
 
@@ -1443,7 +1493,29 @@ export function AssistantChat({ model = '' }: { model?: string }) {
 
   const cancelProposal = useCallback((msgId: number) => {
     setMessages(prev => prev.map(m => (m.id === msgId ? { ...m, proposalState: 'cancelled' } : m)))
+    // 에이전트 길에서 기다리던 펼침 카드면 그 도구 호출에 취소를 넘긴다
+    bulkWaitRef.current.get(msgId)?.(null)
   }, [])
+
+  // 펼침 카드 [적용] — 에이전트 길이 기다리던 카드면 고른 줄을 넘기고(적용·결과 표시는 그쪽), 아니면(옛 길) 여기서 줄마다 적용한다
+  const applyBulk = useCallback(
+    async (msgId: number, p: BulkProposal, ids: string[]) => {
+      const waiter = bulkWaitRef.current.get(msgId)
+      if (waiter) { waiter(ids); return }
+      if (applyingRef.current.has(msgId)) return
+      const gen = genRef.current
+      applyingRef.current.add(msgId)
+      try {
+        const result = await applyBulkProposal(p, ids, { updateActual })
+        router.refresh()
+        if (gen !== genRef.current) return
+        setMessages(prev => prev.map(m => (m.id === msgId ? { ...m, proposalState: 'applied', bulkResult: result } : m)))
+      } finally {
+        applyingRef.current.delete(msgId)
+      }
+    },
+    [router],
+  )
 
   const reset = () => {
     genRef.current += 1
@@ -1760,10 +1832,21 @@ export function AssistantChat({ model = '' }: { model?: string }) {
             )
           }
           if (m.proposal) {
+            const bulk = m.proposal.kind === 'bulk' ? m.proposal : null
             return (
               <div key={m.id} className="space-y-1.5">
                 <Bubble role="assistant" content={m.content} />
-                <ProposalCard msg={m} onApply={applyProposal} onPick={pickCandidate} onCancel={cancelProposal} />
+                {bulk ? (
+                  <BulkProposalCard
+                    proposal={bulk}
+                    state={m.proposalState ?? 'pending'}
+                    result={m.bulkResult}
+                    onApply={ids => void applyBulk(m.id, bulk, ids)}
+                    onCancel={() => cancelProposal(m.id)}
+                  />
+                ) : (
+                  <ProposalCard msg={m} onApply={applyProposal} onPick={pickCandidate} onCancel={cancelProposal} />
+                )}
               </div>
             )
           }
@@ -2239,8 +2322,13 @@ function ProposalCard({
 }) {
   const { t } = useLocale()
   const p = msg.proposal
-  if (!p || (p.kind !== 'proposal' && p.kind !== 'disambiguate')) return null
+  if (!p || (p.kind !== 'proposal' && p.kind !== 'disambiguate' && p.kind !== 'pick_leaf')) return null
   const disabled = msg.proposalState !== 'pending'
+  // 되묻기 단추 — 상위 후보는 "(하위 N개)", 최하위 고르기(pick_leaf)는 실은 것보다 많으면 "외 N개"
+  const chips = p.kind === 'disambiguate' ? p.candidates : p.kind === 'pick_leaf' ? p.leaves : []
+  const more = p.kind === 'pick_leaf' ? p.parent.leafCount - p.leaves.length : 0
+  const expired = msg.proposalState === 'expired'
+    ? <div className="mt-1.5 text-meta text-fg-muted">{t('chat.proposal.expired')}</div> : null
   return (
     <div className="flex justify-start">
       <div className="max-w-[94%] rounded-(--radius-panel) rounded-bl-sm border border-action/25 bg-surface px-3.5 py-2.5 text-[13px] leading-relaxed text-fg shadow-(--shadow-card)">
@@ -2278,21 +2366,29 @@ function ProposalCard({
             </div>
             {msg.proposalState === 'applied' && <div className="mt-1.5 text-meta text-fg-muted">{t('chat.proposal.applied')}</div>}
             {msg.proposalState === 'cancelled' && <div className="mt-1.5 text-meta text-fg-muted">{t('chat.proposal.cancelled')}</div>}
+            {expired}
           </>
         ) : (
-          <div className="flex flex-wrap gap-1.5">
-            {p.candidates.map(c => (
-              <button
-                type="button"
-                key={c.id}
-                onClick={() => onPick(msg, c)}
-                disabled={disabled}
-                className="rounded-(--radius-control) border border-border bg-canvas px-2.5 py-1.5 text-xs font-medium text-fg-secondary transition hover:border-action/40 hover:bg-action-soft/40 hover:text-action disabled:opacity-50"
-              >
-                {c.name} <span className="opacity-60">({c.phaseName})</span>
-              </button>
-            ))}
-          </div>
+          <>
+            <div className="flex flex-wrap gap-1.5">
+              {chips.map(c => (
+                <button
+                  type="button"
+                  key={c.id}
+                  onClick={() => onPick(msg, c)}
+                  disabled={disabled}
+                  className="rounded-(--radius-control) border border-border bg-canvas px-2.5 py-1.5 text-xs font-medium text-fg-secondary transition hover:border-action/40 hover:bg-action-soft/40 hover:text-action disabled:opacity-50"
+                >
+                  {c.name} <span className="opacity-60">({c.phaseName})</span>
+                  {c.leafCount !== undefined && (
+                    <span className="opacity-60"> ({t('chat.bulk.childCount').replace('{n}', String(c.leafCount))})</span>
+                  )}
+                </button>
+              ))}
+              {more > 0 && <span className="self-center text-meta text-fg-muted">{t('chat.bulk.more').replace('{n}', String(more))}</span>}
+            </div>
+            {expired}
+          </>
         )}
       </div>
     </div>
