@@ -27,8 +27,8 @@ import { walk } from './_walk'
 const P_ACTOR_RPCS: ReadonlySet<string> = new Set([
   'actor_is_project_admin', 'actor_is_workspace_admin', 'archive_workspace', 'restore_workspace', 'activate_form_template', 'apply_project_settings', 'apply_wbs_bulk_item', 'apply_workflow_event', 'apply_workflow_event_cas', 'apply_workflow_event_stage_cas', 'apply_workspace_settings', 'backfill_custom_field', 'change_team_code', 'convert_inherited_teams', 'custom_field_command',
   'deactivate_form_template', 'get_project_creation_receipt',
-  'create_project_with_settings', 'create_weekly_report', 'create_wbs_items_from_minute', 'create_team', 'create_workspace_with_admin', 'delete_empty_workspace', 'delete_project', 'ensure_team_roots', 'import_wbs_cmd', 'merge_teams', 'migrate_setting_code', 'purge_custom_field', 'record_password_reset', 'remove_workspace_member', 'rename_workspace', 'set_dependency_waiver', 'set_platform_admin', 'set_workspace_role',
-  'upsert_project_area', 'upsert_project_member', 'upsert_project_member_cmd',
+  'create_change_post', 'create_project_with_settings', 'create_weekly_report', 'create_wbs_items_from_minute', 'create_team', 'create_workspace_with_admin', 'delete_empty_workspace', 'delete_project', 'ensure_team_roots', 'import_wbs_cmd', 'merge_teams', 'migrate_setting_code', 'purge_custom_field', 'record_password_reset', 'remove_workspace_member', 'rename_workspace', 'set_dependency_waiver', 'set_platform_admin', 'set_workspace_role',
+  'update_change_post', 'upsert_project_area', 'upsert_project_member', 'upsert_project_member_cmd',
 ])
 
 /** (c) 닫힌 허용 목록 — `<파일>#<rpc>` → 그 자리의 p_actor 값 식(공백 하나로 정규화)·그 식의 자리 수·사유. (a)·(b) 로 통과하는 자리를
