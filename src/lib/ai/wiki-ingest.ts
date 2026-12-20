@@ -526,10 +526,17 @@ interface WikiApplyError {
   details?: string
 }
 
+// 충돌은 SQLSTATE 가 아니라 메시지로 가른다 — 0066 부터 이 RPC 들의 충돌은 P0001 이다(40001 은 PostgREST 가 같은 호출을
+// 끝없이 되풀이해 게이트웨이 시간 초과까지 응답하지 않았다). P0001 은 다른 raise 도 쓰므로 코드만으로는 아무것도 판정하지 않는다.
 function isWikiCurrentRace(error: WikiApplyError | null): boolean {
-  return error?.code === '40001'
-    || error?.message?.includes('WIKI_CURRENT_RACE') === true
+  return error?.message?.includes('WIKI_CURRENT_RACE') === true
     || error?.details?.includes('WIKI_CURRENT_RACE') === true
+}
+
+/** 프로젝트 재구성이 진행 중이라 이 잡의 반영이 막혔다 — 같은 입력으로 바로 다시 불러도 풀리지 않는다(재시도하지 않는다). */
+function isWikiProjectRebuildFence(error: WikiApplyError | null): boolean {
+  return error?.message?.includes('WIKI_PROJECT_REBUILD_FENCE') === true
+    || error?.details?.includes('WIKI_PROJECT_REBUILD_FENCE') === true
 }
 
 function isStaleMinuteVersion(error: WikiApplyError | null): boolean {
@@ -633,7 +640,7 @@ export async function applyExtractedItem(
     sources,
   })
 
-  // 40001은 advisory lock 안에서 current가 달라졌다는 뜻이다. 같은 stale payload를
+  // WIKI_CURRENT_RACE는 advisory lock 안에서 current가 달라졌다는 뜻이다. 같은 stale payload를
   // 재전송하지 않고 current 읽기와 결정형 분류부터 최대 세 번 다시 수행한다.
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const current = await findCurrentItem(admin, args.projectId, topicId, item)
@@ -686,6 +693,9 @@ export async function applyExtractedItem(
       }
       if (isStaleMinuteVersion(error as WikiApplyError)) {
         throw new Error('WIKI_STALE_MINUTE_VERSION')
+      }
+      if (isWikiProjectRebuildFence(error as WikiApplyError)) {
+        throw new Error('WIKI_PROJECT_REBUILD_FENCE')
       }
       if (isWikiCurrentRace(error as WikiApplyError) && attempt < 2) continue
       if (isWikiCurrentRace(error as WikiApplyError)) {
@@ -947,7 +957,10 @@ async function completeJob(
     p_last_error: null,
     p_retry_at: null,
   }).single()
-  if (error) throw new Error(`JOB_COMPLETE:${error.code ?? 'UNKNOWN'}`)
+  if (error) {
+    // lease 상실은 0066 부터 P0001(다른 raise 와 같은 코드)이라 코드 대신 사유 토큰을 남긴다.
+    throw new Error(`JOB_COMPLETE:${isWikiJobLeaseLost(error as WikiApplyError) ? 'WIKI_JOB_LEASE_LOST' : error.code ?? 'UNKNOWN'}`)
+  }
 }
 
 export async function processMinuteWikiJob(jobId: number): Promise<WikiProcessSummary | null> {
@@ -1163,13 +1176,23 @@ export async function processWikiProjectRebuildStep(
   }
   const admin = createAdminClient()
   const workerId = `project-rebuild-${process.pid}-${crypto.randomUUID()}`
-  const { data: claimRaw, error: claimError } = await admin
+  const claimStep = () => admin
     .rpc('claim_wiki_project_rebuild_step', {
       p_project_id: projectId,
       p_locked_by: workerId,
       p_lease_seconds: 15 * 60,
     })
     .maybeSingle()
+  let { data: claimRaw, error: claimError } = await claimStep()
+  // 회의록 잡 행이 선점 도중 지워진 경합(WIKI_PROJECT_REBUILD_MINUTE_JOB_RACE)은 다시 부르면 풀린다 — 실패한 호출은 통째로
+  // 롤백됐다. 0066 전에는 40001 이라 PostgREST 가 몰래 되풀이했으므로, 여기서 두 번까지 다시 불러 그 재시도를 앱으로 옮긴다.
+  for (
+    let retry = 0;
+    retry < 2 && claimError?.message?.includes('WIKI_PROJECT_REBUILD_MINUTE_JOB_RACE') === true;
+    retry += 1
+  ) {
+    ({ data: claimRaw, error: claimError } = await claimStep())
+  }
   if (claimError) {
     throw new Error(`PROJECT_REBUILD_CLAIM:${claimError.code ?? 'UNKNOWN'}`)
   }
@@ -1212,10 +1235,7 @@ export async function processWikiProjectRebuildStep(
     })
     .single()
   if (finishError || !finishedRaw) {
-    if (
-      finishError?.code === '40001'
-      || finishError?.message?.includes('WIKI_PROJECT_REBUILD_LEASE_LOST')
-    ) {
+    if (finishError?.message?.includes('WIKI_PROJECT_REBUILD_LEASE_LOST')) {
       return { attempted: true, completed: false, finished: false }
     }
     throw new Error(`PROJECT_REBUILD_FINISH:${finishError?.code ?? 'UNKNOWN'}`)
@@ -1262,8 +1282,7 @@ export async function runWikiWorkerOnce(limit = 5): Promise<{
     }).single()
     if (
       reclaimError
-      && reclaimError.code !== '40001'
-      && !reclaimError.message?.includes('WIKI_JOB_LEASE_LOST')
+      && !isWikiJobLeaseLost(reclaimError as WikiApplyError)
     ) throw new Error(`JOB_RECLAIM:${reclaimError.code ?? 'UNKNOWN'}`)
   }
 
