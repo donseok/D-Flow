@@ -9,6 +9,12 @@ describe('workspaceRemainingItems', () => {
       { key: 'projects', count: 15 }, { key: 'members', count: 4 }, { key: 'teams', count: 2 }, { key: 'files', count: 1 },
     ])
   })
+  it('변화관리 글은 changes 항목으로 — 회의록 폴더 뒤', () => {
+    expect(workspaceRemainingItems({ change_posts: 2 })).toEqual([{ key: 'changes', count: 2 }])
+    expect(workspaceRemainingItems({ change_posts: 1, minute_folders: 3, project_invites: 1 })).toEqual([
+      { key: 'minute_folders', count: 3 }, { key: 'changes', count: 1 }, { key: 'invites', count: 1 },
+    ])
+  })
   it('같은 항목의 표는 합친다(AI 색인 문서·작업), 0 은 뺀다', () => {
     expect(workspaceRemainingItems({ ai_documents: 40, ai_index_jobs: 55, minutes: 0 })).toEqual([{ key: 'ai_index', count: 95 }])
   })

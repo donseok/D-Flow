@@ -80,6 +80,7 @@ export const platformKo = {
   'platform.ws.remaining.teams': '팀 {n}개',
   'platform.ws.remaining.minutes': '회의록 {n}건',
   'platform.ws.remaining.minute_folders': '회의록 폴더 {n}개',
+  'platform.ws.remaining.changes': '변화관리 글 {n}건',
   'platform.ws.remaining.invites': '초대 {n}건',
   'platform.ws.remaining.credentials': '연동 자격증명 {n}개',
   'platform.ws.remaining.notifications': '알림 {n}건',

@@ -4,7 +4,7 @@
 
 /** 화면이 이름을 아는 항목 — 보이는 순서대로 */
 export const WORKSPACE_REMAINING_KEYS = [
-  'projects', 'members', 'people', 'teams', 'minutes', 'minute_folders', 'invites', 'credentials',
+  'projects', 'members', 'people', 'teams', 'minutes', 'minute_folders', 'changes', 'invites', 'credentials',
   'notifications', 'ai_index', 'agent_watchers', 'receipts', 'files',
 ] as const
 export type WorkspaceRemainingKey = (typeof WORKSPACE_REMAINING_KEYS)[number]
@@ -22,6 +22,7 @@ const TABLE_KEY: Readonly<Record<string, WorkspaceRemainingKey>> = {
   teams: 'teams',
   minutes: 'minutes',
   minute_folders: 'minute_folders',
+  change_posts: 'changes',
   project_invites: 'invites',
   integration_credentials: 'credentials',
   notification_events: 'notifications',

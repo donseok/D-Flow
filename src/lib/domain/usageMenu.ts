@@ -37,6 +37,7 @@ export const USAGE_MENUS: readonly UsageMenu[] = [
   { key: 'settings', labelKey: 'nav.settings', fallback: '설정' },
   { key: 'my-meetings', labelKey: 'nav.myMeetings', fallback: '내 회의' },
   { key: 'minutes', labelKey: 'nav.minutes', fallback: '회의록' },
+  { key: 'changes', labelKey: 'nav.changes', fallback: '변화관리' },
   { key: 'projects', labelKey: 'nav.allProjects', fallback: '전체 프로젝트' },
   { key: 'usage', labelKey: 'nav.usage', fallback: '사용 현황' },
   { key: 'portfolio', labelKey: 'nav.portfolio', fallback: '포트폴리오' },
@@ -50,7 +51,7 @@ export const USAGE_MENUS: readonly UsageMenu[] = [
 /** 항목 id → 사용 현황 키(D27) — 기존 키를 그대로 써 과거 집계와 이어진다. 새 키는 ws-home·my-work 둘. 표에 없는 id 는 타입 오류 */
 export const USAGE_KEY_OF: Readonly<Record<NavItemId, string>> = {
   'ws.home': 'ws-home', 'ws.my_work': 'my-work', 'ws.projects': 'projects', 'ws.help': 'unknown',   // 사용자 매뉴얼 — 집계 키를 늘리지 않는다
-  'ws.meetings': 'my-meetings', 'ws.minutes': 'minutes', 'ws.agents': 'seatmap',
+  'ws.meetings': 'my-meetings', 'ws.minutes': 'minutes', 'ws.changes': 'changes', 'ws.agents': 'seatmap',
   'ws.portfolio': 'portfolio', 'ws.usage': 'usage', 'ws.members': 'admin-accounts', 'ws.teams': 'admin-teams', 'ws.settings': 'settings',
   'ws.workspaces': 'unknown', 'ws.platform_admins': 'unknown', 'ws.llm': 'admin-llm', 'ws.ui_states': 'unknown',   // 플랫폼 관리·진단 화면 — 집계 키를 늘리지 않는다(새 키는 둘뿐, 스펙 §5.7)
   'p.dashboard': 'dashboard', 'p.wbs': 'wbs', 'p.issues': 'issues', 'p.weekly': 'weekly',

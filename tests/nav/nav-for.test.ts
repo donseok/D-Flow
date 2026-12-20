@@ -30,10 +30,10 @@ beforeEach(() => {
 afterEach(() => { process.env = { ...saved } })
 
 describe('navFor — 순수 함수: 레지스트리 전수 대조', () => {
-  it('셸 11 ∪ 모듈 nav 16 = NAV_ITEM_IDS 27, 중복 없음, 그룹·층 일치', () => {
+  it('셸 11 ∪ 모듈 nav 17 = NAV_ITEM_IDS 28, 중복 없음, 그룹·층 일치', () => {
     const all = [...SHELL_NAV.map((s) => s.id), ...moduleNav.map((x) => x.e.id)]
-    expect(all).toHaveLength(27)
-    expect(new Set(all).size).toBe(27)
+    expect(all).toHaveLength(28)
+    expect(new Set(all).size).toBe(28)
     expect([...all].sort()).toEqual([...NAV_ITEM_IDS].sort())
     for (const s of SHELL_NAV) { expect(s.group).toBe(NAV_GROUP_OF[s.id]); expect(s.id.startsWith(s.scope === 'workspace' ? 'ws.' : 'p.'), s.id).toBe(true) }
     for (const { e } of moduleNav) expect(e.group, e.id).toBe(NAV_GROUP_OF[e.id])
@@ -73,7 +73,7 @@ describe.each(SYNTHETIC_CONFIGS)('navFor — 순수 함수: 합성 구성 $id', 
     mocks.getWorkspaceConfig.mockResolvedValue(wsCfg)
     const effective = await effectiveModules({ workspaceId: WID })
     const got = ids(navFor({ scope: 'workspace', base: '/w/acme', effective, caps: ALL, menu: EMPTY_MENU }))
-    for (const m of ['meetings', 'minutes', 'agents', 'portfolio', 'usage'] as const) {
+    for (const m of ['meetings', 'minutes', 'changes', 'agents', 'portfolio', 'usage'] as const) {
       const id = MODULES.find((x) => x.id === m)!.nav!.workspace!.id
       expect(got.includes(id), `${c.id} ${id}`).toBe(effective.has(m))
     }
@@ -82,10 +82,16 @@ describe.each(SYNTHETIC_CONFIGS)('navFor — 순수 함수: 합성 구성 $id', 
 })
 
 describe('navFor — 순수 함수: caps', () => {
-  const full = new Set<ModuleId>([...CORE, 'meetings', 'minutes', 'agents', 'portfolio', 'usage'])
+  const full = new Set<ModuleId>([...CORE, 'meetings', 'minutes', 'changes', 'agents', 'portfolio', 'usage'])
   it('caps 가 하나도 없으면 운영·플랫폼 그룹이 통째로 없다(빈 그룹은 내지 않는다)', () => {
     const m = navFor({ scope: 'workspace', base: '/w/acme', effective: full, caps: NONE, menu: EMPTY_MENU })
     expect(groups(m)).toEqual(['ws.main', 'ws.shared'])
+  })
+  it('공통 그룹은 회의 → 회의록 → 변화관리 → 에이전트 순이고, changes 모듈이 꺼지면 변화관리가 빠진다', () => {
+    const base = { scope: 'workspace' as const, base: '/w/acme', caps: NONE, menu: EMPTY_MENU }
+    expect(navFor({ ...base, effective: full }).find((g) => g.group === 'ws.shared')!.items.map((i) => i.id)).toEqual(['ws.meetings', 'ws.minutes', 'ws.changes', 'ws.agents'])
+    const off = new Set(full); off.delete('changes')
+    expect(ids(navFor({ ...base, effective: off }))).not.toContain('ws.changes')
   })
   it('포트폴리오는 모듈 ∧ canViewPortfolio 둘 다 필요하다', () => {
     const base = { scope: 'workspace' as const, base: '/w/acme', menu: EMPTY_MENU }

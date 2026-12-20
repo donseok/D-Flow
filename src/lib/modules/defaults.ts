@@ -5,6 +5,7 @@ export const MODULE_IDS = [
   'dashboard', 'wbs', 'members', 'settings',                                                        // core
   'kanban', 'meetings', 'weekly', 'issues', 'issue_analysis', 'wiki', 'announcements', 'attendance', 'agents',   // 프로젝트 층 토글
   'minutes', 'minutes_integration', 'chatbot', 'portfolio', 'usage',
+  'changes',   // 변화관리 — 워크스페이스 층(0065)
 ] as const
 export type ModuleId = (typeof MODULE_IDS)[number]
 
@@ -13,12 +14,12 @@ export const CORE_MODULES: readonly ModuleId[] = ['dashboard', 'wbs', 'members',
 export const PROJECT_TOGGLABLE: ReadonlySet<ModuleId> = new Set<ModuleId>(
   ['kanban', 'meetings', 'weekly', 'issues', 'issue_analysis', 'announcements', 'attendance', 'agents', 'wiki', 'chatbot'])
 /** 워크스페이스 층 모듈 — 프로젝트 교집합에 참여하지 않는다 */
-export const WORKSPACE_SCOPED: ReadonlySet<ModuleId> = new Set<ModuleId>(['minutes', 'minutes_integration', 'portfolio', 'usage'])
+export const WORKSPACE_SCOPED: ReadonlySet<ModuleId> = new Set<ModuleId>(['minutes', 'minutes_integration', 'portfolio', 'usage', 'changes'])
 /** 워크스페이스 ai.enabled = false 면 빠지는 모듈(정본 §3.2.3) */
 export const AI_MODULES: readonly ModuleId[] = ['wiki', 'chatbot']
 /** 새 프로젝트에서 처음부터 꺼 두는 모듈(개정 §2.8.2). SP5 B1 — issue_analysis(기존 프로젝트는 이관이 켠다) */
 export const OFF_ON_CREATE: readonly ModuleId[] = ['issue_analysis']
-/** 비core 14개(SP5 B1 issue_analysis 포함) — modules.allowed 의 원소는 이 안이어야 한다 */
+/** 비core 15개(SP5 B1 issue_analysis·변화관리 changes 포함) — modules.allowed 의 원소는 이 안이어야 한다 */
 export const NON_CORE_MODULES: readonly ModuleId[] = MODULE_IDS.filter((id) => !CORE_MODULES.includes(id))
 
 const ID_SET: ReadonlySet<string> = new Set(MODULE_IDS)

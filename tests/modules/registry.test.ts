@@ -1,4 +1,4 @@
-// 모듈 레지스트리(정본 §3.2.1·§3.2.2, 개정 §2.7.1) — 18개 정적 목록(SP5 B1 issue_analysis 포함), 적재 단언, import 방향, 설정 소유.
+// 모듈 레지스트리(정본 §3.2.1·§3.2.2, 개정 §2.7.1) — 19개 정적 목록(SP5 B1 issue_analysis 포함), 적재 단언, import 방향, 설정 소유.
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { CORE, MODULES, assertModules, moduleDef } from '@/lib/modules/registry'
@@ -11,12 +11,24 @@ const byId = Object.fromEntries(MODULES.map((m) => [m.id, m]))
 const req = (id: Parameters<typeof moduleDef>[0]) => moduleDef(id).requires
 
 describe('목록', () => {
-  it('18개, MODULE_IDS 순서, 필드는 정확히 10개', () => {
+  it('19개, MODULE_IDS 순서, 필드는 정확히 10개', () => {
+    expect(MODULES).toHaveLength(19)
     expect(MODULES.map((m) => m.id)).toEqual([...MODULE_IDS])
     for (const m of MODULES) expect(Object.keys(m).sort(), m.id).toEqual(['apiPrefixes', 'botDomains', 'core', 'envAvailable', 'id', 'nav', 'requires', 'routePrefixes', 'scope', 'settings'])
     // SP5 B1(개정 §4.4.2) — issue_analysis 는 등록됐고 issues 를 요구한다
     expect(() => moduleDef('issue_analysis')).not.toThrow()
     expect(moduleDef('issue_analysis').requires).toEqual(['issues'])
+  })
+  it('changes — workspace 층, ws.shared 25, 경로 /w/[slug]/changes', () => {
+    const m = moduleDef('changes')
+    expect(m.core).toBe(false)
+    expect(m.scope).toBe('workspace')
+    expect(m.requires).toEqual([])
+    expect(m.botDomains).toEqual([])
+    expect(m.apiPrefixes).toEqual([])
+    expect(m.nav).toEqual({ workspace: { id: 'ws.changes', labelKey: 'nav.changes', icon: 'ScrollText', segment: 'changes', group: 'ws.shared', order: 25 } })
+    expect(m.routePrefixes).toEqual(['/w/[slug]/changes'])
+    expect(MODULES[MODULES.length - 1].id).toBe('changes')
   })
   it('core·scope 가 정본 §3.2.2 표와 같다', () => {
     expect(MODULES.filter((m) => m.core).map((m) => m.id)).toEqual([...CORE_MODULES])
@@ -24,7 +36,7 @@ describe('목록', () => {
     const scopeOf = (id: string) => byId[id].scope
     expect(['dashboard', 'wbs', 'members', 'settings', 'kanban', 'weekly', 'issues', 'announcements', 'attendance', 'wiki'].map(scopeOf)).toEqual(Array(10).fill('project'))
     expect(['meetings', 'agents', 'chatbot'].map(scopeOf)).toEqual(['both', 'both', 'both'])
-    expect(['minutes', 'minutes_integration', 'portfolio', 'usage'].map(scopeOf)).toEqual(Array(4).fill('workspace'))
+    expect(['minutes', 'minutes_integration', 'portfolio', 'usage', 'changes'].map(scopeOf)).toEqual(Array(5).fill('workspace'))
     // defaults 의 두 집합은 scope 에서 유도된 것과 같다
     expect(new Set(MODULES.filter((m) => !m.core && m.scope !== 'workspace').map((m) => m.id))).toEqual(PROJECT_TOGGLABLE)
     expect(new Set(MODULES.filter((m) => m.scope === 'workspace').map((m) => m.id))).toEqual(WORKSPACE_SCOPED)

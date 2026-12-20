@@ -4,6 +4,7 @@
 export const BOOTSTRAP_MODULE_IDS = Object.freeze([
   'kanban', 'meetings', 'weekly', 'issues', 'issue_analysis', 'wiki', 'announcements', 'attendance', 'agents',
   'minutes', 'minutes_integration', 'chatbot', 'portfolio', 'usage',
+  'changes',
 ])
 
 /** undefined → 전부(개발 기본값). '' → [](core 만). 목록 밖 id 가 하나라도 있으면 ok:false 와 허용 목록 — 조용히 걸러 내지 않는다. */

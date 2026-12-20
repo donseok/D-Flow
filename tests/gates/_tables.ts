@@ -19,4 +19,5 @@ export const MODULE_TABLE_OWNER: Readonly<Record<string, ModuleId>> = {
   minute_insights: 'minutes', minute_versions: 'minutes', minute_favorites: 'minutes', minute_embeddings: 'minutes',
   wbs_item_links: 'minutes',   // 회의록 문단 → WBS 작업 연결(0061) — 쓰기는 회의록 관문 뒤의 등록 RPC 하나
   usage_events: 'usage',
+  change_posts: 'changes', change_post_files: 'changes',   // 변화관리(0065) — 쓰기는 관리자 전용 RPC, 읽기는 워크스페이스 구성원
 }

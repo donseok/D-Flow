@@ -23,6 +23,7 @@ import { platformKo } from './platform'
 import { authKo } from './auth'
 import { adminUiKo } from './adminUi'
 import { manualKo } from './manual'
+import { changesKo } from './changes'
 
 export const KO = {
   ...commonKo,
@@ -49,4 +50,5 @@ export const KO = {
   ...authKo,
   ...adminUiKo,
   ...manualKo,
+  ...changesKo,
 } as const

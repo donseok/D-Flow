@@ -81,6 +81,9 @@ export const MODULES: readonly ModuleDef[] = [
   { id: 'usage', core: false, scope: 'workspace', requires: [], envAvailable: always, botDomains: [], settings: settingsOf('usage'),
     nav: { workspace: { id: 'ws.usage', labelKey: 'nav.usage', icon: 'BarChart3', segment: 'usage', group: 'ws.ops', order: 20 } },
     routePrefixes: ['/w/[slug]/usage'], apiPrefixes: ['/api/track'] },
+  { id: 'changes', core: false, scope: 'workspace', requires: [], envAvailable: always, botDomains: [], settings: settingsOf('changes'),
+    nav: { workspace: { id: 'ws.changes', labelKey: 'nav.changes', icon: 'ScrollText', segment: 'changes', group: 'ws.shared', order: 25 } },
+    routePrefixes: ['/w/[slug]/changes'], apiPrefixes: [] },
 ]
 
 const BY_ID = new Map(MODULES.map((m) => [m.id, m]))
