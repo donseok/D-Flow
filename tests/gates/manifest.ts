@@ -94,6 +94,10 @@ export const ACTION_GATES: Readonly<Record<string, GateEntry>> = {
   [`${A('brief')}#getProjectBriefAction`]: nul('session', '로그인 + 세션 RLS — 저장된 브리핑 읽기'),
   // ── branding — core 설정
   [`${A('branding')}#uploadBrandLogo`]: { ...nul('workspaceAdmin', '비공개 브랜딩 버킷 — 관리자만 업로드'), sample: [U, 'mark', {}] },
+  // ── changes — 변화관리(워크스페이스 층). 읽기는 세션 — 소속 확인 → 모듈 관문 → 입력 검증
+  [`${A('changes')}#fetchChangePosts`]: { guard: 'session', module: 'changes', note: '로그인 — 인자 워크스페이스(소속 확인), 행은 RLS 와 workspace_id 필터', sample: [W, '', null], target: 'workspace' },
+  [`${A('changes')}#getChangePreviewUrls`]: { guard: 'session', module: 'changes', note: '로그인 — 인자 워크스페이스(소속 확인), 행은 RLS 와 workspace_id 필터', sample: [W, []], target: 'workspace' },
+  [`${A('changes')}#getChangeFileUrl`]: { guard: 'session', module: 'changes', note: '로그인 — 인자 워크스페이스(소속 확인), 행은 RLS 와 workspace_id 필터', sample: [W, U, 'download'], target: 'workspace' },
   // ── chat
   [`${A('chat')}#reindexProjectAction`]: { guard: 'projectAdmin', module: 'chatbot', sample: [P] },
   // ── importBackup·importReceipts — 가져오기 읽기(SP4 §4.4, core). 가드 앞에서 uuid 를 본다 — 표본이 그 검사를 통과한다
