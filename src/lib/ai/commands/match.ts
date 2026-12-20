@@ -4,29 +4,54 @@ import type { CommandCandidate } from './types'
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, '')
 
-export function collectCandidates(items: ComputedItem[]): CommandCandidate[] {
-  const out: CommandCandidate[] = []
-  const walk = (nodes: ComputedItem[], phaseName: string) => {
+const toCandidate = (n: ComputedItem, phaseName: string): CommandCandidate => ({
+  id: n.id,
+  name: n.name,
+  phaseName,
+  ownersText: n.owners.map(o => o.team).join('·') || '미배정',
+  currentActual: n.actualPct,
+  displayActual: Math.round(n.rolledActualPct),
+  plannedStart: n.plannedStart,
+  plannedEnd: n.plannedEnd,
+})
+
+/**
+ * 명령 대상 후보 — 최하위 작업과 상위 작업(자식 있는 모든 항목, leafCount 붙임)을 트리 순서(상위가 먼저)로 함께 낸다.
+ * leavesOf — 상위 id → 그 아래 최하위 작업 전부(접힌 줄과 무관, 트리 순서). 상위 명령을 최하위로 펼치는 재료다.
+ */
+export function collectTargets(items: ComputedItem[]): { candidates: CommandCandidate[]; leavesOf: Map<string, ComputedItem[]> } {
+  const candidates: CommandCandidate[] = []
+  const leavesOf = new Map<string, ComputedItem[]>()
+  const walk = (nodes: ComputedItem[], phaseName: string): ComputedItem[] => {
+    const leaves: ComputedItem[] = []
     for (const n of nodes) {
       const ph = n.depth === 0 ? n.name : phaseName
       if (n.children.length) {
-        walk(n.children, ph)
+        const parent = toCandidate(n, ph)
+        candidates.push(parent)
+        const under = walk(n.children, ph)
+        parent.leafCount = under.length
+        leavesOf.set(n.id, under)
+        leaves.push(...under)
       } else {
-        out.push({
-          id: n.id,
-          name: n.name,
-          phaseName: ph,
-          ownersText: n.owners.map(o => o.team).join('·') || '미배정',
-          currentActual: n.actualPct,
-          displayActual: Math.round(n.rolledActualPct),
-          plannedStart: n.plannedStart,
-          plannedEnd: n.plannedEnd,
-        })
+        candidates.push(toCandidate(n, ph))
+        leaves.push(n)
       }
     }
+    return leaves
   }
   walk(items, '')
-  return out
+  return { candidates, leavesOf }
+}
+
+/** 최하위 작업만 — 상위를 다루지 않는 호출부용 */
+export function collectCandidates(items: ComputedItem[]): CommandCandidate[] {
+  return collectTargets(items).candidates.filter(c => c.leafCount === undefined)
+}
+
+/** 최하위 작업을 명령 후보 꼴로 — 상위 후보의 phaseName 을 그대로 물려받는다(같은 단계 아래다) */
+export function leafCandidate(n: ComputedItem, phaseName: string): CommandCandidate {
+  return toCandidate(n, phaseName)
 }
 
 export function matchCandidates(query: string, all: CommandCandidate[]): CommandCandidate[] {

@@ -697,6 +697,7 @@ export const serverUiKo = {
   'srv.wiki.wikiCleanupFailed': 'Wiki 정리에 실패했습니다.',
   'srv.wiki.wikiCleanupFeatureNotDeployed': 'Wiki 정리 기능이 아직 이 환경에 배포되지 않았습니다.',
   // src/app/api/chat/command/route.ts
+  'srv.api.chatCommand.actorLookupFailed': '권한을 확인하지 못해 명령을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.',
   'srv.api.chatCommand.commandsCanUsedOnlyProject': '프로젝트 화면에서만 명령을 사용할 수 있어요.',
   'srv.api.chatCommand.invalidRequest': '잘못된 요청입니다',
   'srv.api.chatCommand.signRequired': '로그인이 필요합니다',

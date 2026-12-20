@@ -67,3 +67,24 @@ describe('/api/chat/command — chatbot 관문', () => {
     expect(m.getComputedWbs).not.toHaveBeenCalled()
   })
 })
+
+describe('/api/chat/command — 상위 작업 펼침 판정(길잡이 2차 §6.1)', () => {
+  const leaf = (owners: { team: string; kind: 'primary' }[]) => ({ id: 'l', children: [], owners, devWorkflow: false, agentDelegated: false, stage: null })
+  it('행위자로 만든 판정을 파이프라인에 넘긴다 — 멤버는 남의 팀 작업이 not_owner', async () => {
+    m.getActor.mockResolvedValue(makeActor({ projectWorkspace: new Map([['p1', 'ws-1']]), projectRoles: new Map([['p1', 'member']]), rosterTeams: new Map([['p1', { teamIds: ['t-A'], teamCodes: ['A'] }]]) }))
+    expect((await POST(post({ projectId: 'p1', message: '설계 완료 처리해줘' }))).status).toBe(200)
+    const judge = m.run.mock.calls[0][3] as (l: unknown, pct: number) => string | null
+    expect(judge(leaf([{ team: 'A', kind: 'primary' }]), 100)).toBeNull()
+    expect(judge(leaf([{ team: 'B', kind: 'primary' }]), 100)).toBe('not_owner')
+  })
+  it('행위자를 못 읽으면 500 이 아니라 error 안내 — WBS·파이프라인을 부르지 않는다(fail-closed)', async () => {
+    m.getActor.mockRejectedValueOnce(new Error('db down'))
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const res = await POST(post({ projectId: 'p1', message: '설계 완료 처리해줘' }))
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ kind: 'error' })
+    expect(m.getComputedWbs).not.toHaveBeenCalled(); expect(m.run).not.toHaveBeenCalled()
+    expect(err).toHaveBeenCalled()
+    err.mockRestore()
+  })
+})

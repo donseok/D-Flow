@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest'
 import type { ComputedItem } from '@/lib/domain/types'
 import { collectCandidates, matchCandidates } from '@/lib/ai/commands/match'
 import { buildProposal } from '@/lib/ai/commands/propose'
+import type { LeafJudge } from '@/lib/ai/commands/types'
 
 const leaf = (over: Partial<ComputedItem>): ComputedItem =>
   ({
@@ -50,10 +51,13 @@ describe('matchCandidates — 정규화 부분일치', () => {
 
 describe('buildProposal — 제안/되묻기/못찾음', () => {
   const all = collectCandidates(tree)
+  // 최하위만 매칭하는 시험이라 펼칠 상위가 없다 — 판정도 쓰이지 않는다
+  const ctx = { leavesOf: new Map<string, ComputedItem[]>(), judge: (() => null) as LeafJudge }
   it('1건 매칭 → proposal + before/after 변경 요약', () => {
     const p = buildProposal(
       { action: 'set_actual', targetQuery: 'ERP 인터페이스 설계', actualPct: 80 },
       matchCandidates('ERP 인터페이스 설계', all),
+      ctx,
     )
     expect(p.kind).toBe('proposal')
     if (p.kind === 'proposal') {
@@ -68,6 +72,7 @@ describe('buildProposal — 제안/되묻기/못찾음', () => {
     const p = buildProposal(
       { action: 'complete', targetQuery: '기준정보 정제' },
       matchCandidates('기준정보 정제', all),
+      ctx,
     )
     if (p.kind === 'proposal') {
       expect(p.params).toEqual({ actualPct: 100 }) // complete = 실적 100 (전용 액션 없음)
@@ -80,10 +85,11 @@ describe('buildProposal — 제안/되묻기/못찾음', () => {
     const p = buildProposal(
       { action: 'set_actual', targetQuery: 'erp인터페이스설계', actualPct: 80 },
       matchCandidates('erp인터페이스설계', all),
+      ctx,
     )
     expect(p.kind).toBe('disambiguate')
   })
   it('0건 → not_found', () => {
-    expect(buildProposal({ action: 'complete', targetQuery: '없음' }, []).kind).toBe('not_found')
+    expect(buildProposal({ action: 'complete', targetQuery: '없음' }, [], ctx).kind).toBe('not_found')
   })
 })

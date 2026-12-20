@@ -709,7 +709,9 @@ export function AssistantChat({ model = '' }: { model?: string }) {
           proposal.kind === 'proposal' ? t('chat.cmd.confirm')
           : proposal.kind === 'disambiguate' ? t('chat.cmd.disambiguate')
           : proposal.kind === 'not_found' ? t('chat.cmd.notFound').replace('{q}', () => proposal.targetQuery)
-          : proposal.message
+          : proposal.kind === 'error' ? proposal.message
+          // 상위 작업 펼침(bulk·too_many·pick_leaf)은 아직 화면이 없다 — 못 찾음과 같은 안내로 둔다(쓰지 않는다)
+          : t('chat.cmd.notFound').replace('{q}', () => message)
         setMessages(prev => [...prev, {
           id: nextId(),
           kind: 'assistant',
