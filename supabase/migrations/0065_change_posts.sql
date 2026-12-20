@@ -169,6 +169,9 @@ begin
        or public.storage_ws(v_key) is distinct from p_workspace_id then
       raise exception using errcode = '22023', message = 'CHANGE_FILE_PATH_INVALID';
     end if;
+    -- 전역 검사(워크스페이스 조건 없음) — 다른 워크스페이스의 첨부 id 와 겹쳐도 중복으로 답한다. 받아들이는 이유: 키는 위 경로 검사로 이 워크스페이스·
+    -- 이 글 아래로 묶여 남의 키와 같을 수 없고, id 는 서버(액션)가 새로 만든 무작위 UUID 라 남의 id 를 맞혀 존재를 캐는 길이 사실상 없다.
+    -- 여기서 막지 않으면 PK·유일 제약이 날 23505 를 사유 코드로 바꾸는 마지막 그물이다
     if exists (select 1 from public.change_post_files f where f.id = v_id or f.object_key = v_key) then
       raise exception using errcode = '23505', message = 'CHANGE_FILE_DUPLICATE';
     end if;
@@ -229,6 +232,8 @@ begin
     end if;
     raise exception using errcode = '23505', message = 'CHANGE_REQUEST_REUSED';
   end if;
+  -- 전역 검사(워크스페이스 조건 없음) — 다른 워크스페이스의 글 id 와 겹쳐도 재사용으로 답한다. 받아들이는 이유: 글 id 는 서버(액션)가 새로 만든
+  -- 무작위 UUID 이고 호출자는 워크스페이스 관리자뿐이라, 남의 글 id 를 맞혀 존재를 캐는 길이 사실상 없다. 글 id 는 표 전체에서 PK 라 어차피 겹칠 수 없다
   if exists (select 1 from public.change_posts p where p.id = p_post_id) then
     raise exception using errcode = '23505', message = 'CHANGE_REQUEST_REUSED';
   end if;
