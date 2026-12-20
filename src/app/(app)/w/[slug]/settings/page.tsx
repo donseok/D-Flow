@@ -11,6 +11,7 @@ import { getWorkspaceConfig } from '@/lib/settings/workspaceConfig'
 import { pickCalendar } from '@/lib/settings/pick'
 import { ConfigUnavailableError } from '@/lib/settings/errors'
 import { ConfigLoadError } from '@/components/settings/ConfigLoadError'
+import { WikiMenuStatus } from '@/components/settings/WikiMenuStatus'
 import { ModuleAllowEditor } from '@/components/settings/ModuleAllowEditor'
 import { LogoEditor } from '@/components/settings/LogoEditor'
 import { AccentEditor } from '@/components/settings/AccentEditor'
@@ -115,7 +116,7 @@ export default async function WorkspaceSettingsPage({ params }: { params: Promis
             invalidReason={config.keys['branding.accent'].status === 'invalid' ? config.keys['branding.accent'].error : undefined} /></HelpField>
         </div>
       </SectionCard>
-      <SectionCard id="workspace-modules" searchText={access.isSuperuser ? 'modules.allowed ai.enabled 답변 모델 Claude OpenAI Gemini integrations api 연동 자격증명' : 'ai.enabled 답변 모델 Claude OpenAI Gemini integrations api 연동 자격증명'}
+      <SectionCard id="workspace-modules" searchText={access.isSuperuser ? '위키 wiki modules.allowed ai.enabled 답변 모델 Claude OpenAI Gemini integrations api 연동 자격증명' : 'ai.enabled 답변 모델 Claude OpenAI Gemini integrations api 연동 자격증명'}
         eyebrow={t('pages.wsSettings.nav.modulesAi')} title={t(access.isSuperuser ? 'pages.wsSettings.modulesTitleSuperuser' : 'pages.wsSettings.modulesTitle')} icon={Settings2}>
         <div className="space-y-5">
           <WorkspaceFieldsEditor workspaceId={access.id} revision={config.revision} fields={[field(config, 'ai.enabled')]} />
@@ -124,6 +125,7 @@ export default async function WorkspaceSettingsPage({ params }: { params: Promis
             <HelpField topic="workspace.modules-allowed" className="border-t border-border pt-4">
               <div className="mb-2 flex items-center gap-2"><h4 className="text-sm font-semibold text-fg">{t('settings.modules.allowed.label')}</h4><HelpButton /></div>
               <HelpBox />
+              <WikiMenuStatus workspace={config} />
               <ModuleAllowEditor workspaceId={access.id} revision={config.revision}
                 initialAllowed={allowed.status === 'set' || allowed.status === 'default' ? allowed.value : null}
                 invalidReason={allowed.status === 'invalid' ? allowed.error : undefined}

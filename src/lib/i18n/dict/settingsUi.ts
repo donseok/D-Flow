@@ -1,6 +1,12 @@
 // 설정 화면(src/components/settings/**)의 화면 문구 — 컴포넌트에 박혀 있던 한국어 리터럴을 옮긴 것이다(ko 글자는 옮기기 전 그대로).
 // 키 접두는 화면 단위다.
 export const settingsUiKo = {
+  'settings.wikiMenu.server': '위키 메뉴가 숨겨져 있습니다. 운영 관리자에게 서버의 위키 서비스 활성화를 요청하세요.',
+  'settings.wikiMenu.minutes': '위키 메뉴를 표시하려면 워크스페이스에서 회의록을 허용하세요.',
+  'settings.wikiMenu.ai': '위키 메뉴를 표시하려면 워크스페이스에서 AI 사용을 켜세요.',
+  'settings.wikiMenu.unknown': '워크스페이스의 AI 설정을 확인할 수 없어 위키 메뉴 상태를 알 수 없습니다.',
+  'settings.wikiMenu.workspace': '위키를 켠 프로젝트에서 협업 → 프로젝트 Wiki로 이동하세요.',
+  'settings.wikiMenu.project': '현재 협업 → 프로젝트 Wiki에서 위키를 사용할 수 있습니다.',
   // components/settings/StageCreditSlider.tsx
   'settings.review.title': '변경 내용 검토',
   'settings.credits.reviewNote': '새 크레딧은 다음 단계 전이부터 적용됩니다. 이미 기록된 실적은 바뀌지 않습니다.',

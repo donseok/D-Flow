@@ -70,6 +70,7 @@ import { t, type DictKey} from '@/lib/i18n/dict'
 import { nameBeforeWorkspaceWord } from '@/lib/workspace/constants'
 import { ProjectPageShell } from '@/components/app/ProjectPageShell'
 import { requireModulePage } from '@/lib/modules/pageGate'
+import { WikiMenuStatus } from '@/components/settings/WikiMenuStatus'
 import { ModuleToggleEditor } from '@/components/settings/ModuleToggleEditor'
 import { ViewsDefaultEditor } from '@/components/settings/ViewsDefaultEditor'
 import { MODULES } from '@/lib/modules/registry'
@@ -529,7 +530,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
         {/* ════ 모듈·메뉴 ════ */}
         <div id="project-modules" className="scroll-mt-24 space-y-5">
         <div>
-        <SectionCard searchText="modules.enabled 모듈 메뉴 views.default 작업 계획 기본 보기" title={t('pages.projSettings.nav.modules')} icon={LayoutList} help="project.modules">
+        <SectionCard searchText="위키 wiki modules.enabled 모듈 메뉴 views.default 작업 계획 기본 보기" title={t('pages.projSettings.nav.modules')} icon={LayoutList} help="project.modules">
           <HelpBox />
           {pc.ok && workspaceModules ? (() => {
             const enabled = pc.cfg.keys['modules.enabled']
@@ -542,6 +543,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
                   isAdmin={Boolean(workspaceLink)} settingsHref={workspaceLink ? `/w/${encodeURIComponent(workspaceLink.slug)}/settings` : undefined} />}
               {!agentsOn && allowedIds.includes('agents') && (enabled.status === 'set' || enabled.status === 'default') && enabled.value.includes('agents') &&
                 <p role="alert" className="mb-3 text-sm text-pending">{t('pages.projSettings.agentsClosed')}</p>}
+              <WikiMenuStatus workspace={workspaceModules} project={pc.cfg} />
               <ModuleToggleEditor projectId={projectId} revision={pc.cfg.revision}
                 initialEnabled={enabled.status === 'set' || enabled.status === 'default' ? enabled.value : null}
                 invalidReason={enabled.status === 'invalid' ? enabled.error : undefined}

@@ -72,6 +72,20 @@ beforeEach(() => {
 })
 
 describe('/w/[slug]/settings 페이지', () => {
+  it.each([
+    ['false', true, ['wiki', 'minutes'], '서버의 위키 서비스 활성화'],
+    ['true', false, ['wiki', 'minutes'], 'AI 사용을 켜세요'],
+    ['true', true, ['wiki'], '회의록을 허용하세요'],
+    ['true', true, ['wiki', 'minutes'], '협업 → 프로젝트 Wiki'],
+  ] as const)('위키 메뉴 안내 서버 %s AI %s 허용 %j', async (server, ai, modules, message) => {
+    vi.stubEnv('WIKI_SERVICE_ENABLED', server)
+    try {
+      h.access.mockResolvedValue(access({ isSuperuser: true }))
+      h.config.mockResolvedValue(config({ 'modules.allowed': modules, 'ai.enabled': ai }))
+      expect(await render()).toContain(message)
+    } finally { vi.unstubAllEnvs() }
+  })
+
   it('머리 h1 은 사전 문구 — 조회 실패 갈래의 머리도 같다(u3-3 리뷰 P2-9)', async () => {
     expect(await render()).toMatch(/<h1[^>]*>워크스페이스 설정<\/h1>/)
     h.config.mockRejectedValueOnce(new ConfigUnavailableError('down'))
