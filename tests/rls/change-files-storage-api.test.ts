@@ -4,6 +4,7 @@
 //   ① 세션 클라이언트 upload(upsert: false) ② 세션이 만든 서명 업로드 URL + uploadToSignedUrl ③ service_role 이 만든 서명 업로드 URL + 익명 업로드
 //   ④ 멤버·다른 워크스페이스 관리자는 ①·② 실패 ⑤ 연결 안 된 객체는 멤버도 올린 관리자도 못 읽고, 연결되면 구성원만 읽고, 세션은 지우지 못한다.
 //   ⑥ PostgREST 경유 버전 충돌이 곧바로 돌아온다(재시도 코드가 아니다) ⑦ info 의 크기·Content-Type 과 크기 안의 Range.
+//   ⑧ 액션이 붙이는 download=(withChangeDownload)로 받은 Content-Disposition 의 filename* 가 원래 한글 이름으로 풀린다(이중 인코딩 회귀).
 // 대상 API: 환경변수 CHANGE_STORAGE_API_URL·CHANGE_STORAGE_ANON_KEY·CHANGE_STORAGE_SERVICE_KEY 가 있으면 그것, 없으면 이 체크아웃의 .env.local.
 // 로컬(127.0.0.1·localhost)만, 그리고 메인 스택 포트 54321 은 거부한다 — 사용자 데이터가 든 스택에 임시 계정·워크스페이스를 만들지 않는다.
 // API 가 닿지 않거나 대상이 거부되면 건너뛴다(사유를 찍는다). 만든 계정·워크스페이스·객체는 afterAll 이 지운다.
@@ -12,6 +13,7 @@ import { fileURLToPath } from 'node:url'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { assertNotForbidden, parseEnvFile } from '../../scripts/lib/targets.mjs'
+import { withChangeDownload } from '@/lib/domain/changePosts'
 
 type Target = { url: string; anon: string; service: string }
 const ENV_LOCAL = fileURLToPath(new URL('../../.env.local', import.meta.url))
@@ -231,5 +233,31 @@ describe.skipIf(!target || !up)('change-files — 실제 Storage API', () => {
     const res = await fetch(url, { headers: { Range: 'bytes=0-9' }, signal: AbortSignal.timeout(10_000) })
     expect(res.status).toBe(206)
     expect((await res.arrayBuffer()).byteLength).toBe(10)
+  })
+
+  it('⑧ 내려받기 이름 — 액션의 download= 로 받은 filename* 가 원래 한글 이름(공백·괄호 포함)으로 풀리고, 빈 download= 는 이름 없는 첨부다', async () => {
+    const key = keyOf(wsA, postA, uuid())
+    const signed = await svc.storage.from(BUCKET).createSignedUploadUrl(key)
+    const up = await users.adminA.client.storage.from(BUCKET).uploadToSignedUrl(key, signed.data!.token, blob('⑧'), { upsert: false })
+    expect(up.error?.message ?? null).toBeNull()
+    made.add(key)
+    await link(key, uuid())
+    // 액션과 같은 길 — 구성원 세션이 옵션 없이 서명하고 이름을 직접 붙인다
+    const plain = await users.memberA.client.storage.from(BUCKET).createSignedUrl(key, 60)
+    expect(plain.error?.message ?? null).toBeNull()
+    for (const name of ['표준 용어(개정).pdf', '변화관리 공지 #3 & 안내.hwp']) {
+      const res = await fetch(withChangeDownload(plain.data!.signedUrl, name), { signal: AbortSignal.timeout(10_000) })
+      expect(res.status).toBe(200)
+      await res.arrayBuffer()
+      const cd = res.headers.get('content-disposition') ?? ''
+      expect(cd, name).toMatch(/^attachment;/)
+      expect(cd, name).not.toContain('%25')
+      const star = /filename\*=UTF-8''([^;]+)/.exec(cd)
+      expect(star, cd).not.toBeNull()
+      expect(decodeURIComponent(star![1])).toBe(name)
+    }
+    const empty = await fetch(withChangeDownload(plain.data!.signedUrl, ''), { signal: AbortSignal.timeout(10_000) })
+    await empty.arrayBuffer()
+    expect(empty.headers.get('content-disposition')?.trim()).toBe('attachment;')
   })
 })

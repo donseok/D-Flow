@@ -18,7 +18,7 @@ import { SIGNED_URL_TTL_SEC } from '@/lib/domain/signedUrl'
 import { getChangePost, listChangePosts } from '@/lib/data/changes'
 import {
   CHANGE_BUCKET, CHANGE_FILE_MAX_COUNT, CHANGE_PREVIEW_MIMES, checkNewFiles, isChangeFileKeyFor, isChangePreviewMime,
-  makeChangeFileKey, parseChangeCursor, sniffImageMime, storedChangeMime, validateChangeInput,
+  makeChangeFileKey, parseChangeCursor, sniffImageMime, storedChangeMime, validateChangeInput, withChangeDownload,
   type ChangeInputError, type ChangeListResult, type ChangePostView,
 } from '@/lib/domain/changePosts'
 
@@ -76,9 +76,10 @@ export async function getChangePreviewUrls(workspaceId: string, fileIds: string[
   }
   const rows = (data ?? []) as { id: string; object_key: string }[]
   if (rows.length === 0) return { ok: true, urls: {} }
-  // 첨부(download)로 서명한다 — <img> 는 그대로 그리고, 주소를 직접 열면 저장된 Content-Type 과 무관하게 내려받는다.
+  // 첨부로 서명한다 — <img> 는 그대로 그리고, 주소를 직접 열면 저장된 Content-Type 과 무관하게 내려받는다.
+  // download 옵션 대신 빈 download= 를 직접 붙인다(withChangeDownload — storage-js 의 이중 인코딩을 피하는 내려받기와 같은 길).
   const { data: signed, error: signErr } = await sb.storage.from(CHANGE_BUCKET)
-    .createSignedUrls(rows.map(r => r.object_key), SIGNED_URL_TTL_SEC, { download: true })
+    .createSignedUrls(rows.map(r => r.object_key), SIGNED_URL_TTL_SEC)
   if (signErr || !signed) {
     console.error('[changes] 미리보기 서명 실패:', signErr?.message ?? 'no data')
     return { ok: false, error: t('changes.err.linkFailed') }
@@ -87,7 +88,7 @@ export async function getChangePreviewUrls(workspaceId: string, fileIds: string[
   const urls: Record<string, string> = {}
   for (const s of signed) {
     const id = s.path ? idByKey.get(s.path) : undefined
-    if (id && s.signedUrl && !s.error) urls[id] = s.signedUrl
+    if (id && s.signedUrl && !s.error) urls[id] = withChangeDownload(s.signedUrl, '')
     else if (s.error) console.error('[changes] 미리보기 서명 항목 실패:', s.error)
   }
   return { ok: true, urls }
@@ -109,13 +110,15 @@ export async function getChangeFileUrl(workspaceId: string, fileId: string, mode
   const row = data as { object_key: string; original_name: string; mime: string } | null
   if (!row) return { ok: false, error: ERR_MISSING }
   if (mode === 'preview' && !isChangePreviewMime(row.mime)) return { ok: false, error: ERR_MISSING }
+  // { download: 이름 } 옵션은 storage-js 가 이름을 두 번 인코딩해(%→%25) 한글 이름이 퍼센트 문자열로 저장된다 — 옵션 없이 서명하고
+  // 원본 이름을 한 번만 인코딩해 직접 붙인다(withChangeDownload). 이름이 비면 빈 download= 로 이름 없는 첨부.
   const { data: signed, error: signErr } = await sb.storage.from(CHANGE_BUCKET)
-    .createSignedUrl(row.object_key, SIGNED_URL_TTL_SEC, { download: row.original_name || true })
+    .createSignedUrl(row.object_key, SIGNED_URL_TTL_SEC)
   if (signErr || !signed?.signedUrl) {
     console.error('[changes] 파일 서명 실패:', signErr?.message ?? 'no url')
     return { ok: false, error: t('changes.err.linkFailed') }
   }
-  return { ok: true, url: signed.signedUrl }
+  return { ok: true, url: withChangeDownload(signed.signedUrl, row.original_name ?? '') }
 }
 
 // ───────────────────────────── 쓰기 ─────────────────────────────

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   validateChangeInput, normalizeChangeQuery, encodeChangeCursor, parseChangeCursor, makeChangeFileKey, isChangeFileKeyFor,
-  checkNewFiles, sniffImageMime, storedChangeMime, isChangePreviewMime, CHANGE_FILE_MAX_BYTES,
+  checkNewFiles, sniffImageMime, storedChangeMime, isChangePreviewMime, withChangeDownload, CHANGE_FILE_MAX_BYTES,
 } from '@/lib/domain/changePosts'
 import { parseStoragePath } from '@/lib/domain/storagePath'
 
@@ -171,5 +171,22 @@ describe('이미지 판정', () => {
     expect(isChangePreviewMime('image/webp')).toBe(true)
     expect(isChangePreviewMime('image/svg+xml')).toBe(false)
     expect(isChangePreviewMime(null)).toBe(false)
+  })
+})
+
+describe('withChangeDownload', () => {
+  it('이미 쿼리가 있으면 & 로, 없으면 ? 로 붙이고 이름은 한 번만 인코딩한다', () => {
+    expect(withChangeDownload('https://s/o?token=t', '표준 용어(개정).pdf'))
+      .toBe(`https://s/o?token=t&download=${encodeURIComponent('표준 용어(개정).pdf')}`)
+    expect(withChangeDownload('https://s/o', 'a b.pdf')).toBe('https://s/o?download=a%20b.pdf')
+    expect(withChangeDownload('https://s/o?token=t', '표준.pdf')).not.toContain('%25')
+  })
+  it('이름이 비면 빈 download= — 이름 없는 강제 내려받기', () => {
+    expect(withChangeDownload('https://s/o?token=t', '')).toBe('https://s/o?token=t&download=')
+  })
+  it('& · # · % 가 든 이름도 쿼리를 깨지 않는다', () => {
+    const u = withChangeDownload('https://s/o?token=t', 'a&b#c%d.txt')
+    expect(new URL(u).searchParams.get('download')).toBe('a&b#c%d.txt')
+    expect(new URL(u).searchParams.get('token')).toBe('t')
   })
 })

@@ -49,8 +49,8 @@ beforeEach(() => {
   mocks.listChangePosts.mockResolvedValue({ ok: true, posts: [], nextCursor: null })
   mocks.from.mockImplementation(() => fileBuilder())
   mocks.storageFrom.mockImplementation(() => ({ createSignedUrl: mocks.createSignedUrl, createSignedUrls: mocks.createSignedUrls }))
-  mocks.createSignedUrl.mockResolvedValue({ data: { signedUrl: 'https://s/one' }, error: null })
-  mocks.createSignedUrls.mockImplementation(async (keys: string[]) => ({ data: keys.map(k => ({ path: k, signedUrl: `https://s/${k}`, error: null })), error: null }))
+  mocks.createSignedUrl.mockResolvedValue({ data: { signedUrl: 'https://s/one?token=t' }, error: null })
+  mocks.createSignedUrls.mockImplementation(async (keys: string[]) => ({ data: keys.map(k => ({ path: k, signedUrl: `https://s/${k}?token=t`, error: null })), error: null }))
   mocks.fileRows = []
   mocks.fileError = null
   mocks.fileCalls = []
@@ -142,13 +142,14 @@ describe('getChangePreviewUrls', () => {
   it('그 워크스페이스·id·미리보기 mime 으로 거른 행만 세션으로 서명한다(내려받기 처리 — 직접 열어도 화면에 그리지 않는다)', async () => {
     mocks.fileRows = [{ id: F1, object_key: KEY(F1) }]
     const r = await getChangePreviewUrls(WS, [F1, F2])
-    expect(r).toEqual({ ok: true, urls: { [F1]: `https://s/${KEY(F1)}` } })
+    expect(r).toEqual({ ok: true, urls: { [F1]: `https://s/${KEY(F1)}?token=t&download=` } })
     expect(mocks.from).toHaveBeenCalledWith('change_post_files')
     expect(mocks.fileCalls).toContainEqual(['eq', 'workspace_id', WS])
     expect(mocks.fileCalls).toContainEqual(['in', 'id', [F1, F2]])
     expect(mocks.fileCalls).toContainEqual(['in', 'mime', [...CHANGE_PREVIEW_MIMES]])
     expect(mocks.storageFrom).toHaveBeenCalledWith(CHANGE_BUCKET)
-    expect(mocks.createSignedUrls).toHaveBeenCalledWith([KEY(F1)], SIGNED_URL_TTL_SEC, { download: true })
+    // download 옵션은 넘기지 않는다(storage-js 가 이름을 두 번 인코딩한다) — 빈 download= 를 직접 붙여 첨부(attachment;)로 둔다
+    expect(mocks.createSignedUrls).toHaveBeenCalledWith([KEY(F1)], SIGNED_URL_TTL_SEC)
   })
 
   it('crossWorkspaceFileNotFound — 다른 워크스페이스 파일 id(0행)는 URL 없음, 서명 미호출', async () => {
@@ -173,10 +174,10 @@ describe('getChangePreviewUrls', () => {
   it('항목별 서명 오류는 그 항목만 뺀다(화면은 내려받기 링크로 그린다)', async () => {
     mocks.fileRows = [{ id: F1, object_key: KEY(F1) }, { id: F2, object_key: KEY(F2) }]
     mocks.createSignedUrls.mockResolvedValue({ data: [
-      { path: KEY(F1), signedUrl: 'https://s/1', error: null },
+      { path: KEY(F1), signedUrl: 'https://s/1?token=t', error: null },
       { path: KEY(F2), signedUrl: null, error: 'Object not found' },
     ], error: null })
-    expect(await getChangePreviewUrls(WS, [F1, F2])).toEqual({ ok: true, urls: { [F1]: 'https://s/1' } })
+    expect(await getChangePreviewUrls(WS, [F1, F2])).toEqual({ ok: true, urls: { [F1]: 'https://s/1?token=t&download=' } })
   })
 })
 
@@ -227,17 +228,26 @@ describe('getChangeFileUrl', () => {
     expect(mocks.createSignedUrl).not.toHaveBeenCalled()
   })
 
-  it('download 모드는 { download: \'원본명.pdf\' } 로 서명한다', async () => {
-    mocks.fileRows = [{ id: F1, object_key: KEY(F1), original_name: '원본명.pdf', mime: 'application/pdf' }]
-    expect(await getChangeFileUrl(WS, F1, 'download')).toEqual({ ok: true, url: 'https://s/one' })
+  it('download 모드는 download 옵션 없이 서명하고, 원본 이름을 한 번만 인코딩해 download= 로 붙인다(%25 없음)', async () => {
+    mocks.fileRows = [{ id: F1, object_key: KEY(F1), original_name: '표준 용어(개정).pdf', mime: 'application/pdf' }]
+    const r = await getChangeFileUrl(WS, F1, 'download')
+    expect(r).toEqual({ ok: true, url: `https://s/one?token=t&download=${encodeURIComponent('표준 용어(개정).pdf')}` })
     expect(mocks.storageFrom).toHaveBeenCalledWith(CHANGE_BUCKET)
-    expect(mocks.createSignedUrl).toHaveBeenCalledWith(KEY(F1), SIGNED_URL_TTL_SEC, { download: '원본명.pdf' })
+    expect(mocks.createSignedUrl).toHaveBeenCalledWith(KEY(F1), SIGNED_URL_TTL_SEC)
+    const url = (r as { url: string }).url
+    expect(url).not.toContain('%25')
+    expect(decodeURIComponent(new URL(url).search.split('download=')[1])).toBe('표준 용어(개정).pdf')
   })
 
-  it('preview 모드의 이미지도 첨부로 서명한다(<img> 는 그대로 그리고, 주소를 직접 열면 내려받는다)', async () => {
-    mocks.fileRows = [{ id: F1, object_key: KEY(F1), original_name: 'a.png', mime: 'image/png' }]
-    expect(await getChangeFileUrl(WS, F1, 'preview')).toEqual({ ok: true, url: 'https://s/one' })
-    expect(mocks.createSignedUrl).toHaveBeenCalledWith(KEY(F1), SIGNED_URL_TTL_SEC, { download: 'a.png' })
+  it('preview 모드의 이미지도 원본 이름 첨부로 붙인다(<img> 는 그대로 그리고, 주소를 직접 열면 내려받는다)', async () => {
+    mocks.fileRows = [{ id: F1, object_key: KEY(F1), original_name: '사진.png', mime: 'image/png' }]
+    expect(await getChangeFileUrl(WS, F1, 'preview')).toEqual({ ok: true, url: `https://s/one?token=t&download=${encodeURIComponent('사진.png')}` })
+    expect(mocks.createSignedUrl).toHaveBeenCalledWith(KEY(F1), SIGNED_URL_TTL_SEC)
+  })
+
+  it('원본 이름이 비면 빈 download= — 이름 없는 첨부(attachment;)', async () => {
+    mocks.fileRows = [{ id: F1, object_key: KEY(F1), original_name: '', mime: 'application/pdf' }]
+    expect(await getChangeFileUrl(WS, F1, 'download')).toEqual({ ok: true, url: 'https://s/one?token=t&download=' })
   })
 
   it('서명 오류 → 실패', async () => {
