@@ -18,6 +18,7 @@ import { RefreshFlush } from './RefreshFlush'
 import { useShellEnv } from './ShellEnv'
 import { useSidebarCollapsed } from './sidebarState'
 import { useShellBadges } from './ShellStateProvider'
+import { ProjectAnnouncementBar } from '@/components/announcements/ProjectAnnouncementBar'
 
 /**
  * 범위 셸(D2, 개정 §5.4.1) — 전역 바는 전체 폭, main 이 유일한 세로 스크롤(.app-main 클래스 본문 — overflow·scrollbar 유틸 없음, D19), 레일 자리 #app-rail.
@@ -80,6 +81,10 @@ export function AppShell({ children, ...p }: ShellProps & { children: ReactNode 
               <StatusMessage kind="partial_error" blocking compact title={t('shell.configDegraded')}
                 action={p.canEditSettings && known ? { label: t('shell.openSettings'), href: wsHref(p.workspace.slug, 'settings') } : undefined} />
             </div>
+          )}
+          {/* 새 공지 알림 줄 — 프로젝트 범위의 모든 화면 본문 위(공지 화면 숨김·조회·확인은 알림 줄이 한다). 공지 메뉴가 없으면(모듈 꺼짐) 조회하지 않는다 */}
+          {p.scope === 'project' && p.project && known && (
+            <ProjectAnnouncementBar projectId={p.project.id} enabled={p.groups.some((g) => g.items.some((i) => i.id === 'p.announcements'))} />
           )}
           <MainSlot>{children}</MainSlot>
         </main>

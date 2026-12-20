@@ -7,7 +7,7 @@ import { render } from './_dom'
 const h = vi.hoisted(() => ({
   pathname: '/w/acme/minutes',
   badges: { myWorkReview: 3 as number | null, projectApprovals: 2 as number | null, projectUnreadAnnouncements: null as number | null },
-  globalBar: vi.fn(), wsNav: vi.fn(), pNav: vi.fn(), pSwitcher: vi.fn(), drawer: vi.fn(),
+  globalBar: vi.fn(), wsNav: vi.fn(), pNav: vi.fn(), pSwitcher: vi.fn(), drawer: vi.fn(), annBar: vi.fn(),
 }))
 vi.mock('next/navigation', () => ({ usePathname: () => h.pathname, useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }) }))
 vi.mock('next/link', () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }))
@@ -19,6 +19,7 @@ vi.mock('@/components/app/WorkspaceNav', () => ({ WorkspaceNav: (p: unknown) => 
 vi.mock('@/components/app/ProjectNav', () => ({ ProjectNav: (p: { projectSwitcher: React.ReactNode }) => { h.pNav(p); return <aside data-p-nav>{p.projectSwitcher}</aside> } }))
 vi.mock('@/components/app/ProjectSwitcher', () => ({ ProjectSwitcher: (p: unknown) => { h.pSwitcher(p); return <div data-p-switcher /> }, ProjectCrumbSwitcher: () => <div data-p-crumb-switcher /> }))
 vi.mock('@/components/app/WorkspaceSwitcher', () => ({ WorkspaceSwitcher: () => <div data-ws-switcher-stub /> }))
+vi.mock('@/components/announcements/ProjectAnnouncementBar', () => ({ ProjectAnnouncementBar: (p: unknown) => { h.annBar(p); return <div data-ann-bar-stub /> } }))
 vi.mock('@/components/app/MobileNavDrawer', () => ({ MobileNavDrawer: (p: unknown) => { h.drawer(p); return null } }))
 
 import { AppShell } from '@/components/app/AppShell'
@@ -154,5 +155,22 @@ describe('AppShell', () => {
     shell(base({ scope: 'project', groups: pGroups, project: { id: P1, name: '하나' } }))
     const d = last(h.drawer)
     expect(d.open).toBe(false); expect(d.groups).toBe(pGroups); expect(d.workspaceHome).toBe('/w/acme')
+  })
+  // 새 공지 알림 줄(2026-12-20) — 프로젝트 범위의 모든 화면에서 본문 위(열화·설정 알림 아래, 본문 슬롯 앞). 공지 화면 숨김·조회는 알림 줄이 스스로 한다
+  it('새 공지 알림 줄 — 프로젝트 범위면 본문 슬롯 앞에 두고, 내비에 공지 메뉴가 있을 때만 켠다', () => {
+    const withAnn: NavGroup[] = [{ group: 'p.collab', items: [{ id: 'p.announcements', href: `/p/${P1}/announcements`, label: { key: 'nav.announcements' as never }, icon: 'Megaphone' }] }]
+    shell(base({ scope: 'project', groups: [...pGroups, ...withAnn], project: { id: P1, name: '하나' } }))
+    expect(last(h.annBar)).toEqual({ projectId: P1, enabled: true })
+    const main = document.querySelector('main#main-content')!
+    const stub = main.querySelector('[data-ann-bar-stub]')!, body = main.querySelector('[data-body]')!
+    expect(stub.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+  it('새 공지 알림 줄 — 공지 메뉴가 없으면(모듈 꺼짐) 꺼진 채로, 워크스페이스 범위·최소 셸에는 두지 않는다', () => {
+    shell(base({ scope: 'project', groups: pGroups, project: { id: P1, name: '하나' } }))
+    expect(last(h.annBar)).toEqual({ projectId: P1, enabled: false })
+    h.annBar.mockClear()
+    shell(base())
+    shell(base({ scope: 'project', groups: [], workspace: { id: '', slug: '', name: '' }, project: { id: P1, name: '' }, projects: [], favoriteIds: [], recentIds: [], degraded: true }))
+    expect(h.annBar).not.toHaveBeenCalled()
   })
 })
