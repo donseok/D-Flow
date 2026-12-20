@@ -45,8 +45,9 @@ export function ChangesView({ workspaceId, timeZone, canWrite, initial }: {
   const seq = useRef(0)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const addRef = useRef<HTMLButtonElement>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
-  /** 폼이 닫힌 뒤 포커스를 돌려줄 곳 — 'add'(등록 단추) 또는 글 id(그 글의 「수정」) */
+  /** 폼이 닫힌 뒤 포커스를 돌려줄 곳 — 'add'(등록 단추) 또는 글 id(그 글의 「수정」). 목록을 읽는 중이면 다 읽은 뒤에 옮긴다 */
   const focusAfter = useRef<string | null>(null)
   /** 수정 충돌을 겪었다 — 폼을 닫을 때 목록을 다시 읽어 다음 수정이 새 버전을 싣게 한다 */
   const staleAfterConflict = useRef(false)
@@ -155,13 +156,17 @@ export function ChangesView({ workspaceId, timeZone, canWrite, initial }: {
     }
   }
 
+  // 읽는 중에는 「수정」이 잠겨 있으니(아래) 다 읽은 뒤에 옮긴다. 다시 읽은 첫 쪽에 그 글이 없으면(둘째 쪽 이후 글·조회 실패) 검색칸으로 —
+  // 사라진 단추에 포커스를 두려다 문서 맨 앞으로 떨어지지 않게.
   useEffect(() => {
-    if (mode.kind !== 'list' || focusAfter.current === null) return
+    if (mode.kind !== 'list' || loading || focusAfter.current === null) return
     const target = focusAfter.current
     focusAfter.current = null
-    if (target === 'add') addRef.current?.focus()
-    else Array.from(listRef.current?.querySelectorAll<HTMLElement>('[data-edit-for]') ?? []).find(el => el.dataset.editFor === target)?.focus()
-  }, [mode])
+    if (target === 'add' && addRef.current) { addRef.current.focus(); return }
+    const edit = Array.from(listRef.current?.querySelectorAll<HTMLElement>('[data-edit-for]') ?? []).find(el => el.dataset.editFor === target)
+    if (edit) edit.focus()
+    else searchRef.current?.focus()
+  }, [mode, loading])
 
   async function onSaved(r: { status: ChangeSavedStatus; post: ChangePostView | null }) {
     if (mode.kind === 'edit') {
@@ -205,7 +210,7 @@ export function ChangesView({ workspaceId, timeZone, canWrite, initial }: {
         <div className="flex justify-end border-b border-border py-3">
           <label className="relative block w-full sm:w-64">
             <Search {...ICON} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted" />
-            <input type="search" className="app-input pl-9" value={query} onChange={e => onQuery(e.target.value)}
+            <input ref={searchRef} type="search" className="app-input pl-9" value={query} onChange={e => onQuery(e.target.value)}
               aria-label={t('changes.searchPlaceholder')} placeholder={t('changes.searchPlaceholder')} />
           </label>
         </div>
@@ -238,7 +243,8 @@ export function ChangesView({ workspaceId, timeZone, canWrite, initial }: {
                     {p.updatedAt && stamp(t('changes.stamp.updated'), p.updatedByName, p.updatedAt)}
                   </div>
                   {canWrite && (
-                    <button type="button" data-edit-for={p.id} className="btn btn-ghost btn-sm shrink-0"
+                    // 목록을 읽는 동안은 잠근다 — 충돌 뒤 다시 읽기가 끝나기 전에 옛 버전(스냅숏)으로 폼이 다시 열리지 않게
+                    <button type="button" data-edit-for={p.id} className="btn btn-ghost btn-sm shrink-0" disabled={loading}
                       aria-label={fill(t('changes.editAria'), { title: p.title })} onClick={() => openForm({ kind: 'edit', post: p })}>
                       {t('changes.edit')}
                     </button>

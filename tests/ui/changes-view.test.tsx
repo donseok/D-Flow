@@ -320,6 +320,40 @@ describe('등록·수정·취소', () => {
     expect(mocks.updateChangePost.mock.calls[1][2]).toMatchObject({ expectedVersion: 4 })
   })
 
+  it('충돌 뒤 다시 읽는 동안 「수정」은 눌리지 않고(옛 버전으로 다시 열리지 않게), 다 읽으면 그 글의 「수정」으로 포커스', async () => {
+    const a = post({ title: '첫 글', version: 3 })
+    await render(page([a]))
+    mocks.updateChangePost.mockResolvedValueOnce({ ok: false, error: '다른 사람이 먼저 고쳤습니다.', code: 'conflict' })
+    const reload = deferred<ChangeListResult>()
+    mocks.fetchChangePosts.mockReturnValue(reload.promise)
+    await click(buttonByText('수정'))
+    await act(async () => { container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) })
+    await click(buttonByText('취소'))
+    const edit = container.querySelector<HTMLButtonElement>('[data-edit-for]')!
+    expect(edit.disabled).toBe(true)
+    await click(edit)
+    expect(container.querySelector('form')).toBeNull()   // 옛 스냅숏(version 3)으로 폼이 열리지 않는다
+    await act(async () => { reload.resolve(page([{ ...a, title: '남이 고친 첫 글', version: 4 }])) })
+    const fresh = container.querySelector<HTMLButtonElement>('[data-edit-for]')!
+    expect(fresh.disabled).toBe(false)
+    expect(document.activeElement).toBe(fresh)
+  })
+
+  it('충돌 뒤 다시 읽은 첫 쪽에 그 글이 없으면(둘째 쪽 이후 글) 검색칸으로 포커스', async () => {
+    const first = post({ title: '첫 쪽 글' })
+    const later = post({ title: '둘째 쪽 글', version: 2 })
+    await render(page([first], 'c1'))
+    mocks.fetchChangePosts.mockResolvedValueOnce(page([later], null))
+    await click(buttonByText('더 보기'))
+    mocks.updateChangePost.mockResolvedValueOnce({ ok: false, error: '다른 사람이 먼저 고쳤습니다.', code: 'conflict' })
+    mocks.fetchChangePosts.mockResolvedValueOnce(page([first], 'c1'))
+    await click(buttons().find(x => x.getAttribute('aria-label') === '둘째 쪽 글 수정'))
+    await act(async () => { container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) })
+    await click(buttonByText('취소'))
+    expect(Array.from(container.querySelectorAll('article h2')).map(h => h.textContent)).toEqual(['첫 쪽 글'])
+    expect(document.activeElement).toBe(search())
+  })
+
   it('충돌이 없던 취소는 다시 읽지 않는다', async () => {
     await render(page([post()]))
     await click(buttonByText('수정'))
@@ -414,7 +448,11 @@ describe('첨부', () => {
     mocks.getChangeFileUrl.mockReturnValue(new Promise(() => {}))
     await render(page([post({ files: [IMG] })]))
     await click(buttons().find(b => b.getAttribute('aria-label') === '운영 배포 절차.png 미리보기'))
-    expect(document.querySelector('[role=dialog] [role=status]')!.getAttribute('aria-label')).toBe('미리보기를 불러오는 중')
+    // aria-label 이 아니라 읽을 글자(sr-only)로 — status 영역은 내용 변화를 읽어 준다
+    const status = document.querySelector('[role=dialog] [role=status]')!
+    expect(status.textContent).toBe('미리보기를 불러오는 중')
+    expect(status.querySelector('.sr-only')!.textContent).toBe('미리보기를 불러오는 중')
+    expect(status.hasAttribute('aria-label')).toBe(false)
   })
 
   it('확대는 새 미리보기 URL 을 받아 그리고, 닫으면 미리보기 단추로 포커스가 돌아온다', async () => {

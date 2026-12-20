@@ -151,7 +151,7 @@ export function ChangeAttachments({ workspaceId, files, previews, editable }: {
           <img src={zoom.state.url} alt={zoom.file.name} className="mx-auto max-h-[70vh] object-contain"
             onError={() => setZoom(z => (z ? { ...z, state: 'broken' } : z))} />
         ) : zoom.state === 'loading' ? (
-          <div role="status" aria-label={t('changes.previewLoading')} className="h-40" />
+          <div role="status" className="h-40"><span className="sr-only">{t('changes.previewLoading')}</span></div>
         ) : (
           // 미리보기를 못 그리면 파일 링크로 — 원본은 여전히 받을 수 있다
           <div className="space-y-2">
