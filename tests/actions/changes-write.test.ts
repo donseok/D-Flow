@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
   storageFrom: vi.fn(),
   revalidatePath: vi.fn(),
   fetch: vi.fn(),
+  ranges: [] as string[],
   // 세션 조회 — 표마다 결과
   session: {} as Record<string, { data?: unknown; count?: number | null; error: { message: string } | null }>,
   sessionCalls: [] as unknown[][],
@@ -77,6 +78,7 @@ beforeEach(() => {
   h.session = {}
   h.sessionCalls = []
   h.heads = {}
+  h.ranges = []
   const headOf = (k: string) => h.heads[k] ?? { bytes: PNG, type: 'image/png' }
   h.info.mockImplementation(async (k: string) => {
     const x = headOf(k)
@@ -84,8 +86,7 @@ beforeEach(() => {
   })
   h.fetch.mockImplementation(async (url: string, init?: { headers?: Record<string, string> }) => {
     const x = headOf(decodeURIComponent(url.replace('https://s/get/', '')))
-    // Range 끝은 객체 크기 안(storage-api 는 크기를 넘는 끝에 응답하지 않는다)
-    expect(init?.headers?.Range).toBe(`bytes=0-${Math.min(x.size ?? x.bytes.length, 16) - 1}`)
+    h.ranges.push(init?.headers?.Range ?? '(없음)')   // 단언은 호출 뒤에 — 여기서 던지면 inspectUploaded 의 catch 가 삼킨다
     return new Response(new Uint8Array(x.bytes.slice(0, 16)), { status: x.status ?? 206 })
   })
   vi.stubGlobal('fetch', h.fetch)
@@ -178,8 +179,13 @@ describe('createChangePost', () => {
     h.heads[key(F1)] = { bytes: HTML.slice(0, 10), type: 'application/octet-stream' }
     h.heads[key(F2)] = { bytes: [], type: 'application/octet-stream' }
     await createChangePost(WS, createInput({ newFiles: [nf(F1), nf(F2, { objectKey: key(F2) })] }))
-    expect(h.fetch).toHaveBeenCalledTimes(1)
+    expect(h.ranges).toEqual(['bytes=0-9'])
     expect(h.rpc).toHaveBeenCalledTimes(1)
+  })
+
+  it('16바이트 이상 객체는 bytes=0-15', async () => {
+    await createChangePost(WS, createInput({ newFiles: [nf(F1)] }))
+    expect(h.ranges).toEqual(['bytes=0-15'])
   })
 
   it('이미지 Content-Type 으로 저장됐는데 바이트가 다르면(HTML 바이트·image/png) 저장하지 않는다', async () => {
@@ -188,11 +194,34 @@ describe('createChangePost', () => {
     expect(h.rpc).not.toHaveBeenCalled()
   })
 
-  it('정보 조회 실패는 로그하고 미리보기 없이 저장한다(존재 판정은 RPC)', async () => {
-    h.info.mockResolvedValue({ data: null, error: { message: 'Object not found' } })
-    await createChangePost(WS, createInput({ newFiles: [nf(F1)] }))
+  it('정보 조회 실패는 닫는다 — 객체 없음은 fileMissing, 그 밖(오류·throw)은 saveFailed, RPC 미호출', async () => {
+    h.info.mockResolvedValueOnce({ data: null, error: { message: 'Object not found', status: 400, statusCode: '404' } })
+    expect(await createChangePost(WS, createInput({ newFiles: [nf(F1)] }))).toEqual({ ok: false, error: t('changes.err.fileMissing'), code: 'fileMissing' })
+    h.info.mockResolvedValueOnce({ data: null, error: { message: 'fetch failed' } })
+    expect(await createChangePost(WS, createInput({ newFiles: [nf(F1)] }))).toEqual({ ok: false, error: t('changes.err.saveFailed') })
+    h.info.mockRejectedValueOnce(new Error('socket hang up'))
+    expect(await createChangePost(WS, createInput({ newFiles: [nf(F1)] }))).toEqual({ ok: false, error: t('changes.err.saveFailed') })
     expect(h.fetch).not.toHaveBeenCalled()
-    expect(h.rpc.mock.calls[0][1].p_files[0].mime).toBe('application/octet-stream')
+    expect(h.rpc).not.toHaveBeenCalled()
+  })
+
+  it('저장된 Content-Type 이 비어 있으면 저장하지 않는다(모르는 형식은 닫는다)', async () => {
+    h.heads[key(F1)] = { bytes: PNG, type: null }
+    expect(await createChangePost(WS, createInput({ newFiles: [nf(F1)] }))).toEqual({ ok: false, error: t('changes.err.fileMissing'), code: 'fileMissing' })
+    expect(h.rpc).not.toHaveBeenCalled()
+  })
+
+  it('한 요청에 같은 파일 id·키가 두 번이면 RPC 앞에서 fileDuplicate', async () => {
+    const dupId = [nf(F1), nf(F1)]
+    const dupKey = [nf(F1), nf(F2, { objectKey: key(F1) })]
+    for (const files of [dupId]) {
+      expect(await createChangePost(WS, createInput({ newFiles: files }))).toEqual({ ok: false, error: t('changes.err.fileDuplicate') })
+    }
+    // 다른 id 에 같은 키는 키 검사(파일 id 접두)에서 먼저 막힌다 — 어느 쪽이든 RPC 는 부르지 않는다
+    expect((await createChangePost(WS, createInput({ newFiles: dupKey }))).ok).toBe(false)
+    expect(await updateChangePost(WS, POST, updateInput({ newFiles: dupId }))).toEqual({ ok: false, error: t('changes.err.fileDuplicate') })
+    expect(h.createSignedUrl).not.toHaveBeenCalled()
+    expect(h.rpc).not.toHaveBeenCalled()
   })
 
   it('저장된 Content-Type 이 이미지도 octet-stream 도 아니면(text/html) 저장하지 않는다 — fileMissing', async () => {
@@ -281,11 +310,12 @@ describe('createChangePost', () => {
       h.rpc.mockResolvedValueOnce({ data: null, error: { message, code: 'P0001' } })
       expect(await createChangePost(WS, createInput())).toEqual(want)
     }
-    // 크기 초과는 파일 이름 없이도 사전 문구로(이름 자리는 비운다)
+    // 크기 초과는 RPC 가 파일을 알리지 않으므로 이름 없는 사전 문구로
     h.rpc.mockResolvedValueOnce({ data: null, error: { message: 'CHANGE_FILE_TOO_LARGE' } })
-    const big = await createChangePost(WS, createInput())
-    expect(big.ok).toBe(false)
-    expect((big as { error: string }).error).not.toContain('{name}')
+    expect(await createChangePost(WS, createInput())).toEqual({ ok: false, error: t('changes.err.tooLargeAny') })
+    h.rpc.mockResolvedValueOnce({ data: null, error: { message: 'CHANGE_FILE_DUPLICATE' } })
+    expect(await createChangePost(WS, createInput())).toEqual({ ok: false, error: t('changes.err.fileDuplicate') })
+    expect(t('changes.err.tooLargeAny')).not.toContain('{name}')
     expect(h.revalidatePath).not.toHaveBeenCalled()
   })
 
@@ -328,7 +358,7 @@ describe('updateChangePost', () => {
   })
 
   it('noRemoveOnRpcFailure — RPC 오류면 저장소를 건드리지 않는다', async () => {
-    h.rpc.mockResolvedValue({ data: null, error: { message: 'CHANGE_POST_VERSION_CONFLICT', code: '40001' } })
+    h.rpc.mockResolvedValue({ data: null, error: { message: 'CHANGE_POST_VERSION_CONFLICT', code: 'P0001' } })
     expect(await updateChangePost(WS, POST, updateInput())).toEqual({ ok: false, error: t('changes.err.conflict'), code: 'conflict' })
     expect(h.remove).not.toHaveBeenCalled()
     h.rpc.mockRejectedValue(new Error('boom'))

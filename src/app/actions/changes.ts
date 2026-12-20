@@ -165,11 +165,17 @@ function parseNewFiles(raw: unknown, workspaceId: string, postId: string, t: Ser
   if (!Array.isArray(raw)) return { ok: false, error: ERR_MISSING }
   if (raw.length > CHANGE_FILE_MAX_COUNT) return { ok: false, error: t('changes.err.tooMany') }
   const files: NewChangeFile[] = []
+  const ids = new Set<string>()
+  const keys = new Set<string>()
   for (const f of raw as unknown[]) {
     if (!f || typeof f !== 'object') return { ok: false, error: ERR_MISSING }
     const { fileId, objectKey, name, mime } = f as Record<string, unknown>
     if (typeof fileId !== 'string' || typeof objectKey !== 'string' || typeof name !== 'string') return { ok: false, error: ERR_MISSING }
     if (!isChangeFileKeyFor(objectKey, workspaceId, postId, fileId)) return { ok: false, error: ERR_MISSING }
+    // 한 요청 안에서 같은 파일 id·키가 두 번이면 RPC 앞에서 거부한다(같은 객체를 두 첨부로 연결하지 않게)
+    if (ids.has(fileId) || keys.has(objectKey)) return { ok: false, error: t('changes.err.fileDuplicate') }
+    ids.add(fileId)
+    keys.add(objectKey)
     files.push({ fileId, objectKey, name: cleanFileName(name), mime: claimedMime(mime) })
   }
   return { ok: true, files }
@@ -194,11 +200,20 @@ async function readHead(res: Response, n: number): Promise<Uint8Array> {
   return out.subarray(0, len)
 }
 
-type Inspected = { contentType: string | null; head: Uint8Array | null }
+/** 정보 조회 실패는 닫는다(fail-closed) — 객체 없음은 다시 올리기(fileMissing), 그 밖(네트워크 등)은 다시 시도. 앞부분 읽기 실패만 미리보기를 뺀다. */
+type Inspected =
+  | { ok: true; contentType: string | null; head: Uint8Array | null }
+  | { ok: false; reason: 'missing' | 'unavailable' }
+
+function isNotFound(error: unknown): boolean {
+  const e = error as { status?: unknown; statusCode?: unknown; message?: unknown } | null
+  return !!e && (e.status === 404 || e.statusCode === '404' || e.statusCode === 404 || /not found/i.test(String(e.message ?? '')))
+}
 
 /**
  * 올린 객체의 저장된 Content-Type(info)과 앞 16바이트(이미지 판정). Range 끝은 객체 크기 안으로 자른다 — storage-api 는 끝이 크기를 넘는 Range 에
- * 응답하지 않고 멈춘다(로컬 v1.35.3 실측: 10바이트 객체에 bytes=0-15). 읽기 실패는 로그하고 null — 미리보기만 빠진다(존재 판정은 RPC 가 한다).
+ * 응답하지 않고 멈춘다(로컬 v1.35.3 실측: 10바이트 객체에 bytes=0-15). 정보 조회 실패는 저장하지 않는다(Content-Type 을 모르면 닫는다),
+ * 앞부분 읽기 실패는 로그하고 head null — 미리보기만 빠진다.
  */
 async function inspectUploaded(admin: AdminClient, key: string): Promise<Inspected> {
   const bucket = admin.storage.from(CHANGE_BUCKET)
@@ -208,48 +223,55 @@ async function inspectUploaded(admin: AdminClient, key: string): Promise<Inspect
     const { data, error } = await bucket.info(key)
     if (error || !data) {
       console.error('[changes] 첨부 정보 조회 실패:', error?.message ?? 'no data')
-      return { contentType: null, head: null }
+      return { ok: false, reason: error && isNotFound(error) ? 'missing' : 'unavailable' }
     }
     contentType = (data.contentType ?? '').split(';')[0].trim().toLowerCase() || null
     size = Number(data.size)
   } catch (e) {
     console.error('[changes] 첨부 정보 조회 실패:', e instanceof Error ? e.message : e)
-    return { contentType: null, head: null }
+    return { ok: false, reason: isNotFound(e) ? 'missing' : 'unavailable' }
   }
-  if (!Number.isSafeInteger(size) || size < 1) return { contentType, head: Number.isSafeInteger(size) && size === 0 ? new Uint8Array(0) : null }
+  if (!Number.isSafeInteger(size) || size < 1) return { ok: true, contentType, head: Number.isSafeInteger(size) && size === 0 ? new Uint8Array(0) : null }
   const n = Math.min(size, HEAD_BYTES)
   try {
     const { data, error } = await bucket.createSignedUrl(key, SNIFF_URL_TTL_SEC)
     if (error || !data?.signedUrl) {
       console.error('[changes] 첨부 판정용 서명 실패:', error?.message ?? 'no url')
-      return { contentType, head: null }
+      return { ok: true, contentType, head: null }
     }
     const res = await fetch(data.signedUrl, { headers: { Range: `bytes=0-${n - 1}` }, cache: 'no-store', signal: AbortSignal.timeout(HEAD_TIMEOUT_MS) })
     if (res.status !== 200 && res.status !== 206) {
       console.error('[changes] 첨부 앞부분 읽기 실패:', res.status)
       res.body?.cancel().catch(() => {})
-      return { contentType, head: null }
+      return { ok: true, contentType, head: null }
     }
-    return { contentType, head: await readHead(res, n) }
+    return { ok: true, contentType, head: await readHead(res, n) }
   } catch (e) {
     console.error('[changes] 첨부 앞부분 읽기 실패:', e instanceof Error ? e.message : e)
-    return { contentType, head: null }
+    return { ok: true, contentType, head: null }
   }
 }
 
 /**
  * RPC 에 넘길 첨부 원소 — mime 은 서버가 읽은 바이트 판정이 우선이고, 미리보기 mime 은 저장된 Content-Type 도 같은 이미지일 때만 준다
  * (업로드 루프는 바이트 판정 이미지 mime 아니면 octet-stream 으로 올린다 — uploadChangeFiles). 저장된 Content-Type 이 octet-stream·미리보기 이미지 밖
- * (text/html 등)이거나, 바이트를 읽었는데 이미지 Content-Type 이 바이트와 다르면 — 우리 업로드 루프를 거치지 않은 객체 — 저장하지 않는다.
+ * (text/html 등)이거나 비었거나, 바이트를 읽었는데 이미지 Content-Type 이 바이트와 다르면 — 우리 업로드 루프를 거치지 않은 객체 — 저장하지 않는다.
+ * 정보 조회가 실패하면 판정할 수 없으므로 저장하지 않는다(객체 없음 → fileMissing, 그 밖 → 다시 시도).
  */
 async function rpcFiles(admin: AdminClient, files: NewChangeFile[], t: ServerTranslate):
   Promise<{ ok: true; files: { id: string; object_key: string; original_name: string; mime: string }[] } | SaveFail> {
   const seen = await Promise.all(files.map(f => inspectUploaded(admin, f.objectKey)))
   const out: { id: string; object_key: string; original_name: string; mime: string }[] = []
   for (const [i, f] of files.entries()) {
-    const { contentType, head } = seen[i]
+    const got = seen[i]
+    if (!got.ok) {
+      return got.reason === 'missing'
+        ? { ok: false, error: t('changes.err.fileMissing'), code: 'fileMissing' }
+        : { ok: false, error: t('changes.err.saveFailed') }
+    }
+    const { contentType, head } = got
     const sniffed = head ? sniffImageMime(head) : null
-    const typeOk = contentType === null || contentType === OCTET || (isChangePreviewMime(contentType) && (head === null || contentType === sniffed))
+    const typeOk = contentType === OCTET || (isChangePreviewMime(contentType) && (head === null || contentType === sniffed))
     if (!typeOk) {
       console.error('[changes] 저장된 Content-Type 이 업로드 규칙과 다르다:', f.objectKey, contentType, sniffed)
       return { ok: false, error: t('changes.err.fileMissing'), code: 'fileMissing' }
@@ -267,8 +289,9 @@ function mapRpcError(error: { message?: string; code?: string }, t: ServerTransl
     case 'CHANGE_FILE_NOT_UPLOADED':
     case 'CHANGE_FILE_PATH_INVALID': return { ok: false, error: t('changes.err.fileMissing'), code: 'fileMissing' }
     case 'CHANGE_FILES_TOO_MANY': return { ok: false, error: t('changes.err.tooMany') }
-    // RPC 는 어느 파일인지 알리지 않는다 — 이름 자리를 빼고 상한만 알린다
-    case 'CHANGE_FILE_TOO_LARGE': return { ok: false, error: t('changes.err.tooLarge').replace(/^\{name\}:\s*/, '') }
+    // RPC 는 어느 파일인지 알리지 않는다 — 이름 없는 문구로 상한만 알린다
+    case 'CHANGE_FILE_TOO_LARGE': return { ok: false, error: t('changes.err.tooLargeAny') }
+    case 'CHANGE_FILE_DUPLICATE': return { ok: false, error: t('changes.err.fileDuplicate') }
     case 'CHANGE_REQUEST_REUSED': return { ok: false, error: t('changes.err.requestReused') }
     case 'CHANGE_ACTOR_FORBIDDEN': return { ok: false, error: ERR_DENIED }
     case 'CHANGE_POST_NOT_FOUND':

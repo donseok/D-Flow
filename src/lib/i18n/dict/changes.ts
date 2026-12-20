@@ -15,6 +15,8 @@ export const changesKo = {
   'changes.err.bodyInvalid': '내용에 입력할 수 없는 문자가 있습니다.',
   'changes.err.tooMany': '첨부는 10개까지 올릴 수 있습니다.',
   'changes.err.tooLarge': '{name}: 파일당 50MB까지 올릴 수 있습니다.',
+  'changes.err.tooLargeAny': '파일당 50MB까지 올릴 수 있습니다.',
+  'changes.err.fileDuplicate': '같은 파일이 두 번 들어 있습니다. 첨부를 다시 골라 주세요.',
   'changes.err.uploadFailed': '{name}을(를) 올리지 못했습니다.',
   'changes.err.uploadPrepare': '파일 올리기를 준비하지 못했습니다. 다시 시도해 주세요.',
   'changes.err.fileMissing': '올린 파일을 확인하지 못했습니다. 다시 올려 주세요.',
