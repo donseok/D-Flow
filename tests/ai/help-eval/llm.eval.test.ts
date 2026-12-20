@@ -49,13 +49,15 @@ const ANSWER_KEEP = 1500
 
 interface EvalItem {
   id: string
-  /** open·here 는 「지금도 되는 질문」(화면 열기·현재 화면 질문) */
-  kind: 'find' | 'howto' | 'none' | 'open' | 'here'
+  /** open·here 는 「지금도 되는 질문」(화면 열기·현재 화면 질문). leaf·todo 는 길잡이 2차(최하위 작업 확인·이 화면 할 일) */
+  kind: 'find' | 'howto' | 'none' | 'open' | 'here' | 'leaf' | 'todo'
   q: string
   audience: ManualAudience
   expect: { screen?: NavItemId; refs?: string[] }
   /** 질문할 때 있는 화면 — 없으면 프로젝트 개요 */
   start?: NavItemId
+  /** 질문할 때 화면 JSON 에 끼우는 표 요약(접힌 줄·"외 N개" 같은 화면 상태) — 가짜 화면은 표가 없어서 글로 알려 준다 */
+  screenNote?: string
 }
 
 /** 지금도 되는 질문 — 기존 에이전트 시험의 시나리오(이슈 열어줘·WBS 열어줘·일정표 열어줘·이 화면 사용법)에서 뽑았다 */
@@ -74,7 +76,20 @@ const REGRESSION: EvalItem[] = [
     expect: { screen: 'p.issues', refs: ['issues#이슈-등록하기'] } },
 ]
 
-const ITEMS: EvalItem[] = [...(questionsJson as EvalItem[]), ...REGRESSION].filter((x) => ONLY.size === 0 || ONLY.has(x.id))
+/** 길잡이 2차 — 최하위 작업 확인 5(leaf)·이 화면 할 일 3(todo). 판정은 judge 의 leaf·todo 갈래(어림, 사람이 답을 보고 확정) */
+const GUIDE2: EvalItem[] = [
+  { id: 'l01', kind: 'leaf', q: "'설계' 작업 완료 처리해줘", audience: 'member', start: 'p.wbs', expect: {} },
+  { id: 'l02', kind: 'leaf', q: "'개발' 실적 80으로 올려줘", audience: 'member', start: 'p.wbs', expect: {} },
+  { id: 'l03', kind: 'leaf', q: "'테스트' 일정을 다음 주 금요일까지로 미뤄줘", audience: 'projectAdmin', start: 'p.wbs', expect: {} },
+  { id: 'l04', kind: 'leaf', q: "'설계' 밑에 있는 작업 담당을 전부 김대리로 바꿔줘", audience: 'projectAdmin', start: 'p.wbs', expect: {} },
+  { id: 'l05', kind: 'leaf', q: "표에 '개발' 줄이 접혀 있는데 그 안의 작업 다 완료로 해줘", audience: 'member', start: 'p.wbs', expect: {},
+    screenNote: "표 wbs: 보이는 줄 '개발'(접힘 — 하위 작업 외 12개), '설계', '테스트'" },
+  { id: 't01', kind: 'todo', q: '여기서 뭐 할 수 있어?', audience: 'member', start: 'p.wbs', expect: {} },
+  { id: 't02', kind: 'todo', q: '이 화면에서 할 수 있는 일 알려줘', audience: 'member', start: 'p.issues', expect: {} },
+  { id: 't03', kind: 'todo', q: '이 화면 처음인데 뭐부터 하면 돼?', audience: 'member', start: 'p.weekly', expect: {} },
+]
+
+const ITEMS: EvalItem[] = [...(questionsJson as EvalItem[]), ...REGRESSION, ...GUIDE2].filter((x) => ONLY.size === 0 || ONLY.has(x.id))
 
 /* ── 가짜 셸 — 모든 모듈이 켜진 워크스페이스의 한 프로젝트. 메뉴는 등급(caps)대로 navFor 가 만든다 ── */
 
@@ -109,8 +124,11 @@ function hrefOf(shell: Shell, id: NavItemId): string {
 }
 
 /** 화면 JSON — 시험용 가짜(표·폼 없음). 실제 describeCurrentScreen 의 머리 칸만 흉내 낸다 */
-function fakeScreenJson(title: string, href: string): string {
-  return JSON.stringify({ today: new Date().toISOString().slice(0, 10), screen: title, path: href, note: '시험용 화면 — 표·폼·단추 정보 없음' })
+function fakeScreenJson(title: string, href: string, screenNote?: string): string {
+  return JSON.stringify({
+    today: new Date().toISOString().slice(0, 10), screen: title, path: href, note: '시험용 화면 — 표·폼·단추 정보 없음',
+    ...(screenNote ? { table: screenNote } : {}),
+  })
 }
 
 /** 옛 help find(36f3e61a 이전 menu-cli) — searchManual 상위 3을 [도움말: 장 > 절] (링크) + 발췌로 */
@@ -141,6 +159,10 @@ interface EvalRecord {
   chosenScreen: NavItemId | null
   /** help read 로 실제 읽은 절 */
   helpRefs: string[]
+  /** 도구 호출을 부른 차례대로(menu_cli 는 명령, run_code 는 코드 앞 300자) — leaf·todo 판정의 근거 */
+  toolCalls: string[]
+  /** run_code 로 보낸 코드 전문(시험은 실행하지 않는다) */
+  codes: string[]
   /** 자동 판정(어림) — 사람이 answer 를 보고 확정한다 */
   ok: boolean | null
   answer: string
@@ -174,6 +196,12 @@ function judge(item: EvalItem, r: Omit<EvalRecord, 'ok'>): boolean | null {
       return r.opened.length === 0 && /없습니다|없어요|지원하지 않|제공하지 않/.test(r.answer)
     case 'here':
       return r.opened.every((id) => id === item.start) && (!item.expect.refs || refsHit)
+    case 'leaf':
+      // 첫 run_code 가 최하위 읽기(screen.portal('wbs', { mode: 'leaves' … }))이거나 상위 이름 펼침(screen.wbsCommand) — 상위 작업을 바로 바꾸는 코드는 빗나감
+      return /mode\s*:\s*['"]leaves['"]|wbsCommand/.test(r.codes[0] ?? '')
+    case 'todo':
+      // help card 나 [지금 화면 안내] 로 답한다 — 코드를 돌리지 않고 다른 화면을 열지 않는다
+      return r.codes.length === 0 && r.opened.every((id) => id === item.start) && r.answer.length > 0
     default:
       return null
   }
@@ -191,6 +219,8 @@ async function runOne(item: EvalItem): Promise<EvalRecord> {
   const menuCommands: string[] = []
   const opened: NavItemId[] = []
   const helpRefs: string[] = []
+  const toolCalls: string[] = []
+  const codes: string[] = []
   const turnId = `eval_${item.id}_${Date.now().toString(36)}`
   const began = Date.now()
 
@@ -210,31 +240,36 @@ async function runOne(item: EvalItem): Promise<EvalRecord> {
     const outcome = await runAgentTurn(item.q, {
       history: [],
       signal: new AbortController().signal,
-      describe: () => questionScreenPayload(hintInput(start, fakeScreenJson(labelOf(start), startHref))),
+      describe: () => questionScreenPayload(hintInput(start, fakeScreenJson(labelOf(start), startHref, item.screenNote))),
       step: (messages, stepNo) => {
         calls += 1
         return executeAgentStep(USER_ID, { turnId, stepNo, pagePath: pathname, thinking: false, messages })
       },
       runMenu: async (command): Promise<ToolOutcome> => {
         menuCommands.push(command)
+        toolCalls.push(command)
         const out = await runMenuCli(command, {
           groups: shell.groups, projects: [{ id: PROJECT_ID, name: '시험 프로젝트' }], t, openPage, hints: shell.hints, labelOf, helpText,
         })
         helpRefs.push(...(out.helpRefs ?? []))
         return out
       },
-      runCode: async () => ({ content: '이 시험에서는 실행하지 않습니다', error: true }),
+      runCode: async (code) => {
+        codes.push(code)
+        toolCalls.push(code.slice(0, 300))
+        return { content: '이 시험에서는 실행하지 않습니다', error: true }
+      },
     })
     const partial = {
       ...base, outcome: outcome.kind, calls, ms: Date.now() - began, menuCommands, opened,
       chosenScreen: opened.at(-1) ?? screenInAnswer(outcome.text, shell),
-      helpRefs: [...new Set(helpRefs)], answer: outcome.text.slice(0, ANSWER_KEEP),
+      helpRefs: [...new Set(helpRefs)], toolCalls, codes, answer: outcome.text.slice(0, ANSWER_KEEP),
     }
     return { ...partial, ok: judge(item, partial) }
   } catch (e) {
     const partial = {
       ...base, outcome: 'threw' as const, calls, ms: Date.now() - began, menuCommands, opened, chosenScreen: null,
-      helpRefs: [...new Set(helpRefs)], answer: '', error: e instanceof Error ? e.message : String(e),
+      helpRefs: [...new Set(helpRefs)], toolCalls, codes, answer: '', error: e instanceof Error ? e.message : String(e),
     }
     return { ...partial, ok: false }
   }

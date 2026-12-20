@@ -55,7 +55,11 @@ HELP_EVAL_VERBOSE=1 npx vitest run tests/ai/help-eval/retrieval.test.ts --report
   질문에는 실제 화면 힌트로 그린 `[화면 목록]`·`[지금 화면 안내]` 와 가짜 화면 JSON(표·폼 없음)이 붙는다.
 - `menu_cli` 는 실제 `runMenuCli`(가짜 셸 + 실제 힌트 + 서버 `helpFindText`/`helpReadText`), `run_code` 는 실행하지 않고
   "이 시험에서는 실행하지 않습니다" 로 답한다.
-- 문항: `questions.json` 50 + 지금도 되는 질문 10(화면 열기·현재 화면 질문, 파일 안 `REGRESSION`) = 60.
+- 문항: `questions.json` 50 + 지금도 되는 질문 10(화면 열기·현재 화면 질문, 파일 안 `REGRESSION`) + 길잡이 2차 8(파일 안 `GUIDE2`) = 68.
+  - 최하위 확인 `leaf` 5(`l01`~`l05`): 상위 이름으로 완료·실적·일정·담당 바꾸기 4 + 표에 접힌 줄("외 12개", `screenNote` 로 화면 JSON 에 끼움)이 있는 화면 1.
+    기대: **첫 `run_code` 호출**에 `mode: 'leaves'` 또는 `screen.wbsCommand` 가 있다(상위 작업을 바로 바꾸는 코드는 빗나감). `run_code` 는 실행하지 않으므로 코드는 `codes`·`toolCalls` 에 남는다.
+  - 이 화면 할 일 `todo` 3(`t01`~`t03`, "여기서 뭐 할 수 있어?" 류): 기대: `run_code` 없이, 다른 화면을 열지 않고 `help card` 나 `[지금 화면 안내]` 근거로 답한다.
+  - 둘 다 자동 판정은 어림이다 — 사람이 `answer`·`toolCalls` 를 보고 확정한다.
 - 문항마다 고른 화면(마지막 `menu open`, 없으면 답 속에 처음 나온 화면 id·이름), 실제 읽은 절(`helpRefs`), AI 호출 수, 걸린 ms, 답(1,500자)을
   `out/<시각>-<new|old>.json` 에 쓴다. `ok` 는 자동 어림이다 — 답 없음 문항은 "없습니다" 류 문구로만 보므로 사람이 답을 보고 확정한다.
 - `HELP_EVAL_PROMPT=old` 이면 바꾸기 전 지시문(`old-prompt.ts`), 힌트 없는 화면 설명, 옛 `help find`(searchManual 상위 3 + 발췌)로 돈다.
@@ -78,5 +82,5 @@ Gemini 는 `AI_PROVIDER` 를 빼고 `GEMINI_API_KEY`(·`GEMINI_MODEL`)를 넘긴
 
 ### 호출 수 어림
 
-문항 60 × 평균 2~3번 ≈ **120~180번**(한 벌). 새·옛 두 벌을 비교하면 **240~360번**이다. 문항 하나의 상한은 16스텝(`MAX_STEPS`)이고,
+문항 68 × 평균 2~3번 ≈ **136~204번**(한 벌). 새·옛 두 벌을 비교하면 **272~408번**이다(옛 지시문에는 `leaves` 규칙이 없어 `leaf` 문항은 빗나가는 것이 정상이다). 문항 하나의 상한은 16스텝(`MAX_STEPS`)이고,
 `executeAgentStep` 의 사용자별 하루 상한(500, 인스턴스 메모리)은 시작 때 비운다. 문항은 차례로 하나씩 돈다(동시 호출 없음).
