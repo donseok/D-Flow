@@ -5,6 +5,7 @@ import type { ConversationStateV1 } from '@/lib/ai/chat/protocol'
 import type { TurnRecord } from '@/lib/ai/agent/types'
 import type { Msg, SavedThread } from './chatTypes'
 
+// 접두의 v1·저장본의 v 는 Msg(chatTypes)·저장 꼴이 바뀌면 함께 올린다 — 옛 꼴은 꼴 검사에서 버려진다
 export const PERSIST_PREFIX = 'dflow.chat.v1'
 export const PERSIST_MAX_MESSAGES = 30
 export const PERSIST_MAX_BYTES = 200_000
@@ -78,7 +79,9 @@ export function savePersisted(storage: Storage, key: string, t: SavedThread): vo
       removePersisted(storage, key)
     }
   } catch (e) {
-    warn('대화를 저장하지 못했습니다', e)
+    // 직렬화 실패 등 — 옛 저장본이 지금 대화와 어긋난 채 남지 않게 그 열쇠도 지운다
+    warn('대화를 저장하지 못해 그 열쇠를 지웁니다', e)
+    removePersisted(storage, key)
   }
 }
 
@@ -146,8 +149,11 @@ export function loadPersisted(storage: Storage, key: string): SavedThread | null
 
 /** 그 사용자의 열쇠 전부 — 워크스페이스를 바꿀 때(테넌트 격리). 던지지 않는다 */
 export function clearPersisted(storage: Storage, viewerId: string): void {
+  clearByPrefix(storage, `${PERSIST_PREFIX}:${viewerId}:`)
+}
+
+function clearByPrefix(storage: Storage, prefix: string): void {
   try {
-    const prefix = `${PERSIST_PREFIX}:${viewerId}:`
     const keys: string[] = []
     for (let i = 0; i < storage.length; i += 1) {
       const k = storage.key(i)
@@ -157,4 +163,9 @@ export function clearPersisted(storage: Storage, viewerId: string): void {
   } catch (e) {
     warn('저장된 대화를 지우지 못했습니다', e)
   }
+}
+
+/** 모든 사용자의 대화 열쇠 — 로그아웃(공용 PC 에 앞 사용자의 대화가 남지 않게). 던지지 않는다 */
+export function clearAllPersisted(storage: Storage): void {
+  clearByPrefix(storage, `${PERSIST_PREFIX}:`)
 }

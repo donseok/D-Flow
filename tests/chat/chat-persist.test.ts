@@ -4,6 +4,7 @@ import {
   PERSIST_MAX_BYTES,
   PERSIST_MAX_MESSAGES,
   PERSIST_PREFIX,
+  clearAllPersisted,
   clearPersisted,
   loadPersisted,
   persistKey,
@@ -164,6 +165,16 @@ describe('savePersisted → loadPersisted', () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('[chat-persist]'), expect.anything())
   })
 
+  it('직렬화가 던져도(JSON.stringify) 예외 없음 + 옛 열쇠 삭제 + 경고', () => {
+    const s = new MemoryStorage()
+    const key = persistKey('u1', TK)
+    s.setItem(key, 'old')
+    const bad = { ...thread([{ id: 1, role: 'user', content: 'x' }]), state: { ...STATE, lastEntities: [BigInt(10)] as unknown as [] } }
+    expect(() => savePersisted(s, key, bad)).not.toThrow()
+    expect(s.getItem(key)).toBeNull()
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('[chat-persist]'), expect.anything())
+  })
+
   it('getItem 이 던져도 예외 없음 → null + 경고', () => {
     const s = new MemoryStorage()
     vi.spyOn(s, 'getItem').mockImplementation(() => { throw new DOMException('denied', 'SecurityError') })
@@ -190,6 +201,25 @@ describe('clearPersisted', () => {
     s.setItem(persistKey('u1', TK), 'x')
     vi.spyOn(s, 'key').mockImplementation(() => { throw new Error('boom') })
     expect(() => clearPersisted(s, 'u1')).not.toThrow()
+    expect(warn).toHaveBeenCalled()
+  })
+})
+
+describe('clearAllPersisted', () => {
+  it('모든 사용자의 대화 열쇠를 지우고 다른 열쇠는 남긴다(로그아웃)', () => {
+    const s = new MemoryStorage()
+    savePersisted(s, persistKey('u1', TK), thread([{ id: 1, role: 'user', content: 'a' }]))
+    savePersisted(s, persistKey('u2', TK), thread([{ id: 1, role: 'user', content: 'b' }]))
+    s.setItem('dflow.ai.width', '400')
+    clearAllPersisted(s)
+    expect([...s.map.keys()]).toEqual(['dflow.ai.width'])
+  })
+
+  it('key() 가 던져도 예외 없음 + 경고', () => {
+    const s = new MemoryStorage()
+    vi.spyOn(s, 'key').mockImplementation(() => { throw new Error('boom') })
+    s.setItem(persistKey('u1', TK), 'x')
+    expect(() => clearAllPersisted(s)).not.toThrow()
     expect(warn).toHaveBeenCalled()
   })
 })

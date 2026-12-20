@@ -43,6 +43,22 @@ describe('signOutAndClear', () => {
     expect(h.calls).toEqual(['signOut:global', 'signOut:local', 'replace:/login', 'refresh'])
     err.mockRestore()
   })
+  it('길잡이 대화 저장본(sessionStorage dflow.chat.v1:*)을 모두 지우고 다른 키는 남긴다', async () => {
+    sessionStorage.clear()
+    sessionStorage.setItem('dflow.chat.v1:u1:["[\\"ws-1\\"]",null,""]', '{}')
+    sessionStorage.setItem('dflow.chat.v1:u2:x', '{}')
+    sessionStorage.setItem('other', 'keep')
+    await signOutAndClear(router())
+    expect(Object.keys(sessionStorage)).toEqual(['other'])
+    expect(h.calls).toContain('replace:/login')
+  })
+  it('sessionStorage 접근이 throw 해도 로그아웃은 진행한다', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const spy = vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => { throw new DOMException('denied', 'SecurityError') })
+    await signOutAndClear(router())
+    expect(h.calls).toEqual(['signOut:global', 'replace:/login', 'refresh'])
+    spy.mockRestore(); warn.mockRestore()
+  })
   it('저장소 접근이 throw 해도 로그아웃은 진행한다', async () => {
     const spy = vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => { throw new Error('denied') })
     await signOutAndClear(router())

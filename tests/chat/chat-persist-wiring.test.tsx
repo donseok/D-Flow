@@ -8,9 +8,10 @@ import { fireEvent, render, waitFor } from '../shell/_dom'
 Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() })
 Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() })
 const PROJECT_ID = '12345678-1234-1234-1234-123456789abc'
-const h = vi.hoisted(() => ({ viewer: 'u1' as string | null, hang: false, reply: '네' }))
+const PROJECT_2 = '22345678-1234-1234-1234-123456789abc'
+const h = vi.hoisted(() => ({ viewer: 'u1' as string | null, hang: false, reply: '네', path: '' }))
 vi.mock('next/navigation', () => ({
-  usePathname: () => `/p/${PROJECT_ID}/wbs`,
+  usePathname: () => h.path,
   useSearchParams: () => new URLSearchParams(''),
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
 }))
@@ -35,6 +36,7 @@ beforeEach(() => {
   h.viewer = 'u1'
   h.hang = false
   h.reply = '네'
+  h.path = `/p/${PROJECT_ID}/wbs`
   warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   fetchMock.mockReset()
   fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
@@ -51,21 +53,24 @@ beforeEach(() => {
 })
 afterEach(() => { vi.unstubAllGlobals(); warn.mockRestore() })
 
-const tree = () => (
+const ws = (id: string) => ({ id, slug: id, name: id })
+const tree = (workspace: { id: string; slug: string; name: string } | null = null, projectId = PROJECT_ID) => (
   <ShellScopeProvider>
-    <ShellScope workspace={null} projectId={PROJECT_ID} projects={[{ id: PROJECT_ID, name: 'ERP' }]} groups={GROUPS} persist={false} />
+    <ShellScope workspace={workspace} projectId={projectId} projects={[{ id: PROJECT_ID, name: 'ERP' }, { id: PROJECT_2, name: 'MES' }]} groups={GROUPS} persist={false} />
     <BotPageContextProvider><AssistantChat /></BotPageContextProvider>
   </ShellScopeProvider>
 )
 const panel = () => document.querySelector('[role="dialog"]:not([data-guide-bubble])')
 const persistedKeys = () => Object.keys(window.sessionStorage).filter(k => k.startsWith('dflow.chat.v1:'))
-const contextLoaded = () => fetchMock.mock.calls.some(c => String(c[0]).startsWith('/api/chat/context?') && !String(c[0]).includes('probe'))
+const contextCalls = () => fetchMock.mock.calls.filter(c => String(c[0]).startsWith('/api/chat/context?') && !String(c[0]).includes('probe'))
+const contextLoaded = () => contextCalls().length > 0
+const tick = () => act(async () => { await new Promise(res => setTimeout(res, 0)) })
 const streamBodies = () => fetchMock.mock.calls
   .filter(c => c[0] === '/api/chat/v2/stream')
   .map(c => JSON.parse(String((c[1] as RequestInit).body)) as { message: string; history: { role: string; content: string }[] })
 
-async function openChat() {
-  const r = render(tree())
+async function openChat(ui = tree()) {
+  const r = render(ui)
   await waitFor(() => expect(document.querySelector('button[aria-haspopup="dialog"]')).not.toBeNull())
   fireEvent.click(document.querySelector('button[aria-haspopup="dialog"]')!)
   await waitFor(() => expect(contextLoaded()).toBe(true))
@@ -109,9 +114,56 @@ describe('AssistantChat — 대화 유지', () => {
     await waitFor(() => expect(persistedKeys()).toHaveLength(1))
     first.unmount()
 
+    const u1Key = persistedKeys()[0]
+    first.unmount()
+
     h.viewer = 'u2'
+    fetchMock.mockClear()
     await openChat()
+    // u2 의 컨텍스트 응답(viewerId)이 들어온 뒤에 본다 — 그 전이면 되살리기가 아직 일어나지 않았을 수도 있다
+    await waitFor(() => expect(contextCalls()).toHaveLength(1))
+    await tick()
     expect(panel()?.textContent).not.toContain('u1 의 비밀 질문')
+    expect(window.sessionStorage.getItem(u1Key)).toContain('u1 의 비밀 질문')
+  })
+
+  it('한 탭에 마운트된 채 사용자가 바뀌면(u1 → u2) 메모리 대화를 비우고, u1 의 대화를 u2 열쇠로 쓰지 않는다', async () => {
+    const r = await openChat()
+    await send('u1 메모리 질문')
+    await waitFor(() => expect(persistedKeys()).toHaveLength(1))
+    const u1Key = persistedKeys()[0]
+
+    // 같은 워크스페이스의 다른 프로젝트로 이동 → 컨텍스트를 다시 받는데 이번엔 u2
+    h.viewer = 'u2'
+    h.path = `/p/${PROJECT_2}/wbs`
+    r.rerender(tree(null, PROJECT_2))
+    await waitFor(() => expect(contextCalls()).toHaveLength(2))
+    await tick()
+    expect(panel()?.textContent).not.toContain('u1 메모리 질문')
+    expect(persistedKeys().filter(k => k.startsWith('dflow.chat.v1:u2:'))).toEqual([])
+    expect(window.sessionStorage.getItem(u1Key)).toContain('u1 메모리 질문')
+
+    h.reply = 'u2 답'
+    await send('u2 질문')
+    await waitFor(() => expect(panel()?.textContent).toContain('u2 답'))
+    expect(streamBodies().at(-1)!.history).toEqual([])
+    await waitFor(() => expect(persistedKeys().filter(k => k.startsWith('dflow.chat.v1:u2:'))).toHaveLength(1))
+    const u2Raw = window.sessionStorage.getItem(persistedKeys().find(k => k.startsWith('dflow.chat.v1:u2:'))!)!
+    expect(u2Raw).toContain('u2 질문')
+    expect(u2Raw).not.toContain('u1 메모리 질문')
+  })
+
+  it('워크스페이스를 바꾸면 앞 워크스페이스의 저장본이 지워진다', async () => {
+    const r = await openChat(tree(ws('ws-1')))
+    await send('ws-1 질문')
+    await waitFor(() => expect(persistedKeys()).toHaveLength(1))
+    const oldKey = persistedKeys()[0]
+    expect(oldKey).toContain('ws-1')
+
+    r.rerender(tree(ws('ws-2')))
+    await waitFor(() => expect(window.sessionStorage.getItem(oldKey)).toBeNull())
+    expect(persistedKeys()).toEqual([])
+    expect(panel()?.textContent ?? '').not.toContain('ws-1 질문')
   })
 
   it('viewerId 가 없으면 아무것도 저장하지 않는다', async () => {

@@ -487,24 +487,15 @@ export function AssistantChat({ model = '' }: { model?: string }) {
     return saved
   }, [])
 
-  // 워크스페이스가 바뀔 때만 대화 세션을 초기화한다(테넌트 격리). 같은 워크스페이스 내 화면/프로젝트 이동은 대화를 유지한다.
-  useEffect(() => {
-    if (contextKey.current === workspaceSessionKey) return
-    const previousKey = contextKey.current
-    contextKey.current = workspaceSessionKey
-    // 저장본도 지운다 — 처음 마운트(null)와 범위가 아직 잡히지 않은 키([null])에서 넘어올 때는 새로 고침 직후라 지우지 않는다
-    if (previousKey !== null && previousKey !== JSON.stringify([null]) && viewerIdRef.current) {
-      const store = sessionStore()
-      if (store) clearPersisted(store, viewerIdRef.current)
-    }
+  /** 메모리 대화 세션 전체를 비운다 — 워크스페이스가 바뀔 때·한 탭에서 사용자가 바뀔 때(테넌트 격리). 저장본은 건드리지 않는다 */
+  const resetConversationSession = useCallback(() => {
     restoredKeysRef.current.clear()
     threads.current.clear()
     loadedKeyRef.current = null
-    fetchedKey.current = null
     approvedRef.current.clear()
     askedFeedbackRef.current = false
     agentHistoryRef.current = []
-    setCtx(null)
+    conversationStateRef.current = EMPTY_CONVERSATION_STATE
     setMessages([])
     setInput('')
     setDraftImages([])
@@ -515,7 +506,23 @@ export function AssistantChat({ model = '' }: { model?: string }) {
     genRef.current += 1
     streamAbortRef.current?.abort()
     streamAbortRef.current = null
-  }, [workspaceSessionKey])
+  }, [])
+
+  // 워크스페이스가 바뀔 때만 대화 세션을 초기화한다(테넌트 격리). 같은 워크스페이스 내 화면/프로젝트 이동은 대화를 유지한다.
+  useEffect(() => {
+    if (contextKey.current === workspaceSessionKey) return
+    const previousKey = contextKey.current
+    contextKey.current = workspaceSessionKey
+    // 저장본도 지운다 — 처음 마운트(null)와 범위가 아직 잡히지 않은 키([null])에서 넘어올 때는 새로 고침 직후라 지우지 않는다.
+    // 격리 자체는 열쇠가 워크스페이스(threadKey)와 사용자(viewerId)를 담는 데 기댄다 — 이 지우기는 정리일 뿐이다
+    if (previousKey !== null && previousKey !== JSON.stringify([null]) && viewerIdRef.current) {
+      const store = sessionStore()
+      if (store) clearPersisted(store, viewerIdRef.current)
+    }
+    resetConversationSession()
+    fetchedKey.current = null
+    setCtx(null)
+  }, [workspaceSessionKey, resetConversationSession])
 
   // 모델·접근 범위 변경 시 스레드 분리 보관
   useEffect(() => {
@@ -580,14 +587,19 @@ export function AssistantChat({ model = '' }: { model?: string }) {
       .then(c => {
         if (fetchedKey.current !== bootstrapKey || contextKey.current !== workspaceSessionKey) return
         if (!c) { fetchedKey.current = null; return }
+        if (available) {
+          const nextViewer = typeof c.viewerId === 'string' && c.viewerId ? c.viewerId : null
+          // 한 탭에 마운트된 채 사용자가 바뀌면 워크스페이스 바뀜처럼 메모리 대화를 먼저 비운다 — 앞 사용자의 대화가 새 사용자 열쇠로 써지지 않게
+          if (viewerIdRef.current && nextViewer && viewerIdRef.current !== nextViewer) resetConversationSession()
+          setViewerId(nextViewer)
+        }
         setModels(c.models ?? [])
         setCtx(available ? c : null)
-        if (available) setViewerId(typeof c.viewerId === 'string' && c.viewerId ? c.viewerId : null)
       })
       .catch(() => {
         if (fetchedKey.current === bootstrapKey) fetchedKey.current = null
       })
-  }, [open, bootstrapKey, available, scopeQuery, currentProjectId, currentWorkspaceId, meetingWorkspace, workspaceSessionKey])
+  }, [open, bootstrapKey, available, scopeQuery, currentProjectId, currentWorkspaceId, meetingWorkspace, workspaceSessionKey, resetConversationSession])
 
   useEffect(() => () => streamAbortRef.current?.abort(), [])
 
