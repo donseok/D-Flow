@@ -1194,7 +1194,9 @@ export async function processWikiProjectRebuildStep(
     ({ data: claimRaw, error: claimError } = await claimStep())
   }
   if (claimError) {
-    throw new Error(`PROJECT_REBUILD_CLAIM:${claimError.code ?? 'UNKNOWN'}`)
+    // 사유 토큰을 같이 싣는다 — 0066 뒤 경합 코드는 P0001 이라 코드만으로는 무엇이 실패했는지 알 수 없다
+    const reason = /^[A-Z][A-Z0-9_]+$/.test(claimError.message ?? '') ? `:${claimError.message}` : ''
+    throw new Error(`PROJECT_REBUILD_CLAIM:${claimError.code ?? 'UNKNOWN'}${reason}`)
   }
   if (!claimRaw) return { attempted: false, completed: false, finished: false }
 
