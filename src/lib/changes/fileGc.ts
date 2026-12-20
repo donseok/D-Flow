@@ -1,5 +1,5 @@
 // 변화관리 첨부의 미연결 객체 정리 — 잡 `change-files-gc` 의 본체.
-// 첨부는 저장 전에 change-files 버킷의 ws/<wid>/p/_/change-files/<글>/<파일id>-<이름> 에 올라간다. 저장을 취소하거나 실패하면
+// 첨부는 저장 전에 change-files 버킷의 ws/<wid>/p/<pid>/change-files/<글>/<파일id>-<이름> 에 올라간다. 저장을 취소하거나 실패하면
 // 어느 change_post_files 행도 가리키지 않는 객체가 남고, 수정에서 뺀 파일을 저장 뒤 지우다 실패해도 남는다. 그런 객체는 저장소
 // 읽기 정책이 연결 행을 요구해 아무도 읽지 못한다 — 여기서 created_at 이 24시간을 넘은 것만 지운다(그보다 젊은 객체는 저장을
 // 기다리는 중일 수 있다).
@@ -62,19 +62,21 @@ async function listAll(client: ChangeFilesGcClient, prefix: string): Promise<Sto
 
 const folders = (entries: StorageEntry[]) => entries.filter((e) => e.id === null).map((e) => e.name)
 
-/** ws/<w>/p/_/change-files/<글>/<파일> 만 내려간다 — 프로젝트 폴더(p/<pid>)·다른 엔티티는 나열하지 않는다 */
+/** ws/<w>/p/<pid>/change-files/<글>/<파일> 만 내려간다 — 다른 엔티티는 나열하지 않는다.
+ *  예전 '_' 경로에 미연결 객체가 남아 있을 수도 있어 p/ 아래 모든 폴더에서 change-files 를 찾는다. */
 async function listChangeFiles(client: ChangeFilesGcClient, skipWorkspaces: ReadonlySet<string>): Promise<{ name: string; createdAt: string | null }[]> {
   const objects: { name: string; createdAt: string | null }[] = []
   for (const w of folders(await listAll(client, 'ws'))) {
     if (skipWorkspaces.has(w)) continue   // 보관된 워크스페이스(0056) — 동결이라 그 아래 파일은 읽지도 지우지도 않는다
     if (!folders(await listAll(client, `ws/${w}`)).includes('p')) continue
-    if (!folders(await listAll(client, `ws/${w}/p`)).includes('_')) continue
-    if (!folders(await listAll(client, `ws/${w}/p/_`)).includes('change-files')) continue
-    const root = `ws/${w}/p/_/change-files`
-    for (const post of folders(await listAll(client, root))) {
-      for (const f of await listAll(client, `${root}/${post}`)) {
-        if (f.id === null) continue
-        objects.push({ name: `${root}/${post}/${f.name}`, createdAt: f.created_at ?? null })
+    for (const pid of folders(await listAll(client, `ws/${w}/p`))) {
+      if (!folders(await listAll(client, `ws/${w}/p/${pid}`)).includes('change-files')) continue
+      const root = `ws/${w}/p/${pid}/change-files`
+      for (const post of folders(await listAll(client, root))) {
+        for (const f of await listAll(client, `${root}/${post}`)) {
+          if (f.id === null) continue
+          objects.push({ name: `${root}/${post}/${f.name}`, createdAt: f.created_at ?? null })
+        }
       }
     }
   }

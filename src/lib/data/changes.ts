@@ -1,4 +1,4 @@
-// 변화관리 읽기 로더 — 세션 클라이언트(RLS: is_ws_member)로 읽고 workspace_id 로 다시 거른다. 권한·모듈 판정은 호출자(페이지·액션)가 먼저 한다.
+// 변화관리 읽기 로더 — 세션 클라이언트(RLS: can_read_project)로 읽고 project_id 로 다시 거른다. 권한·모듈 판정은 호출자(페이지·액션)가 먼저 한다.
 // 목록은 created_at desc, id desc 로 한 쪽(20건)씩 — 커서는 PostgREST 가 준 created_at 원문(µs)과 id 다(JS Date 로 돌리면 ms 로 잘린다).
 // 조회 실패는 빈 목록·첨부 없음으로 위장하지 않는다(에러 처리 3원칙 ①). 이름은 표시용이라 못 읽으면 로그하고 '' 로 둔다.
 // 이름만은 service_role(adminFor)로 읽는다 — 세션 profiles_read 는 지금 워크스페이스를 함께 쓰는 계정만 보여 줘서, 빠진 구성원·비소속
@@ -40,14 +40,14 @@ async function displayNames(workspaceId: string, userIds: string[]): Promise<Map
 }
 
 /** 글 행에 첨부(position 순)와 작성·수정자 이름을 붙인다. 글이 없으면 아무것도 읽지 않는다. 첨부 조회 실패는 실패다. */
-async function hydrate(sb: ServerClient, workspaceId: string, rows: PostRow[]): Promise<{ ok: true; posts: ChangePostView[] } | { ok: false }> {
+async function hydrate(sb: ServerClient, workspaceId: string, projectId: string, rows: PostRow[]): Promise<{ ok: true; posts: ChangePostView[] } | { ok: false }> {
   if (rows.length === 0) return { ok: true, posts: [] }
   const postIds = rows.map(r => r.id)
   const userIds = [...new Set(rows.flatMap(r => [r.created_by, r.updated_by]).filter((v): v is string => !!v))]
 
   const [files, names] = await Promise.all([
     sb.from('change_post_files').select('id, post_id, original_name, mime, byte_size, position')
-      .eq('workspace_id', workspaceId).in('post_id', postIds).order('position', { ascending: true }),
+      .eq('project_id', projectId).in('post_id', postIds).order('position', { ascending: true }),
     displayNames(workspaceId, userIds),
   ])
   if (files.error) {
@@ -66,19 +66,19 @@ async function hydrate(sb: ServerClient, workspaceId: string, rows: PostRow[]): 
     ok: true,
     posts: rows.map(r => ({
       id: r.id, title: r.title, body: r.body, version: r.version,
-      createdAt: r.created_at, createdByName: nameOf(r.created_by),
+      createdAt: r.created_at, createdBy: r.created_by, createdByName: nameOf(r.created_by),
       updatedAt: r.updated_at, updatedByName: nameOf(r.updated_by),
       files: byPost.get(r.id) ?? [],
     })),
   }
 }
 
-/** 워크스페이스의 변화관리 글 한 쪽 — 검색어(제목·본문, 글자 그대로 ilike)와 커서(엄격히 해석된 값만)를 받는다. */
-export async function listChangePosts(workspaceId: string, opts: { q: string; cursor: ChangeCursor | null }): Promise<ChangeListResult> {
+/** 프로젝트의 변화관리 글 한 쪽 — 검색어(제목·본문, 글자 그대로 ilike)와 커서(엄격히 해석된 값만)를 받는다. */
+export async function listChangePosts(projectId: string, workspaceId: string, opts: { q: string; cursor: ChangeCursor | null }): Promise<ChangeListResult> {
   const t = await serverTranslator()
   const sb = await createServerClient()
   const q = normalizeChangeQuery(opts.q)
-  let query = sb.from('change_posts').select(POST_COLUMNS).eq('workspace_id', workspaceId)
+  let query = sb.from('change_posts').select(POST_COLUMNS).eq('project_id', projectId)
   if (q) {
     const pat = ilikeOrPattern(q)
     query = query.or(`title.ilike.${pat},body.ilike.${pat}`)
@@ -97,25 +97,25 @@ export async function listChangePosts(workspaceId: string, opts: { q: string; cu
   const page = rows.slice(0, CHANGE_PAGE_SIZE)
   const last = page[page.length - 1]
   const nextCursor = rows.length > CHANGE_PAGE_SIZE && last ? encodeChangeCursor({ createdAt: last.created_at, id: last.id }) : null
-  const h = await hydrate(sb, workspaceId, page)
+  const h = await hydrate(sb, workspaceId, projectId, page)
   if (!h.ok) return { ok: false, error: t('changes.loadFailed') }
   return { ok: true, posts: h.posts, nextCursor }
 }
 
-/** 글 한 건(같은 모양) — 없거나 다른 워크스페이스 글이면 ERR_MISSING. */
-export async function getChangePost(workspaceId: string, postId: string): Promise<{ ok: true; post: ChangePostView } | { ok: false; error: string }> {
+/** 글 한 건(같은 모양) — 없거나 다른 프로젝트 글이면 ERR_MISSING. */
+export async function getChangePost(projectId: string, workspaceId: string, postId: string): Promise<{ ok: true; post: ChangePostView } | { ok: false; error: string }> {
   if (typeof postId !== 'string' || !UUID_RE.test(postId)) return { ok: false, error: ERR_MISSING }
   const t = await serverTranslator()
   const sb = await createServerClient()
   const { data, error } = await sb.from('change_posts').select(POST_COLUMNS)
-    .eq('workspace_id', workspaceId).eq('id', postId).limit(1)
+    .eq('project_id', projectId).eq('id', postId).limit(1)
   if (error) {
     console.error('[changes] 글 조회 실패:', error.message)
     return { ok: false, error: t('changes.loadFailed') }
   }
   const row = ((data ?? []) as PostRow[])[0]
   if (!row) return { ok: false, error: ERR_MISSING }
-  const h = await hydrate(sb, workspaceId, [row])
+  const h = await hydrate(sb, workspaceId, projectId, [row])
   if (!h.ok) return { ok: false, error: t('changes.loadFailed') }
   return { ok: true, post: h.posts[0] }
 }

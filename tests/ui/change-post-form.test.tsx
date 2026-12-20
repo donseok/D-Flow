@@ -37,11 +37,12 @@ vi.mock('@/components/providers/LocaleProvider', async () => {
 
 import { ChangePostForm } from '@/components/changes/ChangePostForm'
 
-const WS = '11111111-1111-4111-8111-111111111111'
+const PR = '11111111-1111-4111-8111-111111111111'
+const WS = '99999999-9999-4999-8999-999999999999'
 const NEW_POST = '22222222-2222-4222-8222-222222222222'
 const EXISTING: ChangePostView = {
   id: '55555555-5555-4555-8555-555555555555', title: '기존 제목', body: '기존 본문', version: 3,
-  createdAt: '2026-12-18T00:30:00+00:00', createdByName: '이서연', updatedAt: null, updatedByName: null,
+  createdAt: '2026-12-18T00:30:00+00:00', createdBy: 'u-author', createdByName: '이서연', updatedAt: null, updatedByName: null,
   files: [
     { id: '66666666-6666-4666-8666-000000000001', name: '흐름도.png', size: 1000, mime: 'image/png', preview: true },
     { id: '66666666-6666-4666-8666-000000000002', name: '용어집.xlsx', size: 2000, mime: 'application/octet-stream', preview: false },
@@ -49,7 +50,7 @@ const EXISTING: ChangePostView = {
 }
 const slot = (i: number, postId: string) => ({
   fileId: `77777777-7777-4777-8777-${String(i).padStart(12, '0')}`,
-  objectKey: `ws/${WS}/p/_/change-files/${postId}/77777777-${i}`, token: `tok-${i}`,
+  objectKey: `ws/${WS}/p/${PR}/change-files/${postId}/77777777-${i}`, token: `tok-${i}`,
 })
 function deferred<T>() {
   let resolve!: (v: T) => void
@@ -77,7 +78,7 @@ afterEach(() => {
 
 const text = () => container.textContent ?? ''
 const render = (post: ChangePostView | null = null) => act(async () => root.render(
-  <ChangePostForm workspaceId={WS} post={post} onCancel={mocks.onCancel} onSaved={mocks.onSaved} onConflict={mocks.onConflict} />,
+  <ChangePostForm projectId={PR} post={post} onCancel={mocks.onCancel} onSaved={mocks.onSaved} onConflict={mocks.onConflict} />,
 ))
 const titleInput = () => container.querySelector<HTMLInputElement>('input:not([type=file])')!
 const bodyInput = () => container.querySelector<HTMLTextAreaElement>('textarea')!
@@ -132,7 +133,7 @@ describe('등록 — 글 id·요청 키', () => {
     await render()
     await fill(' 새 기준 ', '내용')
     await submit()
-    expect(mocks.prepareChangeUpload).toHaveBeenCalledWith(WS, { postId: null, existingCount: 0, files: [] })
+    expect(mocks.prepareChangeUpload).toHaveBeenCalledWith(PR, { postId: null, existingCount: 0, files: [] })
     expect(mocks.uploadChangeFiles).not.toHaveBeenCalled()
     const [, input] = mocks.createChangePost.mock.calls[0]
     expect(input).toMatchObject({ postId: NEW_POST, title: '새 기준', body: '내용', newFiles: [] })

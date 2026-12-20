@@ -17,7 +17,7 @@ vi.mock('@/components/providers/LocaleProvider', () => ({ useLocale: () => ({ t:
 import { ProjectDeleteZone } from '@/components/settings/ProjectDeleteZone'
 
 const ZERO = {
-  wbs_items: 0, issues: 0, weekly_reports: 0, meetings: 0, wiki_items: 0, wiki_topics: 0, announcements: 0, attendance_records: 0,
+  wbs_items: 0, issues: 0, weekly_reports: 0, meetings: 0, wiki_items: 0, wiki_topics: 0, announcements: 0, change_posts: 0, attendance_records: 0,
   project_members: 0, teams: 0, form_templates: 0, attachments: 0,
 }
 const SUMMARY: ProjectDeleteSummaryResult = { ok: true, minutes: 0, minutesArchived: 0, counts: { ...ZERO, wbs_items: 12, issues: 3, attachments: 5, project_members: 4 } }

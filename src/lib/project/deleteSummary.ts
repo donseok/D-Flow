@@ -3,7 +3,7 @@
 
 /** 함께 지워지는 것의 건수 — 키는 RPC 의 removed 와 같다(표시 순서도 이 순서) */
 export const PROJECT_DELETE_COUNT_KEYS = [
-  'wbs_items', 'issues', 'weekly_reports', 'meetings', 'wiki_items', 'wiki_topics', 'announcements', 'attendance_records',
+  'wbs_items', 'issues', 'weekly_reports', 'meetings', 'wiki_items', 'wiki_topics', 'announcements', 'change_posts', 'attendance_records',
   'project_members', 'teams', 'form_templates', 'attachments',
 ] as const
 export type ProjectDeleteCountKey = (typeof PROJECT_DELETE_COUNT_KEYS)[number]
@@ -44,8 +44,8 @@ export function readProjectDeleteSummary(raw: unknown): ProjectDeleteSummary | n
   return { minutes, minutesArchived, counts }
 }
 
-/** 프로젝트 파일이 놓이는 버킷 — 경로는 넷 모두 ws/<wid>/p/<pid>/… (src/lib/domain/storagePath.ts, 양식은 actions/formTemplates.ts) */
-export const PROJECT_FILE_BUCKETS = ['deliverables', 'issue-attachments', 'minutes', 'form-templates'] as const
+/** 프로젝트 파일이 놓이는 버킷 — 경로는 다섯 모두 ws/<wid>/p/<pid>/… (src/lib/domain/storagePath.ts, 양식은 actions/formTemplates.ts) */
+export const PROJECT_FILE_BUCKETS = ['deliverables', 'issue-attachments', 'minutes', 'form-templates', 'change-files'] as const
 export type ProjectFileBucket = (typeof PROJECT_FILE_BUCKETS)[number]
 
 /**

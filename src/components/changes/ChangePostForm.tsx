@@ -36,8 +36,8 @@ interface Picked { key: string; file: File }
 /** 저장 성공의 상태 — created·replayed(등록), updated·unchanged·replayed(수정) */
 export type ChangeSavedStatus = Extract<ChangeSaveResult, { ok: true }>['status']
 
-export function ChangePostForm({ workspaceId, post, previews, onCancel, onSaved, onConflict }: {
-  workspaceId: string
+export function ChangePostForm({ projectId, post, previews, onCancel, onSaved, onConflict }: {
+  projectId: string
   post: ChangePostView | null
   /** 기존 첨부의 미리보기 URL(화면이 받아 둔 것). 없으면 기존 이미지는 내려받기 단추로 그린다 */
   previews?: ChangePreviewUrls
@@ -139,19 +139,19 @@ export function ChangePostForm({ workspaceId, post, previews, onCancel, onSaved,
         // 새 글 — 저장 전에 글 id 를 받는다(첨부가 없어도). 이 폼의 재시도는 이 id 를 그대로 쓴다
         uploadedRef.current.clear()
         pending = files
-        const prep = await prepareChangeUpload(workspaceId, { postId: null, existingCount: 0, files: meta(pending) })
+        const prep = await prepareChangeUpload(projectId, { postId: null, existingCount: 0, files: meta(pending) })
         if (!prep.ok) { setErrors([prep.error]); return }
         postIdRef.current = prep.postId
         if (pending.length > 0 && !(await upload(prep.uploads, pending))) return
       } else if (post === null && pending.length > 0) {
         // 새 글의 다시 올리기 — 앞서 받은 새 글 id 로 남은 파일만
-        const prep = await prepareChangeUpload(workspaceId, {
+        const prep = await prepareChangeUpload(projectId, {
           postId: postIdRef.current, isNew: true, existingCount: uploadedRef.current.size, files: meta(pending),
         })
         if (!prep.ok) { setErrors([prep.error]); return }
         if (!(await upload(prep.uploads, pending))) return
       } else if (post !== null && pending.length > 0) {
-        const prep = await prepareChangeUpload(workspaceId, {
+        const prep = await prepareChangeUpload(projectId, {
           postId: post.id, existingCount: kept.length + uploadedRef.current.size,
           files: meta(pending),
         })
@@ -161,8 +161,8 @@ export function ChangePostForm({ workspaceId, post, previews, onCancel, onSaved,
 
       const newFiles = files.map(p => uploadedRef.current.get(p.key)).filter((f): f is NewChangeFile => !!f)
       const res = post === null
-        ? await createChangePost(workspaceId, { requestId, postId: postIdRef.current, title: v.title, body: v.body, newFiles })
-        : await updateChangePost(workspaceId, post.id, {
+        ? await createChangePost(projectId, { requestId, postId: postIdRef.current, title: v.title, body: v.body, newFiles })
+        : await updateChangePost(projectId, post.id, {
           expectedVersion: post.version, title: v.title, body: v.body, keepFileIds: kept.map(f => f.id), newFiles,
         })
       if (!res.ok) {
@@ -206,7 +206,7 @@ export function ChangePostForm({ workspaceId, post, previews, onCancel, onSaved,
       </div>
       {(kept.length > 0 || picked.length > 0) && (
         <div>
-          <ChangeAttachments workspaceId={workspaceId} files={kept} previews={keptPreviews}
+          <ChangeAttachments projectId={projectId} files={kept} previews={keptPreviews}
             editable={{ onRemove: removeKept, disabled: busy }} />
           {picked.length > 0 && (
             <div className="mt-2.5 flex flex-wrap gap-2">

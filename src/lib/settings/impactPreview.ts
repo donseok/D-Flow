@@ -26,6 +26,7 @@ const MODULE_DATA: Partial<Record<ModuleId, { table: string; label: string }>> =
   issues: { table: 'issues', label: '이슈' },
   wiki: { table: 'wiki_topics', label: '위키 주제' },
   announcements: { table: 'announcements', label: '공지' },
+  changes: { table: 'change_posts', label: '변화관리 글' },
   attendance: { table: 'attendance_records', label: '근태 기록' },
   agents: { table: 'agent_work_orders', label: '에이전트 작업' },
 }

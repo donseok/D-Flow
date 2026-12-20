@@ -101,20 +101,20 @@
 직접 부르지 않아 표에 오르지 않는다(불변식은 그 이름을 언급하는 파일 = 표 행을 요구한다). 설정 표 직접 접근은
 `tests/invariants/settings-writes.test.ts` 가 막는다.
 
-표 밖의 service_role 읽기(변화관리, 2026-12-20): `src/lib/data/changes.ts` 의 작성·수정자 이름(`displayNames`) — 분류로는 `세션 가드 뒤 id 스코프`.
-호출부(변화관리 페이지의 `requireModulePage`, 읽기 액션의 소속 확인 → `requireModule`)를 지난 뒤, 세션(RLS `is_ws_member`)으로 읽은 그 쪽 글의
+표 밖의 service_role 읽기(변화관리, 2026-12-20, 0067 프로젝트 스코프 전환): `src/lib/data/changes.ts` 의 작성·수정자 이름(`displayNames`) — 분류로는 `세션 가드 뒤 id 스코프`.
+호출부(변화관리 페이지의 `requireModulePage`, 읽기 액션의 소속·비공개 숨김 확인 → `requireModule`)를 지난 뒤, 세션(RLS `can_read_project`)으로 읽은 그 쪽 글의
 `created_by`·`updated_by` id 만 `adminFor({ workspaceId })` 로 `profiles` 의 `user_id, display_name` 두 열을 읽는다(쓰기 없음). 세션 `profiles_read` 는
 지금 워크스페이스를 함께 쓰는 계정만 보여 줘서, 빠진 구성원·비소속 플랫폼 관리자가 쓴 글의 작성자가 비어 보였다(설계 §2.2 — 자리표시는 삭제된 계정만).
 보관된 워크스페이스는 글 조회(RLS)가 0건이라 이 조회에 닿지 않는다(id 가 없으면 adminFor 를 만들지 않는다). `createAdminClient` 를 직접 부르지 않아 표에 오르지 않는다.
 
-표 밖의 service_role 쓰기(변화관리, 2026-12-20): `src/app/actions/changes.ts` 의 `prepareChangeUpload`·`createChangePost`·`updateChangePost` — 분류로는
-`세션 가드 뒤 id 스코프`. 셋 다 `requireWorkspaceAdmin(wid)` → `requireModule({ workspaceId }, 'changes')` → 입력 검증(워크스페이스 uuid·글/파일 id·
-키가 정확히 이 워크스페이스·이 글·이 파일 id 의 것인지) 뒤에만 `adminFor({ workspaceId })` 를 만든다. 하는 일은 넷뿐이다 —
-① 서버가 정한 키(`ws/<wid>/p/_/change-files/<글>/<파일>-…`)의 서명 업로드 URL 발급(토큰은 그 관리자 응답에만 — 저장소 INSERT 정책은 심층 방어로 남는다),
-② 그 키의 60초 서명 URL 로 앞 16바이트·저장된 Content-Type 읽기(이미지 판정), ③ DEFINER RPC `create_change_post`·`update_change_post`
-(p_actor = 가드 결과, RPC 가 `actor_is_workspace_admin` 으로 등급을 다시 판정하고 키 경로·업로드 여부를 다시 본다), ④ 수정 RPC 가 성공해 돌려준
-`removed_keys` 중 이 글 접두의 키만 지우기(RPC 실패면 지우지 않는다). 그리고 읽기 하나 — ⑤ `prepareChangeUpload` 의 `isNew`(새 글 등록의
-실패한 파일만 다시 올리기)는 앞서 받은 새 글 id 의 `change_posts` 행이 어느 워크스페이스에도 없는지 `id` 한 열로 전역 확인한다(세션 RLS 는 제 워크스페이스
+표 밖의 service_role 쓰기(변화관리, 2026-12-20, 0067 프로젝트 스코프 전환): `src/app/actions/changes.ts` 의 `prepareChangeUpload`·`createChangePost`·`updateChangePost`·`deleteChangePost` — 분류로는
+`세션 가드 뒤 id 스코프`. 넷 다 `requireProjectMember(pid)` → `requireModule({ projectId }, 'changes')` → 입력 검증(프로젝트·워크스페이스 uuid·글/파일 id·
+키가 정확히 이 워크스페이스·프로젝트·글·파일 id 의 것인지, 기존 글 업로드 준비·수정·삭제는 세션으로 `change_posts.created_by = actor.userId` 사전 확인) 뒤에만 `adminFor({ workspaceId })` 를 만든다. 하는 일은 다섯뿐이다 —
+① 서버가 정한 키(`ws/<wid>/p/<pid>/change-files/<글>/<파일>-…`)의 서명 업로드 URL 발급(토큰은 그 요청자 응답에만 — 저장소 INSERT 정책은 심층 방어로 남는다),
+② 그 키의 60초 서명 URL 로 앞 16바이트·저장된 Content-Type 읽기(이미지 판정), ③ DEFINER RPC `create_change_post`·`update_change_post`·`delete_change_post`
+(p_actor = 가드 결과, RPC 가 `actor_is_project_member` 로 등급을 다시 판정하고 수정·삭제는 `created_by = p_actor` 작성자 본인만 허용하며 키 경로·업로드 여부를 다시 본다), ④ 수정·삭제 RPC 가 성공해 돌려준
+`removed_keys` 중 이 글 접두의 키만 지우기(RPC 실패면 지우지 않는다), ⑤ `prepareChangeUpload` 의 `isNew`(새 글 등록의
+실패한 파일만 다시 올리기)는 앞서 받은 새 글 id 의 `change_posts` 행이 어느 프로젝트에도 없는지 `id` 한 열로 전역 확인한다(세션 RLS 는 이 프로젝트
 글만 보여 줘서 남의 글 id 를 못 거른다 — 있으면 거부, 존재 여부 말고는 돌려주지 않는다). 보관된 워크스페이스는 가드(buildActor)와 RPC 등급 판정이 닫는다.
 `createAdminClient` 를 직접 부르지 않아 표에 오르지 않는다.
 

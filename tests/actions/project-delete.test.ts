@@ -18,11 +18,11 @@ const W = '00000000-0000-4000-8000-0000000000aa'
 const ACTOR = 'u-ws-admin'
 const PREFIX = `ws/${W}/p/${P}/`
 const COUNTS = {
-  wbs_items: 3, issues: 2, weekly_reports: 1, meetings: 0, wiki_items: 0, wiki_topics: 0, announcements: 0, attendance_records: 0,
+  wbs_items: 3, issues: 2, weekly_reports: 1, meetings: 0, wiki_items: 0, wiki_topics: 0, announcements: 0, change_posts: 0, attendance_records: 0,
   project_members: 4, teams: 1, form_templates: 0, attachments: 5,
 }
 const SUMMARY = { minutes: 0, minutes_archived: 0, removed: COUNTS }
-const NO_REFS = { deliverables: 0, 'issue-attachments': 0, minutes: 0, 'form-templates': 0 }
+const NO_REFS = { deliverables: 0, 'issue-attachments': 0, minutes: 0, 'form-templates': 0, 'change-files': 0 }
 const DELETED = { status: 'deleted', project_id: P, workspace_id: W, name: '버릴 프로젝트', removed: COUNTS, credentials: 0, storage_prefix: PREFIX, referenced: NO_REFS }
 
 type RpcResult = { data?: unknown; error?: { message: string; code?: string } | null }
@@ -188,8 +188,9 @@ describe('deleteProject — 저장소 정리', () => {
     },
     'form-templates': { [dir]: [{ name: 'wbs_export_xlsx', id: null }], [`${dir}/wbs_export_xlsx`]: [{ name: 'v1.xlsx', id: 'o4' }] },
     minutes: { [dir]: [{ name: 'minute-files', id: null }], [`${dir}/minute-files`]: [{ name: 'm1', id: null }], [`${dir}/minute-files/m1`]: [{ name: 'f.txt', id: 'o5' }] },
+    'change-files': { [dir]: [{ name: 'change-files', id: null }], [`${dir}/change-files`]: [{ name: 'p1', id: null }], [`${dir}/change-files/p1`]: [{ name: 'g.png', id: 'o6' }] },
   }
-  it('네 버킷의 접두 아래 파일을 폴더마다 내려가 지운다', async () => {
+  it('다섯 버킷의 접두 아래 파일을 폴더마다 내려가 지운다', async () => {
     const s = fakeStorage(tree)
     fakeAdmin(happy(), s.storage)
     expect(await deleteProject(P, '버릴 프로젝트')).toMatchObject({ ok: true, orphanedFiles: 0, filesUnchecked: false })
@@ -198,6 +199,7 @@ describe('deleteProject — 저장소 정리', () => {
       { bucket: 'issue-attachments', paths: [`${dir}/issue-attachments/issue-1/c.png`] },
       { bucket: 'minutes', paths: [`${dir}/minute-files/m1/f.txt`] },
       { bucket: 'form-templates', paths: [`${dir}/wbs_export_xlsx/v1.xlsx`] },
+      { bucket: 'change-files', paths: [`${dir}/change-files/p1/g.png`] },
     ])
     // 접두 밖은 나열하지 않는다
     expect(s.lists.every((l) => l.split(':')[1].startsWith(dir))).toBe(true)
@@ -206,7 +208,7 @@ describe('deleteProject — 저장소 정리', () => {
     const s = fakeStorage(tree)
     fakeAdmin(happy((n) => (n === 'delete_project' ? { data: { ...DELETED, referenced: { ...NO_REFS, minutes: 2 } } } : undefined)), s.storage)
     expect(await deleteProject(P, '버릴 프로젝트')).toMatchObject({ ok: true, orphanedFiles: 0, filesUnchecked: false })
-    expect(s.removes.map((r) => r.bucket)).toEqual(['deliverables', 'issue-attachments', 'form-templates'])
+    expect(s.removes.map((r) => r.bucket)).toEqual(['deliverables', 'issue-attachments', 'form-templates', 'change-files'])
     expect(s.lists.some((l) => l.startsWith('minutes:'))).toBe(false)
   })
   it('지우지 못한 파일은 orphanedFiles 로 — 프로젝트는 이미 지워졌으므로 성공이되 숨기지 않는다', async () => {
@@ -220,7 +222,7 @@ describe('deleteProject — 저장소 정리', () => {
     const s = fakeStorage(tree, { listFail: ['form-templates'] })
     fakeAdmin(happy(), s.storage)
     expect(await deleteProject(P, '버릴 프로젝트')).toMatchObject({ ok: true, orphanedFiles: 0, filesUnchecked: true })
-    expect(s.removes.map((r) => r.bucket)).toEqual(['deliverables', 'issue-attachments', 'minutes'])
+    expect(s.removes.map((r) => r.bucket)).toEqual(['deliverables', 'issue-attachments', 'minutes', 'change-files'])
   })
   it('referenced 를 읽지 못하면 어느 버킷도 지우지 않는다(모르면 지우지 않는다)', async () => {
     const s = fakeStorage(tree)

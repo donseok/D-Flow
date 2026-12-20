@@ -314,14 +314,14 @@ insert into public.ai_chat_feedback(id,user_id,workspace_id,project_id,turn_id,s
 values('00000000-0000-0000-7e57-00000000f801','00000000-0000-0000-7e57-0000000000a3','00000000-0000-0000-7e57-00000000aa01','00000000-0000-0000-7e57-0000000000c1','rls-turn-1',5,'USER','work')
 on conflict(id) do nothing;
 
--- 변화관리(*_change_posts): 워크스페이스 공통 글·첨부 — 전수 교차 탐침이 실제 A 행을 검사한다. 첨부는 행만 두고 저장소 객체는 두지 않는다
+-- 변화관리(*_change_posts): 프로젝트 단위 글·첨부 — 전수 교차 탐침이 실제 A 행을 검사한다. 첨부는 행만 두고 저장소 객체는 두지 않는다
 -- (change-posts.test.ts 가 이 두 행을 FX_POST·FX_FILE 로 쓴다)
-insert into public.change_posts(id,workspace_id,title,body,created_by,request_id)
-values('00000000-0000-0000-7e57-00000000f901','00000000-0000-0000-7e57-00000000aa01','RLS 변화관리','RLS 본문',
+insert into public.change_posts(id,workspace_id,project_id,title,body,created_by,request_id)
+values('00000000-0000-0000-7e57-00000000f901','00000000-0000-0000-7e57-00000000aa01','00000000-0000-0000-7e57-0000000000c1','RLS 변화관리','RLS 본문',
 '00000000-0000-0000-7e57-0000000000a2','00000000-0000-0000-7e57-00000000f903')
 on conflict(id) do nothing;
-insert into public.change_post_files(id,workspace_id,post_id,original_name,object_key,mime,byte_size,position,uploaded_by)
-values('00000000-0000-0000-7e57-00000000f902','00000000-0000-0000-7e57-00000000aa01','00000000-0000-0000-7e57-00000000f901','rls.png',
-'ws/00000000-0000-0000-7e57-00000000aa01/p/_/change-files/00000000-0000-0000-7e57-00000000f901/00000000-0000-0000-7e57-00000000f902-rls.png',
+insert into public.change_post_files(id,workspace_id,project_id,post_id,original_name,object_key,mime,byte_size,position,uploaded_by)
+values('00000000-0000-0000-7e57-00000000f902','00000000-0000-0000-7e57-00000000aa01','00000000-0000-0000-7e57-0000000000c1','00000000-0000-0000-7e57-00000000f901','rls.png',
+'ws/00000000-0000-0000-7e57-00000000aa01/p/00000000-0000-0000-7e57-0000000000c1/change-files/00000000-0000-0000-7e57-00000000f901/00000000-0000-0000-7e57-00000000f902-rls.png',
 'image/png',10,0,'00000000-0000-0000-7e57-0000000000a2')
 on conflict(id) do nothing;

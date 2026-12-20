@@ -1,19 +1,21 @@
 'use client'
-// 변화관리 화면 — 워크스페이스 구성원 모두가 같은 글을 최신 등록 순으로 읽는다. 목록에서 제목·본문·첨부·작성/최종 수정을 바로 읽고(상세 화면 없음),
-// 관리자는 같은 자리에 폼을 펼쳐 등록·수정한다. 검색은 제목·본문(서버, 300ms 디바운스) — 늦게 온 옛 응답은 버린다(요청 순번).
+// 변화관리 화면 — 프로젝트 열람 사용자가 같은 글을 최신 등록 순으로 읽는다. 목록에서 제목·본문·첨부·작성/최종 수정을 바로 읽고(상세 화면 없음),
+// 프로젝트 멤버 이상이 같은 자리에 폼을 펼쳐 등록하고, 수정·삭제는 작성자 본인만 할 수 있다. 검색은 제목·본문(서버, 300ms 디바운스) — 늦게 온 옛 응답은 버린다(요청 순번).
 // 조회 실패는 빈 목록으로 위장하지 않는다(LoadErrorNotice + 다시 시도).
 // 미리보기 URL 은 읽은 쪽마다 한 번에 받는다(글마다 부르면 서버 액션이 하나씩 돌아 줄을 선다). URL 은 60초라 50초가 지난 것만 목록이 다시
 // 그려질 때(폼을 닫을 때 등) 새로 받는다.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Plus, Search } from 'lucide-react'
-import { PageFrame } from '@/components/app/PageFrame'
+import { ProjectPageShell } from '@/components/app/ProjectPageShell'
 import { PageHeader } from '@/components/app/PageHeader'
 import { LoadErrorNotice } from '@/components/ui/LoadErrorNotice'
+import { Modal } from '@/components/ui/Modal'
+import { Button } from '@/components/ui/Button'
 import { useLocale } from '@/components/providers/LocaleProvider'
 import { fill } from '@/lib/i18n/translate'
 import { formatStampIn } from '@/lib/i18n/format'
-import { fetchChangePosts, getChangePreviewUrls } from '@/app/actions/changes'
-import type { ChangeListResult, ChangePostView } from '@/lib/domain/changePosts'
+import { deleteChangePost, fetchChangePosts, getChangePreviewUrls } from '@/app/actions/changes'
+import { canManageChangePost, type ChangeListResult, type ChangePostView } from '@/lib/domain/changePosts'
 import { ChangeAttachments, type ChangePreviewUrls } from './ChangeAttachments'
 import { ChangePostForm, type ChangeSavedStatus } from './ChangePostForm'
 
@@ -27,8 +29,8 @@ const ICON = { size: 16, strokeWidth: 1.75, 'aria-hidden': true } as const
 type Mode = { kind: 'list' } | { kind: 'create' } | { kind: 'edit'; post: ChangePostView }
 type LoadOutcome = 'ok' | 'failed' | 'stale'
 
-export function ChangesView({ workspaceId, timeZone, canWrite, initial }: {
-  workspaceId: string; timeZone: string; canWrite: boolean; initial: ChangeListResult
+export function ChangesView({ projectId, timeZone, canWrite, currentUserId, initial }: {
+  projectId: string; timeZone: string; canWrite: boolean; currentUserId: string; initial: ChangeListResult
 }) {
   const { t } = useLocale()
   const [mode, setMode] = useState<Mode>({ kind: 'list' })
@@ -42,6 +44,10 @@ export function ChangesView({ workspaceId, timeZone, canWrite, initial }: {
   const [moreError, setMoreError] = useState<string | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<ChangePostView | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const deletingRef = useRef(false)
   const seq = useRef(0)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const addRef = useRef<HTMLButtonElement>(null)
@@ -65,7 +71,7 @@ export function ChangesView({ workspaceId, timeZone, canWrite, initial }: {
     setLoading(true)
     let res: ChangeListResult
     try {
-      res = await fetchChangePosts(workspaceId, q, null)
+      res = await fetchChangePosts(projectId, q, null)
     } catch (e) {
       console.error('[changes] 목록을 불러오지 못했습니다:', e)
       res = { ok: false, error: t('changes.loadFailed') }
@@ -84,7 +90,7 @@ export function ChangesView({ workspaceId, timeZone, canWrite, initial }: {
     setNextCursor(null)
     setLoadError(res.error)
     return 'failed'
-  }, [workspaceId, t])
+  }, [projectId, t])
 
   // 미리보기 URL — 보이는 글의 이미지 가운데 아직 없거나 오래된 것만 묶어서 받는다
   useEffect(() => {
@@ -104,12 +110,12 @@ export function ChangesView({ workspaceId, timeZone, canWrite, initial }: {
           return next
         })
       }
-      getChangePreviewUrls(workspaceId, ids).then(
+      getChangePreviewUrls(projectId, ids).then(
         r => settle(r.ok ? r.urls : {}),
         (e: unknown) => { console.error('[changes] 미리보기 링크를 받지 못했습니다:', e); settle({}) },
       )
     }
-  }, [posts, mode, previews, workspaceId])
+  }, [posts, mode, previews, projectId])
   const previewUrls = useMemo<ChangePreviewUrls>(
     () => Object.fromEntries(Object.entries(previews).map(([id, v]) => [id, v.url])), [previews])
 
@@ -120,7 +126,7 @@ export function ChangesView({ workspaceId, timeZone, canWrite, initial }: {
     setMoreError(null)
     let res: ChangeListResult
     try {
-      res = await fetchChangePosts(workspaceId, shownQuery, nextCursor)
+      res = await fetchChangePosts(projectId, shownQuery, nextCursor)
     } catch (e) {
       console.error('[changes] 다음 글을 불러오지 못했습니다:', e)
       res = { ok: false, error: t('changes.loadFailed') }
@@ -156,17 +162,55 @@ export function ChangesView({ workspaceId, timeZone, canWrite, initial }: {
     }
   }
 
-  // 읽는 중에는 「수정」이 잠겨 있으니(아래) 다 읽은 뒤에 옮긴다. 다시 읽은 첫 쪽에 그 글이 없으면(둘째 쪽 이후 글·조회 실패) 검색칸으로 —
+  // 읽는 중에는 「수정」이 잠겨 있으니(아래) 다 읽은 뒤에 옮긴다. 다시 읽은 첫 쪽에 그 글이 없으면(둘째 쪽 이후 글·조회 실패·삭제 직후) 검색칸으로 —
   // 사라진 단추에 포커스를 두려다 문서 맨 앞으로 떨어지지 않게.
   useEffect(() => {
-    if (mode.kind !== 'list' || loading || focusAfter.current === null) return
+    if (mode.kind !== 'list' || loading || deleteTarget !== null || focusAfter.current === null) return
     const target = focusAfter.current
     focusAfter.current = null
     if (target === 'add' && addRef.current) { addRef.current.focus(); return }
+    if (target === 'search') { searchRef.current?.focus(); return }
     const edit = Array.from(listRef.current?.querySelectorAll<HTMLElement>('[data-edit-for]') ?? []).find(el => el.dataset.editFor === target)
     if (edit) edit.focus()
     else searchRef.current?.focus()
-  }, [mode, loading])
+  }, [mode, loading, deleteTarget])
+
+  function openDelete(post: ChangePostView) {
+    setMessage(null)
+    setDeleteError(null)
+    setDeleteTarget(post)
+  }
+
+  function closeDelete() {
+    if (deletingRef.current) return
+    setDeleteTarget(null)
+    setDeleteError(null)
+  }
+
+  async function confirmDelete() {
+    if (!deleteTarget || deletingRef.current) return
+    const target = deleteTarget
+    deletingRef.current = true
+    setDeleting(true)
+    setDeleteError(null)
+    try {
+      const res = await deleteChangePost(projectId, target.id)
+      if (!res.ok) {
+        setDeleteError(res.error)
+        return
+      }
+      setPosts(prev => prev.filter(p => p.id !== target.id))
+      focusAfter.current = 'search'
+      setDeleteTarget(null)
+      setMessage(t('changes.deleted'))
+    } catch (e) {
+      console.error('[changes] 삭제하지 못했습니다:', e)
+      setDeleteError(t('changes.err.deleteFailed'))
+    } finally {
+      deletingRef.current = false
+      setDeleting(false)
+    }
+  }
 
   async function onSaved(r: { status: ChangeSavedStatus; post: ChangePostView | null }) {
     if (mode.kind === 'edit') {
@@ -205,7 +249,7 @@ export function ChangesView({ workspaceId, timeZone, canWrite, initial }: {
   )
 
   return (
-    <PageFrame width="portal" header={<PageHeader title={t('nav.changes')} primaryAction={add} />}>
+    <ProjectPageShell hero={<PageHeader title={t('nav.changes')} primaryAction={add} />}>
       {mode.kind === 'list' ? (
         <div className="flex justify-end border-b border-border py-3">
           <label className="relative block w-full sm:w-64">
@@ -215,7 +259,7 @@ export function ChangesView({ workspaceId, timeZone, canWrite, initial }: {
           </label>
         </div>
       ) : (
-        <ChangePostForm key={mode.kind === 'edit' ? mode.post.id : 'new'} workspaceId={workspaceId}
+        <ChangePostForm key={mode.kind === 'edit' ? mode.post.id : 'new'} projectId={projectId}
           post={mode.kind === 'edit' ? mode.post : null}
           previews={previewUrls}
           onConflict={() => { staleAfterConflict.current = true }}
@@ -236,18 +280,24 @@ export function ChangesView({ workspaceId, timeZone, canWrite, initial }: {
               <article key={p.id} className="border-b border-border py-4 [overflow-wrap:anywhere]">
                 <h2 className="text-base font-semibold text-fg">{p.title}</h2>
                 <p className="mt-1.5 whitespace-pre-wrap text-sm leading-6 text-fg-secondary">{p.body}</p>
-                <ChangeAttachments workspaceId={workspaceId} files={p.files} previews={previewUrls} />
+                <ChangeAttachments projectId={projectId} files={p.files} previews={previewUrls} />
                 <div className="mt-2 flex items-center justify-between gap-2">
                   <div className="flex flex-wrap gap-x-4 gap-y-1">
                     {stamp(t('changes.stamp.created'), p.createdByName, p.createdAt)}
                     {p.updatedAt && stamp(t('changes.stamp.updated'), p.updatedByName, p.updatedAt)}
                   </div>
-                  {canWrite && (
+                  {canManageChangePost(p, { userId: currentUserId, canWrite }) && (
                     // 목록을 읽는 동안은 잠근다 — 충돌 뒤 다시 읽기가 끝나기 전에 옛 버전(스냅숏)으로 폼이 다시 열리지 않게
-                    <button type="button" data-edit-for={p.id} className="btn btn-ghost btn-sm shrink-0" disabled={loading}
-                      aria-label={fill(t('changes.editAria'), { title: p.title })} onClick={() => openForm({ kind: 'edit', post: p })}>
-                      {t('changes.edit')}
-                    </button>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button type="button" data-edit-for={p.id} className="btn btn-ghost btn-sm shrink-0" disabled={loading || deleting}
+                        aria-label={fill(t('changes.editAria'), { title: p.title })} onClick={() => openForm({ kind: 'edit', post: p })}>
+                        {t('changes.edit')}
+                      </button>
+                      <button type="button" data-delete-for={p.id} className="btn btn-ghost btn-sm shrink-0 text-danger hover:bg-danger-weak" disabled={loading || deleting}
+                        aria-label={fill(t('changes.deleteAria'), { title: p.title })} onClick={() => openDelete(p)}>
+                        {t('changes.delete')}
+                      </button>
+                    </div>
                   )}
                 </div>
               </article>
@@ -264,6 +314,23 @@ export function ChangesView({ workspaceId, timeZone, canWrite, initial }: {
           </div>
         )
       )}
-    </PageFrame>
+      <Modal
+        open={deleteTarget !== null}
+        onClose={closeDelete}
+        size="sm"
+        title={t('changes.deleteConfirmTitle')}
+        notice={deleteError && <p role="alert" className="text-sm text-danger">{deleteError}</p>}
+        footer={(
+          <>
+            <Button variant="ghost" data-delete-cancel disabled={deleting} onClick={closeDelete}>{t('changes.cancel')}</Button>
+            <Button variant="danger" data-delete-confirm busy={deleting} onClick={() => void confirmDelete()}>{t('changes.delete')}</Button>
+          </>
+        )}
+      >
+        <p className="text-sm leading-6 text-fg-secondary [overflow-wrap:anywhere]">
+          {deleteTarget ? fill(t('changes.deleteConfirmBody'), { title: deleteTarget.title }) : ''}
+        </p>
+      </Modal>
+    </ProjectPageShell>
   )
 }

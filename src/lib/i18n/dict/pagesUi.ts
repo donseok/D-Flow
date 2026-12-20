@@ -10,6 +10,7 @@ export const pagesUiKo = {
   'pages.loading.attendance': '근태현황을 불러오는 중',
   'pages.loading.wiki': '프로젝트 Wiki 를 불러오는 중',
   'pages.loading.announcements': '공지사항을 불러오는 중',
+  'pages.loading.changes': '변화관리 글을 불러오는 중',
   'pages.loading.dashboard': '대시보드를 불러오는 중',
   'pages.loading.members': '멤버를 불러오는 중',
   'pages.loading.issues': '이슈를 불러오는 중',

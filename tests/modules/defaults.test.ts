@@ -4,12 +4,12 @@ import { AI_MODULES, CORE_MODULES, MODULE_IDS, NON_CORE_MODULES, OFF_ON_CREATE, 
 import { MODULE_FLAG_NAMES, agentApiEnabled, chatV2Enabled, wikiServiceEnabled } from '@/lib/modules/flags'
 
 describe('모듈 상수', () => {
-  it('19개 id, core 4, 프로젝트 토글 10, 워크스페이스 5, AI 2, 생성 때 꺼지는 것 1(SP5 B1 issue_analysis)', () => {
+  it('19개 id, core 4, 프로젝트 토글 11, 워크스페이스 4, AI 2, 생성 때 꺼지는 것 1(SP5 B1 issue_analysis)', () => {
     expect(MODULE_IDS).toHaveLength(19)
     expect(new Set(MODULE_IDS).size).toBe(19)
     expect(CORE_MODULES).toEqual(['dashboard', 'wbs', 'members', 'settings'])
-    expect([...PROJECT_TOGGLABLE]).toEqual(['kanban', 'meetings', 'weekly', 'issues', 'issue_analysis', 'announcements', 'attendance', 'agents', 'wiki', 'chatbot'])
-    expect([...WORKSPACE_SCOPED]).toEqual(['minutes', 'minutes_integration', 'portfolio', 'usage', 'changes'])
+    expect([...PROJECT_TOGGLABLE]).toEqual(['kanban', 'meetings', 'weekly', 'issues', 'issue_analysis', 'announcements', 'attendance', 'agents', 'wiki', 'chatbot', 'changes'])
+    expect([...WORKSPACE_SCOPED]).toEqual(['minutes', 'minutes_integration', 'portfolio', 'usage'])
     expect(AI_MODULES).toEqual(['wiki', 'chatbot'])
     expect(OFF_ON_CREATE).toEqual(['issue_analysis'])
     expect(NON_CORE_MODULES).toEqual(MODULE_IDS.filter((id) => !CORE_MODULES.includes(id)))

@@ -19,24 +19,24 @@ describe('목록', () => {
     expect(() => moduleDef('issue_analysis')).not.toThrow()
     expect(moduleDef('issue_analysis').requires).toEqual(['issues'])
   })
-  it('changes — workspace 층, ws.shared 25, 경로 /w/[slug]/changes', () => {
+  it('changes — project 층, p.collab 40, 경로 /p/[projectId]/changes', () => {
     const m = moduleDef('changes')
     expect(m.core).toBe(false)
-    expect(m.scope).toBe('workspace')
+    expect(m.scope).toBe('project')
     expect(m.requires).toEqual([])
     expect(m.botDomains).toEqual([])
     expect(m.apiPrefixes).toEqual([])
-    expect(m.nav).toEqual({ workspace: { id: 'ws.changes', labelKey: 'nav.changes', icon: 'ScrollText', segment: 'changes', group: 'ws.shared', order: 25 } })
-    expect(m.routePrefixes).toEqual(['/w/[slug]/changes'])
+    expect(m.nav).toEqual({ project: { id: 'p.changes', labelKey: 'nav.changes', icon: 'ScrollText', segment: 'changes', group: 'p.collab', order: 40 } })
+    expect(m.routePrefixes).toEqual(['/p/[projectId]/changes'])
     expect(MODULES[MODULES.length - 1].id).toBe('changes')
   })
   it('core·scope 가 정본 §3.2.2 표와 같다', () => {
     expect(MODULES.filter((m) => m.core).map((m) => m.id)).toEqual([...CORE_MODULES])
     expect([...CORE]).toEqual([...CORE_MODULES])
     const scopeOf = (id: string) => byId[id].scope
-    expect(['dashboard', 'wbs', 'members', 'settings', 'kanban', 'weekly', 'issues', 'announcements', 'attendance', 'wiki'].map(scopeOf)).toEqual(Array(10).fill('project'))
+    expect(['dashboard', 'wbs', 'members', 'settings', 'kanban', 'weekly', 'issues', 'announcements', 'attendance', 'wiki', 'changes'].map(scopeOf)).toEqual(Array(11).fill('project'))
     expect(['meetings', 'agents', 'chatbot'].map(scopeOf)).toEqual(['both', 'both', 'both'])
-    expect(['minutes', 'minutes_integration', 'portfolio', 'usage', 'changes'].map(scopeOf)).toEqual(Array(5).fill('workspace'))
+    expect(['minutes', 'minutes_integration', 'portfolio', 'usage'].map(scopeOf)).toEqual(Array(4).fill('workspace'))
     // defaults 의 두 집합은 scope 에서 유도된 것과 같다
     expect(new Set(MODULES.filter((m) => !m.core && m.scope !== 'workspace').map((m) => m.id))).toEqual(PROJECT_TOGGLABLE)
     expect(new Set(MODULES.filter((m) => m.scope === 'workspace').map((m) => m.id))).toEqual(WORKSPACE_SCOPED)

@@ -73,7 +73,7 @@ describe.each(SYNTHETIC_CONFIGS)('navFor — 순수 함수: 합성 구성 $id', 
     mocks.getWorkspaceConfig.mockResolvedValue(wsCfg)
     const effective = await effectiveModules({ workspaceId: WID })
     const got = ids(navFor({ scope: 'workspace', base: '/w/acme', effective, caps: ALL, menu: EMPTY_MENU }))
-    for (const m of ['meetings', 'minutes', 'changes', 'agents', 'portfolio', 'usage'] as const) {
+    for (const m of ['meetings', 'minutes', 'agents', 'portfolio', 'usage'] as const) {
       const id = MODULES.find((x) => x.id === m)!.nav!.workspace!.id
       expect(got.includes(id), `${c.id} ${id}`).toBe(effective.has(m))
     }
@@ -82,16 +82,19 @@ describe.each(SYNTHETIC_CONFIGS)('navFor — 순수 함수: 합성 구성 $id', 
 })
 
 describe('navFor — 순수 함수: caps', () => {
-  const full = new Set<ModuleId>([...CORE, 'meetings', 'minutes', 'changes', 'agents', 'portfolio', 'usage'])
+  const full = new Set<ModuleId>([...CORE, 'meetings', 'minutes', 'agents', 'portfolio', 'usage'])
   it('caps 가 하나도 없으면 운영·플랫폼 그룹이 통째로 없다(빈 그룹은 내지 않는다)', () => {
     const m = navFor({ scope: 'workspace', base: '/w/acme', effective: full, caps: NONE, menu: EMPTY_MENU })
     expect(groups(m)).toEqual(['ws.main', 'ws.shared'])
   })
-  it('공통 그룹은 회의 → 회의록 → 변화관리 → 에이전트 순이고, changes 모듈이 꺼지면 변화관리가 빠진다', () => {
+  it('공통 그룹은 회의 → 회의록 → 에이전트 순이고, 프로젝트 협업 그룹은 회의 → 위키 → 공지 → 변화관리 순이다(꺼지면 빠진다)', () => {
     const base = { scope: 'workspace' as const, base: '/w/acme', caps: NONE, menu: EMPTY_MENU }
-    expect(navFor({ ...base, effective: full }).find((g) => g.group === 'ws.shared')!.items.map((i) => i.id)).toEqual(['ws.meetings', 'ws.minutes', 'ws.changes', 'ws.agents'])
-    const off = new Set(full); off.delete('changes')
-    expect(ids(navFor({ ...base, effective: off }))).not.toContain('ws.changes')
+    expect(navFor({ ...base, effective: full }).find((g) => g.group === 'ws.shared')!.items.map((i) => i.id)).toEqual(['ws.meetings', 'ws.minutes', 'ws.agents'])
+    const pBase = { scope: 'project' as const, base: '/p/P', caps: NONE, menu: EMPTY_MENU }
+    const pFull = new Set<ModuleId>([...CORE, 'meetings', 'wiki', 'announcements', 'changes'])
+    expect(navFor({ ...pBase, effective: pFull }).find((g) => g.group === 'p.collab')!.items.map((i) => i.id)).toEqual(['p.meetings', 'p.wiki', 'p.announcements', 'p.changes'])
+    const off = new Set(pFull); off.delete('changes')
+    expect(ids(navFor({ ...pBase, effective: off }))).not.toContain('p.changes')
   })
   it('포트폴리오는 모듈 ∧ canViewPortfolio 둘 다 필요하다', () => {
     const base = { scope: 'workspace' as const, base: '/w/acme', menu: EMPTY_MENU }

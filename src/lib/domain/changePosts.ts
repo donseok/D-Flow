@@ -1,5 +1,5 @@
-// 변화관리(워크스페이스 공통 공지 게시판) 순수 규칙 — 상수·입력 검증·커서·첨부 키·이미지 판정을 한 곳에 둔다.
-// 서버 액션·화면·RPC 오류 매핑이 같은 값을 쓴다. DB(0065_change_posts.sql)의 제약·저장소 정책과 짝이다.
+// 변화관리(프로젝트별 공지 게시판) 순수 규칙 — 상수·입력 검증·커서·첨부 키·이미지 판정을 한 곳에 둔다.
+// 서버 액션·화면·RPC 오류 매핑이 같은 값을 쓴다. DB(0065·0067)의 제약·저장소 정책과 짝이다.
 import { withDownloadName } from './signedDownload'
 import { makeStoragePath, parseStoragePath } from '@/lib/domain/storagePath'
 import { sanitizeFileName, truncateFileName } from '@/lib/domain/minutes'
@@ -76,23 +76,23 @@ export function parseChangeCursor(raw: unknown): ChangeCursor | null {
   return { createdAt, id }
 }
 
-/** 첨부 객체 키 — ws/<wid>/p/_/change-files/<postId>/<fileId>-<정리한 이름>. DB 는 'ws/<wid>/p/_/change-files/<postId>/<fileId>-' 접두를
- *  요구한다(RPC·저장소 정책). uuid 는 소문자로 낸다(DB 의 uuid::text 와 같게). */
-export function makeChangeFileKey(workspaceId: string, postId: string, fileId: string, name: string): string {
+/** 첨부 객체 키 — ws/<wid>/p/<pid>/change-files/<postId>/<fileId>-<정리한 이름>. DB 는 'ws/<wid>/p/<pid>/change-files/<postId>/<fileId>-' 접두를
+ *  요구한다(RPC·저장소 정책, 0067). uuid 는 소문자로 낸다(DB 의 uuid::text 와 같게). */
+export function makeChangeFileKey(workspaceId: string, projectId: string, postId: string, fileId: string, name: string): string {
   const fid = fileId.toLowerCase()
   return makeStoragePath({
-    workspaceId: workspaceId.toLowerCase(), projectId: null, entity: 'change-files', entityId: postId.toLowerCase(),
+    workspaceId: workspaceId.toLowerCase(), projectId: projectId.toLowerCase(), entity: 'change-files', entityId: postId.toLowerCase(),
     fileName: `${fid}-${truncateFileName(sanitizeFileName(name), 120, 16)}`,
   })
 }
 
-/** 키가 그 워크스페이스·글·파일의 것인지(접두 `<fileId>-` 까지). 다른 id 를 끼운 키를 거른다. 인자·키 모두 소문자 정본 uuid 여야 한다(DB 의 uuid::text 접두와 같은 비교). */
-export function isChangeFileKeyFor(key: string, workspaceId: string, postId: string, fileId: string): boolean {
-  if (![workspaceId, postId, fileId].every(id => LOWER_UUID.test(id))) return false
+/** 키가 그 워크스페이스·프로젝트·글·파일의 것인지(접두 `<fileId>-` 까지). 다른 프로젝트·id 를 끼운 키를 거른다. 인자·키 모두 소문자 정본 uuid 여야 한다(DB 의 uuid::text 접두와 같은 비교). */
+export function isChangeFileKeyFor(key: string, workspaceId: string, projectId: string, postId: string, fileId: string): boolean {
+  if (![workspaceId, projectId, postId, fileId].every(id => LOWER_UUID.test(id))) return false
   const p = parseStoragePath(key)
-  if (!p || p.projectId !== null || p.entity !== 'change-files') return false
+  if (!p || p.projectId === null || p.entity !== 'change-files') return false
   const seg = key.split('/') // 파서는 대소문자를 접으므로 원문 세그먼트가 소문자 정본인지 따로 본다
-  return seg[1] === workspaceId && seg[5] === postId && seg[6].startsWith(`${fileId}-`)
+  return seg[1] === workspaceId && seg[3] === projectId && seg[5] === postId && seg[6].startsWith(`${fileId}-`)
 }
 
 export function checkNewFiles(existingCount: number, files: readonly { name: string; size: number }[]):
@@ -137,9 +137,20 @@ export interface ChangeFileView { id: string; name: string; size: number; mime: 
 
 export interface ChangePostView {
   id: string; title: string; body: string; version: number
-  createdAt: string; createdByName: string | null          // null = 계정 삭제, '' = 이름을 모름(화면은 '—')
+  createdAt: string; createdBy: string | null; createdByName: string | null          // null = 계정 삭제, '' = 이름을 모름(화면은 '—')
   updatedAt: string | null; updatedByName: string | null
   files: ChangeFileView[]
+}
+
+/**
+ * 변화관리 글 수정·삭제 자격 — 프로젝트 멤버 이상(canWrite)이면서 작성자 본인일 때만.
+ * 프로젝트·워크스페이스·플랫폼 관리자라도 남의 글은 고치거나 지우지 못한다(계정이 삭제돼 createdBy 가 null 인 글도 불가).
+ */
+export function canManageChangePost(
+  post: { createdBy: string | null },
+  actor: { userId: string; canWrite: boolean } | null,
+): boolean {
+  return Boolean(actor && actor.canWrite && actor.userId && post.createdBy !== null && post.createdBy === actor.userId)
 }
 
 export type ChangeListResult = { ok: true; posts: ChangePostView[]; nextCursor: string | null } | { ok: false; error: string }

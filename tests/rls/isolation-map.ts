@@ -22,7 +22,7 @@ export const A_ROW_FILTER: Record<string, string> = {
   area_teams: `t.area_id in (select id from public.project_areas where project_id in ${AP})`,
   attendance_records: inAP,
   change_logs: `t.wbs_item_id in (select id from public.wbs_items where project_id in ${AP})`,
-  change_post_files: `t.workspace_id = ${A}`, change_posts: `t.workspace_id = ${A}`,
+  change_post_files: inAP, change_posts: inAP,
   command_receipts: `t.workspace_id = ${A}`,
   deliverable_attachments: `t.wbs_item_id in (select id from public.wbs_items where project_id in ${AP})`,
   form_templates: inAP,

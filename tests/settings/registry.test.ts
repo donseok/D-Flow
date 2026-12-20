@@ -250,12 +250,12 @@ describe('parse — 프로젝트 키', () => {
     expect(P('wbs.excel_profile')({}).ok).toBe(false)
     expect(P('wbs.excel_profile')({ version: 2 }).ok).toBe(false)
   })
-  it('modules.enabled — PROJECT_TOGGLABLE 의 유일 목록. 기본값은 9개 전부(OFF_ON_CREATE 가 빈 목록)', () => {
+  it('modules.enabled — PROJECT_TOGGLABLE 의 유일 목록. 기본값은 10개 전부(OFF_ON_CREATE 의 issue_analysis 제외)', () => {
     expect(P('modules.enabled')(['kanban', 'agents'])).toEqual({ ok: true, value: ['kanban', 'agents'] })
     expect(P('modules.enabled')(['minutes']).ok).toBe(false)     // 워크스페이스 층
     expect(P('modules.enabled')(['wbs']).ok).toBe(false)         // core
     expect(P('modules.enabled')(['kanban', 'kanban']).ok).toBe(false)
-    expect(settingDef('project', 'modules.enabled')!.default).toEqual(['kanban', 'meetings', 'weekly', 'issues', 'announcements', 'attendance', 'agents', 'wiki', 'chatbot'])
+    expect(settingDef('project', 'modules.enabled')!.default).toEqual(['kanban', 'meetings', 'weekly', 'issues', 'announcements', 'attendance', 'agents', 'wiki', 'chatbot', 'changes'])
   })
   it('workflow.stage_credits — validateStageCredits 와 같은 답, 정책 주입(SP5b — 레지스트리 판독은 고정 불변식만, 정책과의 교차는 저장 검사)', () => {
     expect(parseStageCredits(DEFAULT_STAGE_CREDITS)).toEqual({ ok: true, value: DEFAULT_STAGE_CREDITS })

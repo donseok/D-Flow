@@ -27,6 +27,7 @@ import { listChangePosts, getChangePost } from '@/lib/data/changes'
 import { ilikeOrPattern } from '@/lib/domain/minutes'
 
 const W = 'aaaaaaaa-1111-4111-8111-111111111111'
+const PR = 'bbbbbbbb-2222-4222-8222-222222222222'
 const pid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const MICROS = '2026-12-20T00:00:00.123456+00:00'
 function post(n: number, over: Record<string, unknown> = {}) {
@@ -43,14 +44,14 @@ beforeEach(() => {
 })
 
 describe('listChangePosts — 쿼리 모양', () => {
-  it('워크스페이스로 거르고 created_at desc, id desc 로 21건을 묻는다', async () => {
+  it('프로젝트로 거르고 created_at desc, id desc 로 21건을 묻는다', async () => {
     state.results.set('change_posts', { data: [post(1)], error: null })
     state.results.set('profiles', { data: [{ user_id: 'u-a', display_name: '가' }], error: null })
-    const r = await listChangePosts(W, { q: '', cursor: null })
+    const r = await listChangePosts(PR, W, { q: '', cursor: null })
     expect(r.ok).toBe(true)
     const c = calls('change_posts')
     expect(c).toContainEqual(['select', 'id, title, body, version, created_at, created_by, updated_at, updated_by'])
-    expect(c).toContainEqual(['eq', 'workspace_id', W])
+    expect(c).toContainEqual(['eq', 'project_id', PR])
     expect(c.filter(x => x[0] === 'order')).toEqual([['order', 'created_at', { ascending: false }], ['order', 'id', { ascending: false }]])
     expect(c).toContainEqual(['limit', 21])
     expect(orArgs('change_posts')).toEqual([])   // 검색어·커서가 없으면 .or 없음
@@ -60,7 +61,7 @@ describe('listChangePosts — 쿼리 모양', () => {
     const rows = Array.from({ length: 21 }, (_, i) => post(i + 1))
     rows[19] = post(20, { created_at: MICROS })
     state.results.set('change_posts', { data: rows, error: null })
-    const r = await listChangePosts(W, { q: '', cursor: null })
+    const r = await listChangePosts(PR, W, { q: '', cursor: null })
     if (!r.ok) throw new Error(r.error)
     expect(r.posts).toHaveLength(20)
     expect(r.nextCursor).toBe(`${MICROS}|${pid(20)}`)
@@ -68,7 +69,7 @@ describe('listChangePosts — 쿼리 모양', () => {
 
   it('20행 이하면 nextCursor 는 null', async () => {
     state.results.set('change_posts', { data: Array.from({ length: 20 }, (_, i) => post(i + 1)), error: null })
-    const r = await listChangePosts(W, { q: '', cursor: null })
+    const r = await listChangePosts(PR, W, { q: '', cursor: null })
     if (!r.ok) throw new Error(r.error)
     expect(r.posts).toHaveLength(20)
     expect(r.nextCursor).toBeNull()
@@ -76,18 +77,18 @@ describe('listChangePosts — 쿼리 모양', () => {
 
   it('cursorKeepsMicros — 커서 입력의 .or 인자가 원문 µs 시각 + id 타이브레이크', async () => {
     const id = pid(7)
-    await listChangePosts(W, { q: '', cursor: { createdAt: MICROS, id } })
+    await listChangePosts(PR, W, { q: '', cursor: { createdAt: MICROS, id } })
     expect(orArgs('change_posts')).toEqual([`created_at.lt.${MICROS},and(created_at.eq.${MICROS},id.lt.${id})`])
   })
 
   it('searchIsLiteral — 필터 문법 글자가 든 검색어는 따옴표 안의 글자 그대로', async () => {
-    await listChangePosts(W, { q: 'a,b)or(id.eq.1', cursor: null })
+    await listChangePosts(PR, W, { q: 'a,b)or(id.eq.1', cursor: null })
     expect(orArgs('change_posts')).toEqual(['title.ilike."%a,b)or(id.eq.1%",body.ilike."%a,b)or(id.eq.1%"'])
   })
 
   it('searchIsLiteral — , ( ) % _ " \\ 모두 ilikeOrPattern 으로 이스케이프된다', async () => {
     const q = 'x,()%_"\\y'
-    await listChangePosts(W, { q, cursor: null })
+    await listChangePosts(PR, W, { q, cursor: null })
     const pat = ilikeOrPattern(q)
     expect(pat).toBe('"%x,()\\\\%\\\\_\\"\\\\\\\\y%"')
     expect(orArgs('change_posts')).toEqual([`title.ilike.${pat},body.ilike.${pat}`])
@@ -96,12 +97,12 @@ describe('listChangePosts — 쿼리 모양', () => {
   it('queryIsNfc — NFD 검색어는 NFC 패턴으로(공백도 다듬는다)', async () => {
     const nfd = '  변화'.normalize('NFD') + ' '
     expect(nfd).not.toBe('변화')
-    await listChangePosts(W, { q: nfd, cursor: null })
+    await listChangePosts(PR, W, { q: nfd, cursor: null })
     expect(orArgs('change_posts')).toEqual([`title.ilike.${ilikeOrPattern('변화')},body.ilike.${ilikeOrPattern('변화')}`])
   })
 
   it('검색어와 커서를 함께 주면 .or 두 번 — PostgREST 는 or= 매개변수들을 AND 로 묶는다(로컬 실측: 25건 일치, 20+5 쪽, 중복·누락 0)', async () => {
-    await listChangePosts(W, { q: '용어', cursor: { createdAt: MICROS, id: pid(3) } })
+    await listChangePosts(PR, W, { q: '용어', cursor: { createdAt: MICROS, id: pid(3) } })
     expect(orArgs('change_posts')).toEqual([
       `title.ilike.${ilikeOrPattern('용어')},body.ilike.${ilikeOrPattern('용어')}`,
       `created_at.lt.${MICROS},and(created_at.eq.${MICROS},id.lt.${pid(3)})`,
@@ -109,7 +110,7 @@ describe('listChangePosts — 쿼리 모양', () => {
   })
 
   it('공백만인 검색어는 검색하지 않는다', async () => {
-    await listChangePosts(W, { q: '   ', cursor: null })
+    await listChangePosts(PR, W, { q: '   ', cursor: null })
     expect(orArgs('change_posts')).toEqual([])
   })
 })
@@ -117,7 +118,7 @@ describe('listChangePosts — 쿼리 모양', () => {
 describe('listChangePosts — 첨부·이름', () => {
   it('글이 0건이면 files·profiles 를 부르지 않는다', async () => {
     state.results.set('change_posts', { data: [], error: null })
-    const r = await listChangePosts(W, { q: '', cursor: null })
+    const r = await listChangePosts(PR, W, { q: '', cursor: null })
     expect(r).toEqual({ ok: true, posts: [], nextCursor: null })
     expect(from.mock.calls.map(c => c[0])).toEqual(['change_posts'])
     expect(adminFor).not.toHaveBeenCalled()
@@ -130,14 +131,14 @@ describe('listChangePosts — 첨부·이름', () => {
       { id: 'f1', post_id: pid(1), original_name: 'a.png', mime: 'image/png', byte_size: 10, position: 0 },
     ], error: null })
     state.results.set('profiles', { data: [{ user_id: 'u-a', display_name: '가' }, { user_id: 'u-b', display_name: '나' }], error: null })
-    const r = await listChangePosts(W, { q: '', cursor: null })
+    const r = await listChangePosts(PR, W, { q: '', cursor: null })
     if (!r.ok) throw new Error(r.error)
     expect(from.mock.calls.map(c => c[0]).sort()).toEqual(['change_post_files', 'change_posts'])   // 세션은 글·첨부만
     expect(adminFor).toHaveBeenCalledWith({ workspaceId: W })
     expect(adminFrom.mock.calls.map(c => c[0])).toEqual(['profiles'])                            // 이름만 service_role
     const fc = calls('change_post_files')
     expect(fc).toContainEqual(['select', 'id, post_id, original_name, mime, byte_size, position'])
-    expect(fc).toContainEqual(['eq', 'workspace_id', W])
+    expect(fc).toContainEqual(['eq', 'project_id', PR])
     expect(fc).toContainEqual(['in', 'post_id', [pid(1), pid(2)]])
     expect(fc).toContainEqual(['order', 'position', { ascending: true }])
     const pc = calls('profiles')
@@ -146,7 +147,7 @@ describe('listChangePosts — 첨부·이름', () => {
     expect(ids?.[1]).toBe('user_id')
     expect([...(ids?.[2] as string[])].sort()).toEqual(['u-a', 'u-b'])
     const [p1, p2] = r.posts
-    expect(p1).toMatchObject({ id: pid(1), title: '제목1', body: '본문1', version: 1, createdByName: '가', updatedAt: '2026-12-21T00:00:00+00:00', updatedByName: '나' })
+    expect(p1).toMatchObject({ id: pid(1), title: '제목1', body: '본문1', version: 1, createdBy: 'u-a', createdByName: '가', updatedAt: '2026-12-21T00:00:00+00:00', updatedByName: '나' })
     // 파일은 position 순(조회가 정렬해 준 순서) — 가짜는 정렬하지 않으니 로더가 받은 순서를 지키는지만 본다
     expect(p1.files).toEqual([
       { id: 'f2', name: 'b.pdf', size: 20, mime: 'application/pdf', preview: false },
@@ -158,14 +159,14 @@ describe('listChangePosts — 첨부·이름', () => {
   it('files 조회 오류 → { ok: false }(첨부 없음으로 위장하지 않는다)', async () => {
     state.results.set('change_posts', { data: [post(1)], error: null })
     state.results.set('change_post_files', { data: null, error: { message: 'boom' } })
-    const r = await listChangePosts(W, { q: '', cursor: null })
+    const r = await listChangePosts(PR, W, { q: '', cursor: null })
     expect(r.ok).toBe(false)
     expect(console.error).toHaveBeenCalled()
   })
 
   it('글 조회 오류 → { ok: false }(빈 목록으로 위장하지 않는다)', async () => {
     state.results.set('change_posts', { data: null, error: { message: 'invalid input syntax' } })
-    const r = await listChangePosts(W, { q: '', cursor: null })
+    const r = await listChangePosts(PR, W, { q: '', cursor: null })
     expect(r.ok).toBe(false)
     expect(console.error).toHaveBeenCalled()
   })
@@ -173,7 +174,7 @@ describe('listChangePosts — 첨부·이름', () => {
   it('profiles 오류 → ok 이고 이름은 \'\'(모름)', async () => {
     state.results.set('change_posts', { data: [post(1, { updated_at: '2026-12-21T00:00:00+00:00', updated_by: 'u-b' })], error: null })
     state.results.set('profiles', { data: null, error: { message: 'boom' } })
-    const r = await listChangePosts(W, { q: '', cursor: null })
+    const r = await listChangePosts(PR, W, { q: '', cursor: null })
     if (!r.ok) throw new Error(r.error)
     expect(r.posts[0]).toMatchObject({ createdByName: '', updatedByName: '' })
     expect(console.error).toHaveBeenCalled()
@@ -182,15 +183,16 @@ describe('listChangePosts — 첨부·이름', () => {
   it('created_by null(계정 삭제) → createdByName null, 이름표에 없는 id → \'\'', async () => {
     state.results.set('change_posts', { data: [post(1, { created_by: null, updated_at: '2026-12-21T00:00:00+00:00', updated_by: 'u-x' })], error: null })
     state.results.set('profiles', { data: [], error: null })
-    const r = await listChangePosts(W, { q: '', cursor: null })
+    const r = await listChangePosts(PR, W, { q: '', cursor: null })
     if (!r.ok) throw new Error(r.error)
+    expect(r.posts[0].createdBy).toBeNull()
     expect(r.posts[0].createdByName).toBeNull()
     expect(r.posts[0].updatedByName).toBe('')
   })
 
   it('수정 시각은 있는데 수정자가 null(계정 삭제) → updatedByName null', async () => {
     state.results.set('change_posts', { data: [post(1, { updated_at: '2026-12-21T00:00:00+00:00', updated_by: null })], error: null })
-    const r = await listChangePosts(W, { q: '', cursor: null })
+    const r = await listChangePosts(PR, W, { q: '', cursor: null })
     if (!r.ok) throw new Error(r.error)
     expect(r.posts[0].updatedByName).toBeNull()
   })
@@ -200,7 +202,7 @@ describe('listChangePosts — 이름(service_role, 읽기 전용)', () => {
   it('워크스페이스를 떠난 계정(세션 profiles_read 로는 안 보이는 행)도 이름이 보인다 — 이름은 세션이 아니라 adminFor 로 읽는다', async () => {
     state.results.set('change_posts', { data: [post(1, { created_by: 'u-left' })], error: null })
     state.results.set('profiles', { data: [{ user_id: 'u-left', display_name: '떠난 사람' }], error: null })
-    const r = await listChangePosts(W, { q: '', cursor: null })
+    const r = await listChangePosts(PR, W, { q: '', cursor: null })
     if (!r.ok) throw new Error(r.error)
     expect(r.posts[0].createdByName).toBe('떠난 사람')
     expect(from).not.toHaveBeenCalledWith('profiles')
@@ -209,7 +211,7 @@ describe('listChangePosts — 이름(service_role, 읽기 전용)', () => {
 
   it('작성·수정자가 모두 null(삭제된 계정)이면 이름 조회를 하지 않고 null 로 둔다', async () => {
     state.results.set('change_posts', { data: [post(1, { created_by: null })], error: null })
-    const r = await listChangePosts(W, { q: '', cursor: null })
+    const r = await listChangePosts(PR, W, { q: '', cursor: null })
     if (!r.ok) throw new Error(r.error)
     expect(r.posts[0].createdByName).toBeNull()
     expect(adminFor).not.toHaveBeenCalled()
@@ -218,7 +220,7 @@ describe('listChangePosts — 이름(service_role, 읽기 전용)', () => {
   it('adminFor 가 throw 해도 목록은 ok — 이름은 \'\'(모름)이지 null(삭제)이 아니다', async () => {
     adminFor.mockImplementation(() => { throw new Error('adminFor: 스코프 id 가 올바르지 않다') })
     state.results.set('change_posts', { data: [post(1, { created_by: 'u-a' })], error: null })
-    const r = await listChangePosts(W, { q: '', cursor: null })
+    const r = await listChangePosts(PR, W, { q: '', cursor: null })
     if (!r.ok) throw new Error(r.error)
     expect(r.posts[0].createdByName).toBe('')
     expect(console.error).toHaveBeenCalled()
@@ -226,25 +228,25 @@ describe('listChangePosts — 이름(service_role, 읽기 전용)', () => {
 })
 
 describe('getChangePost', () => {
-  it('워크스페이스·id 로 한 건을 읽어 같은 모양으로 돌린다', async () => {
+  it('프로젝트·id 로 한 건을 읽어 같은 모양으로 돌린다', async () => {
     state.results.set('change_posts', { data: [post(1)], error: null })
     state.results.set('profiles', { data: [{ user_id: 'u-a', display_name: '가' }], error: null })
-    const r = await getChangePost(W, pid(1))
+    const r = await getChangePost(PR, W, pid(1))
     if (!r.ok) throw new Error(r.error)
-    expect(r.post).toMatchObject({ id: pid(1), createdByName: '가', files: [] })
+    expect(r.post).toMatchObject({ id: pid(1), createdBy: 'u-a', createdByName: '가', files: [] })
     const c = calls('change_posts')
-    expect(c).toContainEqual(['eq', 'workspace_id', W])
+    expect(c).toContainEqual(['eq', 'project_id', PR])
     expect(c).toContainEqual(['eq', 'id', pid(1)])
   })
 
-  it('없으면(다른 워크스페이스 id 포함) 오류', async () => {
+  it('없으면(다른 프로젝트 id 포함) 오류', async () => {
     state.results.set('change_posts', { data: [], error: null })
-    const r = await getChangePost(W, pid(1))
+    const r = await getChangePost(PR, W, pid(1))
     expect(r.ok).toBe(false)
   })
 
   it('조회 오류 → 오류', async () => {
     state.results.set('change_posts', { data: null, error: { message: 'boom' } })
-    expect((await getChangePost(W, pid(1))).ok).toBe(false)
+    expect((await getChangePost(PR, W, pid(1))).ok).toBe(false)
   })
 })

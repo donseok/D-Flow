@@ -36,8 +36,8 @@ function startDownload(url: string) {
 
 type Zoom = { file: ChangeFileView; state: 'loading' | 'failed' | 'broken' | { url: string } }
 
-export function ChangeAttachments({ workspaceId, files, previews, editable }: {
-  workspaceId: string
+export function ChangeAttachments({ projectId, files, previews, editable }: {
+  projectId: string
   files: ChangeFileView[]
   previews: ChangePreviewUrls
   editable?: { onRemove(id: string): void; disabled?: boolean }
@@ -64,7 +64,7 @@ export function ChangeAttachments({ workspaceId, files, previews, editable }: {
     const setErr = inZoom ? setZoomError : setLinkError
     setErr(null)
     try {
-      const r = await getChangeFileUrl(workspaceId, file.id, 'download')
+      const r = await getChangeFileUrl(projectId, file.id, 'download')
       if (r.ok) startDownload(r.url)
       else setErr(r.error)
     } catch (e) {
@@ -79,7 +79,7 @@ export function ChangeAttachments({ workspaceId, files, previews, editable }: {
     let state: Zoom['state']
     try {
       // 확대는 목록의 URL 을 다시 쓰지 않는다 — 60초가 지나 있을 수 있다
-      const r = await getChangeFileUrl(workspaceId, file.id, 'preview')
+      const r = await getChangeFileUrl(projectId, file.id, 'preview')
       state = r.ok ? { url: r.url } : 'failed'
     } catch (e) {
       console.error('[changes] 확대 링크를 받지 못했습니다:', e)

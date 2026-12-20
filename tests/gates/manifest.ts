@@ -41,7 +41,7 @@ const W = 'ws-1'   // tests/gates/_harness.ts 의 W(fixtures/actor WS)와 같은
 const A = (f: string) => `src/app/actions/${f}.ts`
 const R = (p: string) => `src/app/api/${p}/route.ts`
 const nul = (guard: Guard, note?: string): GateEntry => ({ guard, module: null, ...(note ? { note } : {}) })
-const CHANGES_WRITE = '워크스페이스 관리자 — 인자 워크스페이스(가드 → 모듈 관문 → 입력 검증 뒤 service_role 의 서명 업로드 URL·DEFINER RPC, RPC 가 등급 재판정)'
+const CHANGES_WRITE = '프로젝트 멤버 이상 — 인자 프로젝트(가드 → 모듈 관문 → 입력 검증 뒤 service_role 의 서명 업로드 URL·DEFINER RPC, 수정·삭제는 작성자 본인만)'
 const SESSION_SELF = '로그인만 — 자기 행(user_id)만 읽고 쓴다'
 
 export const ACTION_GATES: Readonly<Record<string, GateEntry>> = {
@@ -95,13 +95,14 @@ export const ACTION_GATES: Readonly<Record<string, GateEntry>> = {
   [`${A('brief')}#getProjectBriefAction`]: nul('session', '로그인 + 세션 RLS — 저장된 브리핑 읽기'),
   // ── branding — core 설정
   [`${A('branding')}#uploadBrandLogo`]: { ...nul('workspaceAdmin', '비공개 브랜딩 버킷 — 관리자만 업로드'), sample: [U, 'mark', {}] },
-  // ── changes — 변화관리(워크스페이스 층). 읽기는 세션 — 소속 확인 → 모듈 관문 → 입력 검증
-  [`${A('changes')}#fetchChangePosts`]: { guard: 'session', module: 'changes', note: '로그인 — 인자 워크스페이스(소속 확인), 행은 RLS 와 workspace_id 필터', sample: [W, '', null], target: 'workspace' },
-  [`${A('changes')}#getChangePreviewUrls`]: { guard: 'session', module: 'changes', note: '로그인 — 인자 워크스페이스(소속 확인), 행은 RLS 와 workspace_id 필터', sample: [W, []], target: 'workspace' },
-  [`${A('changes')}#getChangeFileUrl`]: { guard: 'session', module: 'changes', note: '로그인 — 인자 워크스페이스(소속 확인), 행은 RLS 와 workspace_id 필터', sample: [W, U, 'download'], target: 'workspace' },
-  [`${A('changes')}#prepareChangeUpload`]: { guard: 'workspaceAdmin', module: 'changes', note: CHANGES_WRITE, sample: [W, { postId: null, existingCount: 0, files: [] }], target: 'workspace' },
-  [`${A('changes')}#createChangePost`]: { guard: 'workspaceAdmin', module: 'changes', note: CHANGES_WRITE, sample: [W, {}], target: 'workspace' },
-  [`${A('changes')}#updateChangePost`]: { guard: 'workspaceAdmin', module: 'changes', note: CHANGES_WRITE, sample: [W, U, {}], target: 'workspace' },
+  // ── changes — 변화관리(프로젝트 층). 읽기는 세션 — 소속·숨김 확인 → 모듈 관문 → 입력 검증
+  [`${A('changes')}#fetchChangePosts`]: { guard: 'session', module: 'changes', note: '로그인 — 인자 프로젝트(소속·숨김 확인), 행은 RLS 와 project_id 필터', sample: [P, '', null], target: 'project' },
+  [`${A('changes')}#getChangePreviewUrls`]: { guard: 'session', module: 'changes', note: '로그인 — 인자 프로젝트(소속·숨김 확인), 행은 RLS 와 project_id 필터', sample: [P, []], target: 'project' },
+  [`${A('changes')}#getChangeFileUrl`]: { guard: 'session', module: 'changes', note: '로그인 — 인자 프로젝트(소속·숨김 확인), 행은 RLS 와 project_id 필터', sample: [P, U, 'download'], target: 'project' },
+  [`${A('changes')}#prepareChangeUpload`]: { guard: 'projectMember', module: 'changes', note: CHANGES_WRITE, sample: [P, { postId: null, existingCount: 0, files: [] }], target: 'project' },
+  [`${A('changes')}#createChangePost`]: { guard: 'projectMember', module: 'changes', note: CHANGES_WRITE, sample: [P, {}], target: 'project' },
+  [`${A('changes')}#updateChangePost`]: { guard: 'projectMember', module: 'changes', note: CHANGES_WRITE, sample: [P, U, {}], target: 'project' },
+  [`${A('changes')}#deleteChangePost`]: { guard: 'projectMember', module: 'changes', note: CHANGES_WRITE, sample: [P, U], target: 'project' },
   // ── chat
   [`${A('chat')}#reindexProjectAction`]: { guard: 'projectAdmin', module: 'chatbot', sample: [P] },
   // ── importBackup·importReceipts — 가져오기 읽기(SP4 §4.4, core). 가드 앞에서 uuid 를 본다 — 표본이 그 검사를 통과한다

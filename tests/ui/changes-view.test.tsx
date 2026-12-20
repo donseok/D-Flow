@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   prepareChangeUpload: vi.fn(),
   createChangePost: vi.fn(),
   updateChangePost: vi.fn(),
+  deleteChangePost: vi.fn(),
   uploadChangeFiles: vi.fn(),
 }))
 
@@ -25,6 +26,7 @@ vi.mock('@/app/actions/changes', () => ({
   prepareChangeUpload: (...a: unknown[]) => mocks.prepareChangeUpload(...a),
   createChangePost: (...a: unknown[]) => mocks.createChangePost(...a),
   updateChangePost: (...a: unknown[]) => mocks.updateChangePost(...a),
+  deleteChangePost: (...a: unknown[]) => mocks.deleteChangePost(...a),
 }))
 vi.mock('@/lib/changes/uploadChangeFiles', () => ({ uploadChangeFiles: (...a: unknown[]) => mocks.uploadChangeFiles(...a) }))
 vi.mock('@/components/providers/LocaleProvider', async () => {
@@ -35,15 +37,17 @@ vi.mock('@/components/providers/LocaleProvider', async () => {
 
 import { ChangesView } from '@/components/changes/ChangesView'
 
-const WS = '11111111-1111-4111-8111-111111111111'
+const PR = '11111111-1111-4111-8111-111111111111'
 const TZ = 'Asia/Seoul'
+const ME = 'u-me'
+const OTHER = 'u-other'
 let n = 0
 function post(over: Partial<ChangePostView> = {}): ChangePostView {
   n++
   return {
     id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
     title: `제목 ${n}`, body: `본문 ${n}`, version: 1,
-    createdAt: '2026-12-18T00:30:00.123456+00:00', createdByName: '이서연',
+    createdAt: '2026-12-18T00:30:00.123456+00:00', createdBy: ME, createdByName: '이서연',
     updatedAt: null, updatedByName: null, files: [], ...over,
   }
 }
@@ -70,8 +74,8 @@ afterEach(() => {
 })
 
 const text = () => container.textContent ?? ''
-const render = (initial: ChangeListResult, canWrite = true) =>
-  act(async () => root.render(<ChangesView workspaceId={WS} timeZone={TZ} canWrite={canWrite} initial={initial} />))
+const render = (initial: ChangeListResult, canWrite = true, currentUserId = ME) =>
+  act(async () => root.render(<ChangesView projectId={PR} timeZone={TZ} canWrite={canWrite} currentUserId={currentUserId} initial={initial} />))
 const buttons = () => Array.from(container.querySelectorAll('button'))
 const buttonByText = (s: string) => buttons().find(b => b.textContent?.trim() === s)
 const click = (el: Element | undefined | null) => act(async () => { (el as HTMLElement).click() })
@@ -94,7 +98,7 @@ describe('목록에서 바로 읽기', () => {
     expect(container.querySelector('script')).toBeNull()
   })
 
-  it('수정 이력이 없으면 작성만, 있으면 작성·최종 수정 둘 다(워크스페이스 시간대)', async () => {
+  it('수정 이력이 없으면 작성만, 있으면 작성·최종 수정 둘 다(프로젝트 시간대)', async () => {
     await render(page([
       post({ title: 'A' }),
       post({ title: 'B', updatedAt: '2026-12-19T01:15:00+00:00', updatedByName: '정민호', version: 2 }),
@@ -113,16 +117,27 @@ describe('목록에서 바로 읽기', () => {
     expect(b.textContent).not.toContain('삭제된 사용자')
   })
 
-  it('쓰기 권한이 없으면 「등록」·「수정」 단추가 없다', async () => {
-    await render(page([post()]), false)
+  it('쓰기 권한이 없으면 「등록」·「수정」·「삭제」 단추가 없다', async () => {
+    await render(page([post({ createdBy: ME })]), false, ME)
     expect(buttonByText('등록')).toBeUndefined()
     expect(buttonByText('수정')).toBeUndefined()
+    expect(buttonByText('삭제')).toBeUndefined()
   })
 
-  it('쓰기 권한이 있으면 「등록」과 글마다 「수정」(제목이 든 이름)', async () => {
-    await render(page([post({ title: '운영 배포' })]))
+  it('쓰기 권한이 있으면 「등록」이 보이고, 「수정」·「삭제」는 작성자 본인의 글에만 보인다', async () => {
+    await render(page([
+      post({ title: '내 글', createdBy: ME }),
+      post({ title: '남의 글', createdBy: OTHER }),
+      post({ title: '삭제된 계정 글', createdBy: null, createdByName: null }),
+    ]), true, ME)
     expect(buttonByText('등록')).toBeDefined()
-    expect(buttonByText('수정')!.getAttribute('aria-label')).toBe('운영 배포 수정')
+    const [mine, theirs, orphan] = Array.from(container.querySelectorAll('article'))
+    expect(mine.querySelector('[data-edit-for]')!.getAttribute('aria-label')).toBe('내 글 수정')
+    expect(mine.querySelector('[data-delete-for]')!.getAttribute('aria-label')).toBe('내 글 삭제')
+    expect(theirs.querySelector('[data-edit-for]')).toBeNull()
+    expect(theirs.querySelector('[data-delete-for]')).toBeNull()
+    expect(orphan.querySelector('[data-edit-for]')).toBeNull()
+    expect(orphan.querySelector('[data-delete-for]')).toBeNull()
   })
 })
 
@@ -138,7 +153,7 @@ describe('빈 상태·오류', () => {
     mocks.fetchChangePosts.mockResolvedValue(page([]))
     await typeSearch('없는말')
     await act(async () => { await vi.advanceTimersByTimeAsync(300) })
-    expect(mocks.fetchChangePosts).toHaveBeenCalledWith(WS, '없는말', null)
+    expect(mocks.fetchChangePosts).toHaveBeenCalledWith(PR, '없는말', null)
     expect(text()).toContain('검색 결과가 없습니다.')
     expect(text()).not.toContain('아직 등록된 변화가 없습니다.')
   })
@@ -149,7 +164,7 @@ describe('빈 상태·오류', () => {
     expect(text()).not.toContain('아직 등록된 변화가 없습니다.')
     mocks.fetchChangePosts.mockResolvedValue(page([post({ title: '다시 읽은 글' })]))
     await click(buttonByText('다시 시도'))
-    expect(mocks.fetchChangePosts).toHaveBeenCalledWith(WS, '', null)
+    expect(mocks.fetchChangePosts).toHaveBeenCalledWith(PR, '', null)
     expect(text()).toContain('다시 읽은 글')
   })
 })
@@ -165,7 +180,7 @@ describe('검색', () => {
     expect(mocks.fetchChangePosts).not.toHaveBeenCalled()
     await act(async () => { await vi.advanceTimersByTimeAsync(1) })
     expect(mocks.fetchChangePosts).toHaveBeenCalledTimes(1)
-    expect(mocks.fetchChangePosts).toHaveBeenCalledWith(WS, '배포', null)
+    expect(mocks.fetchChangePosts).toHaveBeenCalledWith(PR, '배포', null)
   })
 
   it('먼저 보낸 검색이 늦게 끝나도 마지막 검색어의 결과만 남는다', async () => {
@@ -196,7 +211,7 @@ describe('더 보기', () => {
     await render(page([first], 'CURSOR-1'))
     mocks.fetchChangePosts.mockResolvedValue(page([post({ title: '둘째 쪽 글' })], null))
     await click(buttonByText('더 보기'))
-    expect(mocks.fetchChangePosts).toHaveBeenCalledWith(WS, '', 'CURSOR-1')
+    expect(mocks.fetchChangePosts).toHaveBeenCalledWith(PR, '', 'CURSOR-1')
     const titles = Array.from(container.querySelectorAll('article h2')).map(h => h.textContent)
     expect(titles).toEqual(['첫 쪽 글', '둘째 쪽 글'])
     expect(buttonByText('더 보기')).toBeUndefined()
@@ -259,7 +274,7 @@ describe('등록·수정·취소', () => {
     mocks.fetchChangePosts.mockResolvedValueOnce(page([post({ title: '새 기준' }), post({ title: '예전 글' })]))
     const form = await openCreateAndFill()
     await act(async () => { form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) })
-    expect(mocks.fetchChangePosts).toHaveBeenLastCalledWith(WS, '', null)
+    expect(mocks.fetchChangePosts).toHaveBeenLastCalledWith(PR, '', null)
     expect(search().value).toBe('')
     expect(container.querySelector('article h2')!.textContent).toBe('새 기준')
     expect(container.querySelector('[role=status]')!.textContent).toBe('등록했습니다.')
@@ -312,7 +327,7 @@ describe('등록·수정·취소', () => {
     await act(async () => { container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) })
     expect(mocks.updateChangePost.mock.calls[0][2]).toMatchObject({ expectedVersion: 3 })
     await click(buttonByText('취소'))
-    expect(mocks.fetchChangePosts).toHaveBeenCalledWith(WS, '', null)
+    expect(mocks.fetchChangePosts).toHaveBeenCalledWith(PR, '', null)
     expect(container.querySelector('article h2')!.textContent).toBe('남이 고친 첫 글')
     await click(buttonByText('수정'))
     expect(container.querySelector<HTMLInputElement>('form input:not([type=file])')!.value).toBe('남이 고친 첫 글')
@@ -371,6 +386,67 @@ describe('등록·수정·취소', () => {
   })
 })
 
+describe('삭제', () => {
+  it('삭제 확인 모달에서 취소하면 deleteChangePost 를 부르지 않고 글을 남긴다', async () => {
+    const a = post({ title: '유지할 글' })
+    await render(page([a]))
+    await click(container.querySelector('[data-delete-for]'))
+    const dialog = document.querySelector('[role=dialog]')!
+    expect(dialog.textContent).toContain('유지할 글')
+    expect(dialog.textContent).toContain('되돌릴 수 없습니다')
+    await click(dialog.querySelector('[data-delete-cancel]'))
+    expect(document.querySelector('[role=dialog]')).toBeNull()
+    expect(mocks.deleteChangePost).not.toHaveBeenCalled()
+    expect(text()).toContain('유지할 글')
+  })
+
+  it('삭제를 확정하면 그 글만 목록에서 지우고 「삭제했습니다.」, 검색칸으로 포커스한다', async () => {
+    const a = post({ title: '첫 글' })
+    const b = post({ title: '지울 글' })
+    await render(page([a, b]))
+    mocks.deleteChangePost.mockResolvedValue({ ok: true, postId: b.id })
+    await click(container.querySelector(`[data-delete-for="${b.id}"]`))
+    await click(document.querySelector('[role=dialog] [data-delete-confirm]'))
+    expect(mocks.deleteChangePost).toHaveBeenCalledWith(PR, b.id)
+    expect(document.querySelector('[role=dialog]')).toBeNull()
+    const titles = Array.from(container.querySelectorAll('article h2')).map(h => h.textContent)
+    expect(titles).toEqual(['첫 글'])
+    expect(container.querySelector('[role=status]')!.textContent).toBe('삭제했습니다.')
+    expect(document.activeElement).toBe(search())
+  })
+
+  it('삭제에 실패하면 모달 안에 오류를 보이고 글을 목록에 남긴다', async () => {
+    const a = post({ title: '남을 글' })
+    await render(page([a]))
+    mocks.deleteChangePost.mockResolvedValue({ ok: false, error: '권한이 없습니다.' })
+    await click(container.querySelector('[data-delete-for]'))
+    await click(document.querySelector('[role=dialog] [data-delete-confirm]'))
+    const dialog = document.querySelector('[role=dialog]')!
+    expect(dialog.querySelector('[role=alert]')!.textContent).toBe('권한이 없습니다.')
+    expect(text()).toContain('남을 글')
+  })
+
+  it('삭제 요청이 예외를 던지면 기본 오류 문구를 보이고, 진행 중 중복 클릭을 막는다', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const a = post({ title: '진행 중 글' })
+    await render(page([a]))
+    const pending = deferred<{ ok: true; postId: string } | { ok: false; error: string }>()
+    mocks.deleteChangePost.mockReturnValueOnce(pending.promise)
+    await click(container.querySelector('[data-delete-for]'))
+    const confirm = document.querySelector<HTMLButtonElement>('[role=dialog] [data-delete-confirm]')!
+    await click(confirm)
+    await click(confirm)
+    expect(mocks.deleteChangePost).toHaveBeenCalledTimes(1)
+    await act(async () => { pending.resolve({ ok: false, error: '임시 실패' }) })
+    expect(document.querySelector('[role=dialog] [role=alert]')!.textContent).toBe('임시 실패')
+
+    mocks.deleteChangePost.mockRejectedValueOnce(new Error('network'))
+    await click(document.querySelector('[role=dialog] [data-delete-confirm]'))
+    expect(document.querySelector('[role=dialog] [role=alert]')!.textContent).toBe('삭제하지 못했습니다. 다시 시도해 주세요.')
+    spy.mockRestore()
+  })
+})
+
 describe('첨부', () => {
   const IMG = { id: '33333333-3333-4333-8333-333333333333', name: '운영 배포 절차.png', size: 2048, mime: 'image/png', preview: true }
   const DOC = { id: '44444444-4444-4444-8444-444444444444', name: '표준용어 변경 안내.pdf', size: 10_240, mime: 'application/pdf', preview: false }
@@ -379,7 +455,7 @@ describe('첨부', () => {
     mocks.getChangePreviewUrls.mockResolvedValue({ ok: true, urls: { [IMG.id]: 'https://storage.test/img.png' } })
     await render(page([post({ files: [IMG, DOC] })]))
     expect(mocks.getChangePreviewUrls).toHaveBeenCalledTimes(1)
-    expect(mocks.getChangePreviewUrls).toHaveBeenCalledWith(WS, [IMG.id])
+    expect(mocks.getChangePreviewUrls).toHaveBeenCalledWith(PR, [IMG.id])
     const img = container.querySelector('img')!
     expect(img.getAttribute('src')).toBe('https://storage.test/img.png')
     expect(buttons().some(b => b.getAttribute('aria-label') === '운영 배포 절차.png 미리보기')).toBe(true)
@@ -389,7 +465,7 @@ describe('첨부', () => {
     const link = buttons().find(b => b.textContent?.includes('운영 배포 절차.png'))!
     mocks.getChangeFileUrl.mockResolvedValue({ ok: false, error: '파일 링크를 만들지 못했습니다.' })
     await click(link)
-    expect(mocks.getChangeFileUrl).toHaveBeenCalledWith(WS, IMG.id, 'download')
+    expect(mocks.getChangeFileUrl).toHaveBeenCalledWith(PR, IMG.id, 'download')
     expect(text()).toContain('파일 링크를 만들지 못했습니다.')
   })
 
@@ -398,7 +474,7 @@ describe('첨부', () => {
     mocks.getChangePreviewUrls.mockResolvedValue({ ok: true, urls: { [IMG.id]: 'https://storage.test/1.png', [IMG2.id]: 'https://storage.test/2.png' } })
     await render(page([post({ files: [IMG, DOC] }), post({ title: '둘째 글', files: [IMG2] })]))
     expect(mocks.getChangePreviewUrls).toHaveBeenCalledTimes(1)
-    expect(mocks.getChangePreviewUrls).toHaveBeenCalledWith(WS, [IMG.id, IMG2.id])
+    expect(mocks.getChangePreviewUrls).toHaveBeenCalledWith(PR, [IMG.id, IMG2.id])
     expect(container.querySelectorAll('article img').length).toBe(2)
     await click(buttonByText('등록'))
     await click(buttonByText('취소'))
@@ -462,7 +538,7 @@ describe('첨부', () => {
     const trigger = buttons().find(b => b.getAttribute('aria-label') === '운영 배포 절차.png 미리보기')!
     trigger.focus()
     await click(trigger)
-    expect(mocks.getChangeFileUrl).toHaveBeenCalledWith(WS, IMG.id, 'preview')
+    expect(mocks.getChangeFileUrl).toHaveBeenCalledWith(PR, IMG.id, 'preview')
     const dialog = document.querySelector('[role=dialog]')!
     expect(dialog.textContent).toContain('운영 배포 절차.png')
     expect(dialog.querySelector('img')!.getAttribute('src')).toBe('https://storage.test/fresh.png')

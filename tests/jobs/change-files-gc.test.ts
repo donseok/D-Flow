@@ -14,11 +14,12 @@ const W = '11111111-1111-4111-8111-111111111111'
 const W2 = 'dddddddd-4444-4444-8444-444444444444'
 const POST = '22222222-2222-4222-8222-222222222222'
 const POST2 = '33333333-3333-4333-8333-333333333333'
+const PR = '44444444-4444-4444-8444-444444444444'
 const old = new Date(NOW - CHANGE_FILES_GRACE_MS - 1).toISOString()
 const edge = new Date(NOW - CHANGE_FILES_GRACE_MS).toISOString()
 const young = new Date(NOW - 60_000).toISOString()
 
-const key = (file: string, post = POST, w = W) => `ws/${w}/p/_/change-files/${post}/${file}`
+const key = (file: string, post = POST, w = W, p = PR) => `ws/${w}/p/${p}/change-files/${post}/${file}`
 
 type Obj = { path: string; createdAt: string | null }
 type BucketOpts = {
@@ -129,19 +130,19 @@ describe('runChangeFilesGc', () => {
     expect(f.store.has(key('a-linked.png'))).toBe(true)
   })
 
-  it('ws/<w>/p/_/change-files/<글>/<파일> 만 내려간다 — 다른 접두·프로젝트 폴더는 나열하지 않는다', async () => {
+  it('ws/<w>/p/<pid>/change-files/<글>/<파일> (및 예전 _ 경로)만 내려간다 — 다른 엔티티·느슨한 객체는 건드리지 않는다', async () => {
     const f = fake([
       { path: key('orphan.png'), createdAt: old },
-      { path: `ws/${W}/p/${POST}/change-files/${POST}/x.png`, createdAt: old },   // 프로젝트 폴더 — 이 잡의 키가 아니다
-      { path: `ws/${W}/p/_/other/${POST}/x.png`, createdAt: old },
+      { path: `ws/${W}/p/_/change-files/${POST}/legacy.png`, createdAt: old },   // 예전 공통 경로의 미연결 객체도 정리
+      { path: `ws/${W}/p/${PR}/other/${POST}/x.png`, createdAt: old },
       { path: `ws/${W}/stray.png`, createdAt: old },
-      { path: `ws/${W}/p/_/change-files/loose.png`, createdAt: old },            // 글 폴더 밖의 객체 — 키 꼴이 아니다
+      { path: `ws/${W}/p/${PR}/change-files/loose.png`, createdAt: old },            // 글 폴더 밖의 객체 — 키 꼴이 아니다
       { path: `elsewhere/${W}/x.png`, createdAt: old },
     ])
     const res = await runChangeFilesGc(f.client, NOW)
-    expect(res).toMatchObject({ ok: true, scanned: 1, deleted: 1 })
-    expect(f.removed.flat()).toEqual([key('orphan.png')])
-    expect(f.listed.some((p) => p.startsWith(`ws/${W}/p/${POST}`) || p.includes('/other'))).toBe(false)
+    expect(res).toMatchObject({ ok: true, scanned: 2, deleted: 2 })
+    expect(f.removed.flat().sort()).toEqual([key('orphan.png'), `ws/${W}/p/_/change-files/${POST}/legacy.png`].sort())
+    expect(f.listed.some((p) => p.includes('/other'))).toBe(false)
   })
 
   it('참조 키를 id 키셋으로 끝까지 읽는다(1000건을 넘으면 마지막 id 다음부터)', async () => {
@@ -202,8 +203,8 @@ describe('runChangeFilesGc', () => {
   it.each([
     ['ws', 'ws'],
     ['p 폴더', `ws/${W}/p`],
-    ['change-files 폴더', `ws/${W}/p/_/change-files`],
-    ['글 폴더', `ws/${W}/p/_/change-files/${POST}`],
+    ['change-files 폴더', `ws/${W}/p/${PR}/change-files`],
+    ['글 폴더', `ws/${W}/p/${PR}/change-files/${POST}`],
   ])('목록 조회(%s)가 실패하면 stage list, 아무것도 지우지 않는다', async (_n, failList) => {
     const f = fake([{ path: key('orphan.png'), createdAt: old }], [], { failList })
     expect(await runChangeFilesGc(f.client, NOW)).toEqual({ ok: false, stage: 'list', error: 'boom' })
@@ -237,7 +238,7 @@ describe('runChangeFilesGc', () => {
 
   it('remove 가 모자란 뒤 글 폴더를 다시 나열하지 못하면 모자란 수를 failed 로 센다', async () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const f = fake([{ path: key('o.png'), createdAt: old }], [], { removeNothing: true, failListFrom: { prefix: `ws/${W}/p/_/change-files/${POST}`, call: 2 } })
+    const f = fake([{ path: key('o.png'), createdAt: old }], [], { removeNothing: true, failListFrom: { prefix: `ws/${W}/p/${PR}/change-files/${POST}`, call: 2 } })
     expect(await runChangeFilesGc(f.client, NOW)).toMatchObject({ ok: true, deleted: 0, failed: 1, alreadyGone: 0 })
     expect(spy).toHaveBeenCalled()
     spy.mockRestore()

@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest'
 import {
   validateChangeInput, normalizeChangeQuery, encodeChangeCursor, parseChangeCursor, makeChangeFileKey, isChangeFileKeyFor,
-  checkNewFiles, sniffImageMime, storedChangeMime, isChangePreviewMime, withChangeDownload, CHANGE_FILE_MAX_BYTES,
+  checkNewFiles, sniffImageMime, storedChangeMime, isChangePreviewMime, withChangeDownload, canManageChangePost, CHANGE_FILE_MAX_BYTES,
 } from '@/lib/domain/changePosts'
 import { parseStoragePath } from '@/lib/domain/storagePath'
 
 const W = '11111111-1111-4111-8111-111111111111'
+const PR = '55555555-5555-4555-8555-555555555555'
 const P = '22222222-2222-4222-8222-222222222222'
 const F = '33333333-3333-4333-8333-333333333333'
 const U = '44444444-4444-4444-8444-444444444444'
@@ -86,44 +87,48 @@ describe('커서', () => {
 
 describe('첨부 키', () => {
   it('규약 접두 + parseStoragePath 가 change-files 로 읽는다', () => {
-    const k = makeChangeFileKey(W, P, F, '보고서 (최종).pdf')
-    expect(k.startsWith(`ws/${W}/p/_/change-files/${P}/${F}-`)).toBe(true)
+    const k = makeChangeFileKey(W, PR, P, F, '보고서 (최종).pdf')
+    expect(k.startsWith(`ws/${W}/p/${PR}/change-files/${P}/${F}-`)).toBe(true)
     const p = parseStoragePath(k)
-    expect(p).toMatchObject({ workspaceId: W, projectId: null, entity: 'change-files', entityId: P })
+    expect(p).toMatchObject({ workspaceId: W, projectId: PR, entity: 'change-files', entityId: P })
     expect(k.endsWith('.pdf')).toBe(true)
   })
-  it('DB 가 받는 접두 꼴과 같다(0065 RPC·저장소 정책)', () => {
-    const k = makeChangeFileKey(W.toUpperCase(), P.toUpperCase(), F.toUpperCase(), 'a.png')
-    expect(k.startsWith('ws/' + W + '/p/_/change-files/' + P + '/' + F + '-')).toBe(true)
-    // 저장소 정책: 4번째 세그먼트 '_' · 5번째 'change-files'
+  it('DB 가 받는 접두 꼴과 같다(0067 RPC·저장소 정책)', () => {
+    const k = makeChangeFileKey(W.toUpperCase(), PR.toUpperCase(), P.toUpperCase(), F.toUpperCase(), 'a.png')
+    expect(k.startsWith('ws/' + W + '/p/' + PR + '/change-files/' + P + '/' + F + '-')).toBe(true)
+    // 저장소 정책: 4번째 세그먼트 projectId · 5번째 'change-files'
     const seg = k.split('/')
-    expect(seg[3]).toBe('_')
+    expect(seg[3]).toBe(PR)
     expect(seg[4]).toBe('change-files')
     expect(seg).toHaveLength(7)
   })
   it('300자 이름도 마지막 세그먼트 ≤ 200, 확장자 보존', () => {
-    const k = makeChangeFileKey(W, P, F, `${'가'.repeat(300)}.xlsx`)
+    const k = makeChangeFileKey(W, PR, P, F, `${'가'.repeat(300)}.xlsx`)
     expect(k.split('/').pop()!.length).toBeLessThanOrEqual(200)
     expect(k.endsWith('.xlsx')).toBe(true)
-    const k2 = makeChangeFileKey(W, P, F, `${'a'.repeat(300)}.pdf`)
+    const k2 = makeChangeFileKey(W, PR, P, F, `${'a'.repeat(300)}.pdf`)
     expect(k2.split('/').pop()!.length).toBeLessThanOrEqual(200)
   })
-  it('isChangeFileKeyFor 는 다른 W·P·F 에 false', () => {
-    const k = makeChangeFileKey(W, P, F, 'a.pdf')
-    expect(isChangeFileKeyFor(k, W, P, F)).toBe(true)
-    expect(isChangeFileKeyFor(k, U, P, F)).toBe(false)
-    expect(isChangeFileKeyFor(k, W, U, F)).toBe(false)
-    expect(isChangeFileKeyFor(k, W, P, U)).toBe(false)
-    expect(isChangeFileKeyFor('garbage', W, P, F)).toBe(false)
+  it('isChangeFileKeyFor 는 다른 W·PR·P·F 에 false', () => {
+    const k = makeChangeFileKey(W, PR, P, F, 'a.pdf')
+    expect(isChangeFileKeyFor(k, W, PR, P, F)).toBe(true)
+    expect(isChangeFileKeyFor(k, U, PR, P, F)).toBe(false)
+    expect(isChangeFileKeyFor(k, W, U, P, F)).toBe(false)
+    expect(isChangeFileKeyFor(k, W, PR, U, F)).toBe(false)
+    expect(isChangeFileKeyFor(k, W, PR, P, U)).toBe(false)
+    expect(isChangeFileKeyFor('garbage', W, PR, P, F)).toBe(false)
+    expect(isChangeFileKeyFor(`ws/${W}/p/_/change-files/${P}/${F}-a.pdf`, W, PR, P, F)).toBe(false)
     // 대문자·정본이 아닌 id 는 거부(키가 소문자여도, 인자가 대문자여도) — 16진 글자가 든 id 로 확인
-    const w = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', p = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', f = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
-    const k2 = makeChangeFileKey(w, p, f, 'a.pdf')
-    expect(isChangeFileKeyFor(k2, w, p, f)).toBe(true)
-    expect(isChangeFileKeyFor(k2, w.toUpperCase(), p, f)).toBe(false)
-    expect(isChangeFileKeyFor(k2, w, p.toUpperCase(), f)).toBe(false)
-    expect(isChangeFileKeyFor(k2, w, p, f.toUpperCase())).toBe(false)
-    expect(isChangeFileKeyFor(k2.replace(f, f.toUpperCase()), w, p, f)).toBe(false)
-    expect(isChangeFileKeyFor(k2.replace(w, w.toUpperCase()), w, p, f)).toBe(false)
+    const w = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pr = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', p = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', f = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+    const k2 = makeChangeFileKey(w, pr, p, f, 'a.pdf')
+    expect(isChangeFileKeyFor(k2, w, pr, p, f)).toBe(true)
+    expect(isChangeFileKeyFor(k2, w.toUpperCase(), pr, p, f)).toBe(false)
+    expect(isChangeFileKeyFor(k2, w, pr.toUpperCase(), p, f)).toBe(false)
+    expect(isChangeFileKeyFor(k2, w, pr, p.toUpperCase(), f)).toBe(false)
+    expect(isChangeFileKeyFor(k2, w, pr, p, f.toUpperCase())).toBe(false)
+    expect(isChangeFileKeyFor(k2.replace(f, f.toUpperCase()), w, pr, p, f)).toBe(false)
+    expect(isChangeFileKeyFor(k2.replace(pr, pr.toUpperCase()), w, pr, p, f)).toBe(false)
+    expect(isChangeFileKeyFor(k2.replace(w, w.toUpperCase()), w, pr, p, f)).toBe(false)
   })
 })
 
@@ -188,5 +193,20 @@ describe('withChangeDownload', () => {
     const u = withChangeDownload('https://s/o?token=t', 'a&b#c%d.txt')
     expect(new URL(u).searchParams.get('download')).toBe('a&b#c%d.txt')
     expect(new URL(u).searchParams.get('token')).toBe('t')
+  })
+})
+
+describe('canManageChangePost', () => {
+  it('쓰기 권한(프로젝트 멤버 이상)이 있는 작성자 본인만 참', () => {
+    expect(canManageChangePost({ createdBy: 'u-1' }, { userId: 'u-1', canWrite: true })).toBe(true)
+  })
+  it('작성자가 아니면 관리자(canWrite true)여도 거짓', () => {
+    expect(canManageChangePost({ createdBy: 'u-1' }, { userId: 'u-2', canWrite: true })).toBe(false)
+  })
+  it('조회 전용(canWrite false)·비로그인·빈 userId·삭제된 계정(createdBy null)은 모두 거짓', () => {
+    expect(canManageChangePost({ createdBy: 'u-1' }, { userId: 'u-1', canWrite: false })).toBe(false)
+    expect(canManageChangePost({ createdBy: 'u-1' }, null)).toBe(false)
+    expect(canManageChangePost({ createdBy: '' }, { userId: '', canWrite: true })).toBe(false)
+    expect(canManageChangePost({ createdBy: null }, { userId: 'u-1', canWrite: true })).toBe(false)
   })
 })
