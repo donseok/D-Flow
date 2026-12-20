@@ -1715,7 +1715,7 @@ export function AssistantChat({ model = '' }: { model?: string }) {
         <RobotMascot className="h-full w-full rounded-none" label={assistantName} />
       </span>
       <div className="min-w-0 flex-1">
-        <div className="text-sm font-bold leading-tight tracking-tight text-fg">{t('chat.panel.title')}</div>
+        <div className="whitespace-nowrap text-sm font-bold leading-tight tracking-tight text-fg">{t('chat.panel.title')}</div>
         <div className="truncate text-meta leading-tight text-fg-muted" title={subtitle}>{subtitle}</div>
       </div>
       <div className="flex shrink-0 items-center gap-1">
