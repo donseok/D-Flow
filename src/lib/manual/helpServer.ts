@@ -132,11 +132,12 @@ function makeDocs(audience: ManualAudience, src: HelpSources): HelpDoc[] {
 
   for (const c of visible) {
     const textOf = new Map(c.blocks.map((b) => [b.sectionId, b.text]))
-    for (const s of c.sections) {
+    for (const [si, s] of c.sections.entries()) {
       const body = textOf.get(s.id)
       docs.push({
         kind: 'section', key: refOf(c, s), title: s.title, ref: refOf(c, s), chapterTitle: c.title,
-        fields: { heading: [s.title], desc: [c.summary], ...(c.keywords?.length ? { keywords: [...c.keywords] } : {}), ...(body ? { body: [body] } : {}) },
+        /* 장 keywords(옛 이름 같은 별칭)는 첫 절에만 — 모든 절에 달면 같은 낱말의 다른 장 절을 밀어낸다 */
+        fields: { heading: [s.title], desc: [c.summary], ...(si === 0 && c.keywords?.length ? { keywords: [...c.keywords] } : {}), ...(body ? { body: [body] } : {}) },
       })
     }
   }

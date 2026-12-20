@@ -31,7 +31,7 @@ export function searchManual(chapters: readonly ManualChapter[], query: string, 
   for (const c of chapters) {
     for (const b of c.blocks) {
       rank++
-      const title = `${c.title} ${b.sectionTitle ?? ''}`.toLowerCase()
+      const title = `${c.title} ${(c.keywords ?? []).join(' ')} ${b.sectionTitle ?? ''}`.toLowerCase()   // 장 keywords(옛 이름 별칭)도 제목처럼 찾는다
       const hay = `${title} ${b.text.toLowerCase()}`
       if (!terms.every((t) => hay.includes(t))) continue
       const score = terms.filter((t) => title.includes(t)).length

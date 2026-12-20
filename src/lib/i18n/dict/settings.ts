@@ -186,7 +186,7 @@ export const settingsKo = {
   'settings.reindexFailed': '색인 실패',
   'settings.genericError': '오류가 발생했습니다.',
   'settings.aiKeyMissing': 'AI 키 미설정',
-  'settings.aiKeyMissingDesc': 'GEMINI_API_KEY 설정 후 의미검색 색인이 생성됩니다. (봇은 키 없이도 동작)',
+  'settings.aiKeyMissingDesc': 'GEMINI_API_KEY 설정 후 의미검색 색인이 생성됩니다. (길잡이는 키 없이도 동작)',
   'settings.embedFailedDesc': '임베딩 호출이 모두 실패했어요(쿼터 소진/네트워크). 기존 색인은 보존됩니다. 잠시 후 다시 시도해 주세요.',
   'settings.reindexPartial': 'AI 색인 일부 완료',
   'settings.reindexPartialSeg1': '개 색인, ',

@@ -6,7 +6,8 @@ vi.mock('server-only', () => ({}))
 import { manualChapters } from '@/lib/manual/chapters'
 import { buildHelpDocs } from '@/lib/manual/helpServer'
 import { findHelp, HELP_LIMIT_DEFAULT } from '@/lib/manual/helpSearch'
-import { normalizeQuery } from '@/lib/manual/search'
+import { normalizeQuery, searchManual } from '@/lib/manual/search'
+import { SCREEN_HINT_SOURCES } from '@/lib/manual/hints'
 import { chatHtml } from '@/lib/ai/agent/chat-export'
 import { AGENT_SYSTEM_PROMPT } from '@/lib/ai/agent/prompt'
 import { ASSISTANT_NAME } from '@/lib/branding'
@@ -31,6 +32,14 @@ describe('길잡이 이름 바꾸기', () => {
     const bad: string[] = []
     for (const [file, mod] of Object.entries(dictModules)) {
       for (const [k, v] of stringValues(mod)) if (hasOld(v)) bad.push(`${file.split('/').pop()} ${k}`)
+    }
+    expect(bad).toEqual([])
+  })
+
+  it('「봇」 낱말이 사전 값에 따로 남지 않는다(로봇은 제외)', () => {
+    const bad: string[] = []
+    for (const [file, mod] of Object.entries(dictModules)) {
+      for (const [k, v] of stringValues(mod)) if (/(?<!로)봇/.test(v)) bad.push(`${file.split('/').pop()} ${k}`)
     }
     expect(bad).toEqual([])
   })
@@ -70,6 +79,20 @@ describe('길잡이 이름 바꾸기', () => {
       const first = findHelp(docs, normalizeQuery(q), HELP_LIMIT_DEFAULT)[0]
       const ref = first?.doc.kind === 'screen' ? first.bestRef : first?.doc.ref
       expect(ref?.startsWith('ai-assistant#'), `${q} → ${first?.doc.key}`).toBe(true)
+    }
+  })
+
+  it('장 keywords 는 첫 절에만 달리고, 화면 힌트(ws.help)에는 옛 이름이 없다', () => {
+    const withKw = buildHelpDocs('member').filter((d) => d.kind === 'section' && d.fields.keywords?.length)
+    expect(withKw.map((d) => d.key)).toHaveLength(1)
+    expect(withKw[0].key.startsWith('ai-assistant#')).toBe(true)
+    for (const h of SCREEN_HINT_SOURCES) expect(h.keywords.some(hasOld), h.id).toBe(false)
+  })
+
+  it('매뉴얼 낱말 찾기(/help)에서도 옛 이름으로 12장이 나온다', () => {
+    for (const q of ['챗봇', 'AI 도우미', 'AI 어시스턴트']) {
+      const hits = searchManual(manualChapters(), normalizeQuery(q))
+      expect(hits.some((h) => h.slug === 'ai-assistant'), q).toBe(true)
     }
   })
 })

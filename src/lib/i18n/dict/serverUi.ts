@@ -708,7 +708,7 @@ export const serverUiKo = {
   // src/app/api/chat/reindex/route.ts
   'srv.api.chatReindex.projectidRequired': 'projectId 가 필요합니다.',
   // src/app/api/chat/v2/stream/route.ts
-  'srv.api.chatV2Stream.couldNotVerifyBotSettings': '봇 설정을 확인하지 못했습니다. 잠시 후 다시 시도하세요.',
+  'srv.api.chatV2Stream.couldNotVerifyBotSettings': '길잡이 설정을 확인하지 못했습니다. 잠시 후 다시 시도하세요.',
   'srv.api.chatV2Stream.couldNotVerifyProjectCalendar': '프로젝트 달력을 확인하지 못했습니다. 잠시 후 다시 시도하세요.',
   'srv.api.chatV2Stream.invalidJsonRequest': '잘못된 JSON 요청입니다.',
   'srv.api.chatV2Stream.newChatbotStreamDisabled': '새 길잡이 스트림이 비활성화되어 있습니다.',
