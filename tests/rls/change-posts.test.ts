@@ -285,11 +285,11 @@ describe('④ 수정', () => {
       expect(await update(c, call)).toEqual({ status: 'replayed', id: P, version: 2, removed_keys: [] })
       expect(await postRow(c, P)).toEqual(v2)
       // 다른 사람이 같은 내용을 낡은 버전으로 — 재전송이 아니다(수정자가 다르다) → 충돌
-      expect(await updateErr(c, { ...call, actor: U.wsAdmin })).toMatchObject({ code: '40001', message: 'CHANGE_POST_VERSION_CONFLICT' })
+      expect(await updateErr(c, { ...call, actor: U.wsAdmin })).toMatchObject({ code: 'P0001', message: 'CHANGE_POST_VERSION_CONFLICT' })
       // 낡은 버전·다른 내용 → 충돌
-      expect(await updateErr(c, { ...call, body: '다른 내용' })).toMatchObject({ code: '40001', message: 'CHANGE_POST_VERSION_CONFLICT' })
+      expect(await updateErr(c, { ...call, body: '다른 내용' })).toMatchObject({ code: 'P0001', message: 'CHANGE_POST_VERSION_CONFLICT' })
       // 앞선 버전(3)도 충돌
-      expect(await updateErr(c, { ...call, expected: 3 })).toMatchObject({ code: '40001', message: 'CHANGE_POST_VERSION_CONFLICT' })
+      expect(await updateErr(c, { ...call, expected: 3 })).toMatchObject({ code: 'P0001', message: 'CHANGE_POST_VERSION_CONFLICT' })
       // 무변경 — 버전·수정 칸 그대로
       expect(await update(c, { ...call, actor: U.wsAdmin, expected: 2 })).toEqual({ status: 'unchanged', id: P, version: 2, removed_keys: [] })
       expect(await postRow(c, P)).toEqual(v2)

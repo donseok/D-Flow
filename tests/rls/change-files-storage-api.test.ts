@@ -3,6 +3,7 @@
 // 실측 항목:
 //   ① 세션 클라이언트 upload(upsert: false) ② 세션이 만든 서명 업로드 URL + uploadToSignedUrl ③ service_role 이 만든 서명 업로드 URL + 익명 업로드
 //   ④ 멤버·다른 워크스페이스 관리자는 ①·② 실패 ⑤ 연결 안 된 객체는 멤버도 올린 관리자도 못 읽고, 연결되면 구성원만 읽고, 세션은 지우지 못한다.
+//   ⑥ PostgREST 경유 버전 충돌이 곧바로 돌아온다(재시도 코드가 아니다) ⑦ info 의 크기·Content-Type 과 크기 안의 Range.
 // 대상 API: 환경변수 CHANGE_STORAGE_API_URL·CHANGE_STORAGE_ANON_KEY·CHANGE_STORAGE_SERVICE_KEY 가 있으면 그것, 없으면 이 체크아웃의 .env.local.
 // 로컬(127.0.0.1·localhost)만, 그리고 메인 스택 포트 54321 은 거부한다 — 사용자 데이터가 든 스택에 임시 계정·워크스페이스를 만들지 않는다.
 // API 가 닿지 않거나 대상이 거부되면 건너뛴다(사유를 찍는다). 만든 계정·워크스페이스·객체는 afterAll 이 지운다.
@@ -204,5 +205,31 @@ describe.skipIf(!target || !up)('change-files — 실제 Storage API', () => {
     expect(over.error).not.toBeNull()
     const { data } = await svc.storage.from(BUCKET).download(key)
     expect(await data!.text()).toBe('⑤')
+  })
+
+  it('⑥ PostgREST 경유 수정 RPC 의 버전 충돌은 곧바로 사유 코드로 돌아온다(40001 이면 PostgREST 가 재시도해 게이트웨이 시간 초과까지 멈췄다)', async () => {
+    const started = Date.now()
+    const { error } = await svc.rpc('update_change_post', {
+      p_actor: users.adminA.id, p_workspace_id: wsA, p_post_id: postA, p_expected_version: 99, p_title: '실측', p_body: '다른 내용',
+      p_keep_file_ids: [], p_new_files: [],
+    }).abortSignal(AbortSignal.timeout(10_000))
+    expect(error).toMatchObject({ code: 'P0001', message: 'CHANGE_POST_VERSION_CONFLICT' })
+    expect(Date.now() - started).toBeLessThan(10_000)
+  })
+
+  it('⑦ 객체 정보(info)는 저장된 Content-Type·크기를 준다 — 쓰기 액션이 Range 끝을 크기 안으로 자르는 근거(storage-api 는 크기를 넘는 끝에 응답하지 않는다)', async () => {
+    const key = keyOf(wsA, postA, uuid())
+    const signed = await svc.storage.from(BUCKET).createSignedUploadUrl(key)
+    const bytes = new Blob([new Uint8Array(10)], { type: 'application/octet-stream' })
+    const up = await users.adminA.client.storage.from(BUCKET).uploadToSignedUrl(key, signed.data!.token, bytes, { upsert: false })
+    expect(up.error?.message ?? null).toBeNull()
+    made.add(key)
+    const { data, error } = await svc.storage.from(BUCKET).info(key)
+    expect(error).toBeNull()
+    expect(data).toMatchObject({ size: 10, contentType: 'application/octet-stream' })
+    const url = (await svc.storage.from(BUCKET).createSignedUrl(key, 60)).data!.signedUrl
+    const res = await fetch(url, { headers: { Range: 'bytes=0-9' }, signal: AbortSignal.timeout(10_000) })
+    expect(res.status).toBe(206)
+    expect((await res.arrayBuffer()).byteLength).toBe(10)
   })
 })
