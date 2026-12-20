@@ -15,6 +15,7 @@
 --      첨부 표는 workspaces 를 직접 참조하지 않는다 — delete_empty_workspace(0055)의 FK 훑기가 change_posts 한 표만 센다(여러 열 FK 로
 --      WORKSPACE_DELETE_UNKNOWN_REFERENCE 를 만들지 않는다). 계정 참조(작성·수정·업로드)는 SET NULL — 계정을 지워도 글과 날짜는 남는다.
 --   ② 권한 — RLS 켬, 읽기 정책 둘(is_ws_member — 0056 의 보관 판정 포함). authenticated 는 SELECT 만, 쓰기는 service_role 만.
+--      RLS 는 소속만 본다 — 모듈 스위치(changes)는 다른 모듈처럼 앱 관문(requireModule)이 닫는다.
 --   ③ 버킷 change-files(비공개, 52,428,800바이트) + storage_ws 엔터티 목록에 change-files 추가(0007 본문 그대로) + 저장소 정책 둘
 --      (업로드 = 워크스페이스 관리자의 '_' 경로, 읽기 = 구성원 + 연결 행이 있는 객체). 삭제 정책은 없다(지우기는 service_role).
 --   ④ RPC create_change_post·update_change_post — DEFINER·service_role 전용. 순서: 인자 모양 → 텍스트 규칙 → 등급 → 격리 수준 → 잠금 →
@@ -171,7 +172,9 @@ begin
       raise exception using errcode = '22023', message = 'CHANGE_FILE_PATH_INVALID';
     end if;
     -- 전역 검사(워크스페이스 조건 없음) — 다른 워크스페이스의 첨부 id 와 겹쳐도 중복으로 답한다. 받아들이는 이유: 키는 위 경로 검사로 이 워크스페이스·
-    -- 이 글 아래로 묶여 남의 키와 같을 수 없고, id 는 서버(액션)가 새로 만든 무작위 UUID 라 남의 id 를 맞혀 존재를 캐는 길이 사실상 없다.
+    -- 이 글 아래로 묶여 남의 키와 같을 수 없다. 첨부 id 는 호출자가 고를 수 있다(액션이 클라이언트가 준 글 id 를 받고, 관리자는 키 안의 파일 id 도
+    -- 정할 수 있다) — 그러나 이 RPC 를 부를 수 있는 것은 그 워크스페이스의 관리자뿐이고, 남의 워크스페이스 UUID 는 밖에서 알 길이 없다.
+    -- 남는 신호는 짐작한 UUID 에 대한 CHANGE_FILE_DUPLICATE 하나뿐이다.
     -- 여기서 막지 않으면 PK·유일 제약이 날 23505 를 사유 코드로 바꾸는 마지막 그물이다
     if exists (select 1 from public.change_post_files f where f.id = v_id or f.object_key = v_key) then
       raise exception using errcode = '23505', message = 'CHANGE_FILE_DUPLICATE';
@@ -233,8 +236,9 @@ begin
     end if;
     raise exception using errcode = '23505', message = 'CHANGE_REQUEST_REUSED';
   end if;
-  -- 전역 검사(워크스페이스 조건 없음) — 다른 워크스페이스의 글 id 와 겹쳐도 재사용으로 답한다. 받아들이는 이유: 글 id 는 서버(액션)가 새로 만든
-  -- 무작위 UUID 이고 호출자는 워크스페이스 관리자뿐이라, 남의 글 id 를 맞혀 존재를 캐는 길이 사실상 없다. 글 id 는 표 전체에서 PK 라 어차피 겹칠 수 없다
+  -- 전역 검사(워크스페이스 조건 없음) — 다른 워크스페이스의 글 id 와 겹쳐도 재사용으로 답한다. 받아들이는 이유: 글 id 는 호출자가 고를 수 있지만
+  -- (createChangePost·prepareChangeUpload(isNew) 가 클라이언트가 준 글 id 를 받는다) 이 RPC 를 부를 수 있는 것은 그 워크스페이스의 관리자뿐이고,
+  -- 남의 워크스페이스 UUID 는 밖에서 알 길이 없다. 남는 신호는 짐작한 UUID 에 대한 CHANGE_REQUEST_REUSED 하나뿐이다. 글 id 는 표 전체에서 PK 라 어차피 겹칠 수 없다
   if exists (select 1 from public.change_posts p where p.id = p_post_id) then
     raise exception using errcode = '23505', message = 'CHANGE_REQUEST_REUSED';
   end if;
