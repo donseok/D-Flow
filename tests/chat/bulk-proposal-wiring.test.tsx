@@ -93,6 +93,29 @@ describe('AssistantChat — 상위 작업 펼침(옛 결정형 길)', () => {
     expect(h.refresh).toHaveBeenCalled()
   })
 
+  it('적용 중에 카드가 다시 그려져도(접었다 펴기) 두 번 적용하지 않는다', async () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 500 })   // 떠 있는 패널 — 접기 단추가 있다
+    let release: (v: { ok: boolean }) => void = () => {}
+    updateActual.mockImplementationOnce(() => new Promise((r) => { release = r }))
+    await openAndSend('설계 완료 처리해 줘', BULK)
+    await waitFor(() => expect(bulkCard()).not.toBeNull())
+    await act(async () => { document.querySelector<HTMLButtonElement>('[data-testid="chat-bulk-apply"]')!.click(); await new Promise((r) => setTimeout(r, 0)) })
+    expect(updateActual).toHaveBeenCalledTimes(1)
+    fireEvent.click(document.querySelector<HTMLButtonElement>('button[aria-label="접기"]')!)
+    await waitFor(() => expect(bulkCard()).toBeNull())
+    fireEvent.click(document.querySelector<HTMLButtonElement>('button[aria-label="AI 어시스턴트 펼치기"]')!)
+    await waitFor(() => expect(bulkCard()).not.toBeNull())
+    // 다시 그린 카드는 로컬 잠금이 풀려 단추가 살아 있지만, 메시지 단위 적용 중 표시가 막는다
+    const again = document.querySelector<HTMLButtonElement>('[data-testid="chat-bulk-apply"]')!
+    expect(again.disabled).toBe(false)
+    await act(async () => { again.click(); await new Promise((r) => setTimeout(r, 0)) })
+    fireEvent.click(document.querySelector<HTMLButtonElement>('[data-testid="chat-bulk-cancel"]')!)
+    expect(updateActual).toHaveBeenCalledTimes(1)
+    await act(async () => { release({ ok: true }); await new Promise((r) => setTimeout(r, 0)) })
+    await waitFor(() => expect(bulkCard()!.getAttribute('data-state')).toBe('applied'))
+    expect(updateActual).toHaveBeenCalledTimes(3)
+  })
+
   it('[취소] → 아무것도 쓰지 않고 취소됨', async () => {
     await openAndSend('설계 완료 처리해 줘', BULK)
     await waitFor(() => expect(bulkCard()).not.toBeNull())

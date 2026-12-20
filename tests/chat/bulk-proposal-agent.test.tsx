@@ -78,14 +78,16 @@ afterEach(() => { vi.unstubAllGlobals(); localStorage.clear() })
 
 const bulkCard = () => document.querySelector<HTMLElement>('[data-testid="chat-bulk-card"]')
 
+const tree = (model = '') => (
+  <ShellScopeProvider>
+    <ShellScope workspace={null} projectId={PROJECT_ID} projects={[{ id: PROJECT_ID, name: 'ERP' }]} groups={GROUPS} persist={false} />
+    <BotPageContextProvider><AssistantChat model={model} /></BotPageContextProvider>
+  </ShellScopeProvider>
+)
+
 async function openAndSend(response: CommandProposal) {
   h.command.push(response)
-  render(
-    <ShellScopeProvider>
-      <ShellScope workspace={null} projectId={PROJECT_ID} projects={[{ id: PROJECT_ID, name: 'ERP' }]} groups={GROUPS} persist={false} />
-      <BotPageContextProvider><AssistantChat /></BotPageContextProvider>
-    </ShellScopeProvider>,
-  )
+  const r = render(tree())
   await waitFor(() => expect(document.querySelector('button[aria-haspopup="dialog"]')).not.toBeNull())
   fireEvent.click(document.querySelector('button[aria-haspopup="dialog"]')!)
   await waitFor(() => expect(fetchMock.mock.calls.some((c) => String(c[0]).startsWith('/api/chat/context?') && !String(c[0]).includes('probe'))).toBe(true))
@@ -96,7 +98,9 @@ async function openAndSend(response: CommandProposal) {
     textarea.dispatchEvent(new Event('input', { bubbles: true }))
   })
   await act(async () => { document.querySelector<HTMLButtonElement>('[data-testid="chat-send"]')!.click(); await new Promise((r) => setTimeout(r, 0)) })
+  return r
 }
+const statusText = () => document.body.textContent ?? ''
 
 describe('AssistantChat — 상위 작업 펼침(에이전트 길)', () => {
   it('「자동」이어도 카드를 띄워 기다리고, 고른 줄만 적용해 결과 글·changes 를 AI 에게 돌려준다', async () => {
@@ -133,6 +137,56 @@ describe('AssistantChat — 상위 작업 펼침(에이전트 길)', () => {
     await act(async () => { document.querySelector<HTMLButtonElement>('[data-testid="chat-send"]')!.click(); await new Promise((r) => setTimeout(r, 0)) })
     await waitFor(() => expect(document.querySelectorAll('[data-testid="chat-bulk-card"][data-state="pending"]')).toHaveLength(1))
     expect(h.outs).toHaveLength(1)
+  })
+
+  it('고르면 "확인을 기다리는 중" 을 거둔다', async () => {
+    let release: (v: { ok: boolean }) => void = () => {}
+    updateActual.mockImplementationOnce(() => new Promise((r) => { release = r }))
+    await openAndSend(BULK)
+    await waitFor(() => expect(statusText()).toContain('확인을 기다리는 중'))
+    await act(async () => { document.querySelector<HTMLButtonElement>('[data-testid="chat-bulk-apply"]')!.click(); await new Promise((r) => setTimeout(r, 0)) })
+    expect(statusText()).not.toContain('확인을 기다리는 중')
+    expect(statusText()).toContain('코드 실행 중')
+    await act(async () => { release({ ok: true }); await new Promise((r) => setTimeout(r, 0)) })
+    await waitFor(() => expect(h.outs).toHaveLength(1))
+  })
+
+  it('적용 중에 카드가 다시 그려져도(접었다 펴기) 두 번 적용하지 않는다', async () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 500 })   // 떠 있는 패널 — 접기 단추가 있다
+    let release: (v: { ok: boolean }) => void = () => {}
+    updateActual.mockImplementationOnce(() => new Promise((r) => { release = r }))
+    await openAndSend(BULK)
+    await waitFor(() => expect(bulkCard()).not.toBeNull())
+    await act(async () => { document.querySelector<HTMLButtonElement>('[data-testid="chat-bulk-apply"]')!.click(); await new Promise((r) => setTimeout(r, 0)) })
+    expect(updateActual).toHaveBeenCalledTimes(1)
+    fireEvent.click(document.querySelector<HTMLButtonElement>('button[aria-label="접기"]')!)
+    await waitFor(() => expect(bulkCard()).toBeNull())
+    fireEvent.click(document.querySelector<HTMLButtonElement>('button[aria-label="AI 어시스턴트 펼치기"]')!)
+    await waitFor(() => expect(bulkCard()).not.toBeNull())
+    const again = document.querySelector<HTMLButtonElement>('[data-testid="chat-bulk-apply"]')!
+    expect(again.disabled).toBe(false)   // 로컬 잠금은 풀렸다
+    await act(async () => { again.click(); await new Promise((r) => setTimeout(r, 0)) })
+    fireEvent.click(document.querySelector<HTMLButtonElement>('[data-testid="chat-bulk-cancel"]')!)
+    expect(updateActual).toHaveBeenCalledTimes(1)
+    await act(async () => { release({ ok: true }); await new Promise((r) => setTimeout(r, 0)) })
+    await waitFor(() => expect(h.outs).toHaveLength(1))
+    await waitFor(() => expect(bulkCard()!.getAttribute('data-state')).toBe('applied'))
+    expect(updateActual).toHaveBeenCalledTimes(2)   // 두 줄을 한 번씩만
+    expect(h.outs[0].ok).toBe(true)
+  })
+
+  it('기다리는 중에 모델(스레드)을 바꾸면 보관된 카드도 취소로 닫힌다', async () => {
+    const r = await openAndSend(BULK)
+    await waitFor(() => expect(bulkCard()?.getAttribute('data-state')).toBe('pending'))
+    r.rerender(tree('m2'))
+    await waitFor(() => expect(h.outs).toHaveLength(1))
+    expect(h.outs[0].ok).toBe(false)
+    expect(bulkCard()).toBeNull()   // 새 스레드는 비어 있다
+    r.rerender(tree(''))
+    await waitFor(() => expect(bulkCard()).not.toBeNull())
+    expect(bulkCard()!.getAttribute('data-state')).toBe('cancelled')
+    expect(document.querySelector<HTMLButtonElement>('[data-testid="chat-bulk-apply"]')!.disabled).toBe(true)
+    expect(updateActual).not.toHaveBeenCalled()
   })
 
   it('[취소] → 쓰지 않고 취소 글을 ok:false 로 돌려준다', async () => {

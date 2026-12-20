@@ -526,7 +526,8 @@ export function AssistantChat({ model = '' }: { model?: string }) {
     const previous = loadedKeyRef.current
     if (previous) {
       threads.current.set(previous, {
-        messages,
+        // 에이전트 길에서 기다리던 펼침 카드는 아래 abort 로 취소된다 — 보관본도 취소로 닫아 돌아왔을 때 누를 수 없게 한다
+        messages: messages.map(m => (bulkWaitRef.current.has(m.id) && m.proposalState === 'pending' ? { ...m, proposalState: 'cancelled' as const } : m)),
         state: conversationStateRef.current,
         agentHistory: agentHistoryRef.current,
       })
@@ -830,10 +831,15 @@ export function AssistantChat({ model = '' }: { model?: string }) {
         setMessages(prev => prev.map(m => (m.id === msgId && m.proposalState === 'pending' ? { ...m, proposalState: 'cancelled' } : m)))
         finish(null)
       }
+      // 사용자가 고르면 "확인 대기"를 거두고 코드 실행 중으로 돌린다(wbsCommand 는 run_code 안에서 불린다)
+      const choose = (ids: string[] | null) => {
+        setStreamStatus(t('chat.panel.phase.code'))
+        finish(ids)
+      }
       if (signal.aborted) return onAbort()
       setStreamStatus(t('chat.panel.phase.confirm'))
       signal.addEventListener('abort', onAbort, { once: true })
-      bulkWaitRef.current.set(msgId, finish)
+      bulkWaitRef.current.set(msgId, choose)
     })
   }, [t])
 
@@ -1227,12 +1233,17 @@ export function AssistantChat({ model = '' }: { model?: string }) {
                     proposal, command: cmd, proposalState: nothing ? 'cancelled' : 'pending',
                   }])
                   const choice = nothing ? [] : await waitBulk(msgId, abortController.signal)
-                  const { result, out } = await agentBulkOutcome(proposal, choice, ids => applyBulkProposal(proposal, ids, { updateActual }), t)
-                  if (result) {
-                    setMessages(prev => prev.map(m => (m.id === msgId ? { ...m, proposalState: 'applied', bulkResult: result } : m)))
-                    router.refresh()
+                  // applyBulk 가 고른 줄을 넘길 때 applyingRef 에 msgId 를 넣었다 — 다시 그린 카드가 끝나기 전에 또 적용하지 못하게
+                  try {
+                    const { result, out } = await agentBulkOutcome(proposal, choice, ids => applyBulkProposal(proposal, ids, { updateActual }), t)
+                    if (result) {
+                      setMessages(prev => prev.map(m => (m.id === msgId ? { ...m, proposalState: 'applied', bulkResult: result } : m)))
+                      router.refresh()
+                    }
+                    return out
+                  } finally {
+                    applyingRef.current.delete(msgId)
                   }
-                  return out
                 }
                 if (proposal.kind === 'too_many') {
                   return { ok: false, message: t('chat.bulk.tooMany').replace('{parent}', () => proposal.parent.name).replace('{n}', String(proposal.parent.leafCount)) }
@@ -1492,6 +1503,8 @@ export function AssistantChat({ model = '' }: { model?: string }) {
   }, [loading, requestProposal])
 
   const cancelProposal = useCallback((msgId: number) => {
+    // 적용 중인 카드(다시 그려져 단추가 살아난 카드 포함)는 취소로 바꾸지 않는다 — 결과가 곧 카드에 적힌다
+    if (applyingRef.current.has(msgId)) return
     setMessages(prev => prev.map(m => (m.id === msgId ? { ...m, proposalState: 'cancelled' } : m)))
     // 에이전트 길에서 기다리던 펼침 카드면 그 도구 호출에 취소를 넘긴다
     bulkWaitRef.current.get(msgId)?.(null)
@@ -1500,11 +1513,12 @@ export function AssistantChat({ model = '' }: { model?: string }) {
   // 펼침 카드 [적용] — 에이전트 길이 기다리던 카드면 고른 줄을 넘기고(적용·결과 표시는 그쪽), 아니면(옛 길) 여기서 줄마다 적용한다
   const applyBulk = useCallback(
     async (msgId: number, p: BulkProposal, ids: string[]) => {
-      const waiter = bulkWaitRef.current.get(msgId)
-      if (waiter) { waiter(ids); return }
+      // 적용 중 표시는 메시지 단위다 — 카드가 다시 그려져(접었다 펴기 등) 로컬 잠금이 풀려도 두 번 적용하지 않는다
       if (applyingRef.current.has(msgId)) return
-      const gen = genRef.current
       applyingRef.current.add(msgId)
+      const waiter = bulkWaitRef.current.get(msgId)
+      if (waiter) { waiter(ids); return }   // 에이전트 길 — 적용이 끝나면 그쪽이 applyingRef 에서 뺀다
+      const gen = genRef.current
       try {
         const result = await applyBulkProposal(p, ids, { updateActual })
         router.refresh()
@@ -2312,7 +2326,8 @@ function formatAsOf(value: string, timeZone: string): string {
   return formatStampIn(value, timeZone, value)
 }
 
-function ProposalCard({
+/** 예/아니요 제안 카드·되묻기 단추 — 내보내는 것은 시험이 단독으로 그리기 위해서다 */
+export function ProposalCard({
   msg, onApply, onPick, onCancel,
 }: {
   msg: Msg
