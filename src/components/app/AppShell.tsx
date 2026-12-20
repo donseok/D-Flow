@@ -70,8 +70,8 @@ export function AppShell({ children, ...p }: ShellProps & { children: ReactNode 
           ? <ProjectNav groups={p.groups} pathname={pathname} workspaceHome={known ? home : null} projectSwitcher={projectSwitcher} badges={navBadges} collapsed={collapsed} onToggleCollapsed={setCollapsed} />
           : <WorkspaceNav groups={p.groups} pathname={navPath} slug={p.workspace.slug} projectSwitcher={workspaceProjectCombo}
               projectsFailed={p.projectsFailed} canCreateProject={p.canEditSettings} badges={navBadges} collapsed={collapsed} onToggleCollapsed={setCollapsed} />)}
-        {/* relative — main 이 스크롤 상자이자 절대 위치의 기준이다. 기준이 아니면 본문 깊숙한 sr-only(position:absolute)가 문서 기준으로 놓여 문서 자체가 길어지고 스크롤이 둘이 된다 */}
-        <main id="main-content" className="app-main relative flex min-w-0 flex-1 flex-col px-4 pb-4 sm:px-5 lg:px-6">
+        {/* tabIndex -1 — 스킵 링크·알림 줄 「확인」 뒤 초점이 갈 자리(프로그램 초점만, 탭 순서에는 없다). relative — main 이 스크롤 상자이자 절대 위치의 기준이다. 기준이 아니면 본문 깊숙한 sr-only(position:absolute)가 문서 기준으로 놓여 문서 자체가 길어지고 스크롤이 둘이 된다 */}
+        <main id="main-content" className="app-main relative flex min-w-0 flex-1 flex-col px-4 pb-4 outline-none sm:px-5 lg:px-6" tabIndex={-1}>
           {/* 위 간격은 패딩이 아니라 자리로 — sticky 는 스크롤 상자의 패딩 안쪽에 붙어 pt 만큼 위로 내용이 비친다(D54) */}
           <div aria-hidden="true" data-main-top-gap className="h-4 shrink-0" />
           <RefreshFlush />

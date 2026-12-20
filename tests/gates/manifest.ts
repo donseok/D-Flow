@@ -80,8 +80,7 @@ export const ACTION_GATES: Readonly<Record<string, GateEntry>> = {
   [`${A('announcements')}#updateAnnouncement`]: { guard: 'projectAdmin', module: 'announcements', sample: [U, {}] },
   [`${A('announcements')}#deleteAnnouncement`]: { guard: 'projectAdmin', module: 'announcements', sample: [U] },
   [`${A('announcements')}#markAnnouncementsSeen`]: { guard: 'session', module: 'announcements', note: '로그인만 — 자기 읽음 시각', sample: [P, '2026-09-01T00:00:00Z'] },
-  [`${A('announcements')}#getUnreadAnnouncementCount`]: { guard: 'session', module: 'announcements', note: '셸 배지 — 꺼지면 0', sample: [P], deny: 0 },
-  [`${A('announcements')}#getUnreadAnnouncementPreview`]: { guard: 'session', module: 'announcements', note: '프로젝트 화면 위 새 공지 알림 줄 — 자기 워터마크 기준, 꺼지면 빈 값', sample: [P], deny: { ok: true, newest: null, count: 0 } },
+  [`${A('announcements')}#getUnreadAnnouncementSummary`]: { guard: 'session', module: 'announcements', note: '셸 배지·알림 줄 — 자기 워터마크 기준, 꺼지면 0건', sample: [P], deny: { count: 0, newest: null } },
   [`${A('announcements')}#createAnnouncementFromMeeting`]: { guard: 'projectAdmin', module: ['announcements', 'meetings'], sample: [U, '2026-09-01'] },
   // ── attachments — WBS 산출물(core)
   [`${A('attachments')}#listAttachments`]: nul('session', '로그인 + 세션 RLS(wbs 산출물)'),
@@ -436,7 +435,7 @@ export const CORE_ROUTE_ALLOW: Readonly<Record<string, string>> = {
   '/api/kit/[file]': '운영 — 에이전트 킷 내려받기(무인증, 정적 파일)',
   '/api/csp-report': '운영 — CSP 위반 보고 수집(무인증, 로그만 — 저장소 없음)',
   '/api/prefs': '셸 — 개인 UI 설정',
-  '/api/shell': '셸 — 알림함·파생 알림·범위 배지 셋(검토 대기·결재 대기·공지 안읽음) 통합 조회',
+  '/api/shell': '셸 — 알림함·파생 알림·범위 배지 셋(검토 대기·결재 대기·공지 안읽음과 최신 1건) 통합 조회',
   '/api/nav/switch-target': '셸 — 프로젝트 전환의 같은 모듈 유지 판정(D41)',
   '/api/nav/module-off': '셸 — 404 화면의 꺼진 모듈 안내 판정(모듈을 여는 문이 아니라 꺼졌음을 알리는 자리)',
   '/api/cron/inbox-retention': '크론 — 알림함 보존 정리',

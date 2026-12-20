@@ -540,7 +540,7 @@ export async function getWorkspaceAnnouncements(workspaceId: string, actor: Acto
     if (mods.failed) console.error('[portal] 공지 — 일부 프로젝트의 모듈 판정 실패(그 프로젝트 공지는 빠질 수 있다)', workspaceId)
     const all = mods.on('announcements').filter((p) => visible.has(p))
     if (!all.length) return { ok: true, rows: [], partial: mods.failed }
-    // 게시 기간의 '오늘' = 프로젝트마다 그 tz(셸 공지 배지 getUnreadAnnouncementCount 와 같은 판정). 오늘을 모르는 프로젝트는 묻지 않고 partial
+    // 게시 기간의 '오늘' = 프로젝트마다 그 tz(셸 공지 배지 getUnreadAnnouncementSummary 와 같은 판정). 오늘을 모르는 프로젝트는 묻지 않고 partial
     const todays = await projectTodays(client, all, opts.now ?? new Date())
     const on = all.filter((p) => (todays.get(p) ?? null) !== null)
     const partial = mods.failed || on.length < all.length

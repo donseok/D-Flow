@@ -20,6 +20,8 @@ export const announcementsKo = {
   'ann.bar.more': '외 {n}건',
   'ann.bar.view': '보기',
   'ann.bar.ack': '확인',
+  'ann.bar.ackOne': '확인 — 새 공지를 읽음으로 표시',
+  'ann.bar.ackAll': '확인 — 새 공지 {n}건을 모두 읽음으로 표시',
   'ann.updatedSuffix': ' 수정됨',
   'ann.empty.title': '등록된 공지가 없습니다',
   'ann.empty.desc': '첫 공지를 작성해 팀에 소식을 전하세요.',

@@ -157,6 +157,7 @@ export const serverUiKo = {
   'srv.agentWork.wbsItemOrderDeleted': 'WBS 항목이 삭제된 주문입니다. 취소로 정리하세요.',
   // src/app/actions/announcements.ts
   'srv.announcements.invalidTime': '잘못된 시각입니다.',
+  'srv.announcements.seenLookupFailed': '읽음 상태를 확인하지 못해 저장하지 않았습니다. 잠시 뒤 다시 시도하세요.',
   // src/app/actions/attendance.ts
   'srv.attendance.couldNotVerifyMemberRequest': '대상 멤버를 확인할 수 없어 중단했습니다.',
   'srv.attendance.memberDateRequired': '멤버와 날짜는 필수입니다',

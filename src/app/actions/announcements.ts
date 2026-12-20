@@ -139,12 +139,17 @@ async function advanceSeenWatermark(
   seenAt: string,
 ): Promise<AnnouncementActionResult> {
   const sb = await createServerClient()
-  const { data: existing } = await sb
+  const { data: existing, error: readError } = await sb
     .from('announcement_seen')
     .select('last_seen_at')
     .eq('user_id', userId)
     .eq('project_id', projectId)
     .maybeSingle()
+  // 선행 조회 실패는 쓰기 중단(3원칙 ②) — 모르는 채로 쓰면 앞선 워터마크를 되돌릴 수 있다
+  if (readError) {
+    console.error('[announcements] 읽음 워터마크 선행 조회 실패 — 쓰지 않는다:', { projectId, cause: readError.message })
+    return { ok: false, error: (await serverTranslator())('srv.announcements.seenLookupFailed') }
+  }
   const current = existing?.last_seen_at as string | undefined
   // µs 로 비교한다 — ms 로 비교하면 예전 코드가 잘라 둔 워터마크(.483)가 같은 공지의 µs 값(.483017)과 '같다'고 보여 앞으로 가지 않는다
   const cur = current ? isoMicros(current) : null
@@ -154,7 +159,10 @@ async function advanceSeenWatermark(
     { user_id: userId, project_id: projectId, last_seen_at: seenAt },
     { onConflict: 'user_id,project_id' },
   )
-  if (error) return { ok: false, error: error.message }
+  if (error) {
+    console.error('[announcements] 읽음 워터마크 저장 실패:', { projectId, cause: error.message })
+    return { ok: false, error: error.message }
+  }
   return { ok: true }
 }
 
@@ -179,25 +187,8 @@ export async function markAnnouncementsSeen(
   return advanceSeenWatermark(projectId, user.id, clamped)
 }
 
-/**
- * 셸 배지용 안읽음 공지 수(/api/shell — 프로젝트 내비 '공지'·벨) — 워터마크 이후 생성된 "오늘 게시중" 공지 count.
- * 조회·달력 실패는 null(모름 + 로그 — 0 으로 위장하지 않는다, 3원칙 ①, D34·A-4 리뷰 N9). 그 밖의 예외는 셸 라우트가 null 로 바꾼다.
- * 모듈 꺼짐은 오류가 아니라 0.
- * 게시기간 필터가 없으면 만료 공지가 영구 안읽음으로 남는다(일반 사용자는 만료 공지를
- * 목록에서 볼 수 없어 워터마크가 그것을 넘지 못함). 게시중 조건은 publish_from·publish_to 두 경계(옛 티커의 상위 공지 조회와 같았다).
- * 조건은 알림 줄(getUnreadAnnouncementPreview)과 한 조회(queryUnread)를 쓴다.
- */
-export async function getUnreadAnnouncementCount(projectId: string): Promise<number | null> {
-  const user = await getSession()
-  if (!user) return 0
-  const mod = await requireModule({ projectId }, 'announcements')            // 셸 배지 — 꺼지면 0(§4.2 셸 행)
-  if (!mod.ok) return 0
-  const r = await queryUnread(projectId, user.id, false, '배지')
-  return r.ok ? r.count : null
-}
-
-/** 알림 줄에 싣는 가장 최근 안읽음 공지 — 목록 행에서 고른 칸만 */
-export interface UnreadAnnouncementPreviewItem {
+/** 셸이 싣는 가장 최근 안읽음 공지 — 목록 행에서 고른 칸만(프로젝트 화면 위 '새 공지' 알림 줄이 그린다) */
+export interface UnreadAnnouncementNewest {
   id: string
   title: string
   category: AnnouncementCategory
@@ -206,38 +197,36 @@ export interface UnreadAnnouncementPreviewItem {
   /** 게시 시작일('YYYY-MM-DD', 프로젝트 시간대의 날짜) — 옛 행은 null 일 수 있다 */
   publishFrom: string | null
 }
-export type UnreadAnnouncementPreview =
-  | { ok: true; newest: UnreadAnnouncementPreviewItem | null; count: number }
-  | { ok: false }
+export interface UnreadAnnouncementSummary { count: number; newest: UnreadAnnouncementNewest | null }
 
 /**
- * 프로젝트 화면 위 '새 공지' 알림 줄 — 배지와 같은 관문·워터마크·"오늘 게시중" 조건으로 가장 최근 안읽음 1건과 안읽음 수.
- * 세션 없음·모듈 꺼짐은 빈 값(볼 공지가 없다 — 배지의 0 과 같다). 조회·달력 실패는 { ok:false } + 로그 — 받는 쪽은 줄을 그리지 않을 뿐
- * '새 공지 없음'이라고 말하지 않는다(3원칙 ①). 확인(읽음 처리)은 markAnnouncementsSeen(newest.createdAt) 한 길이다.
+ * 셸용 안읽음 공지 요약(/api/shell — 프로젝트 내비 '공지' 배지·벨·화면 위 알림 줄) — 워터마크 이후 생성된 "오늘 게시중" 공지의 수와 그중 최신 1건.
+ * 한 쿼리(count exact + 최신순 1행)라 예전 수 조회와 왕복이 같다.
+ * 조회·달력 실패는 null(모름 + 로그 — 0 으로 위장하지 않는다, 3원칙 ①, D34·A-4 리뷰 N9). 그 밖의 예외는 셸 라우트가 null 로 바꾼다.
+ * 모듈 꺼짐·세션 없음은 오류가 아니라 빈 값(0건).
+ * 게시기간 필터가 없으면 만료 공지가 영구 안읽음으로 남는다(일반 사용자는 만료 공지를
+ * 목록에서 볼 수 없어 워터마크가 그것을 넘지 못함). 게시중 조건은 publish_from·publish_to 두 경계(옛 티커의 상위 공지 조회와 같았다).
  */
-export async function getUnreadAnnouncementPreview(projectId: string): Promise<UnreadAnnouncementPreview> {
-  const empty = { ok: true as const, newest: null, count: 0 }
+export async function getUnreadAnnouncementSummary(projectId: string): Promise<UnreadAnnouncementSummary | null> {
+  const empty: UnreadAnnouncementSummary = { count: 0, newest: null }
   const user = await getSession()
   if (!user) return empty
-  const mod = await requireModule({ projectId }, 'announcements')            // 꺼지면 빈 값(셸 배지와 같은 반환 — 결과 유니온이 아닌 셸 항목, P17)
+  const mod = await requireModule({ projectId }, 'announcements')            // 셸 배지 — 꺼지면 빈 값(§4.2 셸 행)
   if (!mod.ok) return empty
-  const r = await queryUnread(projectId, user.id, true, '알림 줄')
-  if (!r.ok) return { ok: false }
-  return { ok: true, newest: r.newest, count: r.count }
+  const r = await queryUnread(projectId, user.id)
+  return r.ok ? { count: r.count, newest: r.newest } : null
 }
 
 type UnreadRow = { id: string; title: string; category: AnnouncementCategory; is_pinned: boolean; created_at: string; publish_from: string | null }
 
 /**
- * 안읽음 공지 조회(배지·알림 줄 공용) — 워터마크 이후 생성된 "오늘 게시중" 공지의 수, withNewest 면 그중 최신 1건까지.
+ * 안읽음 공지 조회 — 워터마크 이후 생성된 "오늘 게시중" 공지의 수와 그중 최신 1건.
  * 실패(워터마크·달력·공지 조회)는 { ok:false } — 원인은 여기서 로그한다(표시 = 로깅). 관문은 호출자가 먼저 지난다.
  */
 async function queryUnread(
   projectId: string,
   userId: string,
-  withNewest: boolean,
-  label: string,
-): Promise<{ ok: true; count: number; newest: UnreadAnnouncementPreviewItem | null } | { ok: false }> {
+): Promise<{ ok: true; count: number; newest: UnreadAnnouncementNewest | null } | { ok: false }> {
   const sb = await createServerClient()
   const { data: seen, error: seenError } = await sb
     .from('announcement_seen')
@@ -248,7 +237,7 @@ async function queryUnread(
   // 실패는 모름(A-4 리뷰 N9): '읽지 않은 공지 0'으로 위장하지 않는다. 셸은 null 을 그대로 싣고(D34 — 받는 쪽이 '모름'으로 그린다,
   // 별도 실패 표지 없음 — A-5 리뷰 O5). 원인은 로그(표시 = 로깅)
   if (seenError) {
-    console.error(`[announcements] ${label} — 읽음 워터마크 조회 실패:`, { projectId, cause: seenError.message })
+    console.error('[announcements] 셸 — 읽음 워터마크 조회 실패:', { projectId, cause: seenError.message })
     return { ok: false }
   }
 
@@ -258,21 +247,19 @@ async function queryUnread(
   const today = pt.today
   // 게시중만: (from is null 또는 from<=today) AND (to is null 또는 to>=today).
   // .or() 는 서로 AND 결합 — 각 경계를 별도 .or() 로 건다.
-  let query = (withNewest
-    ? sb.from('announcements').select('id, title, category, is_pinned, created_at, publish_from', { count: 'exact' })
-    : sb.from('announcements').select('id', { count: 'exact', head: true }))
+  let query = sb
+    .from('announcements')
+    .select('id, title, category, is_pinned, created_at, publish_from', { count: 'exact' })
     .eq('project_id', projectId)
     .or(`publish_from.is.null,publish_from.lte.${today}`)
     .or(`publish_to.is.null,publish_to.gte.${today}`)
   if (seen?.last_seen_at) query = query.gt('created_at', seen.last_seen_at as string)
-  const { data, count, error } = withNewest
-    ? await query.order('created_at', { ascending: false }).limit(1)
-    : await query
+  const { data, count, error } = await query.order('created_at', { ascending: false }).limit(1)
   if (error) {
-    console.error(`[announcements] ${label} — 안읽음 조회 실패:`, { projectId, cause: error.message })
+    console.error('[announcements] 셸 — 안읽음 조회 실패:', { projectId, cause: error.message })
     return { ok: false }
   }
-  const row = withNewest ? ((data ?? []) as unknown as UnreadRow[])[0] : undefined
+  const row = ((data ?? []) as unknown as UnreadRow[])[0]
   return {
     ok: true,
     count: count ?? 0,

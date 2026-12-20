@@ -57,4 +57,22 @@ describe('markAnnouncementsSeen — 워터마크를 µs 그대로 저장한다',
     expect((await markAnnouncementsSeen(P, LATEST)).ok).toBe(false)
     expect(h.upsert).not.toHaveBeenCalled()
   })
+
+  it('선행 조회(기존 워터마크)가 실패하면 쓰지 않고 오류 + 로그(3원칙 ② — 모르는 채로 쓰면 앞선 값을 되돌릴 수 있다)', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    h.current.mockResolvedValue({ data: null, error: { message: 'read boom' } })
+    const r = await markAnnouncementsSeen(P, LATEST)
+    expect(r.ok).toBe(false)
+    expect(r.error).toContain('읽음 상태를 확인하지 못해')
+    expect(h.upsert).not.toHaveBeenCalled()
+    expect(err).toHaveBeenCalledWith(expect.stringContaining('선행 조회 실패'), expect.objectContaining({ cause: 'read boom' }))
+    err.mockRestore()
+  })
+  it('저장 실패는 오류로 돌려주고 로그한다', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    h.upsert.mockResolvedValue({ error: { message: 'write boom' } })
+    expect(await markAnnouncementsSeen(P, LATEST)).toEqual({ ok: false, error: 'write boom' })
+    expect(err).toHaveBeenCalledWith(expect.stringContaining('저장 실패'), expect.objectContaining({ cause: 'write boom' }))
+    err.mockRestore()
+  })
 })

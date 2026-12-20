@@ -32,15 +32,32 @@ describe('ShellStateProvider(새 계약)', () => {
     h.pathname = '/account'
     render(<ShellStateProvider><Reader /></ShellStateProvider>); await flush()
     expect(fetchMock).toHaveBeenCalledTimes(1); expect(fetchMock.mock.calls[0][0]).toBe('/api/shell?')
-    expect(seen!.badges).toEqual({ myWorkReview: null, projectApprovals: null, projectUnreadAnnouncements: null })
+    expect(seen!.badges).toEqual({ myWorkReview: null, projectApprovals: null, projectUnreadAnnouncements: null, projectAnnouncementNewest: null })
     expect(seen!.inbox).toHaveLength(1)
   })
   it('워크스페이스·프로젝트 범위 — ?ws=&project= 로 부르고 배지 셋을 싣는다', async () => {
     h.scope = { workspace: { id: WA, slug: 'acme' }, projectId: P }; h.pathname = `/p/${P}/dashboard`
     render(<ShellStateProvider><Reader /></ShellStateProvider>); await flush()
     expect(fetchMock.mock.calls[0][0]).toBe(`/api/shell?ws=${WA}&project=${P}`)
-    expect(seen!.badges).toEqual({ myWorkReview: 4, projectApprovals: 1, projectUnreadAnnouncements: 2 })
+    expect(seen!.badges).toEqual({ myWorkReview: 4, projectApprovals: 1, projectUnreadAnnouncements: 2, projectAnnouncementNewest: null })   // 옛 서버(필드 없음)는 모름(null)
     expect(seen!.notifs).toHaveLength(1)
+  })
+  it('공지 최신 1건(projectAnnouncementNewest)을 그대로 싣고, 다음 이동에서 바뀌면 배지 객체도 바뀐다(알림 줄이 따라온다)', async () => {
+    const A1 = { id: 'a1', title: '점검', category: 'general', isPinned: false, createdAt: '2026-12-20T01:00:00.000001+00:00', publishFrom: '2026-12-20' }
+    const A2 = { ...A1, id: 'a2', createdAt: '2026-12-20T02:00:00.000001+00:00' }
+    let newest: unknown = A1
+    fetchMock.mockImplementation(async () => ({ ok: true, json: async () => payload({ badges: { myWorkReview: 4, projectApprovals: 1, projectUnreadAnnouncements: 2, projectAnnouncementNewest: newest } }) }))
+    h.scope = { workspace: { id: WA, slug: 'acme' }, projectId: P }; h.pathname = `/p/${P}/dashboard`
+    let badges: ReturnType<typeof useShellBadges> | null = null
+    function BadgeReader() { badges = useShellBadges(); return null }
+    const r = render(<ShellStateProvider><BadgeReader /></ShellStateProvider>); await flush()
+    expect(badges!.projectAnnouncementNewest).toEqual(A1)
+    const first = badges
+    h.pathname = `/p/${P}/wbs`; r.rerender(<ShellStateProvider><BadgeReader /></ShellStateProvider>); await flush()
+    expect(badges).toBe(first)                                       // 같은 값이면 같은 객체(구독자 재렌더 없음)
+    newest = A2
+    h.pathname = `/p/${P}/issues`; r.rerender(<ShellStateProvider><BadgeReader /></ShellStateProvider>); await flush()
+    expect(badges!.projectAnnouncementNewest).toEqual(A2)
   })
   it('이동당 1회(R25) — 같은 범위에서 경로만 바뀌면 한 번 더', async () => {
     h.scope = { workspace: { id: WA, slug: 'acme' }, projectId: null }

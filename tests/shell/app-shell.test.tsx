@@ -52,6 +52,7 @@ describe('AppShell', () => {
     expect(main.className).not.toMatch(/overflow|scrollbar/)
     expect(document.getElementById('app-rail')).not.toBeNull()
     expect(main.querySelector('[data-body]')).not.toBeNull()
+    expect(main.getAttribute('tabindex')).toBe('-1')   // 스킵 링크·알림 줄 「확인」 뒤 초점 자리(프로그램 초점만)
   })
   it('main 은 위 패딩이 없고 첫 자식이 위 간격 자리다 — sticky 는 스크롤 상자 패딩 안쪽에 붙어 pt 만큼 위로 내용이 비친다(D54, 과제 33 측정)', () => {
     shell(base())

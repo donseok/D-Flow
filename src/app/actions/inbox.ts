@@ -30,7 +30,7 @@ type RecipientRow = {
   notification_events: EventRow | EventRow[] | null
 }
 
-/** 개인 피드 + unseen 배지. 공지(전체 알림) 합산은 화면에서 getUnreadAnnouncementCount 와 병렬 호출. */
+/** 개인 피드 + unseen 배지. 공지(전체 알림) 합산은 화면에서 getUnreadAnnouncementSummary 와 병렬 호출. */
 export async function getInboxFeed(limit = 30): Promise<{ items: InboxItem[]; unseen: number; failed?: true }> {
   const user = await getSession()
   if (!user) return { items: [], unseen: 0 }

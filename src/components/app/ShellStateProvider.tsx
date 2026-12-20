@@ -7,16 +7,22 @@
 //    같은 워크스페이스의 '내 업무' 배지가 붙는다. 직전 범위를 지금 범위로 오인하지 않는 것(Z7)은 그대로다 — 범위 레이아웃이 떠나며 해제하고
 //    (global) 이 자기 값을 같은 커밋에 게시한다(AA5 의 '배지 없음'은 게시가 없던 때의 결과였다)
 //  - 배지 셋(myWorkReview·projectApprovals·projectUnreadAnnouncements)은 서버가 실패를 null 로 낸다 — 0 으로 바꾸지 않는다(3원칙 ①)
+//    projectAnnouncementNewest 는 공지 안읽음의 최신 1건(화면 위 알림 줄 — 공지 수와 한 조회, 모르면 null)
 //  - 프로젝트를 벗어나면 파생 알림을 비우고 로딩 플래그를 리셋한다(공유 게이트 loading = inboxLoading || notifLoading 이 갇히지 않게)
 //  - 응답 실패는 알림함만 failed 로 표시하고 나머지는 직전 값을 유지(옛 catch 시맨틱). 늦게 온 옛 응답은 시퀀스로 버린다
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import type { NotificationItem } from '@/app/actions/notifications'
 import type { InboxItem } from '@/app/actions/inbox'
+import type { UnreadAnnouncementNewest } from '@/app/actions/announcements'
 import { useShellScope } from '@/components/app/ShellScope'
 import { useInboxRealtime } from '@/lib/hooks/useInboxRealtime'
 
-export type ShellBadges = { myWorkReview: number | null; projectApprovals: number | null; projectUnreadAnnouncements: number | null }
+export type ShellBadges = {
+  myWorkReview: number | null; projectApprovals: number | null; projectUnreadAnnouncements: number | null
+  /** 공지 안읽음 중 최신 1건 — 없거나 모르면 null(수가 null 이면 이것도 null) */
+  projectAnnouncementNewest: UnreadAnnouncementNewest | null
+}
 type ShellPayload = {
   inbox: { items: InboxItem[]; unseen: number; failed?: true }
   notifications: { items: NotificationItem[]; count: number } | null
@@ -45,10 +51,12 @@ export function scopeMatchesPath(pathname: string | null, slug: string | null, p
   if (w) return slug === w[1] && projectId === null
   return true
 }
-const NO_BADGES: ShellBadges = { myWorkReview: null, projectApprovals: null, projectUnreadAnnouncements: null }
+const NO_BADGES: ShellBadges = { myWorkReview: null, projectApprovals: null, projectUnreadAnnouncements: null, projectAnnouncementNewest: null }
 const Ctx = createContext<ShellState | null>(null)
 const BadgesCtx = createContext<ShellBadges>(NO_BADGES)
+const sameNewest = (a: UnreadAnnouncementNewest | null, b: UnreadAnnouncementNewest | null) => a === b || (!!a && !!b && JSON.stringify(a) === JSON.stringify(b))
 const sameBadges = (a: ShellBadges, b: ShellBadges) => a.myWorkReview === b.myWorkReview && a.projectApprovals === b.projectApprovals && a.projectUnreadAnnouncements === b.projectUnreadAnnouncements
+  && sameNewest(a.projectAnnouncementNewest, b.projectAnnouncementNewest)
 
 export function ShellStateProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
@@ -95,7 +103,8 @@ export function ShellStateProvider({ children }: { children: React.ReactNode }) 
       setInboxFailed(data.inbox.failed === true)
       // notifications null = 서버측 파생 알림 실패·범위 밖 — 프로젝트 안이면 직전 값 유지(옛 catch(() => {}) 시맨틱)
       if (projectId && data.notifications) setNotifs(data.notifications.items)
-      const nextBadges = wsId ? data.badges ?? NO_BADGES : NO_BADGES
+      // 옛 서버(필드 없음)는 최신 건 모름(null)으로 읽는다
+      const nextBadges = wsId && data.badges ? { ...data.badges, projectAnnouncementNewest: data.badges.projectAnnouncementNewest ?? null } : NO_BADGES
       setBadges((current) => sameBadges(current, nextBadges) ? current : nextBadges)
     } catch {
       if (id === seq.current && !controller.signal.aborted) setInboxFailed(true)
