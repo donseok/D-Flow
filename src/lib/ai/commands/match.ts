@@ -62,5 +62,10 @@ export function matchCandidates(query: string, all: CommandCandidate[]): Command
   // 케이스와 반대로, 공백만 다른 여러 후보를 모두 "정확 일치"로 오판하는 문제가 생긴다.)
   const exact = all.filter(c => c.name.trim() === query.trim())
   if (exact.length) return exact.slice(0, 5)
-  return all.filter(c => norm(c.name).includes(q) || q.includes(norm(c.name))).slice(0, 5)
+  // 상위는 앞으로 포함(이름이 말을 품음)만 — 거꾸로 포함을 허용하면 짧은 상위 이름(「설계」)이 "화면설계 실적 80으로" 같은
+  // 최하위 명령마다 끌려 들어와 되묻기가 된다. 최하위는 지금 규칙 그대로(양방향).
+  const parents = all.filter(c => c.leafCount !== undefined && norm(c.name).includes(q))
+  const leaves = all.filter(c => c.leafCount === undefined && (norm(c.name).includes(q) || q.includes(norm(c.name))))
+  // 상위가 최하위를 밀어내지 않게 상위는 2개까지(트리 순서), 그 뒤 최하위 — 모두 5개까지
+  return [...parents.slice(0, 2), ...leaves].slice(0, 5)
 }

@@ -132,11 +132,30 @@ describe('buildProposal — 상위 하나면 최하위로 펼친다', () => {
     expect(big.parent.leafCount).toBe(25)
   })
 
-  it('상위와 최하위가 함께 걸리면 disambiguate — 상위 후보에 leafCount', () => {
+  it('상위는 거꾸로 포함으로 걸리지 않는다 — "설계검토" 는 최하위 「설계 검토」 하나의 proposal', () => {
     const p = propose(design(), { action: 'complete', targetQuery: '설계검토' })
+    expect(p.kind).toBe('proposal')
+    if (p.kind === 'proposal') expect(p.target.id).toBe('d4')
+  })
+
+  it('상위와 최하위가 함께 앞으로 포함되면 disambiguate — 상위 후보에 leafCount', () => {
+    const tree = [node({ id: 'ph2', name: '설계 단계', depth: 0, children: [
+      node({ id: 'r1', name: '설계 검토' }), node({ id: 'r2', name: '요구 정리' }),
+    ] })]
+    const p = propose(tree, { action: 'complete', targetQuery: '설계' })
     expect(p.kind).toBe('disambiguate')
     if (p.kind !== 'disambiguate') throw new Error('disambiguate 여야 함')
-    expect(p.candidates.map(c => [c.id, c.leafCount])).toEqual([['ph', 4], ['d4', undefined]])
+    expect(p.candidates.map(c => [c.id, c.leafCount])).toEqual([['ph2', 2], ['r1', undefined]])
+  })
+
+  it('부분 일치 목록은 상위 최대 2개(트리 순서) 다음 최하위, 모두 5개까지', () => {
+    const tree = ['가', '나', '다'].map(k => node({ id: `p${k}`, name: `${k} 설계 묶음`, depth: 0, children: [
+      node({ id: `${k}1`, name: `${k} 설계 하나` }), node({ id: `${k}2`, name: `${k} 정리` }),
+    ] }))
+    tree[2].children.push(node({ id: '다3', name: '다 설계 둘' }))
+    // 상위 3개(가·나·다 설계 묶음) + 최하위 4개(가·나·다 설계 하나, 다 설계 둘)가 "설계" 를 앞으로 포함한다
+    const { candidates } = collectTargets(tree)
+    expect(matchCandidates('설계', candidates).map(c => c.id)).toEqual(['p가', 'p나', '가1', '나1', '다1'])
   })
 
   it('최하위 하나는 예전 proposal 그대로', () => {
@@ -160,6 +179,11 @@ describe('runCommandPipeline — 판정을 받아 펼친다', () => {
   it('되묻기 후속으로 상위 id 를 고르면 펼친다', async () => {
     const r = await runCommandPipeline('설계검토 완료 처리해줘', design(), TODAY, judge, 'ph')
     expect(r.kind).toBe('bulk')
+  })
+  it('회귀 — 짧은 상위 이름(「설계」)이 최하위 명령에 끌려 들어오지 않는다: "화면설계 실적 80으로" → 「화면 설계」 proposal', async () => {
+    const r = await runCommandPipeline('화면설계 실적 80으로 올려줘', design(), TODAY, judge)
+    expect(r.kind).toBe('proposal')
+    if (r.kind === 'proposal') expect(r.target.id).toBe('d1')
   })
   it('날짜 명령이 상위를 가리키면 pick_leaf', async () => {
     mGen.mockResolvedValue('{"action":"set_dates","targetQuery":"설계","plannedEnd":"2026-08-31"}')
@@ -186,7 +210,7 @@ describe('leafJudgeFor — 서버 updateActual 과 같은 규칙으로 미리 �
   it('행위자가 없으면 모두 not_owner(fail-closed)', () => {
     expect(leafJudgeFor(null, P)(d1, 50)).toBe('not_owner')
   })
-  it('검토 대기(im) 단계의 100 은 개발 흐름이 아니어도 막는다 — 기본 승인 설정(1단계)이면 통과', () => {
+  it('기본 승인 설정(1단계)에서는 검토 대기(im)·위임 안 된 개발 흐름 작업의 100 이 통과한다', () => {
     const j = leafJudgeFor(makeAdminActor(P), P)
     expect(j(node({ id: 'z', stage: 'im', devWorkflow: false }), 100)).toBeNull()
     expect(j(node({ id: 'z', stage: 'ip', devWorkflow: true, agentDelegated: false }), 100)).toBeNull()
@@ -217,7 +241,11 @@ describe('applyBulkProposal — 줄마다 기존 적용 길, 실패해도 이어
       return { ok: true }
     })
     const r = await applyBulkProposal(bulk(), ['d1', 'd2', 'd4'], a)
-    expect(r.failed.map(f => [f.id, f.error])).toEqual([['d1', BULK_CONFLICT_TEXT], ['d2', BULK_UNKNOWN_ERROR]])
+    expect(r.failed).toEqual([
+      { id: 'd1', name: '화면 설계', error: BULK_CONFLICT_TEXT, conflict: true },
+      { id: 'd2', name: '설계 문서', error: BULK_UNKNOWN_ERROR },
+    ])
+    expect('conflict' in r.failed[1]).toBe(false)
     expect(r.applied.map(x => x.id)).toEqual(['d4'])
     expect(err).toHaveBeenCalledTimes(1)
     err.mockRestore()
