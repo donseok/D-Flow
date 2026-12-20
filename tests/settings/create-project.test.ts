@@ -244,7 +244,7 @@ describe('createProject 양식 파일 복사와 보상', () => {
         if (receipts > 1 && mode === 'reused') return { data: null, error: { code: '23505', message: 'COMMAND_REUSED' } }
       }
       if (name === 'create_project_with_settings') {
-        if (mode === 'sql') return { data: null, error: { code: '40001', message: 'FORM_TEMPLATE_COPY_CHANGED' } }
+        if (mode === 'sql') return { data: null, error: { code: 'P0001', message: 'FORM_TEMPLATE_COPY_CHANGED' } }
         if (mode === 'reused') return { data: null, error: { code: '', message: 'connection lost' } }
         if (mode === 'race') {
           const other = await base.rpc(name, { ...args, p_destination_id: '00000000-0000-4000-8000-00000000ee01' })

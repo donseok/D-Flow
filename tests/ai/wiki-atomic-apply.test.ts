@@ -147,7 +147,7 @@ describe('applyExtractedItem 원자 RPC', () => {
     expect(JSON.parse(payload.p_idempotency_key as string)[3]).toBe(0)
   })
 
-  it('잠금 안 current 재검증이 40001을 반환하면 current 읽기와 분류부터 다시 수행한다', async () => {
+  it('잠금 안 current 재검증이 WIKI_CURRENT_RACE(P0001 — 0066)를 반환하면 current 읽기와 분류부터 다시 수행한다', async () => {
     const item = extractedItem({ semanticRelation: 'supersedes' })
     const topicQuery = queryBuilder({ data: { id: '00000000-0000-4000-8000-000000000010', normalized_title: '인터페이스 연계' } })
     const firstCurrent = queryBuilder({
@@ -177,7 +177,7 @@ describe('applyExtractedItem 원자 RPC', () => {
       },
     })
     const rpcRace = queryBuilder({
-      error: { code: '40001', message: 'WIKI_CURRENT_RACE' },
+      error: { code: 'P0001', message: 'WIKI_CURRENT_RACE' },
     })
     const rpcSuccess = queryBuilder({ data: { outcome: 'changed' } })
     const from = vi.fn()
@@ -243,12 +243,12 @@ describe('applyExtractedItem 원자 RPC', () => {
     )
   })
 
-  it('job lease fencing 40001은 stale current 재시도로 오인하지 않고 즉시 중단한다', async () => {
+  it('job lease fencing(WIKI_JOB_LEASE_LOST)은 stale current 재시도로 오인하지 않고 즉시 중단한다', async () => {
     const item = extractedItem()
     const topicQuery = queryBuilder({ data: { id: '00000000-0000-4000-8000-000000000010', normalized_title: '인터페이스 연계' } })
     const currentQuery = queryBuilder({ data: null })
     const leaseLost = queryBuilder({
-      error: { code: '40001', message: 'WIKI_JOB_LEASE_LOST' },
+      error: { code: 'P0001', message: 'WIKI_JOB_LEASE_LOST' },
     })
     const rpc = vi.fn(() => leaseLost)
     const admin = {
@@ -261,6 +261,48 @@ describe('applyExtractedItem 원자 RPC', () => {
     await expect(applyExtractedItem(admin as never, applyArgs(item)))
       .rejects.toThrow('WIKI_JOB_LEASE_LOST')
     expect(rpc).toHaveBeenCalledTimes(1)
+  })
+
+  it('프로젝트 재구성 펜스(WIKI_PROJECT_REBUILD_FENCE)는 current 경합으로 재시도하지 않고 그 사유로 즉시 중단한다', async () => {
+    const item = extractedItem()
+    const topicQuery = queryBuilder({ data: { id: '00000000-0000-4000-8000-000000000010', normalized_title: '인터페이스 연계' } })
+    const currentQuery = queryBuilder({ data: null })
+    const fenced = queryBuilder({
+      error: { code: 'P0001', message: 'WIKI_PROJECT_REBUILD_FENCE' },
+    })
+    const rpc = vi.fn(() => fenced)
+    const admin = {
+      from: vi.fn()
+        .mockReturnValueOnce(topicQuery)
+        .mockReturnValueOnce(currentQuery),
+      rpc,
+    }
+
+    await expect(applyExtractedItem(admin as never, applyArgs(item)))
+      .rejects.toThrow('WIKI_PROJECT_REBUILD_FENCE')
+    expect(rpc).toHaveBeenCalledTimes(1)
+  })
+
+  it('코드만 40001 이고 사유 토큰이 없는 오류는 current 경합으로 보지 않는다(재시도 없이 실패로 기록)', async () => {
+    const item = extractedItem()
+    const topicQuery = queryBuilder({ data: { id: '00000000-0000-4000-8000-000000000010', normalized_title: '인터페이스 연계' } })
+    const currentQuery = queryBuilder({ data: null })
+    const serialization = queryBuilder({
+      error: { code: '40001', message: 'could not serialize access due to concurrent update' },
+    })
+    const rpc = vi.fn(() => serialization)
+    const admin = {
+      from: vi.fn()
+        .mockReturnValueOnce(topicQuery)
+        .mockReturnValueOnce(currentQuery),
+      rpc,
+    }
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await expect(applyExtractedItem(admin as never, applyArgs(item)))
+      .rejects.toThrow('WIKI_ATOMIC_APPLY:40001')
+    expect(rpc).toHaveBeenCalledTimes(1)
+    log.mockRestore()
   })
 
   it.each([

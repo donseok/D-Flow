@@ -66,9 +66,9 @@ describe('프로젝트 양식 실파일 복사 계약', () => {
     await asService(pool,async c=>{
       const s=await seed(c);await object(c,s.target)
       const revision=[...s.args];revision[11]=Number(s.args[11])+1
-      expect(await pgError(c,call,revision)).toMatchObject({code:'40001',message:'FORM_TEMPLATE_COPY_CHANGED'})
+      expect(await pgError(c,call,revision)).toMatchObject({code:'P0001',message:'FORM_TEMPLATE_COPY_CHANGED'})
       const manifest=[...s.args];manifest[12]='[]'
-      expect(await pgError(c,call,manifest)).toMatchObject({code:'40001',message:'FORM_TEMPLATE_COPY_CHANGED'})
+      expect(await pgError(c,call,manifest)).toMatchObject({code:'P0001',message:'FORM_TEMPLATE_COPY_CHANGED'})
       await c.query('update public.form_templates set active=false where id=$1',[s.id])
       expect(await pgError(c,call,s.args)).toMatchObject({message:'FORM_TEMPLATE_COPY_CHANGED'})
     })

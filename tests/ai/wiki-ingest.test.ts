@@ -810,7 +810,7 @@ describe('runWikiWorkerOnce lease와 force 경합', () => {
     )
   })
 
-  it('다른 worker가 먼저 lease를 끝낸 40001은 정상 CAS 경합으로 보고 다음 작업을 계속 찾는다', async () => {
+  it('다른 worker가 먼저 lease를 끝낸 WIKI_JOB_LEASE_LOST는 정상 CAS 경합으로 보고 다음 작업을 계속 찾는다', async () => {
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://test.supabase.co')
     vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'service-role-key')
     const responses: QueryResponse[] = [
@@ -830,7 +830,7 @@ describe('runWikiWorkerOnce lease와 force 경합', () => {
       rpc: vi.fn((name: string) => queryBuilder(
         name === 'claim_wiki_project_rebuild_step'
           ? { data: null }
-          : { error: { code: '40001', message: 'WIKI_JOB_LEASE_LOST' } },
+          : { error: { code: 'P0001', message: 'WIKI_JOB_LEASE_LOST' } },
       )),
     }
     mocks.createAdminClient.mockReturnValue(admin)
@@ -896,6 +896,81 @@ describe('processWikiProjectRebuildStep durable cursor', () => {
         p_last_error: 'MINUTE_JOB_NOT_DONE',
       }),
     )
+  })
+
+  // 0066 — 아래 사유들은 P0001 이다(40001 이면 PostgREST 가 같은 호출을 끝없이 되풀이했다). 앱은 메시지로 가른다.
+  const CLAIMED = {
+    claimed_project_id: 'project-1',
+    rebuild_generation: 4,
+    minute_id: 'minute-1',
+    minute_version_id: 'version-1',
+    wiki_job_id: 77,
+    wiki_apply_generation: 9,
+    finished: false,
+  }
+  const FINISHED = { rebuilt_project_id: 'project-1', rebuild_status: 'pending', rebuild_generation: 4, cursor_advanced: true }
+  const MINUTE_JOB_RACE = { error: { code: 'P0001', message: 'WIKI_PROJECT_REBUILD_MINUTE_JOB_RACE' } }
+
+  it('선점의 회의록 잡 경합(WIKI_PROJECT_REBUILD_MINUTE_JOB_RACE)은 다시 불러 이어 간다', async () => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://test.supabase.co')
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'service-role-key')
+    const claims: QueryResponse[] = [MINUTE_JOB_RACE, { data: CLAIMED }]
+    const projectAdmin = {
+      rpc: vi.fn((name: string) => queryBuilder(
+        name === 'claim_wiki_project_rebuild_step' ? claims.shift()! : { data: FINISHED },
+      )),
+    }
+    mocks.createAdminClient
+      .mockReturnValueOnce(projectAdmin)
+      .mockReturnValueOnce({ rpc: vi.fn(() => queryBuilder({ data: null })) })
+
+    await expect(processWikiProjectRebuildStep('project-1')).resolves.toEqual({
+      attempted: true, completed: true, finished: false,
+    })
+    const names = projectAdmin.rpc.mock.calls.map((c) => c[0])
+    expect(names).toEqual(['claim_wiki_project_rebuild_step', 'claim_wiki_project_rebuild_step', 'finish_wiki_project_rebuild_step'])
+    // 같은 워커 토큰으로 다시 부른다(실패한 호출은 롤백됐다)
+    const claimArgs = projectAdmin.rpc.mock.calls.filter((c) => c[0] === 'claim_wiki_project_rebuild_step').map((c) => (c as unknown[])[1])
+    expect(claimArgs[1]).toEqual(claimArgs[0])
+  })
+
+  it('회의록 잡 경합이 세 번 이어지면 멈추고 던진다 — 끝없이 되풀이하지 않는다', async () => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://test.supabase.co')
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'service-role-key')
+    const projectAdmin = { rpc: vi.fn(() => queryBuilder(MINUTE_JOB_RACE)) }
+    mocks.createAdminClient.mockReturnValueOnce(projectAdmin)
+
+    await expect(processWikiProjectRebuildStep('project-1')).rejects.toThrow('PROJECT_REBUILD_CLAIM:P0001')
+    expect(projectAdmin.rpc).toHaveBeenCalledTimes(3)
+  })
+
+  it('다른 선점 오류는 다시 부르지 않는다', async () => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://test.supabase.co')
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'service-role-key')
+    const projectAdmin = { rpc: vi.fn(() => queryBuilder({ error: { code: 'P0001', message: 'SOMETHING_ELSE' } })) }
+    mocks.createAdminClient.mockReturnValueOnce(projectAdmin)
+
+    await expect(processWikiProjectRebuildStep('project-1')).rejects.toThrow('PROJECT_REBUILD_CLAIM:P0001')
+    expect(projectAdmin.rpc).toHaveBeenCalledTimes(1)
+  })
+
+  it('finish 의 lease 상실(WIKI_PROJECT_REBUILD_LEASE_LOST)은 던지지 않고 미완료로 돌려준다', async () => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://test.supabase.co')
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'service-role-key')
+    const projectAdmin = {
+      rpc: vi.fn((name: string) => queryBuilder(
+        name === 'claim_wiki_project_rebuild_step'
+          ? { data: CLAIMED }
+          : { error: { code: 'P0001', message: 'WIKI_PROJECT_REBUILD_LEASE_LOST' } },
+      )),
+    }
+    mocks.createAdminClient
+      .mockReturnValueOnce(projectAdmin)
+      .mockReturnValueOnce({ rpc: vi.fn(() => queryBuilder({ data: null })) })
+
+    await expect(processWikiProjectRebuildStep('project-1')).resolves.toEqual({
+      attempted: true, completed: false, finished: false,
+    })
   })
 })
 
