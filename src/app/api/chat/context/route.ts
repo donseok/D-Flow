@@ -68,6 +68,8 @@ export async function GET(req: NextRequest) {
       models,
       hints,
       minutesEnabled: wsModules.has('minutes'),
+      // 대화 유지 열쇠의 사용자 id(스펙 2026-12-20 §7.1) — 못 읽으면 null 이고 브라우저는 저장·복원하지 않는다
+      viewerId: viewState.actor?.userId ?? null,
       agent: {
         enabled: canUseAi,
         thinkingSelectable: true,

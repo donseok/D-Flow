@@ -108,6 +108,18 @@ describe('/api/chat/context — 도움말', () => {
     spy.mockRestore()
   })
 
+  it('일반 응답의 viewerId 는 actor 의 userId — 대화 유지 열쇠(길잡이 2차 §7.1)', async () => {
+    mocks.getActorViewState.mockResolvedValue({ actor: { ...makeActor(), userId: 'viewer-7' }, degraded: false })
+    const body = await (await get('workspaceId=ws-1')).json()
+    expect(body.viewerId).toBe('viewer-7')
+  })
+
+  it('actor 를 못 읽으면 viewerId 는 null — 저장·복원하지 않는다', async () => {
+    mocks.getActorViewState.mockResolvedValue({ actor: null, degraded: true })
+    const body = await (await get('workspaceId=ws-1')).json()
+    expect(body).toHaveProperty('viewerId', null)
+  })
+
   it('프로젝트 안이면 projectOnly 없음', async () => {
     const res = await get('projectId=p1&workspaceId=ws-1')
     const body = await res.json()

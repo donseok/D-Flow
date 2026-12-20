@@ -41,6 +41,7 @@ import { GuideTour } from './GuideTour'
 import { ScreenTasksCard } from './ScreenTasksCard'
 import { BulkProposalCard } from './BulkProposalCard'
 import type { Msg, Role, SavedThread } from './chatTypes'
+import { clearPersisted, loadPersisted, persistKey, removePersisted, savePersisted, sessionStore } from './chatPersist'
 import { VoiceInputButton, type VoiceInputButtonHandle } from './VoiceInputButton'
 import { ASSISTANT_NAME } from '@/lib/branding'
 import { useCurrentBotPageContext } from './BotPageContextProvider'
@@ -103,6 +104,8 @@ interface BotContext {
   weekStartCount: number
   /** 이 사용자가 볼 수 있는 화면의 힌트(AI 도우미 화면 안내) */
   hints?: ScreenHint[]
+  /** 대화 유지 열쇠의 사용자 id — null 이면 저장·복원하지 않는다 */
+  viewerId?: string | null
 }
 
 interface ActiveConfirm {
@@ -378,6 +381,11 @@ export function AssistantChat({ model = '' }: { model?: string }) {
   /** 에이전트 길에서 사용자의 선택을 기다리는 펼침 카드(메시지 id → 고른 줄 id, 취소·중단은 null) */
   const bulkWaitRef = useRef(new Map<number, (ids: string[] | null) => void>())
   const conversationStateRef = useRef<ConversationStateV1>(EMPTY_CONVERSATION_STATE)
+  // 대화 유지(스펙 2026-12-20 §7.1) — 열쇠의 사용자 id(/api/chat/context 의 viewerId)와 이미 되살린(또는 되살리지 않기로 한) 대화 열쇠
+  const [viewerId, setViewerId] = useState<string | null>(null)
+  const viewerIdRef = useRef<string | null>(null)
+  viewerIdRef.current = viewerId
+  const restoredKeysRef = useRef(new Set<string>())
   const streamAbortRef = useRef<AbortController | null>(null)
   const fabRef = useRef<HTMLButtonElement | null>(null)
   const wasOpenRef = useRef(false)
@@ -452,10 +460,44 @@ export function AssistantChat({ model = '' }: { model?: string }) {
     return () => window.removeEventListener('dflow:navigate', onNav)
   }, [router])
 
+  // 대화 유지 — 지금 열린 묶음(loadedKeyRef)만, 답을 기다리는 동안은 쓰지 않는다. 아래 두 effect(워크스페이스 초기화·스레드 전환)보다
+  // 먼저 둔다: 스레드가 바뀌는 커밋에서 이 effect 는 아직 바뀌기 전 열쇠·메시지를 짝으로 본다.
+  useEffect(() => {
+    const key = loadedKeyRef.current
+    if (!viewerId || !key || loading || messages.length === 0) return
+    const store = sessionStore()
+    if (!store) return
+    savePersisted(store, persistKey(viewerId, key), {
+      // 적용 중인 제안은 결과를 모른 채 새로 고침될 수 있다 — 취소로 남겨 다시 누르지 못하게 한다
+      messages: messages.map(m => (applyingRef.current.has(m.id) && m.proposalState === 'pending' ? { ...m, proposalState: 'cancelled' as const } : m)),
+      state: conversationStateRef.current,
+      agentHistory: agentHistoryRef.current,
+    })
+  }, [messages, loading, viewerId])
+
+  /** 그 대화 열쇠의 저장본을 한 번만 꺼낸다(사용자 id 를 모르면 아직 꺼내지 않는다) */
+  const takePersisted = useCallback((key: string): SavedThread | null => {
+    const viewer = viewerIdRef.current
+    if (!viewer || restoredKeysRef.current.has(key)) return null
+    restoredKeysRef.current.add(key)
+    const store = sessionStore()
+    const saved = store ? loadPersisted(store, persistKey(viewer, key)) : null
+    if (!saved || saved.messages.length === 0) return null
+    idRef.current = Math.max(idRef.current, ...saved.messages.map(m => m.id))
+    return saved
+  }, [])
+
   // 워크스페이스가 바뀔 때만 대화 세션을 초기화한다(테넌트 격리). 같은 워크스페이스 내 화면/프로젝트 이동은 대화를 유지한다.
   useEffect(() => {
     if (contextKey.current === workspaceSessionKey) return
+    const previousKey = contextKey.current
     contextKey.current = workspaceSessionKey
+    // 저장본도 지운다 — 처음 마운트(null)와 범위가 아직 잡히지 않은 키([null])에서 넘어올 때는 새로 고침 직후라 지우지 않는다
+    if (previousKey !== null && previousKey !== JSON.stringify([null]) && viewerIdRef.current) {
+      const store = sessionStore()
+      if (store) clearPersisted(store, viewerIdRef.current)
+    }
+    restoredKeysRef.current.clear()
     threads.current.clear()
     loadedKeyRef.current = null
     fetchedKey.current = null
@@ -492,8 +534,11 @@ export function AssistantChat({ model = '' }: { model?: string }) {
     genRef.current += 1
     streamAbortRef.current?.abort()
     streamAbortRef.current = null
-    const saved = threads.current.get(threadKey)
+    const inMemory = threads.current.get(threadKey)
     threads.current.delete(threadKey)
+    // 메모리에 있는 묶음이 먼저다 — 그때는 저장본을 꺼내지 않는다
+    if (inMemory) restoredKeysRef.current.add(threadKey)
+    const saved = inMemory ?? takePersisted(threadKey)
     conversationStateRef.current = saved?.state ?? EMPTY_CONVERSATION_STATE
     agentHistoryRef.current = saved?.agentHistory ?? []
     setMessages(saved?.messages ?? [])
@@ -501,7 +546,20 @@ export function AssistantChat({ model = '' }: { model?: string }) {
     setLoading(false)
     setStreamStatus(null)
     setInput('')
-  }, [open, threadKey, messages])
+  }, [open, threadKey, messages, takePersisted])
+
+  // 새로 고침 뒤 — 사용자 id 가 늦게 오면(컨텍스트 응답) 지금 열쇠를 한 번 되살린다. 이미 메시지가 있으면 되살리지 않는다
+  useEffect(() => {
+    if (!open || !viewerId || loading) return
+    const key = loadedKeyRef.current
+    if (!key || key !== threadKey || restoredKeysRef.current.has(key)) return
+    if (messages.length > 0) { restoredKeysRef.current.add(key); return }
+    const saved = takePersisted(key)
+    if (!saved) return
+    conversationStateRef.current = saved.state
+    agentHistoryRef.current = saved.agentHistory
+    setMessages(saved.messages)
+  }, [open, viewerId, loading, threadKey, messages.length, takePersisted])
 
   // 컨텍스트 및 모델 목록 로드
   const meetingWorkspace = pageMeeting?.workspaceId
@@ -524,6 +582,7 @@ export function AssistantChat({ model = '' }: { model?: string }) {
         if (!c) { fetchedKey.current = null; return }
         setModels(c.models ?? [])
         setCtx(available ? c : null)
+        if (available) setViewerId(typeof c.viewerId === 'string' && c.viewerId ? c.viewerId : null)
       })
       .catch(() => {
         if (fetchedKey.current === bootstrapKey) fetchedKey.current = null
@@ -1487,6 +1546,12 @@ export function AssistantChat({ model = '' }: { model?: string }) {
   )
 
   const reset = () => {
+    const key = loadedKeyRef.current
+    const viewer = viewerIdRef.current
+    if (key && viewer) {
+      const store = sessionStore()
+      if (store) removePersisted(store, persistKey(viewer, key))
+    }
     genRef.current += 1
     streamAbortRef.current?.abort()
     streamAbortRef.current = null
