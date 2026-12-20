@@ -196,6 +196,18 @@ export const PORTRAIT_POOL: readonly PortraitProfile[] = [
     id: 'p42', // 소민 (버건디 에스프레소 로우 포니테일 · 실버 이어커프 · 웜 카멜 카라 니트)
     work: '/agent-portraits/p42-work.webp',
   },
+  {
+    id: 'p43', // 은서 (체리 브라운 레이어드 · 골드 원형 안경 · 버터크림 케이블 가디건 · 화이트 티)
+    work: '/agent-portraits/p43-work.webp',
+  },
+  {
+    id: 'p44', // 지유 (다크 애쉬 C컬 중단발 · 진주 이어링 · 딥 틸 보트넥 니트)
+    work: '/agent-portraits/p44-work.webp',
+  },
+  {
+    id: 'p45', // 하영 (체스트넛 시스루뱅 단발 · 실버 메탈 안경 · 파스텔 피치 옥스포드 셔츠)
+    work: '/agent-portraits/p45-work.webp',
+  },
 ]
 
 const LEGACY_INDEX: Record<CharacterName, number> = {
