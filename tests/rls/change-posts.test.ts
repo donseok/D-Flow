@@ -432,7 +432,8 @@ describe('⑤ RLS 읽기·저장소 정책', () => {
     })
   })
 
-  it('버킷은 비공개·50MiB 상한, 세션은 객체를 지우지 못한다(삭제 정책 없음)', async () => {
+  // 세션의 실제 삭제·덮어쓰기 시도는 SQL 이 아니라 Storage API 로 실측한다(change-files-storage-api.test.ts ⑤) — 여기서는 정책 모양만 고정한다
+  it('버킷은 비공개·50MiB 상한, change-files 저장소 정책은 업로드(INSERT)·읽기(SELECT) 둘뿐 — 삭제·수정 정책이 없다', async () => {
     const { rows } = await pool.query(`select public, file_size_limit::int8::float8 as max from storage.buckets where id = 'change-files'`)
     expect(rows).toEqual([{ public: false, max: MAX }])
     const { rows: pols } = await pool.query(
