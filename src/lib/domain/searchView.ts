@@ -18,7 +18,7 @@ export interface SearchHit {
 export type SearchViewState =
   | { kind: 'idle' }
   | { kind: 'loading' }
-  | { kind: 'done'; hits: SearchHit[]; degraded: boolean }
+  | { kind: 'done'; hits: SearchHit[]; degraded: boolean; titleOnly?: boolean }
   | { kind: 'error' }
 
 function isHit(value: unknown): value is SearchHit {
@@ -165,6 +165,7 @@ export function toSearchViewState(
   return {
     kind: 'done',
     hits: results.filter(isHit),
+    ...((body as Record<string, unknown>).titleOnly === true ? { titleOnly: true } : {}),
     degraded: (body as Record<string, unknown>).degraded === true,
   }
 }

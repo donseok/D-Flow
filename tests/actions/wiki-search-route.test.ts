@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 
 const mocks = vi.hoisted(() => ({
+  titles: vi.fn(),
   getActorViewState: vi.fn(),
   resolveScope: vi.fn(),
   embedDocuments: vi.fn(),
@@ -13,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   countResult: { count: 3, error: null as { message: string } | null },
 }))
 
+vi.mock('@/app/actions/globalSearch', () => ({ searchTitles: mocks.titles }))
 vi.mock('@/lib/authz', () => ({ getActorViewState: mocks.getActorViewState }))
 vi.mock('@/lib/authz/accessScope', () => ({
   createSupabaseAccessScopeResolver: () => ({ resolve: mocks.resolveScope }),
@@ -66,6 +68,19 @@ beforeEach(() => {
 })
 
 describe('POST /api/wiki/search', () => {
+  it('빈 색인은 승인된 프로젝트의 제목만 검색하고 외부 임베딩을 호출하지 않는다', async () => {
+    mocks.countResult.count = 0
+    try {
+      mocks.titles.mockResolvedValue({ ok: true, wbsItems: [{ id: '1', title: '권한 설정', number: '2', href: '/wbs' }] })
+      const res = await POST(request({ projectId: PROJECT, q: '권한' }))
+      expect(await res.json()).toMatchObject({ titleOnly: true, results: [{ title: '권한 설정' }] })
+      expect(mocks.titles).toHaveBeenCalledWith({ scope: 'project', projectId: PROJECT, workspaceId: WS, query: '권한' })
+      expect(mocks.embedDocuments).not.toHaveBeenCalled()
+      mocks.titles.mockResolvedValue({ ok: false, reason: 'failed' })
+      expect((await POST(request({ projectId: PROJECT, q: '권한' }))).status).toBe(503)
+    } finally { mocks.countResult.count = 3 }
+  })
+
   it('허용되지 않은 프로젝트는 403 — 비공개 프로젝트 유출을 막는다', async () => {
     const res = await POST(request({ projectId: OTHER, q: '권한' }))
     expect(res.status).toBe(403)

@@ -1,3 +1,4 @@
+import { searchTitles } from '@/app/actions/globalSearch'
 import { NextResponse, type NextRequest } from 'next/server'
 import { embedDocuments } from '@/lib/ai/embeddings'
 import { createLexicalSearch, toFusionCandidate } from '@/lib/ai/index/lexical'
@@ -83,6 +84,26 @@ export async function POST(request: NextRequest) {
   if (!mod.ok) return NextResponse.json({ error: mod.error }, { status: denyStatus(mod.error) })
 
   if (!query) return NextResponse.json({ results: [], degraded: false })
+
+  // 초기 색인이 비어 있으면 검색어를 임베딩 제공자에게 보내지 않는다.
+  // 기존 세션·비공개 프로젝트 권한을 재검사하는 작업 제목 검색을 사용한다.
+  const index = await admin.from('ai_documents').select('id', { count: 'exact', head: true })
+    .eq('chunk_no', 0).eq('index_version', CURRENT_INDEX_VERSION).in('project_id', access.projectIds)
+  if (index.error || typeof index.count !== 'number') {
+    return NextResponse.json({ error: 'STATS_FAILED' }, { status: 503 })
+  }
+  if (index.count === 0) {
+    const titles = await searchTitles({ scope: 'project', projectId: access.projectIds[0], workspaceId: access.workspaceId, query })
+    if (!titles.ok) return NextResponse.json({ error: 'TITLE_SEARCH_FAILED' }, { status: titles.reason === 'denied' ? 403 : 503 })
+    return NextResponse.json({
+      titleOnly: true, degraded: false,
+      results: titles.wbsItems.map(item => ({
+        domain: 'wbs', entityType: 'wbs_item', entityId: item.id, title: item.title,
+        content: [item.number, item.title].filter(Boolean).join(' '), href: item.href,
+        occurredOn: null, score: 0, matchedBy: ['title'],
+      })),
+    })
+  }
 
   // 키워드 추출: 자연어 다중 토큰 질의를 OR 매칭으로 풀이한다.
   // word_similarity(다중토큰, 본문) 은 구조적으로 임계(0.6)를 못 넘는다(단일 trigram 구간만 인정).

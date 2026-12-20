@@ -67,6 +67,8 @@ export const wikiKo = {
 
   'wiki.search2.placeholder': '무엇을 찾으세요? 예: 회의실 예약 권한은 어떻게 신청하기로 했지?',
   'wiki.search2.count': '결과 {n}건',
+  'wiki.search2.noIndex': '본문 검색용 색인이 비어 있어 작업 계획의 제목과 코드만 검색합니다.',
+  'wiki.search2.noTitle': '일치하는 작업 제목이나 코드가 없습니다. 본문 검색용 색인은 아직 비어 있습니다.',
   'wiki.search2.empty': '결과가 없습니다. 다른 표현으로 찾아보세요.',
   'wiki.search2.error': '검색 결과를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.',
   'wiki.search2.degraded': '의미 검색을 쓸 수 없어 어휘 검색만으로 찾았습니다.',

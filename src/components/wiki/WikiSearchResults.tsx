@@ -129,7 +129,7 @@ export function WikiSearchResults({ state, query, projectId }: {
       <div className="min-w-0" aria-live="polite">
         {state.kind === 'idle' && (
           <div className="rounded-2xl border border-dashed border-border-input px-5 py-8 text-center text-sm text-fg-muted">
-            {t('wiki.pane.placeholder')}
+            {t(corpus.kind === 'done' && corpus.total === 0 ? 'wiki.search2.noIndex' : 'wiki.pane.placeholder')}
           </div>
         )}
 
@@ -150,7 +150,7 @@ export function WikiSearchResults({ state, query, projectId }: {
             {state.degraded && (
               <p className="mb-2 text-sm text-fg-secondary">{t('wiki.search2.degraded')}</p>
             )}
-            <p className="text-sm text-fg-secondary">{t('wiki.search2.empty')}</p>
+            <p className="text-sm text-fg-secondary">{t(state.titleOnly ? 'wiki.search2.noTitle' : 'wiki.search2.empty')}</p>
           </div>
         )}
 
@@ -276,7 +276,7 @@ export function WikiSearchResults({ state, query, projectId }: {
           요약도 특정 결과가 아니라 결과 전체에 대한 것이므로 전폭이 제자리다. */}
       {state.kind === 'done' && state.hits.length > 0 && (
         <div className="flex items-center justify-between gap-2 px-0.5">
-          <button
+          {state.titleOnly ? <span className="text-xs text-fg-secondary">{t('wiki.search2.noIndex')}</span> : <button
             type="button"
             onClick={() => void summarize(state.hits)}
             disabled={summary.kind === 'loading'}
@@ -284,7 +284,7 @@ export function WikiSearchResults({ state, query, projectId }: {
           >
             <Sparkles className="h-3.5 w-3.5" aria-hidden />
             {t('wiki.search2.summarize')}
-          </button>
+          </button>}
           {/* 건수 = 화면에 실제로 보이는 수(MAX_BULLETS 로 자른 hits) — 서버 후보(최대 20)가 아니다 */}
           <span className="text-xs text-fg-muted">
             {t('wiki.search2.count').replace('{n}', String(hits.length))}

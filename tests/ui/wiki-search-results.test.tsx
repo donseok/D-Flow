@@ -15,6 +15,13 @@ function html(state: Parameters<typeof WikiSearchResults>[0]['state'], query = '
 }
 
 describe('WikiSearchResults', () => {
+  it('제목 검색만 가능하면 범위를 알리고 본문 요약을 제공하지 않는다', () => {
+    const out = html({ kind: 'done', hits: [{ ...hit, domain: 'wbs' }], degraded: false, titleOnly: true })
+    expect(out).toContain('제목과 코드만 검색')
+    expect(out).not.toContain('요약해줘')
+    expect(html({ kind: 'done', hits: [], degraded: false, titleOnly: true })).toContain('일치하는 작업 제목이나 코드가 없습니다')
+  })
+
   it('결과 건수는 화면에 실제로 보이는 수와 같다 — 서버가 20건을 줘도 목록 상한(8) 밖은 세지 않는다', () => {
     const many = Array.from({ length: 12 }, (_, i) => ({ ...hit, entityId: `m${i}`, title: `회의 ${i}` }))
     const out = html({ kind: 'done', hits: many, degraded: false })
