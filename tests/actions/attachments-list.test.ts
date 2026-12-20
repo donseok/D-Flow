@@ -96,11 +96,12 @@ describe('listAttachments — 결과형과 다운로드 판정, 서명 없음', 
 describe('getAttachmentUrl — 클릭 때 60초 링크(항목·첨부 짝, 그 순간의 can_attach)', () => {
   it('짝이 맞고 권한이 있으면 60초·원본 파일명으로 서명한다', async () => {
     const f = sb({ single: { data: { file_path: PATH_A, file_name: 'plan.xlsx' }, error: null } })
-    expect(await getAttachmentUrl(ITEM, 'att-a')).toEqual({ ok: true, url: 'https://signed.example.com/a' })
+    expect(await getAttachmentUrl(ITEM, 'att-a')).toEqual({ ok: true, url: 'https://signed.example.com/a?download=plan.xlsx' })
     expect(f.eqs).toEqual([['id', 'att-a'], ['wbs_item_id', ITEM]])
     expect(f.rpc).toHaveBeenCalledWith('can_attach', { item: ITEM })
     expect(f.storageFrom).toHaveBeenCalledWith('deliverables')
-    expect(f.createSignedUrl).toHaveBeenCalledWith(PATH_A, SIGNED_URL_TTL_SEC, { download: 'plan.xlsx' })
+    // download 옵션은 storage-js 가 이름을 두 번 인코딩해 쓰지 않는다 — 한 번 인코딩한 download= 를 직접 붙인다
+    expect(f.createSignedUrl).toHaveBeenCalledWith(PATH_A, SIGNED_URL_TTL_SEC)
     expect(SIGNED_URL_TTL_SEC).toBe(60)
   })
 

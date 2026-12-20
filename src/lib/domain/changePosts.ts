@@ -1,5 +1,6 @@
 // 변화관리(워크스페이스 공통 공지 게시판) 순수 규칙 — 상수·입력 검증·커서·첨부 키·이미지 판정을 한 곳에 둔다.
 // 서버 액션·화면·RPC 오류 매핑이 같은 값을 쓴다. DB(0065_change_posts.sql)의 제약·저장소 정책과 짝이다.
+import { withDownloadName } from './signedDownload'
 import { makeStoragePath, parseStoragePath } from '@/lib/domain/storagePath'
 import { sanitizeFileName, truncateFileName } from '@/lib/domain/minutes'
 
@@ -120,14 +121,9 @@ export function isChangePreviewMime(m: string | null | undefined): m is ChangePr
   return typeof m === 'string' && (CHANGE_PREVIEW_MIMES as readonly string[]).includes(m)
 }
 
-/**
- * 서명 URL 에 강제 내려받기(download=)를 붙인다 — 이름이 있으면 그 이름으로, 비면 빈 값(storage-api 가 `attachment;` 만 준다).
- * storage-js 의 createSignedUrl(s)(…, { download: 이름 }) 은 쓰지 않는다: URLSearchParams 로 한 번 인코딩한 뒤 URL 전체를 encodeURI 로
- * 다시 감싸 `%` 가 `%25` 가 된다 — storage-api 는 쿼리를 한 번만 풀어 헤더에 다시 인코딩하므로 한글 이름이 `%ED%91%9C…` 그대로 저장됐다.
- * 여기서 encodeURIComponent 한 번만 하면 storage-api 가 원래 이름으로 풀어 filename* 에 싣는다(tests/rls/change-files-storage-api.test.ts 실측).
- */
+/** 서명 URL 에 강제 내려받기를 붙인다 — 공용 withDownloadName(src/lib/domain/signedDownload.ts)과 같다. */
 export function withChangeDownload(signedUrl: string, name: string): string {
-  return `${signedUrl}${signedUrl.includes('?') ? '&' : '?'}download=${encodeURIComponent(name)}`
+  return withDownloadName(signedUrl, name)
 }
 
 /** 저장할 mime — 서버가 읽은 바이트 판정이 우선. 이미지라고 주장했지만 서명이 안 맞으면 내려받기 전용(octet-stream). */

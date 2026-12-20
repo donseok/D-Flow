@@ -1,4 +1,5 @@
 'use server'
+import { withDownloadName } from '@/lib/domain/signedDownload'
 import { createServerClient } from '@/lib/supabase/server'
 import { getSession } from '@/lib/auth'
 import { requireProjectMember, resolveProjectId } from '@/lib/authz'
@@ -113,12 +114,12 @@ export async function getAttachmentUrl(itemId: string, attachmentId: string): Pr
   }
   if (can !== true) return { ok: false, error: ERR_DENIED }
   const { data: signed, error: signErr } = await sb.storage.from(BUCKET)
-    .createSignedUrl(row.file_path as string, SIGNED_URL_TTL_SEC, { download: (row.file_name as string) || true })
+    .createSignedUrl(row.file_path as string, SIGNED_URL_TTL_SEC)
   if (signErr || !signed?.signedUrl) {
     console.error(`[getAttachmentUrl attachment=${attachmentId}] 서명 실패:`, signErr?.message ?? 'no url')
     return { ok: false, error: t(ERR_LINK) }
   }
-  return { ok: true, url: signed.signedUrl }
+  return { ok: true, url: withDownloadName(signed.signedUrl, row.file_name as string | null) }
 }
 
 /** 클라이언트가 Storage 업로드를 끝낸 뒤 메타데이터 기록. */

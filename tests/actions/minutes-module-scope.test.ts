@@ -80,7 +80,7 @@ describe('회의록 관문 — 행의 워크스페이스로 판정', () => {
     expect(m.signed).not.toHaveBeenCalled()
   })
   it('첨부 내려받기 — 켜져 있으면 기존대로 서명한다', async () => {
-    expect(await getMinuteFileUrl(FILE)).toEqual({ ok: true, url: 'https://signed.example.com/x' })
+    expect(await getMinuteFileUrl(FILE)).toMatchObject({ ok: true, url: expect.stringMatching(/^https:\/\/signed\.example\.com\/x\?download=/) })
     expect(requireModule).toHaveBeenCalledWith({ workspaceId: WB }, 'minutes')
   })
   it('소유 헬퍼(checkOwner) — 행의 워크스페이스로 판정하고, 꺼지면 service_role 에 닿지 않는다', async () => {

@@ -444,19 +444,19 @@ describe('회의록 파일 서명 URL — 60초, 버전 원본은 클릭 때 발
 
   it('getMinuteFileUrl: 첨부를 60초 TTL·원본 파일명 download 로 서명한다', async () => {
     const db = seedDb({ minute_files: { data: { file_path: `${M}/a.pdf`, file_name: 'a.pdf', minute_id: M }, error: null } })
-    expect(await getMinuteFileUrl('file-1')).toEqual({ ok: true, url: 'https://signed.example.com/x' })
+    expect(await getMinuteFileUrl('file-1')).toEqual({ ok: true, url: 'https://signed.example.com/x?download=a.pdf' })
     expect(db.storageCalls).toEqual([
-      { bucket: 'minutes', op: 'createSignedUrl', args: [`${M}/a.pdf`, 60, { download: 'a.pdf' }] },
+      { bucket: 'minutes', op: 'createSignedUrl', args: [`${M}/a.pdf`, 60] },
     ])
   })
 
   it('getMinuteVersionFileUrl: 그 회의록의 버전 행 file_path·file_name 으로 같은 TTL·download 서명', async () => {
     const db = seedDb({ minute_versions: { data: { file_path: `${M}/v1.md`, file_name: '회의록.md' }, error: null } })
-    expect(await getMinuteVersionFileUrl(M, 'v-1')).toEqual({ ok: true, url: 'https://signed.example.com/x' })
+    expect(await getMinuteVersionFileUrl(M, 'v-1')).toEqual({ ok: true, url: `https://signed.example.com/x?download=${encodeURIComponent('회의록.md')}` })
     // minute_id·id 두 조건으로 한 행만 읽는다 — 다른 회의록의 버전 id 를 넘겨도 그 회의록 밖을 서명하지 않는다.
     expect(db.calls.minute_versions).toEqual(['select', 'eq', 'eq', 'maybeSingle'])
     expect(db.storageCalls).toEqual([
-      { bucket: 'minutes', op: 'createSignedUrl', args: [`${M}/v1.md`, 60, { download: '회의록.md' }] },
+      { bucket: 'minutes', op: 'createSignedUrl', args: [`${M}/v1.md`, 60] },
     ])
   })
 

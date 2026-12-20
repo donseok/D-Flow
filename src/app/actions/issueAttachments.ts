@@ -1,4 +1,5 @@
 'use server'
+import { withDownloadName } from '@/lib/domain/signedDownload'
 import { revalidatePath } from 'next/cache'
 import { getSession } from '@/lib/auth'
 import { getActor, requireProjectAdmin, resolveProjectId } from '@/lib/authz'
@@ -135,14 +136,14 @@ export async function getIssueAttachmentUrl(
     return { ok: false, error: ERR_LOOKUP }
   }
   if (!row) return { ok: false, error: t('err.noAttachment') }
-  // 빈 파일명이면 true 로 폴백해 Content-Disposition 자체는 붙게 한다.
+  // download 옵션 대신 원본 이름을 한 번만 인코딩해 붙인다(withDownloadName — storage-js 이중 인코딩 회피). 빈 이름이면 이름 없는 attachment.
   const { data: signed, error: signErr } = await sb.storage.from(BUCKET)
-    .createSignedUrl(row.file_path as string, SIGNED_URL_TTL_SEC, { download: (row.file_name as string) || true })
+    .createSignedUrl(row.file_path as string, SIGNED_URL_TTL_SEC)
   if (signErr || !signed?.signedUrl) {
     console.error(`[getIssueAttachmentUrl attachment=${attachmentId}] 서명 실패:`, signErr?.message ?? 'no url')
     return { ok: false, error: t('err.couldNotCreateDownloadLink') }
   }
-  return { ok: true, url: signed.signedUrl }
+  return { ok: true, url: withDownloadName(signed.signedUrl, row.file_name as string | null) }
 }
 
 /**

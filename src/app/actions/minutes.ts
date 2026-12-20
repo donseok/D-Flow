@@ -1,4 +1,5 @@
 'use server'
+import { withDownloadName } from '@/lib/domain/signedDownload'
 import { revalidatePath } from 'next/cache'
 import { after } from 'next/server'
 import { createServerClient } from '@/lib/supabase/server'
@@ -1083,13 +1084,13 @@ export async function getMinuteFileUrl(fileId: string): Promise<{ ok: boolean; u
   if (!s.ok) return { ok: false, error: s.error }
   const mod = await requireModule({ workspaceId: s.workspaceId }, 'minutes')
   if (!mod.ok) return { ok: false, error: mod.error }
-  // download 지정 → Content-Disposition: attachment. 인라인 렌더 시 charset 미지정으로
+  // download= 지정(withDownloadName — storage-js 의 download 옵션은 한글 이름을 두 번 인코딩한다) → Content-Disposition: attachment. 인라인 렌더 시 charset 미지정으로
   // 한글이 깨져 보이는 문제를 피하고, 원본 파일명으로 바로 내려받게 한다.
   const { data: signed, error: signErr } = await sb.storage.from(BUCKET)
-    .createSignedUrl(f.file_path as string, MINUTE_FILE_URL_TTL_SEC, { download: (f.file_name as string) || true })
+    .createSignedUrl(f.file_path as string, MINUTE_FILE_URL_TTL_SEC)
   if (signErr) console.error('[getMinuteFileUrl] 서명 URL 발급 실패:', signErr.message)
   if (!signed?.signedUrl) return { ok: false, error: t('srv.minutes.couldNotIssueUrl') }
-  return { ok: true, url: signed.signedUrl }
+  return { ok: true, url: withDownloadName(signed.signedUrl, f.file_name as string | null) }
 }
 
 export type MinuteFilePreviewResult = { ok: true; url: string; kind: AttachmentPreviewKind } | { ok: false; error: string }
@@ -1159,10 +1160,10 @@ export async function getMinuteVersionFileUrl(
   }
   if (!v?.file_path) return { ok: false, error: t('srv.minutes.sourceFileDoesNotExist') }
   const { data: signed, error: signErr } = await sb.storage.from(BUCKET)
-    .createSignedUrl(v.file_path as string, MINUTE_FILE_URL_TTL_SEC, { download: (v.file_name as string | null) || true })
+    .createSignedUrl(v.file_path as string, MINUTE_FILE_URL_TTL_SEC)
   if (signErr) console.error('[getMinuteVersionFileUrl] 서명 URL 발급 실패:', signErr.message)
   if (!signed?.signedUrl) return { ok: false, error: t('srv.minutes.couldNotIssueUrl') }
-  return { ok: true, url: signed.signedUrl }
+  return { ok: true, url: withDownloadName(signed.signedUrl, v.file_name as string | null) }
 }
 
 /** 업로드 모달의 회의 연결 드롭다운용 — 프로젝트 회의 목록(가벼운 필드만).

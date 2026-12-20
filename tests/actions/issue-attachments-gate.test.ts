@@ -437,9 +437,10 @@ describe('getIssueAttachmentUrl — 클릭 때 60초 링크(이슈·첨부 짝)'
   it('짝이 맞으면 60초·원본 파일명으로 서명한다', async () => {
     const m = makeClient({ attachment: { data: { id: 'a1', file_path: `${ISSUE}/1-x.pdf`, issue_id: ISSUE, file_name: '보고서.pdf' } as never, error: null } })
     state.client = m.client
-    expect(await getIssueAttachmentUrl(ISSUE, 'a1')).toEqual({ ok: true, url: 'https://signed' })
+    expect(await getIssueAttachmentUrl(ISSUE, 'a1')).toEqual({ ok: true, url: `https://signed?download=${encodeURIComponent('보고서.pdf')}` })
     expect(m.eqs).toEqual([['id', 'a1'], ['issue_id', ISSUE]])
-    expect(m.createSignedUrl).toHaveBeenCalledWith(`${ISSUE}/1-x.pdf`, SIGNED_URL_TTL_SEC, { download: '보고서.pdf' })
+    expect(m.createSignedUrl).toHaveBeenCalledWith(`${ISSUE}/1-x.pdf`, SIGNED_URL_TTL_SEC)
+    expect((await getIssueAttachmentUrl(ISSUE, 'a1') as { url: string }).url).not.toContain('%25')
   })
 
   it('다른 이슈의 첨부 id(짝이 안 맞아 0행)는 서명하지 않는다', async () => {
