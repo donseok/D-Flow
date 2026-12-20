@@ -40,6 +40,7 @@ import { ChangesCard } from './ChangesCard'
 import { GuideTour } from './GuideTour'
 import { ScreenTasksCard } from './ScreenTasksCard'
 import { BulkProposalCard } from './BulkProposalCard'
+import type { Msg, Role, SavedThread } from './chatTypes'
 import { VoiceInputButton, type VoiceInputButtonHandle } from './VoiceInputButton'
 import { ASSISTANT_NAME } from '@/lib/branding'
 import { useCurrentBotPageContext } from './BotPageContextProvider'
@@ -62,9 +63,9 @@ import type {
   ConversationStateV1,
 } from '@/lib/ai/chat/protocol'
 import { updateActual, updateWbsFields } from '@/app/actions/wbs'
-import { applyBulkProposal, applyCommandProposal, type BulkApplyResult } from '@/lib/ai/commands/apply'
+import { applyBulkProposal, applyCommandProposal } from '@/lib/ai/commands/apply'
 import { agentBulkOutcome, pickLeafAgentMessage } from '@/lib/ai/commands/bulk-summary'
-import { describeCurrentScreen, type ScreenChange } from '@/lib/screen-ops'
+import { describeCurrentScreen } from '@/lib/screen-ops'
 import { confirmAnswer, isUiCancelWord, type A2uiSpec } from '@/lib/ai/agent/a2ui'
 import { downloadChat, type ExportChatItem } from '@/lib/ai/agent/chat-export'
 import { buildFeedbackPayload, didWork, shouldAskFeedback, type FeedbackSource } from '@/lib/ai/agent/feedback'
@@ -73,10 +74,9 @@ import { findProjectRef, flattenMenuEntries, resolveProjectSection, runMenuCli, 
 import {
   labelOfGroups, openedScreenPayload, questionScreenPayload, scopedHints, screenIdForHref, type ScreenPayloadInput,
 } from '@/lib/ai/hints/render'
-import { screenTasksFor, type ScreenTaskItem } from '@/lib/ai/hints/screen-tasks'
+import { screenTasksFor } from '@/lib/ai/hints/screen-tasks'
 import { chatRequestHistory } from '@/lib/ai/chat/history'
 import type { ScreenGuide, ScreenHint } from '@/lib/manual/hints'
-import type { NavItemId } from '@/lib/nav/ids'
 import { runScreenCode, type ConfirmRequest } from '@/lib/ai/agent/code-runner'
 import { runAgentTurn, type AgentPhase } from '@/lib/ai/agent/loop'
 import type { AgentCapabilities, AgentStepReply, TurnRecord } from '@/lib/ai/agent/types'
@@ -92,45 +92,6 @@ import {
   writeStoredBool,
   writeStoredWidth,
 } from '@/lib/ai/agent/panel-width'
-
-type Role = 'user' | 'assistant'
-/** tasks = 「이 화면 할 일」 목록 칸(AI 를 부르지 않고 넣는다 — AI 로 가는 이력에 들어가지 않는다) */
-type MsgKind = 'user' | 'assistant' | 'error' | 'changes' | 'code' | 'tasks'
-
-interface Msg {
-  id: number
-  kind?: MsgKind
-  role: Role
-  content: string
-  at?: Date
-  screen?: string | null
-  images?: readonly { id: string; name: string; url: string }[]
-  links?: AssistantLink[]
-  proposal?: CommandProposal
-  command?: string
-  /** expired — 대화를 되살릴 때 누를 수 없게 닫은 제안(새로 고침 전의 제안은 다시 요청해야 한다) */
-  proposalState?: 'pending' | 'applied' | 'cancelled' | 'expired'
-  /** 펼친 제안(bulk)의 적용 결과 — 카드가 건수·실패 까닭을 보인다 */
-  bulkResult?: BulkApplyResult
-  sources?: BotSource[]
-  asOf?: string
-  asOfTimezone?: string
-  tools?: string[]
-  truncated?: boolean
-  suggestions?: readonly string[]
-  ui?: A2uiSpec
-  uiLocked?: boolean
-  uiNote?: string
-  changes?: readonly ScreenChange[]
-  undone?: boolean
-  changeNote?: string
-  feedback?: FeedbackState
-  turnId?: string
-  question?: string
-  modelLabel?: string
-  /** screenId — 목록을 만든 화면. 지금 화면과 다르면 카드 단추를 막는다 */
-  tasks?: { screenId: NavItemId | null; screenName: string; items: readonly ScreenTaskItem[] }
-}
 
 interface ChatModel { id: number; name: string; model: string }
 interface BotContext {
@@ -149,12 +110,6 @@ interface ActiveConfirm {
   note?: string
   onYes: () => void
   onNo: () => void
-}
-
-interface SavedThread {
-  messages: Msg[]
-  state: ConversationStateV1
-  agentHistory: TurnRecord[]
 }
 
 const EMPTY_CONVERSATION_STATE: ConversationStateV1 = {
