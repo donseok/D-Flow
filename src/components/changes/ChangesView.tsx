@@ -251,7 +251,8 @@ export function ChangesView({ projectId, timeZone, canWrite, currentUserId, init
   return (
     <ProjectPageShell hero={<PageHeader title={t('nav.changes')} primaryAction={add} />}>
       {mode.kind === 'list' ? (
-        <div className="flex justify-end border-b border-border py-3">
+        <div data-frame-filters className="sticky z-10 flex flex-wrap items-center justify-between gap-3 rounded-t-(--radius-panel) border-b border-border bg-surface px-5 py-3 sm:px-6">
+          <h2 className="text-sm font-semibold text-fg">{t('nav.changes')}</h2>
           <label className="relative block w-full sm:w-64">
             <Search {...ICON} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted" />
             <input ref={searchRef} type="search" className="app-input pl-9" value={query} onChange={e => onQuery(e.target.value)}
@@ -275,9 +276,11 @@ export function ChangesView({ projectId, timeZone, canWrite, currentUserId, init
         ) : posts.length === 0 ? (
           <p className="py-8 text-center text-sm text-fg-muted">{shownQuery.trim() ? t('changes.noResults') : t('changes.empty')}</p>
         ) : (
-          <div ref={listRef}>
+          <div ref={listRef} className="card mt-4 p-5 sm:p-6">
+            <ul className="space-y-3">
             {posts.map(p => (
-              <article key={p.id} className="border-b border-border py-4 [overflow-wrap:anywhere]">
+              <li key={p.id}>
+              <article className="rounded-(--radius-panel) border border-border bg-surface p-4 [overflow-wrap:anywhere] sm:p-5">
                 <h2 className="text-base font-semibold text-fg">{p.title}</h2>
                 <p className="mt-1.5 whitespace-pre-wrap text-sm leading-6 text-fg-secondary">{p.body}</p>
                 <ChangeAttachments projectId={projectId} files={p.files} previews={previewUrls} />
@@ -301,7 +304,9 @@ export function ChangesView({ projectId, timeZone, canWrite, currentUserId, init
                   )}
                 </div>
               </article>
+              </li>
             ))}
+            </ul>
             {moreError && <div className="pt-4"><LoadErrorNotice message={moreError} busy={loadingMore} onRetry={() => void loadMore()} /></div>}
             {nextCursor && !moreError && (
               <div className="flex justify-center py-4">
