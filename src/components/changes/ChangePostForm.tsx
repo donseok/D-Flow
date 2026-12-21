@@ -90,6 +90,9 @@ export function ChangePostForm({ projectId, post, previews, members = [], roster
   const mountedRef = useRef(true)
 
   useEffect(() => { titleRef.current?.focus() }, [])
+  // 결과 패널로 잠기면 누르던 저장 단추가 「닫기」로 바뀐다 — 초점이 본문으로 빠지지 않게 「닫기」로 옮긴다
+  const closeRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => { if (outcome) closeRef.current?.focus() }, [outcome])
   useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false } }, [])
 
   const extraList = parseExtraEmails(extraEmails)
@@ -361,7 +364,7 @@ export function ChangePostForm({ projectId, post, previews, members = [], roster
       )}
       <div className="flex items-center justify-end gap-2">
         {locked ? (
-          <button type="button" className="btn btn-primary" onClick={() => { if (savedRef.current) onSaved(savedRef.current) }}>{t('changes.close')}</button>
+          <button ref={closeRef} type="button" className="btn btn-primary" onClick={() => { if (savedRef.current) onSaved(savedRef.current) }}>{t('changes.close')}</button>
         ) : (
           <>
             <button type="button" className="btn btn-ghost" disabled={busy} aria-busy={busy || undefined} onClick={onCancel}>{t('changes.cancel')}</button>

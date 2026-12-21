@@ -210,6 +210,7 @@ describe('결과 패널', () => {
     expect(container.querySelector('fieldset')?.disabled).toBe(true)
     expect(mocks.onSaved).not.toHaveBeenCalled()
     expect(buttonByText('등록')).toBeUndefined()
+    expect(document.activeElement).toBe(buttonByText('닫기'))
     await click(buttonByText('닫기'))
     expect(mocks.onSaved).toHaveBeenCalledWith({ status: 'created', post: null })
   })
