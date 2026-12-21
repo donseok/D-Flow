@@ -10,6 +10,7 @@ description: D-Flow 작업(내 작업 조회·착수·진행 보고·완료 보�
 4 선행·상태로 인한 진행 불가 — 409 충돌·로컬 선행 차단·선행 미충족(403 바디 `code=dependency_not_met` 재매핑) /
 5 권한 부족(그 밖의 403) / 6 네트워크·서버·로컬 환경 실패(응답 파싱·파일 쓰기 포함) / 7 기능 꺼짐 /
 10 중단됨 — 사람이 D-Flow 에서 작업을 중단했다(409 바디 `code=cancelled`). 재시도하지 말고 즉시 멈춘다.
+`sh` 가 없는 셸(Windows PowerShell 등)에서는 `node "$HOME/.dflow/agent.mjs" dflow <인자>` 로 같은 명령을 부른다 — 출력과 exit code 는 같다.
 
 ## 시작 절차 (매 세션 1회)
 

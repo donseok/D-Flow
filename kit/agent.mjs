@@ -230,6 +230,15 @@ async function register(origin, project, nonce, guided) {
   stop('연결 시간이 지났습니다. 웹에서 새 실행 명령을 복사하세요.')
 }
 
+/** AI 경유 연결의 끝 — 내 작업을 실행기가 직접 출력한다(AI 의 셸에 sh·jq 가 없어도 같은 결과가 나오게) */
+function myWork() {
+  console.log('내 작업')
+  if (spawnSync(shell().sh, [script, 'list', '--scope', 'assigned'], { stdio: 'inherit', env: childEnv() }).status !== 0) {
+    console.warn('내 작업을 불러오지 못했습니다. 위 안내를 확인한 뒤 저장소에서 doctor 로 점검하세요.')
+    process.exitCode = 1
+  }
+}
+
 // 검증 스크립트가 브라우저를 띄우지 않게 한다. main 이 DFLOW_* 를 지우기 전에 읽어 둔다
 let noBrowser = false
 
@@ -240,6 +249,15 @@ export async function main(args) {
   noBrowser = process.env.DFLOW_NO_BROWSER === '1'
   if (args.length === 1 && args[0] === '--diagnose') {
     if (!await diagnose(readConnection())) process.exitCode = 1
+    return
+  }
+  if (args[0] === 'dflow') {
+    // sh 가 PATH 에 없는 셸(Windows PowerShell 등)에서 dflow.sh 를 부르는 통과 명령. 환경변수(DFLOW_AS 등)는 그대로 넘긴다
+    const top = spawnSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' })
+    if (top.status !== 0) stop('개발할 Git 저장소 안에서 실행하세요.')
+    process.chdir(top.stdout.trim())
+    if (!existsSync(script)) stop('먼저 웹의 내 PC 연결에서 실행 명령을 복사하세요.')
+    process.exitCode = spawnSync(shell().sh, [script, ...args.slice(1)], { stdio: 'inherit', env: childEnv() }).status ?? 1
     return
   }
   if (!guided && !process.stdin.isTTY) stop('터미널에서 실행하세요.')
@@ -272,11 +290,23 @@ export async function main(args) {
   const config = guided ? {} : await prepare(args.length > 0)
   const env = existsSync('.env') && lstatSync('.env').isFile() ? readFileSync('.env','utf8') : ''
   if (args.length && /^\s*(?:export\s+)?DFLOW_PATS?\s*=\s*\S/m.test(env)) {
-    if (guided) stop('기존 연결이 있어 변경하지 않았습니다. 같은 프로젝트인지 확인한 후 doctor로 점검하세요.')
+    if (guided) {
+      // 같은 요청을 다시 붙여 넣은 경우 — 같은 서버·프로젝트면 키를 만들지 않고 점검만 한다
+      const kept = '기존 연결이 있어 변경하지 않았습니다. 같은 프로젝트인지 확인한 후 doctor로 점검하세요.'
+      let current
+      try { current = localKey(env) } catch { stop(kept) }
+      if (current.origin !== args[0] || current.project !== args[1]) stop(kept)
+      if (!existsSync(script)) stop(kept)
+      console.log('이미 연결된 저장소입니다. 연결은 바꾸지 않고 점검만 합니다.')
+      await diagnose(current)
+      myWork()
+      return
+    }
     if (await ask('기존 연결 키가 있습니다. 교체하려면 replace를 입력하세요. 그 외에는 취소합니다.') !== 'replace') return
   }
   if (args.length) {
-    if (!await register(...args, guided) || guided) return
+    if (!await register(...args, guided)) return
+    if (guided) return myWork()
   } else {
     if (!existsSync(script)) stop('먼저 웹의 내 PC 연결에서 실행 명령을 복사하세요.')
     await diagnose(readConnection())
@@ -287,7 +317,7 @@ export async function main(args) {
   for (const k of ['test','build','start']) if (config[k]) console.log(k, JSON.stringify(config[k]))
   const mode = await ask('실행할 번호 또는 명령 이름')
   if (['test','build','start'].includes(mode) && config[mode]) run(config[mode])
-  else if (mode === '4') run(['codex', 'Read .claude/skills/dflow-work/SKILL.md. List my assigned D-Flow work in Korean using dflow.sh list --scope assigned. Do not print credentials, claim work or modify files.'])
+  else if (mode === '4') run(['codex', 'Read .claude/skills/dflow-work/SKILL.md. List my assigned D-Flow work in Korean using dflow.sh list --scope assigned. If this shell has no sh (Windows PowerShell), call the same command as: node "$HOME/.dflow/agent.mjs" dflow list --scope assigned. Do not print credentials, claim work or modify files.'])
   else if (['1','2','3'].includes(mode)) {
     if (!has('claude')) stop('Claude Code를 설치하고 로그인한 뒤 실행기를 다시 여세요.')
     // Git Bash 는 / 로 시작하는 인자를 Windows 경로로 바꾼다 — 슬래시 명령이 깨지지 않게 그 변환을 끈다

@@ -172,6 +172,7 @@ beforeEach(() => {
   // 가짜 curl — 인자를 적고(-o 파일·-w 형식·-H·-X·--data 를 받는다), 주소로 답을 고른다.
   //   …/api/kit/dflow-kit.tgz → 묶음(FAKE_KIT_HTML 이면 로그인 화면 HTML, FAKE_KIT_FAIL 이면 실패)
   //   …/api/v1/agent/me      → FAKE_BODY(200)
+  //   …/api/v1/agent/work/mine → 빈 목록(200) — 실행기가 연결 끝에 내 작업을 직접 조회한다
   writeFileSync(join(bin, 'curl'), `#!/bin/sh
 printf '%s\\n' "$*" >> "${curlLog}"
 out=''; wfmt=''; url=''
@@ -194,6 +195,8 @@ case "$url" in
   */api/v1/agent/me)
     body=\${FAKE_BODY:-}; [ -n "$body" ] || body='{}'
     printf '%s' "$body" | emit ;;
+  */api/v1/agent/work/mine*)
+    printf '%s' '{"ok":true,"claimed":[],"assigned":[],"available":[]}' | emit ;;
   *) echo "curl: (6) Could not resolve host" >&2; exit 6 ;;
 esac
 [ -z "$wfmt" ] || printf '200'
@@ -859,6 +862,13 @@ it('AI 설정 요청은 별도 키 입력 없이 허용된 프로젝트 한 곳�
   expect(token).toMatch(/^dflow_pat_[a-f0-9]{12}_/)
   expect(result.stdout + result.stderr).not.toContain(token)
   expect(statSync(join(repo,'.env')).mode & 0o777).toBe(0o600)
-  expect(launch().status).not.toBe(0)
+  // 끝에 실행기가 내 작업을 직접 조회해 보여 준다(AI 의 셸에 sh·jq 가 없어도 같은 결과)
+  expect(result.stdout).toContain('내 작업')
+  expect(readFileSync(curlLog, 'utf8')).toContain('/api/v1/agent/work/mine?scope=assigned')
+  // 같은 요청을 다시 받으면 오류가 아니라 점검만 한다 — 키를 새로 만들지 않고 .env 는 그대로다
+  const again = launch()
+  expect(again.status, again.stdout + again.stderr).toBe(0)
+  expect(again.stdout).toContain('이미 연결된 저장소')
+  expect(again.stdout).not.toContain('/agents#dflow-pair=')
   expect(readEnv(repo)).toBe(env)
-}, 20000)
+}, 30000)
