@@ -208,6 +208,78 @@ export function teamProgress(leaves: ComputedItem[], teams: readonly TeamCode[])
   })
 }
 
+/** 팀별 진척 상세 — 팀별 실적·계획·편차(±%p)·지연/마감임박 건수. */
+export interface TeamProgressDetail {
+  team: TeamCode
+  count: number
+  actualPct: number | null
+  plannedPct: number | null
+  variancePp: number | null
+  delayedCount: number
+  dueSoonCount: number
+}
+
+export function teamProgressDetails(
+  leaves: ComputedItem[],
+  teams: readonly TeamCode[],
+  today?: string,
+  dueSoonDays: number = DEFAULT_DUE_SOON_DAYS,
+): TeamProgressDetail[] {
+  const avg = (ns: number[]) => Math.round(ns.reduce((a, b) => a + b, 0) / ns.length)
+  const avg1 = (ns: number[]) => round1(ns.reduce((a, b) => a + b, 0) / ns.length)
+  return teams.map(team => {
+    const assigned = leaves.filter(l => l.owners.some(o => o.team === team))
+    if (assigned.length === 0) {
+      return { team, count: 0, actualPct: null, plannedPct: null, variancePp: null, delayedCount: 0, dueSoonCount: 0 }
+    }
+    const actualRaw = avg1(assigned.map(l => l.rolledActualPct ?? 0))
+    const plannedRaw = avg1(assigned.map(l => l.plannedPct ?? 0))
+    return {
+      team,
+      count: assigned.length,
+      actualPct: avg(assigned.map(l => l.rolledActualPct ?? 0)),
+      plannedPct: Math.round(plannedRaw),
+      variancePp: varianceOrNull(actualRaw, plannedRaw),
+      delayedCount: assigned.filter(l => l.status === 'delayed').length,
+      dueSoonCount: today ? dueSoonLeaves(assigned, today, dueSoonDays).length : 0,
+    }
+  })
+}
+
+/** 1레벨 단계(Phase)별 진척 — 최상위 항목의 계획 vs 실적·편차·지연 건수. */
+export interface PhaseProgressEntry {
+  id: string
+  code: string
+  name: string
+  leafCount: number
+  weight: number | null
+  actualPct: number
+  plannedPct: number
+  variancePp: number | null
+  status: ComputedItem['status']
+  delayedCount: number
+}
+
+export function phaseProgress(roots: ComputedItem[]): PhaseProgressEntry[] {
+  return roots.map(root => {
+    const leaves = collectLeaves([root])
+    const actualRaw = round1(root.rolledActualPct ?? 0)
+    const plannedRaw = round1(root.plannedPct ?? 0)
+    return {
+      id: root.id,
+      code: root.code,
+      name: root.name,
+      leafCount: leaves.length,
+      weight: root.weight,
+      actualPct: Math.round(actualRaw),
+      plannedPct: Math.round(plannedRaw),
+      variancePp: varianceOrNull(actualRaw, plannedRaw),
+      status: root.status,
+      delayedCount: leaves.filter(l => l.status === 'delayed').length,
+    }
+  })
+}
+
 /* ── 편차 랭킹 — 뒤처졌지만 아직 마감 전(따라잡기 후보). 기한 경과분은 delayAging 전담.
  *    statusOf 상 actual<planned ⟺ delayed 이므로 분리 기준은 상태가 아니라 마감 경과 여부다. ── */
 export interface VarianceEntry { item: ComputedItem; gapPp: number }
