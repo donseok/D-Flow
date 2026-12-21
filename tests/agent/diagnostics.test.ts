@@ -53,6 +53,12 @@ it('서버에서 키를 정하고 한 키를 여러 설치가 공유할 때 경�
   mocks.upsert.mockResolvedValueOnce({ error: { code: '23505' } })
   expect((await post(sample)).status).toBe(409)
 })
+it('Windows 에 직접 설치한 PC(os: windows)의 점검을 저장한다', async () => {
+  const body = { ...sample, os: 'windows' }
+  const res = await post(body)
+  expect(res.status).toBe(200)
+  expect(mocks.upsert).toHaveBeenCalledWith({ ...body, credential_id: 'pc1' }, { onConflict: 'project_id,credential_id' })
+})
 it('한 계정의 여러 설치와 키 교체, 다른 계정, 만료된 키의 진행 작업을 구분한다', () => {
   function row(owner: string, install: string, key: string, valid = true): CheckRow {
     return { ...sample, installation_id: install, credential_id: key, checked_at: '2026-01-01T00:00:00Z',

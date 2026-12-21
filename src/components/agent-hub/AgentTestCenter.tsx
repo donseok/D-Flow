@@ -8,7 +8,7 @@ import { useLocale } from '@/components/providers/LocaleProvider'
 import { Modal } from '@/components/ui/Modal'
 import { formatStampIn } from '@/lib/i18n/format'
 import type { ProjectMember } from '@/lib/domain/types'
-import type { ProjectPc } from '@/lib/domain/agentPc'
+import { pcOsLabel, type ProjectPc } from '@/lib/domain/agentPc'
 import { labSteps, parsePcCounts, runPcLab } from '@/lib/domain/pcLab'
 
 function PcLab({ team }: { team: number[] }) {
@@ -94,7 +94,7 @@ export function AgentTestCenter({ projectId, members, timeZone }: { projectId: s
               <h3 className="font-semibold">{name} · {list.length ? fill(t('pcLab.n'), { n: list.length }) : t('pcLab.none')}</h3>
               {list.map((pc, i) => <div key={i} className="rounded-lg bg-surface-subtle p-3 text-xs leading-relaxed">
                 <div className="flex flex-wrap justify-between gap-2">
-                  <b className="break-all">{pc.name || 'PC ' + (i+1)} · {pc.os === 'wsl' ? 'Windows (WSL)' : pc.os === 'macos' ? 'macOS' : 'Linux'}</b>
+                  <b className="break-all">{pc.name || 'PC ' + (i+1)} · {pcOsLabel(pc.os)}</b>
                   <span className="text-fg-secondary">{formatStampIn(pc.checkedAt, timeZone)}</span>
                 </div>
                 <p>{t(`pcLab.${pc.state}`)}{pc.state === 'missing' && ' · ' + pc.missing.map(m => m === 'repo' ? t('pcLab.repo') : m === 'kit' ? t('pcLab.kit') : m).join(', ')}

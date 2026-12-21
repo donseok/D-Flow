@@ -3,11 +3,18 @@ import { isUuidLike } from './validate'
 
 const tools = ['git', 'repo', 'kit', 'claude', 'codex', 'jq', 'curl', 'tar'] as const
 type PcChecks = Record<typeof tools[number], boolean>
+/** PC 점검이 받는 OS 값 — agent_pc_checks.os 의 check 제약과 같은 목록이다. windows 는 Windows 에 직접 설치한 PC(계약 2.7), wsl 은 그 안의 Linux */
+export const PC_OS = ['macos', 'windows', 'wsl', 'linux'] as const
 export type PcReport = {
   project_id: string
   installation_id: string
-  os: 'macos' | 'wsl' | 'linux'
+  os: typeof PC_OS[number]
   checks: PcChecks
+}
+
+/** 관리자 화면의 OS 표기 */
+export function pcOsLabel(os: PcReport['os']): string {
+  return { macos: 'macOS', windows: 'Windows', wsl: 'Windows (WSL)', linux: 'Linux' }[os]
 }
 
 function exactKeys(value: unknown, keys: readonly string[]): value is Record<string, unknown> {
@@ -20,7 +27,7 @@ export function isPcReport(body: unknown): body is PcReport {
   return exactKeys(body, ['project_id', 'installation_id', 'os', 'checks'])
     && typeof body.project_id === 'string' && isUuidLike(body.project_id)
     && typeof body.installation_id === 'string' && isUuidLike(body.installation_id)
-    && (body.os === 'macos' || body.os === 'wsl' || body.os === 'linux')
+    && typeof body.os === 'string' && (PC_OS as readonly string[]).includes(body.os)
     && exactKeys(body.checks, tools) && Object.values(body.checks).every(v => typeof v === 'boolean')
 }
 
