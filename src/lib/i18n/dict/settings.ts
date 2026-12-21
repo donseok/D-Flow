@@ -1,5 +1,12 @@
 // settings 화면 사전 — 이 파일은 settings 영역 담당만 수정한다.
 export const settingsKo = {
+  'settings.complete.title': '프로젝트 강제 완료',
+  'settings.complete.confirm': '100%로 완료',
+  'settings.complete.name': '확인을 위해 프로젝트 이름 “{name}”을 입력하세요.',
+  'settings.complete.description': '모든 하위 작업의 실적을 100%로 바꾸고 프로젝트를 완료합니다. 작업이 없으면 ‘프로젝트 완료’ 마일스톤을 하나 만듭니다.',
+  'settings.complete.warning': '일괄 실행 취소는 지원하지 않습니다. 계획 일정, 이슈, 승인 기록은 그대로 유지됩니다.',
+  'settings.complete.success': '프로젝트 완료 · 작업 {n}건을 100%로 처리했습니다.',
+  'settings.complete.unknown': '처리 결과를 확인할 수 없습니다. 새로고침 후 실적을 확인하세요.',
   'settings.weeklyColumns.hint': '금주실적과 차주계획에 같은 항목이 표시됩니다. 이월을 켜면 이전 차주계획이 새 주의 금주실적으로 복사됩니다.',
   'settings.weeklyColumns.invalid': '항목 설정을 읽지 못했습니다. 항목을 구성하고 저장해 주세요.',
   'settings.weeklyColumns.itemName': '{n}번째 항목 이름',
