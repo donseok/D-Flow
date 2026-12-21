@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ChevronLeft, ChevronRight, Download, Sparkles } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Sparkles } from 'lucide-react'
 import { createBrowserClient } from '@/lib/supabase/client'
 import {
   areaGroupOf, mergeRefreshedRows, mergeServerRow, orderAreas, rowLabel, WEEKLY_CELL_MAX,
@@ -22,6 +22,7 @@ import { buildPresenceMap, onlinePeers } from '@/lib/domain/sheetPresence'
 import { PresenceStrip } from '@/components/app/PresenceStrip'
 import { useSheetGrid } from './useSheetGrid'
 import { WeeklyLintPanel } from './WeeklyLintPanel'
+import { WeeklyPptExport } from './WeeklyPptExport'
 import { WeeklyAiRewriteModal, type WeeklyAiRewriteItem } from './WeeklyAiRewriteModal'
 import { CarryMappingModal, mergeCarrySources } from './CarryMappingModal'
 import type { CarryMapping, CarryOverflow, CarryPending } from '@/lib/domain/weeklyCarry'
@@ -41,7 +42,6 @@ import { CustomFieldValuesEditor, useCustomFieldScope } from '@/components/field
 import { Modal } from '@/components/ui/Modal'
 import { useLocale } from '@/components/providers/LocaleProvider'
 import { DEFAULT_WEEKLY_COLUMNS, weeklyColumnKeys, weeklyColumnLabels, weeklyValues, type WeeklyColumn } from '@/lib/domain/weeklyColumns'
-import type { DictKey } from '@/lib/i18n/dict'
 
 /** 헤더 동기화 표시(§5.8.3)로 올리는 셀 상태 — error 는 실패, 응답을 잃은 저장은 outcome_unknown */
 const SESSION_STATUS: Record<CellStatus, EditStatus> = { editing: 'editing', saving: 'saving', saved: 'saved', error: 'failed', conflict: 'conflict' }
@@ -875,7 +875,7 @@ export function WeeklySheetView({
     const activeAreaNames = orderAreas(areas.filter(a => a.active)).map(a => a.name)
     return (
       <div className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto">
-        <WeekNav projectId={projectId} weekStart={weekStart} prevWeek={prevWeek} nextWeek={nextWeek} weekLabel={weekLabel} exportDisabled onBeforeExport={flushPendingSaves} />
+        <WeekNav canExport={canEditCells} projectId={projectId} weekStart={weekStart} prevWeek={prevWeek} nextWeek={nextWeek} weekLabel={weekLabel} exportDisabled onBeforeExport={flushPendingSaves} />
         {activeAreaNames.length === 0 ? (
           <StatusMessage
             kind="needs_setup"
@@ -938,7 +938,7 @@ export function WeeklySheetView({
   if (rows.length === 0) {
     return (
       <div className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto">
-        <WeekNav projectId={projectId} weekStart={weekStart} prevWeek={prevWeek} nextWeek={nextWeek} weekLabel={weekLabel} exportDisabled onBeforeExport={flushPendingSaves} />
+        <WeekNav canExport={canEditCells} projectId={projectId} weekStart={weekStart} prevWeek={prevWeek} nextWeek={nextWeek} weekLabel={weekLabel} exportDisabled onBeforeExport={flushPendingSaves} />
         <StatusMessage
           kind="needs_setup"
           title={t('weekly.noRows.title').replace('{week}', () => weekLabel)}
@@ -967,6 +967,7 @@ export function WeeklySheetView({
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
       <WeekNav
+        canExport={canEditCells}
         projectId={projectId}
         weekStart={weekStart}
         prevWeek={prevWeek}
@@ -1182,10 +1183,10 @@ export function WeeklySheetView({
 }
 
 function WeekNav({
-  projectId, weekStart, prevWeek, nextWeek, weekLabel, exportDisabled, onBeforeExport, presence,
+  canExport, projectId, weekStart, prevWeek, nextWeek, weekLabel, exportDisabled, onBeforeExport, presence,
   onAiRewrite, aiRewriteDisabled = false, onLint,
 }: {
-  projectId: string; weekStart: string; prevWeek: string; nextWeek: string; weekLabel: string; exportDisabled: boolean
+  canExport: boolean; projectId: string; weekStart: string; prevWeek: string; nextWeek: string; weekLabel: string; exportDisabled: boolean
   onBeforeExport: () => Promise<boolean>
   presence?: React.ReactNode // 온라인 사용자 스트립(프레즌스) — 내보내기 버튼 왼쪽
   onAiRewrite?: () => void   // 현재 선택 셀 AI 미리보기. 조회 전용·빈 시트에서는 넘기지 않는다.
@@ -1223,82 +1224,10 @@ function WeekNav({
             </button>
           )}
           {onLint && <button type="button" className="btn btn-ghost" onClick={onLint}>{t('weekly.lint.title')}</button>}
-          <ExportSummaryPptButton projectId={projectId} />
-          <ExportPptButton projectId={projectId} weekStart={weekStart} disabled={exportDisabled} onBeforeExport={onBeforeExport} />
+          {canExport && <WeeklyPptExport key={weekStart} projectId={projectId} weekStart={weekStart}
+            disabled={exportDisabled} onBeforeExport={onBeforeExport} />}
       </div>
     </div>
-  )
-}
-
-/** PPT 응답을 blob으로 받아 파일 저장. 실패(400 등)는 Toast로 안내(스펙 §7). */
-async function downloadPpt(url: string, fallbackName: string, toast: ReturnType<typeof useToast>['toast'], t: (k: DictKey) => string) {
-  const res = await fetch(url)
-  if (!res.ok) {
-    const err = (await res.json().catch(() => null)) as { error?: string } | null
-    toast({ title: t('weekly.export.failed'), description: err?.error ?? t('weekly.export.errorStatus').replace('{status}', String(res.status)), variant: 'error' })
-    return
-  }
-  const blob = await res.blob()
-  const cd = res.headers.get('Content-Disposition') ?? ''
-  const name = decodeURIComponent(cd.match(/filename\*=UTF-8''([^;]+)/)?.[1] ?? fallbackName)
-  const objectUrl = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = objectUrl
-  a.download = name
-  a.click()
-  URL.revokeObjectURL(objectUrl)
-}
-
-/** 주간보고요약 PPT — /api/report 를 week 없이 부른다. 요약과 상세(아래 ExportPptButton)는 **같은 양식**(forms.weekly_report_pptx —
- *  없으면 제품 기본 양식)을 채우고, 서버에는 source 분기가 없다(source=sheet 는 무시된다). 다른 것은 둘뿐이다:
- *  기준 주 — week 가 없으면 프로젝트 달력의 '오늘이 속한 주'(상세는 화면에 열린 주)이고, 저장 대기 — 상세는 미저장 셀을 먼저 flush 한 뒤 받지만
- *  요약은 flush 하지 않아 시트 유무·저장 대기와 무관하게 늘 활성이다(서버는 저장된 시트를 읽는다). */
-function ExportSummaryPptButton({ projectId }: { projectId: string }) {
-  const { toast } = useToast()
-  const { t } = useLocale()
-  const [busy, setBusy] = useState(false)
-  const onExport = async () => {
-    setBusy(true)
-    try {
-      await downloadPpt(`/api/report?projectId=${projectId}&format=pptx`, 'weekly_report.pptx', toast, t)
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <button className="btn btn-ghost" aria-label={t('weekly.export.summary')} disabled={busy} onClick={onExport}>
-      <Download className="mr-1 h-4 w-4" aria-hidden /><span className="hidden sm:inline">{t('weekly.export.summary')}</span><span className="sm:hidden">{t('weekly.export.summaryShort')}</span>
-    </button>
-  )
-}
-
-/** 주간보고 PPT(상세) — 프로젝트의 주간 PPT 양식(forms.weekly_report_pptx — 없으면 제품 기본 양식)을 화면에 열린 주(week)로 채워 다운로드.
- *  요약 버튼과 같은 /api/report 양식이다(source=sheet 는 서버가 쓰지 않는다).
- *  fetch로 받아 400(빈 시트 등)을 Toast로 안내(스펙 §7). onBeforeExport로 미저장 셀을 먼저
- *  flush — false(중단)면 fetch 없이 종료. */
-function ExportPptButton({ projectId, weekStart, disabled, onBeforeExport }: {
-  projectId: string; weekStart: string; disabled: boolean; onBeforeExport: () => Promise<boolean>
-}) {
-  const { toast } = useToast()
-  const { t } = useLocale()
-  const [busy, setBusy] = useState(false)
-  const onExport = async () => {
-    setBusy(true)
-    try {
-      const canExport = await onBeforeExport()
-      if (!canExport) return
-      await downloadPpt(
-        `/api/report?projectId=${projectId}&format=pptx&source=sheet&week=${weekStart}`,
-        `weekly_${weekStart}.pptx`, toast, t,
-      )
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <button className="btn btn-primary" aria-label={t('weekly.export.detail')} disabled={disabled || busy} onClick={onExport}>
-      <Download className="mr-1 h-4 w-4" aria-hidden /><span className="hidden sm:inline">{t('weekly.export.detail')}</span><span className="sm:hidden">{t('weekly.export.detailShort')}</span>
-    </button>
   )
 }
 

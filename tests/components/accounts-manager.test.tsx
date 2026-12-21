@@ -76,16 +76,11 @@ describe('AccountsManager', () => {
   function render(rows: AccountRow[] = [account(), BOB, CAROL, DAVE], platformOps = true, projectId: string | null = 'p-1') {
     act(() => {
       root.render(<AccountsManager accounts={rows} projectId={projectId} workspaceId="ws-1"
-        projects={projectId ? [{ id: 'p-1', name: 'Acme' }] : []} canPlatformOps={platformOps} currentUserId="u-bob" />)
+        projects={projectId ? [{ id: 'p-1', name: 'Acme' }] : []} canPlatformOps={platformOps} />)
     })
   }
   const headers = () => Array.from(container.querySelectorAll('th')).map(th => th.textContent?.trim() ?? '')
   const row = (id: string) => container.querySelector<HTMLTableRowElement>(`tr[data-account-row="${id}"]`)!
-  /** 플랫폼 관리자 토글 — 칩을 누르면 확인 모달이 뜨고(2026-10-12 UAT ACC-05), 그 확인을 눌러야 액션이 나간다 */
-  async function togglePlatformAdmin(id: string) {
-    await click(row(id).querySelector('[data-platform-admin-toggle]')!)
-    await click(document.body.querySelector('[data-platform-admin-confirm]')!)
-  }
   async function click(el: Element) {
     await act(async () => { (el as HTMLElement).click() })
   }
@@ -100,6 +95,7 @@ describe('AccountsManager', () => {
   it('플랫폼 조작(플랫폼 관리자 열)은 플랫폼 관리자에게만 그린다 — 행 작업(비밀번호 재설정·제거)은 워크스페이스 관리자에게도 그린다(D22)', () => {
     render(undefined, false)
     expect(headers()).not.toContain('플랫폼 관리자')
+    expect(container.querySelector('a[href="/admin/platform-admins"]')).toBeNull()
     expect(headers()).toContain('작업')
     expect(container.querySelector('[data-platform-admin-toggle]')).toBeNull()
     expect(row('u-alice').textContent).toContain('비밀번호 재설정')
@@ -242,47 +238,14 @@ describe('AccountsManager', () => {
     expect(refresh).not.toHaveBeenCalled()
   })
 
-  it('플랫폼 관리자 토글은 setPlatformAdmin(userId, 반대값) 을 부르고 오류를 그대로 보여 준다', async () => {
-    const msg = '마지막 슈퍼유저(플랫폼 관리자)는 해제할 수 없습니다. 다른 슈퍼유저를 먼저 지정하세요.'
+  it('전역 권한은 상태만 표시하고 전용 관리 화면으로 연결한다', () => {
     render()
-    await togglePlatformAdmin('u-alice')
-    expect(setPlatformAdmin).toHaveBeenCalledWith('u-alice', true)
-    setPlatformAdmin.mockResolvedValue({ ok: false, error: msg })
-    await togglePlatformAdmin('u-dave')
-    expect(setPlatformAdmin).toHaveBeenLastCalledWith('u-dave', false)
-    expect(toast).toHaveBeenLastCalledWith(expect.objectContaining({ description: msg, variant: 'error' }))
-  })
-
-  // 해제가 거부됐다는 것은 이 표가 낡았다는 뜻이다(다른 슈퍼유저가 먼저 해제했거나 마지막 한 명이 됐다) —
-  // 다시 읽지 않으면 칩은 계속 '플랫폼 관리자'이고 누를 때마다 같은 거부가 돌아온다.
-  it.each([
-    '슈퍼유저가 아닌 계정입니다.',
-    '마지막 슈퍼유저(플랫폼 관리자)는 해제할 수 없습니다. 다른 슈퍼유저를 먼저 지정하세요.',
-    '슈퍼유저를 해제하지 못했습니다.',
-  ])('플랫폼 관리자 변경이 거부되면(%s) 문구를 보이고 표를 다시 읽는다', async (msg) => {
-    setPlatformAdmin.mockResolvedValue({ ok: false, error: msg })
-    render()
-    await togglePlatformAdmin('u-dave')
-    expect(toast).toHaveBeenLastCalledWith(expect.objectContaining({ description: msg, variant: 'error' }))
-    expect(refresh).toHaveBeenCalledTimes(1)
-  })
-
-  it('플랫폼 관리자 토글은 확인을 받기 전에는 액션을 부르지 않는다 — 대상 계정을 적어 묻는다', async () => {
-    render()
-    await click(row('u-alice').querySelector('[data-platform-admin-toggle]')!)
+    expect(container.querySelector('th a[href="/admin/platform-admins"]')).toBeTruthy()
+    expect(row('u-bob').textContent).toContain('플랫폼 관리자')
+    expect(row('u-dave').textContent).toContain('플랫폼 관리자')
+    expect(row('u-alice').textContent).not.toContain('플랫폼 관리자')
+    expect(container.querySelector('[data-platform-admin-toggle]')).toBeNull()
     expect(setPlatformAdmin).not.toHaveBeenCalled()
-    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('플랫폼 관리자로 지정합니다')
-  })
-
-  it('본인 행의 플랫폼 관리자 토글은 비활성 — 스스로 해제할 수 없다는 안내', async () => {
-    render()
-    const self = row('u-bob').querySelector<HTMLButtonElement>('[data-platform-admin-toggle]')!
-    expect(self.disabled).toBe(true)
-    expect(self.title).toBe('본인의 플랫폼 관리자 권한은 스스로 해제할 수 없습니다. 다른 슈퍼유저에게 요청하세요.')
-    expect(row('u-bob').querySelector('[data-lock-reasons]')?.textContent).toContain('본인의 플랫폼 관리자 권한은 스스로 해제할 수 없습니다.')
-    await click(self)
-    expect(setPlatformAdmin).not.toHaveBeenCalled()
-    expect(row('u-alice').querySelector<HTMLButtonElement>('[data-platform-admin-toggle]')!.disabled).toBe(false)
   })
 
   it('이 프로젝트 권한은 읽기 전용 — 편집은 명단 화면 링크로 보낸다', () => {

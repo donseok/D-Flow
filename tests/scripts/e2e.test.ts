@@ -1290,7 +1290,7 @@ describe('설정 반영 완주 — 확인용 값은 앱의 설정 정의를 그�
     const [first, second] = MENU_PROBE_ORDER.map((id) => SHELL_NAV.find((s) => s.id === id)!)
     for (const e of [first, second]) expect(e).toMatchObject({ group: 'ws.main', scope: 'workspace', needs: null })
     expect(second.order).toBeLessThan(first.order)
-    const caps = { isPlatformAdmin: false, isWorkspaceAdmin: false, isProjectAdmin: false, canViewUsage: false, canViewPortfolio: false, canCreateProject: false }
+    const caps = { isPlatformAdmin: false, isWorkspaceAdmin: false, isProjectAdmin: false, canViewAgents: false, canViewUsage: false, canViewPortfolio: false, canCreateProject: false }
     type Menu = Parameters<typeof navFor>[0]['menu']
     const probeMenu = navMenuProbe(sp.menuLabel) as Menu
     const main = (menu: Menu) => navFor({ scope: 'workspace', base: '/w/x', effective: new Set(), caps, menu })[0].items

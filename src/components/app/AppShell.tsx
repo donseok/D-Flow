@@ -2,6 +2,8 @@
 import { usePathname } from 'next/navigation'
 import { useCallback, useState, type ReactNode } from 'react'
 import type { ShellProps } from '@/lib/shell/loadShell'
+import type { NavGroup, NavItemId } from '@/lib/nav/registry'
+import { NavigationLink } from './NavigationLink'
 import { activeNavItem } from '@/lib/nav/active'
 import { wsHref } from '@/lib/workspace/paths'
 import { useLocale } from '@/components/providers/LocaleProvider'
@@ -19,6 +21,22 @@ import { useShellEnv } from './ShellEnv'
 import { useSidebarCollapsed } from './sidebarState'
 import { useShellBadges } from './ShellStateProvider'
 import { ProjectAnnouncementBar } from '@/components/announcements/ProjectAnnouncementBar'
+
+// 둘 다 켜져 있을 때만 왼쪽 목록을 묶는다. 검색·브레드크럼·공지 읽음은 원래 항목과 URL을 사용한다.
+// 관리자가 두 항목 사이에 다른 메뉴를 배치한 경우 그 순서를 보존한다.
+function projectNews(groups: NavGroup[], activeId: NavItemId | null) {
+  const group = groups.find(g => g.group === 'p.collab')
+  if (!group) return null
+  const first = group.items.findIndex(i => i.id === 'p.announcements' || i.id === 'p.changes')
+  if (first < 0) return null
+  const tabs = group.items.slice(first, first + 2)
+  if (tabs.length !== 2 || !tabs.every(i => i.id === 'p.announcements' || i.id === 'p.changes')) return null
+  const announcement = tabs.find(i => i.id === 'p.announcements')!
+  const active = tabs.find(i => i.id === activeId)
+  const items = [...group.items]
+  items.splice(first, 2, { ...announcement, label: { key: 'nav.news' } })
+  return { groups: groups.map(g => g === group ? { ...g, items } : g), tabs, active, announcement }
+}
 
 /**
  * 범위 셸(D2, 개정 §5.4.1) — 전역 바는 전체 폭, main 이 유일한 세로 스크롤(.app-main 클래스 본문 — overflow·scrollbar 유틸 없음, D19), 레일 자리 #app-rail.
@@ -38,7 +56,9 @@ export function AppShell({ children, ...p }: ShellProps & { children: ReactNode 
   const home = known ? wsHref(p.workspace.slug) : '/'
   // (global) 은 플랫폼 운영 두 화면만 활성 항목이 있다(절대 경로 항목). 계정 등은 없음 — 내비에는 빈 경로를 내려 아무것도 고르지 않는다
   const activeId = activeNavItem(pathname, p.groups)
-  const navPath = p.scope === 'global' && !activeId ? '' : pathname
+  const news = p.scope === 'project' ? projectNews(p.groups, activeId) : null
+  const navGroups = news?.groups ?? p.groups
+  const navPath = news?.active ? news.announcement.href : p.scope === 'global' && !activeId ? '' : pathname
   const item = activeId ? p.groups.flatMap((g) => g.items).find((i) => i.id === activeId) : undefined
   const screenName = item ? (typeof item.label === 'string' ? item.label : t(item.label.key)) : null
   const projectName = p.project ? p.project.name || t('nav.project') : null
@@ -67,7 +87,7 @@ export function AppShell({ children, ...p }: ShellProps & { children: ReactNode 
         crumbs={{ scope: p.scope, workspace: known ? { name: p.workspace.name, href: home } : null, project: p.project && projectName ? { name: projectName, href: `/p/${p.project.id}/dashboard` } : null, screen: screenName }} />
       <div className="flex min-h-0 flex-1">
         {p.groups.length > 0 && (p.scope === 'project'
-          ? <ProjectNav groups={p.groups} pathname={pathname} workspaceHome={known ? home : null} projectSwitcher={projectSwitcher} badges={navBadges} collapsed={collapsed} onToggleCollapsed={setCollapsed} />
+          ? <ProjectNav groups={navGroups} pathname={navPath} workspaceHome={known ? home : null} projectSwitcher={projectSwitcher} badges={navBadges} collapsed={collapsed} onToggleCollapsed={setCollapsed} />
           : <WorkspaceNav groups={p.groups} pathname={navPath} slug={p.workspace.slug} projectSwitcher={workspaceProjectCombo}
               projectsFailed={p.projectsFailed} canCreateProject={p.canEditSettings} badges={navBadges} collapsed={collapsed} onToggleCollapsed={setCollapsed} />)}
         {/* tabIndex -1 — 스킵 링크·알림 줄 「확인」 뒤 초점이 갈 자리(프로그램 초점만, 탭 순서에는 없다). relative — main 이 스크롤 상자이자 절대 위치의 기준이다. 기준이 아니면 본문 깊숙한 sr-only(position:absolute)가 문서 기준으로 놓여 문서 자체가 길어지고 스크롤이 둘이 된다 */}
@@ -86,11 +106,21 @@ export function AppShell({ children, ...p }: ShellProps & { children: ReactNode 
           {p.scope === 'project' && p.project && known && (
             <ProjectAnnouncementBar projectId={p.project.id} enabled={p.groups.some((g) => g.items.some((i) => i.id === 'p.announcements'))} />
           )}
+          {news?.active && (
+            <nav aria-label={t('nav.news')} className="mb-3 flex shrink-0 flex-wrap gap-1 border-b border-border">
+              {news.tabs.map(tab => (
+                <NavigationLink key={tab.id} href={tab.href} aria-current={tab.id === activeId ? 'page' : undefined}
+                  className={`inline-flex min-h-10 items-center border-b-2 px-3 text-control ${tab.id === activeId ? 'border-action font-semibold text-action' : 'border-transparent text-fg-secondary hover:text-fg'}`}>
+                  {typeof tab.label === 'string' ? tab.label : t(tab.label.key)}
+                </NavigationLink>
+              ))}
+            </nav>
+          )}
           <MainSlot>{children}</MainSlot>
         </main>
         <div id="app-rail" className="contents" />
       </div>
-      <MobileNavDrawer open={drawer} onClose={closeDrawer} workspaceSwitcher={wsSwitcher} groups={p.groups}
+      <MobileNavDrawer open={drawer} onClose={closeDrawer} workspaceSwitcher={wsSwitcher} groups={navGroups}
         pathname={navPath} workspaceHome={p.scope === 'project' && known ? home : null} projectSwitcher={projectSwitcher} badges={navBadges} />
     </div>
   )

@@ -8,8 +8,8 @@ import { fireEvent, render } from '../shell/_dom'
 import { KO } from '@/lib/i18n/dict/ko'
 import type { ProjectDeleteSummaryResult } from '@/app/actions/projectDelete'
 
-const mocks = vi.hoisted(() => ({ deleteProject: vi.fn(), replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), toast: vi.fn() }))
-vi.mock('@/app/actions/projectDelete', () => ({ deleteProject: mocks.deleteProject }))
+const mocks = vi.hoisted(() => ({ getProjectDeleteSummary: vi.fn(), deleteProject: vi.fn(), replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), toast: vi.fn() }))
+vi.mock('@/app/actions/projectDelete', () => ({ deleteProject: mocks.deleteProject, getProjectDeleteSummary: mocks.getProjectDeleteSummary }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: mocks.replace, push: mocks.push, refresh: mocks.refresh }) }))
 vi.mock('@/components/ui/Toast', () => ({ useToast: () => ({ toast: mocks.toast }) }))
 vi.mock('@/components/providers/LocaleProvider', () => ({ useLocale: () => ({ t: (k: keyof typeof KO) => KO[k] ?? k }) }))
@@ -45,6 +45,19 @@ const open = (summary?: ProjectDeleteSummaryResult, name?: string) => {
 beforeEach(() => { vi.clearAllMocks(); vi.spyOn(console, 'error').mockImplementation(() => {}) })
 
 describe('구역 — 지워질 것과 삭제 단추', () => {
+  it('영향 확인을 누를 때만 조회하고 실패 후 재시도 성공 전에는 삭제를 열지 않는다', async () => {
+    mocks.getProjectDeleteSummary.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(SUMMARY)
+    const { container } = render(<ProjectDeleteZone projectId="p1" projectName="운영 개선" workspaceSlug="acme" />)
+    expect(mocks.getProjectDeleteSummary).not.toHaveBeenCalled()
+    expect(container.querySelector('[data-danger-open]')).toBeNull()
+    await act(async () => container.querySelector('button')!.click())
+    expect(mocks.getProjectDeleteSummary).toHaveBeenCalledWith('p1')
+    expect(container.querySelector('[data-danger-summary-failed]')).toBeTruthy()
+    expect(container.querySelector('[data-danger-open]')).toBeNull()
+    await act(async () => container.querySelector('button')!.click())
+    expect(container.querySelector('[data-danger-open]')).toBeTruthy()
+    expect(mocks.deleteProject).not.toHaveBeenCalled()
+  })
   it('되돌릴 수 없음을 알리고, 0건이 아닌 항목만 건수와 함께 보인다', () => {
     const { container } = zone()
     expect(container.textContent).toContain('되돌릴 수 없습니다')

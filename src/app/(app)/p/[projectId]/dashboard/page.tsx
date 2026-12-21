@@ -16,7 +16,7 @@ import { listProjects } from '@/app/actions/project'
 import { getSession } from '@/lib/auth'
 import { getActorViewState } from '@/lib/authz'
 import { getHiddenProjectIds } from '@/lib/authz/visibility'
-import { isHiddenProject, isProjectAdmin } from '@/lib/domain/authz'
+import { isHiddenProject, isProjectAdmin, isProjectMember } from '@/lib/domain/authz'
 import { createServerClient } from '@/lib/supabase/server'
 import { t } from '@/lib/i18n/dict'
 import { PageHeader } from '@/components/app/PageHeader'
@@ -137,6 +137,7 @@ export default async function Dashboard({ params }: { params: Promise<{ projectI
         currentUserId={user?.id ?? null}
         canManage={canManage}
         canGenerateBrief={canManage}
+        canExportReport={mods.has('weekly') && isProjectMember(membership, projectId)}
         milestoneKeywords={keywords.ok ? keywords.value : []}
         topLevelLabel={levelLabels.ok ? levelLabels.value[0] ?? null : null}
         modules={modules}

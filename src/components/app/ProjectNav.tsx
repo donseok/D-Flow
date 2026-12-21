@@ -30,7 +30,7 @@ export function ProjectNav({ groups, pathname, workspaceHome, projectSwitcher, b
       {collapsed === null && projectSwitcher && <div className="hidden xl:block">{projectSwitcher}</div>}
       <NavList groups={groups} activeId={activeId} collapsed={collapsed} badges={badges} exclude={['p.settings']} />
       {settings.length > 0 && <div data-nav-divider className="my-2 border-t border-border" />}
-      <NavList groups={settings} activeId={activeId} collapsed={collapsed} />
+      {settings.length > 0 && <NavList groups={settings} activeId={activeId} collapsed={collapsed} />}
     </SideRail>
   )
 }

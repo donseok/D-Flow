@@ -72,9 +72,9 @@ describe('ScheduleManager — Excel 내보내기 안내(A-5 리뷰 O9)', () => {
 })
 
 describe('설정 사전 — 지운 절 이름을 가리키지 않는다(A-5 리뷰 O9)', () => {
-  it("baseDatePolicyDesc 는 ‘달력’ 절을 가리키고 옛 ‘일정 기준 및 공휴일’ 이 없다", async () => {
+  it("옛 ‘일정 기준 및 공휴일’ 절 이름이 설정 문구 어디에도 없다", async () => {
+    // 이 절을 가리키던 문구(공정율 기준일 정책 카드)는 2026-12-21 메뉴 정리에서 카드와 함께 지웠다 — 남은 문구에 되살아나지 않게만 지킨다
     const { settingsKo } = await import('@/lib/i18n/dict/settings')
-    expect(settingsKo['settings.baseDatePolicyDesc']).toContain('‘달력’')
-    expect(settingsKo['settings.baseDatePolicyDesc']).not.toContain('일정 기준 및 공휴일')
+    expect(Object.values(settingsKo).filter((text) => text.includes('일정 기준 및 공휴일'))).toEqual([])
   })
 })

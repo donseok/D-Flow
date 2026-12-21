@@ -83,6 +83,8 @@ describe('설정 페이지 — 프로젝트 모듈', () => {
   it('agents가 꺼져도 크레딧 편집기와 안내문이 남는다', async () => {
     agentsModule(false)
     const html = await render()
+    expect(html).not.toContain('href="/p/p1/agents"')
+    expect(html).toContain('href="#project-modules"')
     expect(html).toContain('에이전트 모듈이 꺼져 있습니다.')
     expect(h.slider.mock.calls[0][0]).toMatchObject({ projectId: 'p1', editable: true })
     expect(html.indexOf('에이전트 모듈이 꺼져 있습니다.')).toBeLessThan(html.indexOf('mock-slider'))

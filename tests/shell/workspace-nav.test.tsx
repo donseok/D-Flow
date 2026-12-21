@@ -6,7 +6,7 @@ import { ProjectNav } from '@/components/app/ProjectNav'
 import { navFor } from '@/lib/nav/registry'
 import { CORE_MODULES, NON_CORE_MODULES } from '@/lib/modules/defaults'
 
-const caps = { isPlatformAdmin: false, isWorkspaceAdmin: true, isProjectAdmin: true, canViewUsage: false, canViewPortfolio: false, canCreateProject: true }
+const caps = { isPlatformAdmin: false, isWorkspaceAdmin: true, isProjectAdmin: true, canViewAgents: true, canViewUsage: false, canViewPortfolio: false, canCreateProject: true }
 const all = new Set([...CORE_MODULES, ...NON_CORE_MODULES])
 const ws = navFor({ scope: 'workspace', base: '/w/acme', effective: all, caps, menu: { order: [], labels: {} } })
 const pj = navFor({ scope: 'project', base: '/p/p1', effective: all, caps, menu: { order: [], labels: {} } })
@@ -19,7 +19,7 @@ const nav = (over: Partial<Parameters<typeof WorkspaceNav>[0]> = {}) => renderTo
 const combo = <div data-combo />
 
 describe('WorkspaceNav', () => {
-  it('활성 항목 하나에만 aria-current, 프로젝트 콤보·전체 보기·새 프로젝트', () => {
+  it('활성 항목 하나에만 aria-current, 프로젝트 콤보·새 프로젝트', () => {
     const html = nav({ pathname: '/w/acme/minutes/x', projectSwitcher: combo, canCreateProject: true, badges: { 'ws.my_work': 3 } })
     expect(html.match(/aria-current="page"/g)).toHaveLength(1)
     expect(ariaCurrentHref(html, '/w/acme/minutes')).toBe(true)
@@ -31,9 +31,10 @@ describe('WorkspaceNav', () => {
     const html = nav({ projectSwitcher: combo })
     expect(html).not.toContain('data-fav-project'); expect(html).not.toContain('data-recent-project')
   })
-  it('콤보는 메뉴 바로 아래 구분선 안(바로가기 영역)에 있고 전체 보기 링크보다 앞이다', () => {
+  it('전체 프로젝트 링크는 전환기 위 메뉴에 한 번만 둔다', () => {
     const html = nav({ projectSwitcher: combo })
-    expect(html).toMatch(/border-t[^>]*>[\s\S]*data-combo[\s\S]*href="\/w\/acme\/projects"/)
+    expect(html.match(/href="\/w\/acme\/projects"/g)).toHaveLength(1)
+    expect(html.indexOf('href="/w/acme/projects"')).toBeLessThan(html.indexOf('data-combo'))
   })
   it('프로젝트가 없고(콤보 없음) 만들 권한도 목록 실패도 없으면 바로가기 영역 자체를 두지 않는다', () => {
     const html = nav()

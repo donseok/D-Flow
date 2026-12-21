@@ -11,8 +11,8 @@ import { navFor, type NavCaps } from '@/lib/nav/registry'
 import { CORE_MODULES, NON_CORE_MODULES, type ModuleId } from '@/lib/modules/defaults'
 import type { NavMenuSetting } from '@/lib/settings/registry'
 
-const ALL_CAPS: NavCaps = { isPlatformAdmin: true, isWorkspaceAdmin: true, isProjectAdmin: true, canViewUsage: true, canViewPortfolio: true, canCreateProject: true }
-const NO_CAPS: NavCaps = { isPlatformAdmin: false, isWorkspaceAdmin: false, isProjectAdmin: false, canViewUsage: false, canViewPortfolio: false, canCreateProject: false }
+const ALL_CAPS: NavCaps = { isPlatformAdmin: true, isWorkspaceAdmin: true, isProjectAdmin: true, canViewAgents: true, canViewUsage: true, canViewPortfolio: true, canCreateProject: true }
+const NO_CAPS: NavCaps = { isPlatformAdmin: false, isWorkspaceAdmin: false, isProjectAdmin: false, canViewAgents: false, canViewUsage: false, canViewPortfolio: false, canCreateProject: false }
 const sets: Record<string, ReadonlySet<ModuleId>> = {
   core: new Set(CORE_MODULES), all: new Set([...CORE_MODULES, ...NON_CORE_MODULES]),
   noMinutes: new Set([...CORE_MODULES, ...NON_CORE_MODULES].filter((m) => m !== 'minutes' && m !== 'wiki')),

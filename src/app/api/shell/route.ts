@@ -48,7 +48,7 @@ async function loadShellState(req: NextRequest) {
     getInboxFeed(),
     // 파생 알림은 실패해도 벨 전체를 죽이지 않는다(옛 HeaderChrome catch 시맨틱 — 클라이언트는 직전 값을 유지)
     project ? nullOnFail('파생 알림', getNotifications(project)) : Promise.resolve(null),
-    ws && actor ? nullOnFail('검토 대기 수', countMyReview(ws, actor)) : Promise.resolve(null),
+    ws && actor && !project ? nullOnFail('검토 대기 수', countMyReview(ws, actor)) : Promise.resolve(null),
     // 결재 배지는 액션이 아니라(열거 게이트 밖) 여기서 agents 판정 — 꺼진 프로젝트면 0(꺼짐은 실패가 아니다)
     project ? nullOnFail('결재 대기 수', projectsWithModule([project], 'agents').then((on) => (on.length ? getPendingApprovalCount(project) : 0))) : Promise.resolve(null),
     // 공지 배지 + 최신 안읽음 1건(화면 위 알림 줄) — 한 조회(셸 전용 lib — 위 비공개 판정을 지난 project 만). 달력·조회 실패를 null(모름 + 로그)로 돌려준다(A-4 리뷰 N9·A-5 리뷰 O5).

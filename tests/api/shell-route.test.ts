@@ -42,13 +42,13 @@ afterEach(() => errSpy.mockRestore())
 afterEach(() => { for (const f of [requireModule, requireSessionModule, moduleState, projectsWithModule, workspacesWithModule]) vi.mocked(f).mockReset() })
 
 describe('/api/shell 새 계약(D34)', () => {
-  it('?ws=&project= — 배지 셋, 티커·옛 필드 없음, no-store', async () => {
+  it('?ws=&project= — 프로젝트 배지만, 티커·옛 필드 없음, no-store', async () => {
     const res = await get(`ws=${WA}&project=${P}`)
     expect(res.headers.get('cache-control')).toBe('no-store')
     const body = await res.json()
-    expect(body.badges).toEqual({ myWorkReview: 4, projectApprovals: 1, projectUnreadAnnouncements: 2, projectAnnouncementNewest: NEWEST })
+    expect(body.badges).toEqual({ myWorkReview: null, projectApprovals: 1, projectUnreadAnnouncements: 2, projectAnnouncementNewest: NEWEST })
     for (const k of ['headerAnnouncements', 'headerAnnouncementsFailed', 'unreadAnnouncements', 'pendingApprovals']) expect(body).not.toHaveProperty(k)
-    expect(h.countMyReview).toHaveBeenCalledWith(WA, expect.anything())
+    expect(h.countMyReview).not.toHaveBeenCalled()
     expect(h.getNotifications).toHaveBeenCalledWith(P)
   })
   it('배지 실패는 0 이 아니라 null(로그)', async () => {
@@ -123,7 +123,7 @@ describe('/api/shell — 적대적(E10, fail-closed)', () => {
   it('플랫폼 관리자는 비소속 워크스페이스도 센다(그 워크스페이스를 보는 화면과 같은 축 — 칩으로 표시)', async () => {
     h.getActorViewState.mockResolvedValue({ actor: makeSuperuser({ workspaceRoles: new Map(), projectWorkspace: new Map([[PB, WB]]) }), degraded: false })
     const body = await (await get(`ws=${WB}&project=${PB}`)).json()
-    expect(body.badges).toEqual({ myWorkReview: 4, projectApprovals: 1, projectUnreadAnnouncements: 2, projectAnnouncementNewest: NEWEST })
+    expect(body.badges).toEqual({ myWorkReview: null, projectApprovals: 1, projectUnreadAnnouncements: 2, projectAnnouncementNewest: NEWEST })
   })
   // SP4 A2 RF5(main 4994d40)를 새 계약으로 옮김 — 끝까지 읽지 못하면 throw 하는 결재 대기 조회는 그 배지만 null + 로그(새 계약: 실패는 0 이 아니라 null)
   it('[RF5] 결재 대기 조회가 throw 하면 그 배지만 null + 로그 — 셸의 나머지(받은편지함·다른 배지)는 그대로', async () => {
@@ -131,7 +131,7 @@ describe('/api/shell — 적대적(E10, fail-closed)', () => {
     const res = await get(`ws=${WA}&project=${P}`)
     expect(res.status).toBe(200)
     const body = await res.json()
-    expect(body.badges).toEqual({ myWorkReview: 4, projectApprovals: null, projectUnreadAnnouncements: 2, projectAnnouncementNewest: NEWEST })
+    expect(body.badges).toEqual({ myWorkReview: null, projectApprovals: null, projectUnreadAnnouncements: 2, projectAnnouncementNewest: NEWEST })
     expect(body.inbox).toEqual({ items: [], unseen: 0 })
     expect(errSpy).toHaveBeenCalledWith(expect.stringContaining('[shell] 결재 대기 수'), expect.stringContaining('끝까지 읽지 못했습니다'))
   })

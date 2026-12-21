@@ -1,5 +1,6 @@
 /** 내비 어포던스의 caps 한 곳(D42) — actor null(열화)이면 전부 false(어포던스 fail-closed). 라벨도 범위 기준이다 */
-import { isProjectAdmin, isWorkspaceAdmin, roleIn, workspaceRoleIn, type Actor } from '@/lib/domain/authz'
+import { canViewAgents } from './agentsAccess'
+import { isProjectMember, isProjectAdmin, isWorkspaceAdmin, roleIn, workspaceRoleIn, type Actor } from '@/lib/domain/authz'
 import type { NavCaps } from '@/lib/nav/registry'
 import { koTranslate } from '@/lib/i18n/translate'
 import { canViewPortfolio } from './portfolioAccess'
@@ -8,7 +9,7 @@ import { canViewUsage } from './usageAccess'
 type NavScopeRef = { workspaceId: string | null; projectId?: string | null }
 
 export const NO_CAPS: NavCaps = Object.freeze({
-  isPlatformAdmin: false, isWorkspaceAdmin: false, isProjectAdmin: false, canViewUsage: false, canViewPortfolio: false, canCreateProject: false,
+  isPlatformAdmin: false, isWorkspaceAdmin: false, isProjectAdmin: false, canViewAgents: false, canViewUsage: false, canViewPortfolio: false, canCreateProject: false,
 })
 
 export function navCapsFor(actor: Actor | null, scope: NavScopeRef): NavCaps {
@@ -18,6 +19,9 @@ export function navCapsFor(actor: Actor | null, scope: NavScopeRef): NavCaps {
     isPlatformAdmin: actor.isSuperuser,
     isWorkspaceAdmin: wsAdmin,
     isProjectAdmin: scope.projectId ? isProjectAdmin(actor, scope.projectId) : false,
+    canViewAgents: scope.projectId
+      ? isProjectMember(actor, scope.projectId)
+      : !!scope.workspaceId && canViewAgents(actor, scope.workspaceId),
     canViewUsage: canViewUsage(actor),
     canViewPortfolio: canViewPortfolio(actor),
     canCreateProject: wsAdmin,

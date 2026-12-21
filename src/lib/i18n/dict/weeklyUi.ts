@@ -115,8 +115,8 @@ export const weeklyUiKo = {
   'weekly.export.abortedSaving': '일부 셀이 아직 저장 중입니다. 저장 완료 후 다시 내보내 주세요.',
   'weekly.export.failed': 'PPT 생성 실패',
   'weekly.export.errorStatus': '오류 ({status})',
-  'weekly.export.summary': '주간보고서 요약(PPT)',
-  'weekly.export.summaryShort': '요약 PPT',
-  'weekly.export.detail': '주간보고서 상세(PPT)',
-  'weekly.export.detailShort': '상세 PPT',
+  'weekly.export.title': 'PPT 내보내기',
+  'weekly.export.selected': '선택한 주 저장 후 받기 ({date})',
+  'weekly.export.current': '이번 주 저장본 받기',
+  'weekly.export.hint': '이번 주 저장본은 프로젝트 달력 기준으로 이미 저장된 내용만 포함합니다.',
 } as const

@@ -82,23 +82,16 @@ describe('설정 페이지 — 위험 구역(프로젝트 삭제)은 워크스�
     expect(html).not.toContain('mock-danger-zone')
     expect(html).not.toContain('위험 구역')
   })
-  it('워크스페이스 관리자에게는 맨 아래에 그린다 — 이름·돌아갈 주소·사전 조회 결과를 넘긴다', async () => {
+  it('워크스페이스 관리자에게는 맨 아래에 그린다 — 삭제 영향은 처음에 조회하지 않는다', async () => {
     h.links.mockResolvedValue([LINK])
     h.deleteSummary.mockResolvedValue(SUMMARY)
     const html = await render()
-    expect(h.deleteSummary).toHaveBeenCalledWith('p1')
+    expect(h.deleteSummary).not.toHaveBeenCalled()
     expect(h.deleteZone).toHaveBeenCalledTimes(1)
-    expect(h.deleteZone.mock.calls[0][0]).toEqual({ projectId: 'p1', projectName: 'Acme', workspaceSlug: 'acme', summary: SUMMARY })
+    expect(h.deleteZone.mock.calls[0][0]).toEqual({ projectId: 'p1', projectName: 'Acme', workspaceSlug: 'acme' })
     // 목차의 마지막 항목이고, 본문에서도 변경 이력 뒤다
     expect(html).toContain('위험 구역')
     expect(html.indexOf('mock-danger-zone')).toBeGreaterThan(html.lastIndexOf('id="project-calendar"'))
-  })
-  it('사전 조회가 실패해도 구역은 그린다 — 실패를 그대로 넘겨 구역이 사유를 보이게 한다(삭제는 열지 않는다)', async () => {
-    const failed = { ok: false, code: 'lookup_failed', error: 'x' }
-    h.links.mockResolvedValue([LINK])
-    h.deleteSummary.mockResolvedValue(failed)
-    await render()
-    expect(h.deleteZone.mock.calls[0][0]).toMatchObject({ summary: failed })
   })
 })
 

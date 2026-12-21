@@ -111,9 +111,10 @@ export function MenuOrderEditor({ workspaceId, revision, initialMenu, invalidRea
     <p className="text-xs leading-5 text-fg-secondary">{t('settings.menu.desc')}</p>
     <HelpBox />
     {invalidReason && needsRepair && <ConfigStateNotice kind="invalid" keyName="navigation.menu" message={invalidReason} isAdmin settingsHref="#workspace-menu" />}
-    {GROUPS.map(group => <section key={group.id} className="rounded-xl border border-border p-3">
-      <h3 className="mb-3 text-sm font-semibold text-fg">{t(group.label)}</h3>
-      <div className="space-y-2">
+    <p className="text-xs leading-5 text-fg-secondary">{t('settings.menu.scopeHint')}</p>
+    {GROUPS.map(group => <details key={group.id} data-menu-group={group.id} className="rounded-xl border border-border p-3">
+      <summary className="cursor-pointer py-1 text-sm font-semibold text-fg">{t(group.label)}</summary>
+      <div className="mt-3 space-y-2">
         {displayOrder.filter(id => NAV_GROUP_OF[id] === group.id).map((id, index, siblings) => <div key={id} className="flex flex-wrap items-center gap-2 rounded-lg bg-surface-subtle p-2">
           <span className="min-w-24 text-sm text-fg">{t(nameKey(id))}</span>
           <span className="min-w-0 break-all text-meta text-fg-muted">{id}</span>
@@ -131,7 +132,7 @@ export function MenuOrderEditor({ workspaceId, revision, initialMenu, invalidRea
           </span>
         </div>)}
       </div>
-    </section>)}
+    </details>)}
     {badLabel && <ConfigStateNotice kind="field" message={t('settings.menu.badLabel').replace('{badLabel}', String(badLabel[0]))} />}
     {fieldError && <ConfigStateNotice kind="field" message={fieldError} />}
     {conflict && <div role="alert" className="space-y-2 rounded-xl border border-pending/30 bg-pending-weak p-4 text-sm">

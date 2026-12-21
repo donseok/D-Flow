@@ -76,7 +76,7 @@ describe('목록', () => {
     }
     expect(byId.meetings.nav!.workspace!.segment).toBe('meetings')
     expect(byId.agents.nav!.project!.segment).toBe('agents/office')
-    expect(byId.settings.nav!.project!.labelKey).toBe('nav.settings')
+    expect(byId.settings.nav!.project!.labelKey).toBe('nav.projectSettings')
   })
   it('routePrefixes·apiPrefixes 는 유일하고 정본 표의 모양이다', () => {
     const routes = MODULES.flatMap((m) => [...m.routePrefixes]); const apis = MODULES.flatMap((m) => [...m.apiPrefixes])

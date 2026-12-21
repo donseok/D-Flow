@@ -99,7 +99,7 @@ function capsFor(a: ManualAudience): NavCaps {
   const platform = a === 'platformAdmin'
   return {
     isPlatformAdmin: platform, isWorkspaceAdmin: ws, isProjectAdmin: r >= audienceRank('projectAdmin'),
-    canViewUsage: platform, canViewPortfolio: platform, canCreateProject: ws,
+    canViewAgents: true, canViewUsage: platform, canViewPortfolio: platform, canCreateProject: ws,
   }
 }
 

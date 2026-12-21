@@ -8,7 +8,7 @@ import { ReportModal } from './ReportModal'
 
 /**
  * 대시보드 히어로의 "주간 보고서" 액션 버튼.
- * 클릭 시 인쇄/PDF 가능한 ReportModal을 연다. (라우트 아님)
+ * 보고서 모델은 사용자가 창을 열 때 계산한다.
  */
 export function ReportButton({
   projectId,
@@ -21,6 +21,7 @@ export function ReportButton({
   variant = 'hero',
   label,
   canGenerate,
+  canExport = false,
   topLevelLabel = null,
 }: {
   projectId: string
@@ -34,6 +35,7 @@ export function ReportButton({
   label?: string
   /** 모달 안 'AI 브리핑 생성' 버튼 노출 여부 = isProjectAdmin(actor, projectId). */
   canGenerate: boolean
+  canExport?: boolean
   /** 1레벨 단계 이름 — 모달에 그대로 넘긴다(없으면 모달이 중립 문구) */
   topLevelLabel?: string | null
 }) {
@@ -57,8 +59,8 @@ export function ReportButton({
         {label ?? t('reportUi.title')}
       </button>
 
-      <ReportModal
-        open={open}
+      {open && <ReportModal
+        open canExport={canExport}
         onClose={() => setOpen(false)}
         projectId={projectId}
         items={items}
@@ -69,7 +71,7 @@ export function ReportButton({
         endDate={endDate}
         canGenerate={canGenerate}
         topLevelLabel={topLevelLabel}
-      />
+      />}
     </>
   )
 }

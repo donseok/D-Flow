@@ -38,7 +38,7 @@ export const MODULES: readonly ModuleDef[] = [
     nav: { project: { id: 'p.members', labelKey: 'nav.members', icon: 'Users', segment: 'members', group: 'p.team', order: 10 } },
     routePrefixes: ['/p/[projectId]/members'], apiPrefixes: [] },
   { id: 'settings', core: true, scope: 'project', requires: [], envAvailable: always, botDomains: ['settings'], settings: settingsOf('settings'),
-    nav: { project: { id: 'p.settings', labelKey: 'nav.settings', icon: 'Settings', segment: 'settings', group: 'p.settings', order: 10 } },
+    nav: { project: { id: 'p.settings', labelKey: 'nav.projectSettings', icon: 'Settings', segment: 'settings', group: 'p.settings', order: 10 } },
     routePrefixes: ['/p/[projectId]/settings'], apiPrefixes: [] },
   { id: 'kanban', core: false, scope: 'project', requires: ['wbs'], envAvailable: always, botDomains: ['kanban'], settings: settingsOf('kanban'),
     nav: null, routePrefixes: ['/p/[projectId]/kanban'], apiPrefixes: [] },

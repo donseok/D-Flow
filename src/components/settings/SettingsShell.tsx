@@ -36,6 +36,12 @@ export function SettingsShell({ items, children }: { items: SettingsNavItem[]; c
       const haystack = `${section.dataset.settingsSearch ?? ''} ${section.textContent ?? ''}`.toLocaleLowerCase()
       section.hidden = !!needle && !haystack.includes(needle)
     }
+    // 접힌 메뉴 편집기도 검색 결과에 맞는 항목을 바로 보여 준다.
+    if (needle) {
+      for (const group of content.current?.querySelectorAll<HTMLDetailsElement>('details[data-menu-group]') ?? []) {
+        if (group.textContent?.toLocaleLowerCase().includes(needle)) group.open = true
+      }
+    }
     refreshHelp()                                              // 가리키던 설정이 숨었으면 보이는 첫 설정으로
   }, [query, children, refreshHelp])
   useEffect(() => {                                            // 현재 범주 — 화면 위쪽 30% 띠에 걸친 범주 가운데 목차 순서로 마지막(막 들어온 범주)

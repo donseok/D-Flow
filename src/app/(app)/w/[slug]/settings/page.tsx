@@ -1,8 +1,6 @@
-import { AssistantModelSetting } from '@/components/settings/AssistantModelSetting'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { Settings2, Palette, Mail, Menu, History, CalendarDays, Paperclip, FolderTree, KeyRound, ShieldCheck, Bell, Send } from 'lucide-react'
-import { listSettingsHistory } from '@/app/actions/settings'
 import { listAuthzEvents } from '@/app/actions/authzEvents'
 import { getWorkspaceMailSettings } from '@/app/actions/mailSettings'
 import { workspacePageAccess } from '@/lib/settings/workspacePageAccess'
@@ -85,8 +83,8 @@ export default async function WorkspaceSettingsPage({ params }: { params: Promis
   const calendarFields = workspaceCalendarFieldsOf(config.keys)
   const calendarToday = calendarFields.timezone.value ? todayIn(calendarFields.timezone.value, new Date()) : null
   // 메일 발송(설계 2026-10-15 §4) — 액션이 requireWorkspaceAdmin 을 다시 건다. 실패는 그 섹션만 오류로 그리고, 화면이 원문을 싣지 않으므로 여기서 남긴다(3원칙 ①)
-  const [history, authzEvents, mail] = await Promise.all([
-    listSettingsHistory({ workspaceId: access.id }), listAuthzEvents(access.id), getWorkspaceMailSettings(access.id),
+  const [authzEvents, mail] = await Promise.all([
+    listAuthzEvents(access.id), getWorkspaceMailSettings(access.id),
   ])
   if (!mail.ok) console.error('[workspace settings] 메일 설정 조회 실패:', { workspaceId: access.id, cause: mail.error })
   // 이력 시각의 tz = 워크스페이스 달력. 손상이면 이력 칸에만 사유를 그린다 — 달력을 고치는 화면이 이 페이지다(계획 D-21a)
@@ -99,7 +97,7 @@ export default async function WorkspaceSettingsPage({ params }: { params: Promis
       <SettingsShell items={[
         { id: 'workspace-general', label: t('pages.settingsNav.general') }, { id: 'workspace-modules', label: t('pages.wsSettings.nav.modulesAi') },
         { id: 'workspace-mail', label: t('pages.wsSettings.nav.mail') },
-        { id: 'workspace-invites', label: t('pages.wsSettings.nav.invites') }, { id: 'workspace-calendar', label: t('pages.settingsNav.calendar') }, { id: 'workspace-minutes', label: t('pages.settingsNav.minutes') }, { id: 'workspace-minute-roots', label: t('pages.wsSettings.nav.minuteRoots') }, { id: 'workspace-menu', label: t('pages.wsSettings.nav.menu') }, { id: 'workspace-notify', label: t('pages.wsSettings.nav.notify') }, { id: 'workspace-security', label: t('pages.wsSettings.nav.security') },
+        { id: 'workspace-invites', label: t('pages.wsSettings.nav.invites') }, { id: 'workspace-calendar', label: t('pages.settingsNav.calendar') }, { id: 'workspace-minutes', label: t('pages.settingsNav.minutes') }, { id: 'workspace-menu', label: t('pages.wsSettings.nav.menu') }, { id: 'workspace-notify', label: t('pages.wsSettings.nav.notify') }, { id: 'workspace-security', label: t('pages.wsSettings.nav.security') },
         { id: 'workspace-history', label: t('pages.settingsNav.history') },
       ]}>
       <SectionCard id="workspace-general" searchText="workspace name branding.product_name branding.mail_from_name branding.logo branding.accent" eyebrow={t('pages.settingsNav.general')} title={t('pages.wsSettings.generalTitle')} icon={Palette}>
@@ -116,11 +114,10 @@ export default async function WorkspaceSettingsPage({ params }: { params: Promis
             invalidReason={config.keys['branding.accent'].status === 'invalid' ? config.keys['branding.accent'].error : undefined} /></HelpField>
         </div>
       </SectionCard>
-      <SectionCard id="workspace-modules" searchText={access.isSuperuser ? '위키 wiki modules.allowed ai.enabled 답변 모델 Claude OpenAI Gemini integrations api 연동 자격증명' : 'ai.enabled 답변 모델 Claude OpenAI Gemini integrations api 연동 자격증명'}
+      <SectionCard id="workspace-modules" searchText={access.isSuperuser ? '위키 wiki modules.allowed ai.enabled integrations api 연동 자격증명' : 'ai.enabled integrations api 연동 자격증명'}
         eyebrow={t('pages.wsSettings.nav.modulesAi')} title={t(access.isSuperuser ? 'pages.wsSettings.modulesTitleSuperuser' : 'pages.wsSettings.modulesTitle')} icon={Settings2}>
         <div className="space-y-5">
           <WorkspaceFieldsEditor workspaceId={access.id} revision={config.revision} fields={[field(config, 'ai.enabled')]} />
-          <AssistantModelSetting />
           {access.isSuperuser ? (
             <HelpField topic="workspace.modules-allowed" className="border-t border-border pt-4">
               <div className="mb-2 flex items-center gap-2"><h4 className="text-sm font-semibold text-fg">{t('settings.modules.allowed.label')}</h4><HelpButton /></div>
@@ -151,7 +148,8 @@ export default async function WorkspaceSettingsPage({ params }: { params: Promis
       </SectionCard>
       {/* 메일 발송(설계 2026-10-15 §4) — 회의 안내·초대 메일의 발신 계정. searchText 는 영어 낱말만(이 파일의 한국어 리터럴 상한 9 — SettingsShell 이 화면 글자도 검색한다).
           조회 실패는 이 섹션만 ConfigLoadError — 다른 섹션은 그대로 그린다 */}
-      <SectionCard id="workspace-mail" searchText="mail smtp gmail email app-password" eyebrow={t('pages.wsSettings.nav.mail')} title={t('pages.wsSettings.mailTitle')} icon={Send} help="workspace.mail">
+      <SectionCard id="workspace-mail" searchText="mail smtp gmail email app-password" eyebrow={t('pages.wsSettings.nav.mail')} title={t('pages.wsSettings.mailTitle')} icon={Send} help="workspace.mail"
+        actions={<a className="text-sm font-medium text-action hover:underline" href="#workspace-branding.mail_from_name">{t('pages.wsSettings.mailNameLink')}</a>}>
         <HelpBox />
         {mail.ok
           ? <MailSettingsEditor workspaceId={access.id} initial={mail} timeZone={historyCal.ok ? historyCal.calendar.timezone : null} />
@@ -173,7 +171,8 @@ export default async function WorkspaceSettingsPage({ params }: { params: Promis
             canEdit suggestBrowserTimezone {...calendarFields} />
         </div>
       </SectionCard>
-      <SectionCard id="workspace-minutes" searchText="minutes.attachments 회의록 첨부 정책 용량 개수 형식 미리보기" eyebrow={t('pages.settingsNav.minutes')} title={t('settings.minutes.attachments.label')} icon={Paperclip} help="workspace.attachments">
+      <div id="workspace-minutes" className="scroll-mt-24 space-y-5">
+      <SectionCard searchText="minutes.attachments 회의록 첨부 정책 용량 개수 형식 미리보기" eyebrow={t('pages.settingsNav.minutes')} title={t('settings.minutes.attachments.label')} icon={Paperclip} help="workspace.attachments">
         <p className="-mt-2 mb-4 text-xs leading-5 text-fg-secondary">{t('settings.minutes.attachments.desc')}</p>
         <HelpBox />
         {/* 이 페이지는 워크스페이스 관리자만 들인다 — 키 정의의 editor 도 workspace_admin 이라 액션이 다시 판정한다 */}
@@ -186,6 +185,7 @@ export default async function WorkspaceSettingsPage({ params }: { params: Promis
         <RootFoldersEditor key={`${access.id}-${config.revision}`} workspaceId={access.id} revision={config.revision} canEdit={access.isSuperuser}
           value={rootFolders} invalid={rootFolders === null} />
       </SectionCard>
+      </div>
       <SectionCard id="workspace-menu" searchText="navigation.menu portal.widgets 홈 위젯" eyebrow={t('pages.wsSettings.nav.menu')} title={t('pages.wsSettings.menuTitle')} icon={Menu} help="workspace.menu">
         <MenuOrderEditor workspaceId={access.id} revision={config.revision}
           initialMenu={config.keys['navigation.menu'].status === 'set' || config.keys['navigation.menu'].status === 'default' ? config.keys['navigation.menu'].value : null}
@@ -219,7 +219,7 @@ export default async function WorkspaceSettingsPage({ params }: { params: Promis
           <section aria-label={t('pages.wsSettings.settingsChanges')}>
             <h4 className="mb-3 text-sm font-semibold text-fg">{t('pages.wsSettings.settingsChanges')}</h4>
             {historyCal.ok
-              ? <SettingsHistoryList scope={{ workspaceId: access.id }} initial={history} timeZone={historyCal.calendar.timezone} />
+              ? <SettingsHistoryList key={access.id} scope={{ workspaceId: access.id }} timeZone={historyCal.calendar.timezone} />
               : historyCalError}
           </section>
           <section aria-label={t('pages.wsSettings.authzChanges')} className="border-t border-border pt-6">

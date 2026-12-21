@@ -15,14 +15,15 @@ const formatDate = (iso: string, timeZone: string, t: T) => Number.isNaN(new Dat
 
 /** 이력은 읽기 전용이다. 커서(id)로 이전 20건씩 읽고, 원문 값은 접어서 보여준다. */
 export function SettingsHistoryList({ scope, initial, timeZone }: {
-  scope: SettingsHistoryScope; initial: SettingsHistoryResult
+  scope: SettingsHistoryScope; initial?: SettingsHistoryResult
   /** 변경 시각을 찍을 시간대(그 범위의 calendar.timezone) — 서버가 내려준다 */
   timeZone: string
 }) {
   const { t } = useLocale()
-  const [rows, setRows] = useState(initial.ok ? initial.rows : [])
-  const [nextBefore, setNextBefore] = useState(initial.ok ? initial.nextBefore : null)
-  const [error, setError] = useState(initial.ok ? null : initial.error)
+  const [rows, setRows] = useState(initial?.ok ? initial.rows : [])
+  const [nextBefore, setNextBefore] = useState(initial?.ok ? initial.nextBefore : null)
+  const [loaded, setLoaded] = useState(!!initial)
+  const [error, setError] = useState(initial && !initial.ok ? initial.error : null)
   const [pending, startTransition] = useTransition()
 
   function load(before?: number) {
@@ -31,7 +32,7 @@ export function SettingsHistoryList({ scope, initial, timeZone }: {
         const result = await listSettingsHistory(scope, before === undefined ? undefined : { before })
         if (!result.ok) { setError(result.error); return }
         setRows(current => before === undefined ? result.rows : [...current, ...result.rows])
-        setNextBefore(result.nextBefore); setError(null)
+        setLoaded(true); setNextBefore(result.nextBefore); setError(null)
       } catch {
         setError(t('settings.history.loadFailed'))
       }
@@ -40,7 +41,7 @@ export function SettingsHistoryList({ scope, initial, timeZone }: {
 
   return <div className="space-y-4">
     {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-    {!error && rows.length === 0 && <p className="text-sm text-fg-secondary">{t('settings.history.empty')}</p>}
+    {loaded && !error && rows.length === 0 && <p className="text-sm text-fg-secondary">{t('settings.history.empty')}</p>}
     {rows.length > 0 && <ol className="divide-y divide-border">
       {rows.map(row => <li key={row.id} className="space-y-2 py-4 first:pt-0">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -60,7 +61,7 @@ export function SettingsHistoryList({ scope, initial, timeZone }: {
     </ol>}
     <div className="flex flex-wrap gap-2">
       {nextBefore !== null && <button type="button" className="btn btn-ghost" disabled={pending} onClick={() => load(nextBefore)}>{t('settings.log.more')}</button>}
-      <button type="button" className="btn btn-ghost" disabled={pending} onClick={() => load()}>{t('settings.log.refresh')}</button>
+      <button type="button" className="btn btn-ghost" disabled={pending} onClick={() => load()}>{t(pending ? 'common.loading' : loaded ? 'settings.log.refresh' : 'settings.history.open')}</button>
     </div>
   </div>
 }

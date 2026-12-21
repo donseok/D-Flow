@@ -8,7 +8,7 @@ import { levelDepthOf } from '@/lib/settings/projectConfig'
 import { listProjects } from '@/app/actions/project'
 import { getSession } from '@/lib/auth'
 import { getActorForView } from '@/lib/authz'
-import { isProjectAdmin, toProjectActorView } from '@/lib/domain/authz'
+import { isProjectAdmin, isProjectMember, toProjectActorView } from '@/lib/domain/authz'
 import { displayNameFrom } from '@/lib/domain/display-name'
 import { getWbsCollapse, getAccountPrefs } from '@/app/actions/preferences'
 import { WbsGanttSheet } from '@/components/wbs/WbsGanttSheet'
@@ -45,7 +45,7 @@ export default async function WbsPage({
   const sp = await searchParams
   const one = (key: string) => typeof sp[key] === 'string' ? sp[key] as string : undefined
   const focus = one('focus')
-  const [{ items, dependencies, unresolvedDepends, calendar, today }, actor, projects, initialCollapsed, user, pc, uiPrefs, roster, approvedItemIds] = await Promise.all([
+  const [{ items, dependencies, unresolvedDepends, calendar, today }, actor, projects, initialCollapsed, user, pc, uiPrefs, roster, weeklyState, approvedItemIds] = await Promise.all([
     getComputedWbs(projectId),
     getActorForView(),
     listProjects(projectId),
@@ -56,6 +56,7 @@ export default async function WbsPage({
     getProjectRoster(projectId),
     // 승인 주문 축(SP5b D21) — agents 가 꺼진 프로젝트는 주문 표를 읽지 않는다(승인 축 = false). 예전에는 위 묶음이 끝난 뒤 직렬로 읽어
     // 화면 하나의 직렬 단계가 하나 늘었다 — 모듈 상태는 관문(requireModulePage)이 이미 읽은 요청 캐시라 같은 묶음에서 돈다.
+    moduleState({ projectId }, 'weekly'),
     moduleState({ projectId }, 'agents').then((state) => (state === 'on' ? getApprovedItemIds(projectId) : [])),
   ])
   // 명단은 담당자 선택·이름 표시용 곁가지 — 실패해도 간트는 그리되, 빈 선택 목록이 '0명' 으로 읽히지 않게 사유를 띄운다.
@@ -131,6 +132,7 @@ export default async function WbsPage({
             levelLabels={labels.value}
           />
         </> : <WbsGanttSheet
+          canExportReport={weeklyState === 'on' && isProjectMember(actor, projectId)}
           key={projectId}
           items={items}
           dependencies={dependencies}

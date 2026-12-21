@@ -45,6 +45,30 @@ const last = (fn: ReturnType<typeof vi.fn>) => fn.mock.calls.at(-1)?.[0]
 beforeEach(() => { vi.clearAllMocks(); h.pathname = '/w/acme/minutes'; h.badges = { myWorkReview: 3, projectApprovals: 2, projectUnreadAnnouncements: null } })
 
 describe('AppShell', () => {
+  it('소식 메뉴로 묶어도 검색과 본문 탭은 두 경로와 사용자 지정 이름을 유지한다', () => {
+    const groups: NavGroup[] = [{ group: 'p.collab', items: [
+      { id: 'p.announcements', href: `/p/${P1}/announcements`, label: '중요 공지', icon: 'Megaphone' },
+      { id: 'p.changes', href: `/p/${P1}/changes`, label: '팀 변화', icon: 'ScrollText' },
+    ] }]
+    h.pathname = groups[0].items[1].href
+    h.badges.projectUnreadAnnouncements = 3
+    const { container } = shell(base({ scope: 'project', groups, project: { id: P1, name: '하나' } }))
+    expect(last(h.globalBar).searchNav.project).toBe(groups)
+    expect(last(h.pNav).groups[0].items).toHaveLength(1)
+    expect(last(h.drawer).groups).toEqual(last(h.pNav).groups)
+    expect(last(h.pNav).badges['p.announcements']).toBe(3)
+    expect(container.querySelector('main nav a[aria-current="page"]')?.textContent).toBe('팀 변화')
+    expect(container.querySelector('main nav a')?.textContent).toBe('중요 공지')
+  })
+  it('변화관리만 켜면 단독 메뉴와 경로를 그대로 쓴다', () => {
+    const groups: NavGroup[] = [{ group: 'p.collab', items: [
+      { id: 'p.changes', href: `/p/${P1}/changes`, label: '팀 변화', icon: 'ScrollText' },
+    ] }]
+    h.pathname = groups[0].items[0].href
+    const { container } = shell(base({ scope: 'project', groups, project: { id: P1, name: '하나' } }))
+    expect(last(h.pNav).groups).toBe(groups)
+    expect(container.querySelector('main nav')).toBeNull()
+  })
   it('① main#main-content 는 .app-main(스크롤 주체) — overflow·scrollbar 유틸이 없다 ② #app-rail 레일 자리 ⑥ 스킵 링크 대상', () => {
     shell(base())
     const main = document.querySelector('main#main-content')!

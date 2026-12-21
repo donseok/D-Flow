@@ -15,8 +15,8 @@ import { NAV_GROUPS, NAV_NEEDS, SHELL_NAV, navFor, type NavCaps, type NavGroup }
 import { SYNTHETIC_CONFIGS } from '../fixtures/synthetic/configs'
 
 const WID = 'ws-a', PID = 'p-a'
-const NONE: NavCaps = { isPlatformAdmin: false, isWorkspaceAdmin: false, isProjectAdmin: false, canViewUsage: false, canViewPortfolio: false, canCreateProject: false }
-const ALL: NavCaps = { isPlatformAdmin: true, isWorkspaceAdmin: true, isProjectAdmin: true, canViewUsage: true, canViewPortfolio: true, canCreateProject: true }
+const NONE: NavCaps = { isPlatformAdmin: false, isWorkspaceAdmin: false, isProjectAdmin: false, canViewAgents: false, canViewUsage: false, canViewPortfolio: false, canCreateProject: false }
+const ALL: NavCaps = { isPlatformAdmin: true, isWorkspaceAdmin: true, isProjectAdmin: true, canViewAgents: true, canViewUsage: true, canViewPortfolio: true, canCreateProject: true }
 const EMPTY_MENU = { order: [] as NavItemId[], labels: {} }
 const CORE = new Set<ModuleId>(['dashboard', 'wbs', 'members', 'settings'])
 const ids = (m: NavGroup[]) => m.flatMap((g) => g.items.map((i) => i.id))
@@ -89,12 +89,21 @@ describe('navFor — 순수 함수: caps', () => {
   })
   it('공통 그룹은 회의 → 회의록 → 에이전트 순이고, 프로젝트 협업 그룹은 회의 → 위키 → 공지 → 변화관리 순이다(꺼지면 빠진다)', () => {
     const base = { scope: 'workspace' as const, base: '/w/acme', caps: NONE, menu: EMPTY_MENU }
-    expect(navFor({ ...base, effective: full }).find((g) => g.group === 'ws.shared')!.items.map((i) => i.id)).toEqual(['ws.meetings', 'ws.minutes', 'ws.agents'])
+    expect(navFor({ ...base, effective: full, caps: ALL }).find((g) => g.group === 'ws.shared')!.items.map((i) => i.id)).toEqual(['ws.meetings', 'ws.minutes', 'ws.agents'])
     const pBase = { scope: 'project' as const, base: '/p/P', caps: NONE, menu: EMPTY_MENU }
     const pFull = new Set<ModuleId>([...CORE, 'meetings', 'wiki', 'announcements', 'changes'])
     expect(navFor({ ...pBase, effective: pFull }).find((g) => g.group === 'p.collab')!.items.map((i) => i.id)).toEqual(['p.meetings', 'p.wiki', 'p.announcements', 'p.changes'])
     const off = new Set(pFull); off.delete('changes')
     expect(ids(navFor({ ...pBase, effective: off }))).not.toContain('p.changes')
+  })
+  it('에이전트는 범위별 권한과 모듈이 모두 있어야 보인다', () => {
+    for (const scope of ['project', 'workspace'] as const) {
+      const base = { scope, base: scope === 'project' ? '/p/P' : '/w/acme', menu: EMPTY_MENU }
+      const id = scope === 'project' ? 'p.agents' : 'ws.agents'
+      expect(ids(navFor({ ...base, effective: full, caps: NONE }))).not.toContain(id)
+      expect(ids(navFor({ ...base, effective: CORE, caps: ALL }))).not.toContain(id)
+      expect(ids(navFor({ ...base, effective: full, caps: ALL }))).toContain(id)
+    }
   })
   it('포트폴리오는 모듈 ∧ canViewPortfolio 둘 다 필요하다', () => {
     const base = { scope: 'workspace' as const, base: '/w/acme', menu: EMPTY_MENU }
@@ -165,7 +174,7 @@ describe('navFor — 순수 함수: navigation.menu', () => {
 
 describe('navFor — 순수 함수: href·순수성', () => {
   it('프로젝트 층 base 뒤 segment, 조각에 / 가 든 p.agents, 워크스페이스 홈 = base, 플랫폼 항목 = 절대 경로', () => {
-    const p = navFor({ scope: 'project', base: '/p/P', effective: new Set<ModuleId>([...CORE, 'agents']), caps: NONE, menu: EMPTY_MENU }).flatMap((g) => g.items)
+    const p = navFor({ scope: 'project', base: '/p/P', effective: new Set<ModuleId>([...CORE, 'agents']), caps: ALL, menu: EMPTY_MENU }).flatMap((g) => g.items)
     expect(p.find((i) => i.id === 'p.agents')!.href).toBe('/p/P/agents/office')
     expect(p.find((i) => i.id === 'p.dashboard')!.href).toBe('/p/P/dashboard')
     const w = navFor({ scope: 'workspace', base: '/w/acme', effective: CORE, caps: ALL, menu: EMPTY_MENU }).flatMap((g) => g.items)
@@ -194,7 +203,7 @@ describe('[BUG-25] NAV_DEFAULT_LABEL_KEY — 메뉴 설정의 기본 이름과 �
   it('라벨 설정이 없을 때 navFor 가 내는 키와 같다', async () => {
     const { NAV_DEFAULT_LABEL_KEY, navFor } = await import('@/lib/nav/registry')
     const { MODULES } = await import('@/lib/modules/registry')
-    const caps = { isPlatformAdmin: true, isWorkspaceAdmin: true, isProjectAdmin: true, canViewUsage: true, canViewPortfolio: true, canCreateProject: true }
+    const caps = { isPlatformAdmin: true, isWorkspaceAdmin: true, isProjectAdmin: true, canViewAgents: true, canViewUsage: true, canViewPortfolio: true, canCreateProject: true }
     const effective = new Set(MODULES.map(m => m.id))
     for (const scope of ['workspace', 'project'] as const) {
       for (const item of navFor({ scope, base: '/x', effective, caps, menu: { order: [], labels: {} } }).flatMap(g => g.items)) {

@@ -216,6 +216,7 @@ export function WbsGanttSheet({
   calendar,
   today,
   actorView,
+  canExportReport = false,
   me = null,
   projectId,
   projectName = '',
@@ -250,6 +251,7 @@ export function WbsGanttSheet({
   today: string
   /** 이 프로젝트 스코프의 직렬화 가능한 권한 스냅샷 — Actor(Map)는 RSC 경계를 못 넘는다. */
   actorView: ProjectActorView | null
+  canExportReport?: boolean
   /** 프레즌스 신원 — 서버(getSession)에서 전달. 없으면 접속자 표시 비활성. */
   me?: { id: string; name: string } | null
   projectId: string
@@ -1839,8 +1841,8 @@ export function WbsGanttSheet({
       )}
 
       {/* 주간 보고서 모달 (대시보드 히어로의 보고서 버튼과 동일 기능) */}
-      <ReportModal
-        open={reportOpen}
+      {reportOpen && <ReportModal
+        open canExport={canExportReport}
         onClose={() => setReportOpen(false)}
         projectId={projectId}
         items={items}
@@ -1851,7 +1853,7 @@ export function WbsGanttSheet({
         endDate={endDate}
         canGenerate={isAdmin}
         topLevelLabel={topLevelLabel}
-      />
+      />}
 
       {/* 프로젝트 기간 밖 작업(BUG-14) — 저장은 막지 않는다. 해당 행의 날짜 칸이 같은 색으로 표시된다 */}
       {outOfRangeIds.size > 0 && (

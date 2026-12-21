@@ -20,6 +20,7 @@ export async function ExecSummary({
   items, projectId, projectName, projectDescription, startDate, endDate, today,
   milestoneKeywords,
   canGenerateBrief = false,
+  canExportReport = false,
   topLevelLabel = null,
   thresholds,
 }: {
@@ -34,6 +35,7 @@ export async function ExecSummary({
   milestoneKeywords: readonly string[]
   /** 보고서 모달의 AI 브리핑 인라인 생성 권한(프로젝트 관리자 이상). 기본 false = fail-closed. */
   canGenerateBrief?: boolean
+  canExportReport?: boolean
   /** 1레벨 단계 이름(core.level_labels 첫 값) — 보고서 모달의 진척 표 머리. 손상·미주입이면 null(모달이 중립 문구) */
   topLevelLabel?: string | null
   /** 그 프로젝트의 판정 기준(설정 dashboard.*) — 임박 창·지연 '위험' 건수. 없으면 제품 기본값 */
@@ -78,7 +80,7 @@ export async function ExecSummary({
         <ReportButton
           variant="surface" label={tr('dash.exec.reportTitle')} projectId={projectId} items={items} projectName={projectName}
           projectDescription={projectDescription} today={today} startDate={startDate} endDate={endDate}
-          canGenerate={canGenerateBrief} topLevelLabel={topLevelLabel}
+          canGenerate={canGenerateBrief} canExport={canExportReport} topLevelLabel={topLevelLabel}
         />
       </div>
 

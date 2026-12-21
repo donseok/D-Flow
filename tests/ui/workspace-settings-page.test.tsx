@@ -104,7 +104,7 @@ describe('/w/[slug]/settings 페이지', () => {
     expect(h.shell.mock.calls[0][0].items).toEqual([
       { id: 'workspace-general', label: '일반' }, { id: 'workspace-modules', label: '모듈·AI' },
       { id: 'workspace-mail', label: '메일 발송' }, { id: 'workspace-invites', label: '초대' }, { id: 'workspace-calendar', label: '달력' },
-      { id: 'workspace-minutes', label: '회의록' }, { id: 'workspace-minute-roots', label: '회의록 폴더' },
+      { id: 'workspace-minutes', label: '회의록' },
       { id: 'workspace-menu', label: '메뉴' }, { id: 'workspace-notify', label: '알림' }, { id: 'workspace-security', label: '보안' }, { id: 'workspace-history', label: '기록' },
     ])
   })

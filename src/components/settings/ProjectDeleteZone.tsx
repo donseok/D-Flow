@@ -5,7 +5,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { AlertTriangle } from 'lucide-react'
-import { deleteProject, type ProjectDeleteSummaryResult } from '@/app/actions/projectDelete'
+import { deleteProject, getProjectDeleteSummary, type ProjectDeleteSummaryResult } from '@/app/actions/projectDelete'
 import { useLocale } from '@/components/providers/LocaleProvider'
 import { Button } from '@/components/ui/Button'
 import { Field } from '@/components/ui/Field'
@@ -17,17 +17,28 @@ import { PROJECT_DELETE_COUNT_KEYS } from '@/lib/project/deleteSummary'
 
 const fill = (text: string, vars: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m))
 
-export function ProjectDeleteZone({ projectId, projectName, workspaceSlug, summary }: {
+export function ProjectDeleteZone({ projectId, projectName, workspaceSlug, summary: initial }: {
   projectId: string
   projectName: string
   /** 삭제 뒤 돌아갈 프로젝트 목록(/w/<slug>/projects)의 주소 */
   workspaceSlug: string
-  /** 서버가 읽은 사전 조회 결과 — 실패면 삭제를 열지 않는다 */
-  summary: ProjectDeleteSummaryResult
+  summary?: ProjectDeleteSummaryResult
 }) {
   const router = useRouter()
   const { toast } = useToast()
   const { t } = useLocale()
+  const [summary, setSummary] = useState(initial)
+  const [checking, setChecking] = useState(false)
+  async function preview() {
+    setChecking(true)
+    try {
+      setSummary(await getProjectDeleteSummary(projectId))
+    } catch {
+      setSummary({ ok: false, code: 'lookup_failed', error: t('settings.danger.summaryFailed') })
+    } finally {
+      setChecking(false)
+    }
+  }
   const [open, setOpen] = useState(false)
   const [typed, setTyped] = useState('')
   const [pending, setPending] = useState(false)
@@ -38,16 +49,16 @@ export function ProjectDeleteZone({ projectId, projectName, workspaceSlug, summa
   const quoted = fill(t('settings.danger.quoted'), { name: projectName })
   // 서버와 같은 대조 — 양끝 공백만 뗀다(대소문자·안쪽 공백은 그대로 본다)
   const matches = typed.trim() === projectName.trim() && typed.trim() !== ''
-  const minutes = late?.minutes ?? (summary.ok ? summary.minutes : 0)
-  const archived = late?.archived ?? (summary.ok ? summary.minutesArchived : 0)
+  const minutes = late?.minutes ?? (summary?.ok ? summary.minutes : 0)
+  const archived = late?.archived ?? (summary?.ok ? summary.minutesArchived : 0)
   const blocked = minutes > 0
-  const counts = summary.ok ? PROJECT_DELETE_COUNT_KEYS.filter((key) => summary.counts[key] > 0) : []
+  const counts = summary?.ok ? PROJECT_DELETE_COUNT_KEYS.filter((key) => summary.counts[key] > 0) : []
 
   const close = () => { if (!pending) { setOpen(false); setTyped(''); setError(null) } }
 
   const submit = (event?: React.FormEvent) => {
     event?.preventDefault()
-    if (!matches || pending) return
+    if (!summary?.ok || blocked || !matches || pending) return
     setError(null)
     // 전환(useTransition) 안에서 액션을 기다린 뒤 이동하면 이 설정 화면에서는 갱신이 붙지 않았다(ProjectInfoEditButton 의 BUG-06).
     // 액션은 그냥 기다리고, 끝난 뒤 전환 밖에서 이동한다.
@@ -96,8 +107,13 @@ export function ProjectDeleteZone({ projectId, projectName, workspaceSlug, summa
         <p className="mt-1 text-sm leading-6 text-fg-secondary">{t('settings.danger.deleteDesc')}</p>
       </div>
 
-      {!summary.ok && !late ? (
-        <p role="alert" data-danger-summary-failed className="text-sm font-medium text-danger">{t('settings.danger.summaryFailed')}</p>
+      {!summary?.ok ? (
+        <div className="space-y-2">
+          {summary && <p role="alert" data-danger-summary-failed className="text-sm font-medium text-danger">{t('settings.danger.summaryFailed')}</p>}
+          <button type="button" className="btn btn-ghost" disabled={checking} onClick={preview}>
+            {t(checking ? 'common.loading' : summary ? 'common.retry' : 'settings.danger.preview')}
+          </button>
+        </div>
       ) : (
         <>
           {summary.ok && (

@@ -50,6 +50,7 @@ export function ReportModal({
   startDate,
   endDate,
   canGenerate,
+  canExport = false,
   topLevelLabel = null,
 }: {
   open: boolean
@@ -65,6 +66,7 @@ export function ReportModal({
    *  ensureProjectBriefAction 은 requireProjectAdmin 이라 권한이 없으면 항상 실패한다 —
    *  버튼을 남겨 두면 그 거부가 '생성 실패 — 다시 시도'로 표시돼 장애로 오인된다. */
   canGenerate: boolean
+  canExport?: boolean
   /** 1레벨 단계 이름(core.level_labels 첫 값) — 진척 표의 머리·제목에 쓴다. 못 받으면(설정 손상 등) 유형 중립 문구 */
   topLevelLabel?: string | null
 }) {
@@ -92,7 +94,7 @@ export function ReportModal({
   const [aiError, setAiError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!open) return
+    if (!open || !canExport) return
     let alive = true
     setAiStatus('loading')
     setAiChecked(false)
@@ -101,7 +103,7 @@ export function ReportModal({
       .then(r => { if (alive) setAiStatus(r.failed ? 'failed' : r.fresh ? 'fresh' : r.hasBrief ? 'stale' : 'none') })
       .catch(() => { if (alive) setAiStatus('failed') })
     return () => { alive = false }
-  }, [open, projectId])
+  }, [open, projectId, canExport])
 
   const generateBrief = async () => {
     if (aiBusy) return
@@ -157,6 +159,7 @@ export function ReportModal({
       <button type="button" onClick={onClose} className="no-print btn btn-ghost">
         {t('common.close')}
       </button>
+      {canExport && <>
       {/* 누르는 자리는 라벨 전체 — 글줄 높이(16px)만이면 손가락으로 맞히기 어려워 24px 를 지킨다(2026-12-17 반응형 점검) */}
       <label className={`no-print flex min-h-6 items-center gap-1.5 text-xs ${aiStatus === 'fresh' ? 'text-fg-secondary' : 'text-fg-muted'}`}
         title={aiStatus === 'fresh' ? t('reportUi.ai.includeHintFresh') : t('reportUi.ai.includeHintStale')}>
@@ -193,6 +196,7 @@ export function ReportModal({
         PPT
       </a>
       {aiError && <span className="no-print w-full text-right text-xs text-warning">{aiError}</span>}
+      </>}
     </>
   )
 

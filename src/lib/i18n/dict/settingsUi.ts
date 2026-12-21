@@ -108,6 +108,7 @@ export const settingsUiKo = {
   'settings.history.source.copy': '복사',
   'settings.history.source.migration': '마이그레이션',
   'settings.history.source.internal': '시스템 변경',
+  'settings.history.open': '설정 변경 기록 보기',
   'settings.history.loadFailed': '설정 이력을 불러오지 못했습니다. 다시 시도하세요.',
   'settings.history.empty': '설정 변경 기록이 없습니다.',
   'settings.history.revisionAt': '개정 {revision} · {changedAt}',
@@ -321,6 +322,7 @@ export const settingsUiKo = {
   'settings.projTeams.reactivate': '다시 활성화',
   'settings.projTeams.deactivate': '비활성화',
   // components/settings/MenuOrderEditor.tsx
+  'settings.menu.scopeHint': '권한이나 기능 설정으로 숨겨진 메뉴도 포함합니다. 공지사항과 변화관리를 나란히 두면 두 기능을 쓰는 프로젝트에서는 소식으로 묶입니다.',
   'settings.menu.group.wsMain': '워크스페이스 · 기본',
   'settings.menu.group.wsShared': '워크스페이스 · 협업',
   'settings.menu.group.wsOps': '워크스페이스 · 운영',

@@ -1,7 +1,7 @@
 'use client'
 import { NavigationLink as Link } from './NavigationLink'
 import { useEffect, useId, useState, type ReactNode } from 'react'
-import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { ChevronDown, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { useLocale } from '@/components/providers/LocaleProvider'
 import { Tooltip } from '@/components/ui/Tooltip'
 import type { DictKey } from '@/lib/i18n/dict'
@@ -25,6 +25,8 @@ export function NavList({ groups, activeId, collapsed, badges = {}, exclude = []
 }) {
   const { t } = useLocale()
   const xl = useXl()
+  const [platformOpen, setPlatformOpen] = useState(false)
+  const platformId = useId()
   const iconOnly = collapsed === true || (collapsed === null && xl === false)
   const labelOf = (l: NavGroup['items'][number]['label']) => (typeof l === 'string' ? l : t(l.key))
   // 선호 없음 = CSS 로 1024~1279 숨김·1280+ 보임(정적 문자열 — 안전망 클래스와 같은 리터럴, D17 ②). 명시 선호는 조건부 렌더
@@ -36,9 +38,23 @@ export function NavList({ groups, activeId, collapsed, badges = {}, exclude = []
         const items = g.items.filter((i) => !exclude.includes(i.id))
         if (!items.length) return null
         const head = NAV_GROUP_LABEL[g.group]
+        const platform = g.group === 'ws.platform'
+        const currentPlatform = platform && items.some(i => i.id === activeId)
+        const foldable = platform && !currentPlatform && collapsed !== true
+        const closed = foldable && !platformOpen
         return (
           <div key={g.group} className="space-y-0.5" role="group" aria-label={head ? t(head) : undefined}>
-            {head && collapsed !== true && <div className={`px-3 pb-1 pt-3 text-meta font-semibold text-fg-secondary ${headCls}`}>{t(head)}</div>}
+            {head && collapsed !== true && (foldable
+              ? <button type="button" aria-controls={platformId} aria-expanded={platformOpen}
+                  onClick={() => setPlatformOpen(v => !v)}
+                  className={`w-full rounded-(--radius-control) px-3 py-2 text-meta font-semibold text-fg-secondary hover:bg-surface-hover ${headCls}`}>
+                  <span className="flex items-center justify-between">{t(head)}<ChevronDown size={15} aria-hidden className={closed ? '-rotate-90' : ''} /></span>
+                </button>
+              : <div className={`px-3 pb-1 pt-3 text-meta font-semibold text-fg-secondary ${headCls}`}>{t(head)}</div>)}
+            {/* 접힌 묶음도 항목은 그린다(셸은 navFor 결과를 빠짐없이 낸다 — nav-consumption ③). 숨김은 display 유틸을 조건으로 붙이지 않는다(D17):
+                명시 펼침은 hidden 속성, 선호 없음은 두 갈래 정적 className(1280 미만은 머리 단추가 없는 아이콘 레일이라 항목을 그대로 둔다) */}
+            <div id={platform ? platformId : undefined} hidden={closed && collapsed === false}
+              className={closed && collapsed === null ? 'space-y-0.5 xl:hidden' : 'space-y-0.5'}>
             {items.map((i) => {
               const Icon = navIcon(i.icon)
               const active = i.id === activeId
@@ -62,6 +78,7 @@ export function NavList({ groups, activeId, collapsed, badges = {}, exclude = []
               )
               return <Tooltip key={i.id} label={label} side="right" disabled={!iconOnly}>{link}</Tooltip>
             })}
+            </div>
           </div>
         )
       })}

@@ -11,7 +11,7 @@ import { Modal } from '@/components/ui/Modal'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { useToast } from '@/components/ui/Toast'
 import {
-  createAccount, bulkCreateAccounts, previewWorkspaceMemberRemoval, removeWorkspaceMember, resetPassword, setPlatformAdmin, setWorkspaceRole,
+  createAccount, bulkCreateAccounts, previewWorkspaceMemberRemoval, removeWorkspaceMember, resetPassword, setWorkspaceRole,
   type AccountRow, type BulkResultRow, type MemberRemovalPreview,
 } from '@/app/actions/accounts'
 import { useLocale } from '@/components/providers/LocaleProvider'
@@ -22,9 +22,6 @@ import type { DictKey } from '@/lib/i18n/dict'
 import { ACCOUNT_ROLES, type AccountRole } from '@/lib/domain/accounts'
 import { isValidEmail } from '@/lib/domain/validate'
 import { accountsScreenAdapter, useScreenOps } from '@/lib/screen-ops'
-
-// accounts.ts 의 ERR_SELF_PLATFORM 원문('use server' 모듈이라 상수를 공유하지 못한다 — 바꾸면 둘 다).
-const SELF_PLATFORM_HINT_KEY = 'wsAccounts.selfPlatformHint' satisfies DictKey
 
 /** '{n}' 꼴 자리 채우기 — 사전 문구의 수·이름 */
 const fill = (text: string, vars: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m))
@@ -48,19 +45,15 @@ function randomPassword(): string {
   return Array.from(arr, (n) => chars[n % chars.length]).join('')
 }
 
-export function AccountsManager({ accounts, projectId, workspaceId, projects, canPlatformOps, currentUserId }: {
+export function AccountsManager({ accounts, projectId, workspaceId, projects, canPlatformOps }: {
   accounts: AccountRow[]
   /** 역할 열·역할 변경이 대상으로 삼는 프로젝트. null = 워크스페이스에 관리할 프로젝트가 없다 — 권한 열·권한 선택을 그리지 않는다 */
   projectId: string | null
   /** 그 프로젝트의 워크스페이스 — 워크스페이스 등급 열·변경과 새 계정(단건·일괄) 소속의 대상 */
   workspaceId: string
   projects: { id: string; name: string }[]
-  /** 플랫폼 관리자만 true — 플랫폼 전용 조작(플랫폼 관리자 지정)을 그린다(SP3b D22). 액션 가드는 그대로 requireSuperuser.
-   *  워크스페이스 관리자가 이 화면을 열게 되며, 눌러도 거부될 버튼을 보이지 않게 한다. 비밀번호 재설정·워크스페이스에서 제거는 행마다
-   *  판정이 갈려(row.passwordReset·row.removal) 누구에게나 그리되, 안 되는 행은 잠그고 사유를 툴팁으로 보인다 */
+  /** 플랫폼 관리자에게만 전역 권한 상태와 관리 링크를 표시한다. */
   canPlatformOps: boolean
-  /** 보는 사람 — 본인 행의 플랫폼 관리자 해제를 막는다(서버 액션도 거부). */
-  currentUserId: string
 }) {
   const router = useRouter()
   const scope = useScope()   // 화면 안 링크의 범위(D38 ①) — 없으면 옛 형식(스텁이 해석, D5)
@@ -133,7 +126,11 @@ export function AccountsManager({ accounts, projectId, workspaceId, projects, ca
                   <th className="py-2 pr-3">{t('wsAccounts.colName')}</th>
                   <th className="py-2 pr-3">{t('wsAccounts.colWsRole')}</th>
                   {projectId !== null && <th className="py-2 pr-3">{t('wsAccounts.colProjectAccess')}</th>}
-                  {canPlatformOps && <th className="py-2 pr-3">{t('wsAccounts.platformAdmin')}</th>}
+                  {canPlatformOps && <th className="py-2 pr-3">
+                    <Link href="/admin/platform-admins" className="inline-flex min-h-6 items-center gap-1 text-action hover:underline">
+                      <ShieldCheck className="h-3.5 w-3.5" aria-hidden />{t('wsAccounts.platformAdmin')}
+                    </Link>
+                  </th>}
                   <th className="py-2 pr-3">{t('wsAccounts.colCreated')}</th>
                   <th className="py-2 pr-3 text-right">{t('wsAccounts.colActions')}</th>
                 </tr>
@@ -162,7 +159,9 @@ export function AccountsManager({ accounts, projectId, workspaceId, projects, ca
                     )}
                     {canPlatformOps && (
                       <td className="py-2.5 pr-3">
-                        <PlatformAdminCell account={a} isSelf={a.id === currentUserId} />
+                        {a.isPlatformAdmin
+                          ? <span className="chip bg-success-weak text-success">{t('wsAccounts.platformAdmin')}</span>
+                          : '—'}
                       </td>
                     )}
                     <td className="py-2.5 pr-3 text-fg-muted">{a.createdAt.slice(0, 10)}</td>
@@ -245,68 +244,6 @@ function WorkspaceRoleCell({ account, workspaceId }: { account: AccountRow; work
     >
       {current === 'admin' ? <UserCog className="h-3 w-3" /> : <UserRound className="h-3 w-3" />}{t(WS_ROLE_LABEL_KEY[current])}
     </button>
-  )
-}
-
-/** 플랫폼 관리자(슈퍼유저) 토글 — 열 자체를 슈퍼유저에게만 렌더링한다(어포던스는 편의, 서버 액션이 재검증). */
-function PlatformAdminCell({ account, isSelf }: { account: AccountRow; isSelf: boolean }) {
-  const router = useRouter()
-  const { t } = useLocale()
-  const { toast } = useToast()
-  const [pending, startTransition] = useTransition()
-  const selfLocked = isSelf && account.isPlatformAdmin
-  // 플랫폼 전체 권한이 한 번의 클릭으로 바뀌지 않게 한 번 묻는다(2026-10-12 UAT ACC-05)
-  const [confirming, setConfirming] = useState(false)
-
-  return (
-    <>
-    <button
-      data-platform-admin-toggle
-      className={`chip ${TOUCH_TARGET} ${account.isPlatformAdmin ? 'bg-success-weak text-success' : 'bg-surface-subtle text-fg-muted'} disabled:opacity-50`}
-      disabled={pending || selfLocked}
-      title={selfLocked ? t(SELF_PLATFORM_HINT_KEY) : account.isPlatformAdmin ? t('wsAccounts.platform.unset') : t('wsAccounts.platform.set')}
-      onClick={() => setConfirming(true)}
-    >
-      <ShieldCheck className="h-3 w-3" />{account.isPlatformAdmin ? t('wsAccounts.platformAdmin') : t('wsAccounts.platform.assign')}
-    </button>
-    <LockReasons reasons={[selfLocked && t(SELF_PLATFORM_HINT_KEY)]} />
-    <Modal
-      open={confirming}
-      onClose={() => { if (!pending) setConfirming(false) }}
-      size="sm"
-      title={account.isPlatformAdmin ? t('wsAccounts.platform.unset') : t('wsAccounts.platform.set')}
-      footer={
-        <>
-          <button className="btn btn-ghost" disabled={pending} onClick={() => setConfirming(false)}>{t('common.cancel')}</button>
-          <button data-platform-admin-confirm className="btn btn-primary" disabled={pending} onClick={() => startTransition(async () => {
-        try {
-          const res = await setPlatformAdmin(account.id, !account.isPlatformAdmin)
-          if (res.ok) {
-            toast({ title: account.isPlatformAdmin ? t('wsAccounts.platform.unsetDone') : t('wsAccounts.platform.setDone'), description: account.email, variant: 'success' })
-            router.refresh()
-          } else {
-            toast({ title: t('wsAccounts.changeFailed'), description: res.error, variant: 'error' })
-            // 거부는 이 표가 낡았다는 신호다(다른 슈퍼유저가 먼저 해제했거나 마지막 한 명이 됐다) — 다시 읽지 않으면
-            // 칩은 그대로이고 누를 때마다 같은 거부가 돌아온다. 액션은 실패 때 revalidatePath 를 하지 않는다.
-            router.refresh()
-          }
-        } catch {
-          toast({ title: t('wsAccounts.changeFailed'), description: t('wsAccounts.requestFailedShort'), variant: 'error' })
-        } finally {
-          setConfirming(false)
-        }
-      })}>
-            {account.isPlatformAdmin ? t('wsAccounts.platform.unsetRun') : t('wsAccounts.platform.setRun')}
-          </button>
-        </>
-      }
-    >
-      <p className="text-sm leading-6 text-fg-secondary">
-        <strong className="break-all text-fg">{account.email}</strong>
-        {account.isPlatformAdmin ? t('wsAccounts.platform.unsetConfirm') : t('wsAccounts.platform.setConfirm')}
-      </p>
-    </Modal>
-    </>
   )
 }
 

@@ -72,7 +72,6 @@ export default async function AccountsAdminPage({ params, searchParams }: {
           workspaceId={res.workspaceId}
           projects={managed.map(p => ({ id: p.id, name: p.name }))}
           canPlatformOps={canPlatformOps}
-          currentUserId={actor.userId}
         />
       </div>
     </PageFrame>

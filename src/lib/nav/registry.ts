@@ -17,7 +17,7 @@ export type { NavEntry, NavGroupId, NavItemId } from './ids'
 
 export interface NavCaps {
   isPlatformAdmin: boolean; isWorkspaceAdmin: boolean; isProjectAdmin: boolean
-  canViewUsage: boolean; canViewPortfolio: boolean; canCreateProject: boolean
+  canViewAgents: boolean; canViewUsage: boolean; canViewPortfolio: boolean; canCreateProject: boolean
 }
 export type NavScope = 'workspace' | 'project'
 export type ShellNavEntry = NavEntry & { scope: NavScope; needs: keyof NavCaps | null }
@@ -35,7 +35,7 @@ export const SHELL_NAV: readonly ShellNavEntry[] = [
   { id: 'ws.help', labelKey: 'nav.help', icon: 'BookOpenText', segment: '/help', group: 'ws.main', order: 90, scope: 'workspace', needs: null },
   { id: 'ws.members', labelKey: 'nav.wsMembers', icon: 'UserCog', segment: 'admin/accounts', group: 'ws.ops', order: 30, scope: 'workspace', needs: 'isWorkspaceAdmin' },
   { id: 'ws.teams', labelKey: 'nav.wsTeams', icon: 'Users', segment: 'admin/teams', group: 'ws.ops', order: 40, scope: 'workspace', needs: 'isWorkspaceAdmin' },
-  { id: 'ws.settings', labelKey: 'nav.settings', icon: 'Settings', segment: 'settings', group: 'ws.ops', order: 50, scope: 'workspace', needs: 'isWorkspaceAdmin' },
+  { id: 'ws.settings', labelKey: 'nav.workspaceSettings', icon: 'Settings', segment: 'settings', group: 'ws.ops', order: 50, scope: 'workspace', needs: 'isWorkspaceAdmin' },
   // 워크스페이스 목록·생성(개정 §5.3.2) — 아이콘은 표(navIcons)에 이미 있는 이름을 쓴다(프로젝트 층의 개요와 같은 그림이지만 워크스페이스 층 메뉴에는 하나뿐이다)
   { id: 'ws.workspaces', labelKey: 'nav.workspaces', icon: 'LayoutDashboard', segment: '/admin/workspaces', group: 'ws.platform', order: 5, scope: 'workspace', needs: 'isPlatformAdmin' },
   // 플랫폼 관리자 목록·지정·해제(2026-10-15) — 아이콘은 표(navIcons)에 있는 이름(UI 위험 파일을 고치지 않는다)
@@ -46,6 +46,7 @@ export const SHELL_NAV: readonly ShellNavEntry[] = [
 
 /** 모듈 항목의 caps — NavEntry 에 필드를 더하지 않고 여기 둔다(스펙 §4.5) */
 export const NAV_NEEDS: Readonly<Partial<Record<NavItemId, keyof NavCaps>>> = {
+  'p.agents': 'canViewAgents', 'ws.agents': 'canViewAgents',
   'ws.portfolio': 'canViewPortfolio', 'ws.usage': 'canViewUsage', 'p.settings': 'isProjectAdmin',
 }
 
@@ -57,7 +58,7 @@ export const NAV_NEEDS: Readonly<Partial<Record<NavItemId, keyof NavCaps>>> = {
 export const NAV_DEFAULT_LABEL_KEY = Object.fromEntries([
   ...MODULES.flatMap((m) => [m.nav?.project, m.nav?.workspace].flatMap((e) => (e ? [[e.id, e.labelKey] as const] : []))),
   ...SHELL_NAV.map((s) => [s.id, s.labelKey] as const),
-]) as Readonly<Record<NavItemId, DictKey>>   // 27개 id 전부 — tests/nav/nav-for.test.ts 가 빠짐없음을 고정한다
+]) as Readonly<Record<NavItemId, DictKey>>   // 28개 id 전부 — tests/nav/nav-for.test.ts 가 빠짐없음을 고정한다
 
 function hrefOf(base: string, segment: string): string {
   if (segment.startsWith('/')) return segment

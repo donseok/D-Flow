@@ -69,31 +69,9 @@ export const settingsKo = {
   'settings.assistantDesc2': '가 표시될 때 수동으로 재생성하세요.',
   'settings.assistantDesc3':
     'AI 검색이 준비되지 않은 상태에서도 길잡이는 구조화된 데이터로 정확히 답변하며, 준비가 완료되면 의미검색이 자동으로 활성화됩니다.',
-  // 서버 LLM 설정 섹션
-  'settings.llmTitle': '서버 LLM 설정',
-  'settings.llmGlobalBadge': '서버 전역',
-  'settings.llmBadgeEnv': '환경변수 기본값',
-  'settings.llmBadgeProfilePrefix': '프로필: ',
-  'settings.llmBadgeNone': '선택 안함',
-  'settings.llmBadgeUnknown': '확인 불가',
-  'settings.llmDesc1':
-    '이 설정은 프로젝트가 아니라 서버 전체에 적용됩니다. 요약·브리프·회의록 인사이트 등 모든 AI 기능이 여기서 선택한 LLM을 사용합니다.',
-  'settings.llmDesc2':
-    '배포 환경변수를 그대로 쓰거나, 등록해 둔 LLM 프로필로 재배포 없이 전환할 수 있습니다. 프로필 등록·연결 테스트는 관리 화면에서 합니다.',
-  'settings.llmOpenAdmin': '관리 화면 열기',
-  // 달력 절(기준일·주 시작·근무 요일·날짜 예외)
   'settings.calendarTitle': '달력 — 기준일·주 시작·근무 요일·날짜 예외',
-  // 프로젝트 상태 관리
-  'settings.statusPolicyTitle': '프로젝트 상태 관리',
-  'settings.statusPolicyDesc': '작업 상태(시작전·진행중·지연·완료)를 산정하는 방식을 정의합니다.',
-  'settings.autoSyncTitle': '자동 상태 동기화',
-  'settings.currentlyApplied': '현재 적용',
   'settings.autoSyncDesc': '실적·계획·기준일을 비교해 상태를 실시간으로 계산합니다. 별도 입력 없이 일정이 흐르면 자동 갱신됩니다.',
-  'settings.baseDatePolicyTitle': '공정율 기준일 정책',
   'settings.manualFixed': '수동 고정',
-  'settings.autoTodayShort': '자동 · 오늘',
-  'settings.baseDatePolicyDesc':
-    '위 ‘달력’ 절에서 기준일을 고정하면 그 날짜로 상태를 계산하고, 비워두면 매일 오늘 기준으로 자동 갱신됩니다.',
   // ScheduleManager — 공정율 기준일
   'settings.baseDateHeading': '공정율 기준일 (Base date)',
   'settings.baseDateDesc1': '계획 공정율을 산정하는 기준 날짜입니다. 비워두면 ',
@@ -146,6 +124,7 @@ export const settingsKo = {
   'settings.danger.blockedTitle': '회의록이 {n}건 있어 삭제할 수 없습니다.',
   'settings.danger.blockedDesc': '회의록은 프로젝트와 함께 지우지 않습니다. 회의록 화면에서 회의록을 고른 뒤 ‘프로젝트 지정’으로 다른 프로젝트로 옮기거나 연결을 해제한 다음 다시 시도하세요.',
   'settings.danger.blockedArchived': '이 가운데 {n}건은 보관된 회의록입니다. 보관된 회의록은 옮길 수 없어, 남아 있는 동안에는 이 프로젝트를 삭제할 수 없습니다.',
+  'settings.danger.preview': '삭제 영향 확인',
   'settings.danger.summaryFailed': '지워질 자료를 확인하지 못해 삭제를 열지 않았습니다. 잠시 뒤 새로 고쳐 다시 시도하세요.',
   'settings.danger.open': '프로젝트 삭제',
   'settings.danger.modalTitle': '프로젝트 삭제',
@@ -278,7 +257,7 @@ export const settingsKo = {
   'settings.workflow.credit_policy.label': '크레딧 단위·간격', 'settings.workflow.credit_policy.desc': '단계 실적 크레딧의 단위(1 또는 5)와 단계 사이 최소 간격입니다. 다음 전이부터 적용됩니다.',
   'settings.weekly.columns.label': '주간보고 작성 항목',
   'settings.weekly.columns.desc': '금주실적과 차주계획에 사용할 항목의 이름, 순서와 이월 여부를 프로젝트별로 정합니다.',
-  'settings.workflow.wbs_stage_labels.label': '단계 이름', 'settings.workflow.wbs_stage_labels.desc': '개발 워크플로 단계(미착수·할당됨·작업 중·검수 대기·완료)의 표시 이름입니다. 비워 두면 기본 이름을 씁니다.',
+  'settings.workflow.wbs_stage_labels.label': '작업 진행 단계 이름', 'settings.workflow.wbs_stage_labels.desc': '개발 워크플로 단계(미착수·할당됨·작업 중·검수 대기·완료)의 표시 이름입니다. 비워 두면 기본 이름을 씁니다.',
   'settings.workflow.approval_steps.label': '승인 단계', 'settings.workflow.approval_steps.desc': '검수 대기에서 완료까지 거치는 승인(1~3단계)과 단계별 승인자입니다. 단계 구성은 다음 검수부터, 이름·승인자는 바로 적용됩니다.',
   'settings.workflow.approval_distinct_approvers.label': '단계마다 다른 승인자', 'settings.workflow.approval_distinct_approvers.desc': '한 검수에서 같은 사람이 두 단계를 승인하지 못하게 합니다.',
   'settings.workflow.predecessor_gate.label': '선행 작업 기준', 'settings.workflow.predecessor_gate.desc': '후속 작업을 시작할 수 있는 선행 작업의 상태입니다. 이미 시작한 후속 작업은 되돌리지 않습니다.',

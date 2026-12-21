@@ -38,7 +38,7 @@ import { navFor, type NavCaps } from '@/lib/nav/registry'
 import type { NavMenuSetting } from '@/lib/settings/registry'
 
 // 검색 대화상자의 메뉴는 셸이 내려 준 navFor 결과다 — 테스트도 같은 함수로 만든다(손으로 적은 목록을 두지 않는다)
-const CAPS: NavCaps = { isPlatformAdmin: false, isWorkspaceAdmin: true, isProjectAdmin: true, canViewUsage: false, canViewPortfolio: true, canCreateProject: true }
+const CAPS: NavCaps = { isPlatformAdmin: false, isWorkspaceAdmin: true, isProjectAdmin: true, canViewAgents: true, canViewUsage: false, canViewPortfolio: true, canCreateProject: true }
 const navOf = (menu: NavMenuSetting = { order: [], labels: {} }, project = false): GlobalSearchDialogProps['nav'] => {
   const effective = new Set(MODULE_IDS)
   return {

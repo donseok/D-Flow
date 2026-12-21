@@ -4,7 +4,7 @@ import { navFor, type NavCaps } from '@/lib/nav/registry'
 import { MODULE_IDS, type ModuleId } from '@/lib/modules/defaults'
 
 const ALL: ReadonlySet<ModuleId> = new Set(MODULE_IDS)
-const CAPS: NavCaps = { isPlatformAdmin: true, isWorkspaceAdmin: true, isProjectAdmin: true, canViewUsage: true, canViewPortfolio: true, canCreateProject: true }
+const CAPS: NavCaps = { isPlatformAdmin: true, isWorkspaceAdmin: true, isProjectAdmin: true, canViewAgents: true, canViewUsage: true, canViewPortfolio: true, canCreateProject: true }
 const MENU = { order: [], labels: {} }
 const ws = navFor({ scope: 'workspace', base: '/w/acme', effective: ALL, caps: CAPS, menu: MENU })
 const pj = navFor({ scope: 'project', base: '/p/p1', effective: ALL, caps: CAPS, menu: MENU })

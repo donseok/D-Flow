@@ -1,18 +1,14 @@
-import { AssistantModelSetting } from '@/components/settings/AssistantModelSetting'
 import { WeeklyColumnsEditor } from '@/components/settings/WeeklyColumnsEditor'
 import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { Upload, CalendarDays, Settings, Shield, ListTree, Info, RefreshCw, Lock, Sparkles, Cpu, ArrowUpRight, Users, Bot, LayoutList, History, Paperclip, FolderInput, Gauge, AlertTriangle } from 'lucide-react'
-import { listSettingsHistory } from '@/app/actions/settings'
+import { Upload, CalendarDays, ListTree, Info, Lock, Sparkles, ArrowUpRight, Users, Bot, LayoutList, History, Paperclip, FolderInput, Gauge, AlertTriangle } from 'lucide-react'
 import { SettingsHistoryList } from '@/components/settings/SettingsHistoryList'
 import { SettingsShell } from '@/components/settings/SettingsShell'
 import { ProjectSetupChecklist } from '@/components/settings/ProjectSetupChecklist'
 import { loadProjectSetupSteps } from '@/lib/data/projectSetup'
 import { listProjects } from '@/app/actions/project'
-import { getProjectDeleteSummary } from '@/app/actions/projectDelete'
 import { ProjectDeleteZone } from '@/components/settings/ProjectDeleteZone'
-import { getLlmConfig } from '@/app/actions/llmConfig'
 import { getActorForView } from '@/lib/authz'
 import { isProjectAdmin } from '@/lib/domain/authz'
 import { projectOwnTeams, projectTeams, workspaceTeams } from '@/lib/teams/source'
@@ -113,31 +109,6 @@ function assistantBadge(s: IndexStatus): { label: string; cls: string } {
   }
 }
 
-/**
- * 서버 전역 LLM 설정의 현재 상태 → 배지 라벨/색상.
- * 관리자에게만 호출한다(getLlmConfig 는 관리자 게이트가 있어 비관리자에겐 error 를 돌려준다).
- * 조회가 실패하면 '환경변수 기본값'으로 추측하지 않고 '확인 불가'로 드러낸다 —
- * 실제로 '선택 안함'인 서버를 env 로 표시하면 관리자가 상태를 오판한다.
- */
-async function llmBadge(): Promise<{ label: string; cls: string }> {
-  const unknown = { label: t('settings.llmBadgeUnknown'), cls: 'bg-pending-weak text-pending' }
-  const env = { label: t('settings.llmBadgeEnv'), cls: 'bg-action-soft text-action' }
-  try {
-    const cfg = await getLlmConfig()
-    if ('error' in cfg) return unknown
-    if (cfg.mode === 'none') return { label: t('settings.llmBadgeNone'), cls: 'bg-pending-weak text-pending' }
-    if (cfg.mode === 'profile') {
-      const name = cfg.profiles.find(p => p.id === cfg.active_profile_id)?.name
-      // 활성 프로필이 삭제된 dangling 상태에서 서버는 env 로 폴백한다 — 화면도 같은 값을 보여야 한다.
-      return name ? { label: `${t('settings.llmBadgeProfilePrefix')}${name}`, cls: 'bg-success-weak text-success' } : env
-    }
-    return env
-  } catch (e) {
-    console.error('[settings] LLM 설정 조회 실패 — 배지만 degrade:', e)
-    return unknown
-  }
-}
-
 function InfoRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-1 border-b border-border py-3.5 last:border-b-0 sm:flex-row sm:items-start sm:gap-4">
@@ -184,15 +155,9 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
   if (!isAdmin) redirect(`/p/${projectId}/dashboard`)
   const workspaceId = actor?.projectWorkspace.get(projectId)
   const workspaceLink = workspaceId ? (await manageableWorkspaceLinks(actor, workspaceId))[0] : null
-  const isSuperuser = actor?.isSuperuser === true
-  // 위험 구역(프로젝트 삭제 — BUG-18)은 워크스페이스 관리자에게만 그린다. workspaceLink 는 isWorkspaceAdmin 판정과 세션 RLS 를 통과한 행이라
-  // 프로젝트 관리자(워크스페이스 멤버)에게는 null 이다. 지워질 것의 건수는 같은 가드의 사전 조회 — 실패해도 구역은 그려 사유를 보인다(삭제는 열지 않는다)
-  const deleteSummary = workspaceLink && project ? await getProjectDeleteSummary(projectId) : null
+  // 삭제 영향 조회는 워크스페이스 관리자가 위험 구역에서 요청할 때만 실행한다.
+  const showDanger = !!workspaceLink && !!project
   const canMutate = isAdmin
-  // 위 Promise.all 에 합류시키지 않는다 — 슈퍼유저에게만 필요한 부가 정보이고,
-  // 이 조회의 실패가 페이지 본체(임포트·일정 등)를 막으면 안 된다(배지 degrade 로 흡수).
-  // 권한·초대 관리는 팀 구성 페이지로 이동했다(2026-08-20 화면 통합).
-  const llm = isSuperuser ? await llmBadge() : null
   // 단계·크레딧·양식 편집의 초기값 — 조회 실패면 세 편집기 대신 오류 상태 하나를 그린다(잘못된 초기값으로 저장하면 설정을 덮는다).
   // 나머지 절(팀·영역·일정·색인)은 그대로 그린다.
   const pc = await loadProjectConfigForPage(projectId)
@@ -318,8 +283,8 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
     project: project ? { name: project.name ?? null, startDate: project.start_date ?? null, endDate: project.end_date ?? null } : null,
     weeklyEnabled: fieldModules[2] === 'on',
   }) : null
-  const assistantIndex = await assistantIndexStatus(projectId)
-  const settingsHistory = await listSettingsHistory({ projectId })
+  const assistantIndex = (await requireModule({ projectId }, 'chatbot')).ok
+    ? await assistantIndexStatus(projectId) : null
 
   const scheduleLabel =
     project?.start_date || project?.end_date
@@ -347,7 +312,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
         ...(isAdmin && formKinds ? [{ id: 'project-forms', label: t('pages.projSettings.nav.forms') }] : []),
         ...(isAdmin && pc.ok ? [{ id: 'project-fields', label: t('pages.projSettings.nav.fields') }] : []), { id: 'project-status', label: t('pages.projSettings.nav.status') },
         { id: 'project-calendar', label: t('pages.settingsNav.calendar') }, { id: 'project-history', label: t('pages.settingsNav.history') },
-        ...(deleteSummary ? [{ id: 'project-danger', label: t('pages.projSettings.nav.danger') }] : []),
+        ...(showDanger ? [{ id: 'project-danger', label: t('pages.projSettings.nav.danger') }] : []),
       ]}>
       <div className="space-y-5">
         {!pc.ok && <ConfigLoadError error={pc.error} />}
@@ -478,9 +443,9 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
           </div>
         )}
         </SectionCard>
-      {/* ── AI 어시스턴트 의미검색 색인 ── */}
-        <SectionCard
-        searchText="ai.enabled 답변 모델 Claude OpenAI Gemini 색인 재색인"
+      {/* 프로젝트에서 길잡이를 사용할 때만 색인 상태와 재색인 버튼을 제공한다. */}
+        {assistantIndex && <SectionCard
+        searchText="AI 길잡이 색인 재색인"
         title={t('settings.assistantTitle')} help="project.assistant-index"
         icon={Sparkles}
         actions={
@@ -492,7 +457,6 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
           </div>
         }
       >
-        <AssistantModelSetting />
         <p className="-mt-2 text-xs leading-5 text-fg-secondary">
           {t('settings.assistantDesc1')}<span className="font-medium text-pending">{t('settings.assistantDescBadge')}</span>{t('settings.assistantDesc2')}
           <br />
@@ -501,30 +465,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
           </span>
         </p>
         <HelpBox />
-        </SectionCard>
-      {/* ── 서버 LLM 설정 (슈퍼유저 전용) ── */}
-        {isSuperuser && llm && (
-          <SectionCard
-            searchText="llm ai 모델 환경변수"
-            title={t('settings.llmTitle')}
-            icon={Cpu}
-            actions={
-              <div className="flex max-w-[13rem] flex-wrap items-center justify-end gap-2 sm:max-w-none">
-                <span className="badge bg-surface-subtle px-2 py-1 text-fg-secondary">{t('settings.llmGlobalBadge')}</span>
-                <span className={`badge px-2 py-1 ${llm.cls}`}>{llm.label}</span>
-                <Link href="/admin/llm-config" className="btn btn-ghost shrink-0">
-                  <ArrowUpRight className="h-4 w-4" /> {t('settings.llmOpenAdmin')}
-                </Link>
-              </div>
-            }
-          >
-            <p className="-mt-2 text-xs leading-5 text-fg-secondary">
-              {t('settings.llmDesc1')}
-              <br />
-              <span className="text-fg-muted">{t('settings.llmDesc2')}</span>
-            </p>
-          </SectionCard>
-        )}
+        </SectionCard>}
         </div>
 
         {/* ════ 모듈·메뉴 ════ */}
@@ -565,33 +506,19 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
 
         {/* ════ 팀·업무영역 ════ */}
         <div id="project-team" className="scroll-mt-24 space-y-5">
-      {/* ── 권한·초대는 팀 구성 페이지로 이동(2026-08-20 화면 통합) — 길 잃지 않게 이정표만 남긴다 ── */}
-        {isAdmin && (
-          <SectionCard
-            searchText="권한 역할 멤버"
-            title={t('pages.projSettings.rolesTitle')}
-            icon={Shield}
-          >
-            <p className="-mt-2 text-xs leading-5 text-fg-secondary">
-              {t('pages.projSettings.rolesDesc')}
-              {' '}
-              <Link href={`/p/${projectId}/members`} className="font-semibold text-action hover:underline">
-                {t('pages.projSettings.openMembers')}
-                <ArrowUpRight className="ml-0.5 inline h-3.5 w-3.5" aria-hidden />
-              </Link>
-            </p>
-          </SectionCard>
-        )}
       {/* ── 팀 관리 (관리자 이상) — 프로젝트 스코프 팀(0071). 전역 팀은 /admin/teams. ── */}
         {isAdmin && (
           <SectionCard
-            searchText="팀 업무영역 담당"
+            searchText="팀 업무영역 담당 권한 초대 역할 멤버"
             help="project.teams"
             title={t('pages.projSettings.teamsTitle')}
             icon={Users}
           >
             <p className="-mt-2 mb-4 text-xs leading-5 text-fg-secondary">
-              {t('pages.projSettings.teamsDesc')}
+              {t('pages.projSettings.teamsDesc')}{' '}
+              <Link href={`/p/${projectId}/members`} className="inline-flex min-h-6 items-center font-semibold text-action hover:underline">
+                {t('pages.projSettings.openMembers')} <ArrowUpRight className="ml-1 h-3.5 w-3.5" aria-hidden />
+              </Link>
             </p>
             <HelpBox>
               {teams.ok && <TeamPicture teams={(teams.own.length > 0 ? teams.own : teams.common).filter(t => t.active).map(t => ({ name: t.name, color: t.color }))} />}
@@ -717,6 +644,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
           return <SectionCard searchText={`workflow.wbs_stage_labels workflow.approval_steps workflow.approval_distinct_approvers workflow.predecessor_gate 승인 단계 선행 ${t('settings.workflow.wbsTitle')}`} title={t('settings.workflow.wbsTitle')} icon={LayoutList}>
             <p className="-mt-2 mb-4 text-xs leading-5 text-fg-secondary">{t('settings.workflow.wbsDesc')}</p>
             <div className="space-y-5">
+              <p className="text-xs leading-5 text-fg-secondary">{t('settings.autoSyncDesc')}</p>
               <HelpField topic="project.stage-labels" className="space-y-2">
                 <div className="flex items-center gap-2"><p className="text-sm font-semibold text-fg">{t('settings.workflow.wbs_stage_labels.label')}</p><HelpButton /></div>
                 <HelpBox />
@@ -738,13 +666,9 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
         searchText="workflow.stage_credits 에이전트 상태 승인 크레딧"
         title={t('settings.agentTitle')}
         icon={Bot}
-        actions={
-          // 좁은 화면(390)에서는 칩·버튼 한 줄, 허브 링크 한 줄로 접는다 — 카드 머리 actions 는 줄어들지 않아(shrink-0) 폭을 여기서 묶는다
-          <div className="flex max-w-[13rem] flex-wrap items-center justify-end gap-2 sm:max-w-none">
-            {/* 위임·승인은 에이전트 허브 — 에이전트가 꺼져 있으면 허브는 404 다(사이드바 링크처럼 SP3b 전까지 남는다) */}
-            <Link href={`/p/${projectId}/agents`} className="btn btn-ghost h-9 px-3 text-[13px]">{t('settings.agentHubLink')}</Link>
-          </div>
-        }
+        actions={agentsOn
+          ? <Link href={`/p/${projectId}/agents`} className="btn btn-ghost h-9 px-3 text-[13px]">{t('settings.agentHubLink')}</Link>
+          : <a href="#project-modules" className="btn btn-ghost h-9 px-3 text-[13px]">{t('pages.projSettings.nav.modules')}</a>}
       >
         <p className="-mt-2 text-xs leading-5 text-fg-secondary">
           {t('settings.agentDesc1')}<span className="font-medium text-pending">{t('settings.agentDescBadge')}</span>{t('settings.agentDesc2')}
@@ -763,44 +687,6 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
                 isAdmin={canMutate} settingsHref={`/p/${projectId}/settings`} />}
           </HelpField>
         )}
-        </SectionCard>
-      {/* ── 프로젝트 상태 관리 (시각 전용) ── */}
-        <SectionCard searchText="workflow.stage_credits 상태 정책 자동 동기화" title={t('settings.statusPolicyTitle')} icon={Settings}>
-        <p className="-mt-2 mb-4 text-xs leading-5 text-fg-secondary">
-          {t('settings.statusPolicyDesc')}
-        </p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="rounded-2xl border border-border-focus bg-action-soft/40 p-5">
-            <div className="flex items-center gap-2">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-action-soft text-action">
-                <RefreshCw className="h-4 w-4" />
-              </span>
-              <div>
-                <p className="text-sm font-semibold text-fg">{t('settings.autoSyncTitle')}</p>
-                <span className="badge bg-action-soft text-action">{t('settings.currentlyApplied')}</span>
-              </div>
-            </div>
-            <p className="mt-3 text-xs leading-5 text-fg-secondary">
-              {t('settings.autoSyncDesc')}
-            </p>
-          </div>
-          <div className="rounded-2xl border border-border bg-surface-subtle p-5">
-            <div className="flex items-center gap-2">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-surface text-fg-secondary">
-                <Lock className="h-4 w-4" />
-              </span>
-              <div>
-                <p className="text-sm font-semibold text-fg">{t('settings.baseDatePolicyTitle')}</p>
-                {project?.base_date
-                  ? <span className="badge bg-pending-weak text-warning">{t('settings.manualFixed')} · {project.base_date}</span>
-                  : <span className="badge bg-action-soft text-action">{t('settings.autoTodayShort')}</span>}
-              </div>
-            </div>
-            <p className="mt-3 text-xs leading-5 text-fg-secondary">
-              {t('settings.baseDatePolicyDesc')}
-            </p>
-          </div>
-        </div>
         </SectionCard>
         </div>
 
@@ -851,14 +737,14 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
           {historyCal === null
             ? null /* 설정 전체를 못 읽었다 — 페이지 머리의 ConfigLoadError 가 이미 사유를 그린다 */
             : historyCal.ok
-              ? <SettingsHistoryList scope={{ projectId }} initial={settingsHistory} timeZone={historyCal.calendar.timezone} />
+              ? <SettingsHistoryList key={projectId} scope={{ projectId }} timeZone={historyCal.calendar.timezone} />
               : <ConfigLoadError error={historyCal.error} keyName={historyCal.key} kind={historyCal.kind} />}
         </SectionCard>
 
-        {/* ════ 위험 구역 — 프로젝트 삭제. 워크스페이스 관리자에게만(위 deleteSummary 의 판정) ════ */}
-        {deleteSummary && workspaceLink && project && (
+        {/* ════ 위험 구역 — 프로젝트 삭제. 워크스페이스 관리자에게만(위 showDanger 의 판정) ════ */}
+        {workspaceLink && project && (
           <SectionCard id="project-danger" searchText={t('settings.danger.searchText')} title={t('settings.danger.title')} icon={AlertTriangle}>
-            <ProjectDeleteZone projectId={projectId} projectName={project.name} workspaceSlug={workspaceLink.slug} summary={deleteSummary} />
+            <ProjectDeleteZone key={projectId} projectId={projectId} projectName={project.name} workspaceSlug={workspaceLink.slug} />
           </SectionCard>
         )}
       </div>

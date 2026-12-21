@@ -56,6 +56,7 @@ export async function DashboardView({
   currentUserId = null,
   canManage = false,
   canGenerateBrief = false,
+  canExportReport = false,
   milestoneKeywords,
   topLevelLabel = null,
   modules,
@@ -95,6 +96,7 @@ export async function DashboardView({
   /** AI 브리핑(PPT 리포트 ai=1) 생성 권한 = isProjectAdmin(actor, projectId). ensureProjectBriefAction 의
    *  requireProjectAdmin 과 같은 판정. 기본 false = fail-closed. */
   canGenerateBrief?: boolean
+  canExportReport?: boolean
   /** 프로젝트 설정(project_settings)의 마일스톤 키워드 — page.tsx 가 getProjectConfig 로 주입. */
   milestoneKeywords: readonly string[]
   /** 1레벨 단계 이름(core.level_labels 첫 값) — 보고서 모달 문구용. 손상이면 null(중립 문구로 그린다) */
@@ -178,7 +180,7 @@ export async function DashboardView({
         <ExecSummary
           items={items} projectId={projectId} projectName={projectName}
           projectDescription={projectDescription} startDate={startDate} endDate={endDate}
-          today={today} canGenerateBrief={canGenerateBrief}
+          today={today} canGenerateBrief={canGenerateBrief} canExportReport={canExportReport}
           milestoneKeywords={milestoneKeywords} topLevelLabel={topLevelLabel} thresholds={thresholds}
         />
       ) : (
