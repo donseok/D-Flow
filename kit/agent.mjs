@@ -60,14 +60,73 @@ function shell() {
 /** 자식 프로세스의 환경 — 찾은 셸의 폴더를 PATH 앞에 더한다(curl·tar·coreutils). Windows 는 변수 이름이 Path 일 수 있어 실제 이름을 찾는다 */
 function childEnv(extra = {}) {
   const key = Object.keys(process.env).find(k => k.toUpperCase() === 'PATH') ?? 'PATH'
-  return { ...process.env, ...extra, [key]: [...shell().prepend, process.env[key] ?? ''].join(delimiter) }
+  return { ...process.env, ...extra, [key]: [...shell().prepend, ...extraPath, process.env[key] ?? ''].join(delimiter) }
 }
+// 이 실행에서만 자식 프로세스 PATH 에 더하는 폴더 — winget 이 깐 jq 는 새로 여는 터미널에서만 PATH 에 보인다
+const extraPath = []
 
 /** 찾은 셸로 스크립트 한 줄을 돌린다. 인자는 문자열로 합치지 않고 "$@" 로 넘긴다 */
 function sh(script, args = [], options = {}) {
   return spawnSync(shell().sh, ['-c', script, 'sh', ...args], { ...options, env: childEnv(options.env) })
 }
 const has = cmd => sh('command -v "$1"', [cmd], { stdio: 'ignore' }).status === 0
+
+/** winget 이 jq 를 두는 곳 — 링크 폴더, 링크를 만들 수 없는 PC 는 패키지 폴더. 없으면 null */
+function wingetJqDir(env, exists) {
+  const base = env.LOCALAPPDATA && win32.join(env.LOCALAPPDATA, 'Microsoft', 'WinGet')
+  if (!base) return null
+  return [win32.join(base, 'Links'), win32.join(base, 'Packages', 'jqlang.jq_Microsoft.Winget.Source_8wekyb3d8bbwe')]
+    .find(dir => exists(win32.join(dir, 'jq.exe'))) ?? null
+}
+
+/**
+ * jq 가 없으면 OS 의 패키지 관리자로 설치한다. dir 은 이 실행의 PATH 에 더할 폴더(Windows — 새 터미널을 열어야 PATH 에 보인다).
+ * 설치하지 못했거나 설치 뒤에도 찾지 못하면 멈춘다 — jq 없이 "연결됨"으로 넘어가면 dflow.sh 가 돌지 않는 반쪽 연결이 된다.
+ */
+export async function ensureJq({ platform, guided, has, exec, ask, env, exists, log }) {
+  if (has('jq')) return { installed: false, dir: null }
+  const again = '설치 뒤 IDE 를 다시 열고 요청을 새로 복사하세요.'
+  const consent = async tool => {
+    if (guided) return log('jq 가 없어 ' + tool + ' 로 설치합니다.')
+    if (await ask('jq 가 필요합니다. ' + tool + ' 로 설치할까요? [y/N]') !== 'y') stop('jq 를 설치한 뒤 다시 실행하세요. ' + again)
+  }
+  if (platform === 'win32') {
+    const manual = 'jq 가 필요합니다. PowerShell 에서 winget install jqlang.jq 를 실행하세요(winget 이 없으면 https://jqlang.org/download/). ' + again
+    const present = wingetJqDir(env, exists)
+    if (present) return { installed: false, dir: present }
+    if (!has('winget')) stop(manual)
+    await consent('winget')
+    const code = exec(['winget', 'install', '--id', 'jqlang.jq', '-e', '--accept-source-agreements', '--accept-package-agreements', '--disable-interactivity'])
+    const dir = wingetJqDir(env, exists)
+    if (dir) return { installed: true, dir }
+    if (code !== 0) stop('winget 으로 jq 를 설치하지 못했습니다. ' + manual)
+    if (has('jq')) return { installed: true, dir: null }
+    stop('jq 를 설치했지만 위치를 찾지 못했습니다. IDE 를 다시 열고 요청을 새로 복사하세요.')
+  }
+  if (platform === 'darwin') {
+    const manual = 'jq 가 필요합니다. 터미널에서 brew install jq 를 실행하세요(Homebrew: https://brew.sh). ' + again
+    if (!has('brew')) stop(manual)
+    await consent('brew')
+    if (exec(['brew', 'install', 'jq']) !== 0 || !has('jq')) stop('brew 로 jq 를 설치하지 못했습니다. ' + manual)
+    return { installed: true, dir: null }
+  }
+  stop('jq 가 필요합니다. Ubuntu: sudo apt install jq · 그 밖의 배포판은 패키지 관리자로 jq 를 설치하세요. ' + again)
+}
+
+// Windows 에서 winget 은 앱 실행 별칭이라 Git 의 sh 를 거치지 않고 직접 부른다
+const hasTool = cmd => process.platform === 'win32' && cmd === 'winget'
+  ? spawnSync('winget', ['--version'], { stdio: 'ignore' }).status === 0 : has(cmd)
+const installWith = argv => (process.platform === 'win32'
+  ? spawnSync(argv[0], argv.slice(1), { stdio: 'inherit' }) : sh('exec "$@"', argv, { stdio: 'inherit' })).status ?? 1
+
+/** 이미 깔렸지만 이 터미널의 PATH 에는 아직 없는 jq(IDE 를 다시 열기 전)를 이 실행에서 쓴다 */
+function adoptJq() {
+  if (process.platform !== 'win32' || has('jq')) return
+  const dir = wingetJqDir(process.env, existsSync)
+  if (dir) extraPath.push(dir)
+}
+let jqNote = ''
+const noteJq = () => { if (jqNote) console.log(jqNote) }
 
 export function connection(origin, project, nonce) {
   const url = new URL(origin)
@@ -248,6 +307,7 @@ export async function main(args) {
   if (Number(process.versions.node.split('.')[0]) < 20) stop('Node.js 20 이상을 사용하세요.')
   noBrowser = process.env.DFLOW_NO_BROWSER === '1'
   if (args.length === 1 && args[0] === '--diagnose') {
+    adoptJq()
     if (!await diagnose(readConnection())) process.exitCode = 1
     return
   }
@@ -257,6 +317,7 @@ export async function main(args) {
     if (top.status !== 0) stop('개발할 Git 저장소 안에서 실행하세요.')
     process.chdir(top.stdout.trim())
     if (!existsSync(script)) stop('먼저 웹의 내 PC 연결에서 실행 명령을 복사하세요.')
+    adoptJq()
     process.exitCode = spawnSync(shell().sh, [script, ...args.slice(1)], { stdio: 'inherit', env: childEnv() }).status ?? 1
     return
   }
@@ -265,8 +326,14 @@ export async function main(args) {
     if (args.length !== 3) stop('내 PC 연결에서 명령 전체를 복사하세요.')
     connection(...args)
   }
-  const missing = ['sh','git','jq','curl','tar'].filter(tool => !has(tool))
-  if (missing.length) stop('설치가 필요합니다. ' + missing.join(', ') + (missing.includes('jq') ? '\nmacOS: brew install jq · Ubuntu: sudo apt install jq' : ''))
+  const missing = ['sh','git','curl','tar'].filter(tool => !has(tool))
+  if (missing.length) stop('설치가 필요합니다. ' + missing.join(', '))
+  const jq = await ensureJq({ platform: process.platform, guided, has: hasTool, exec: installWith, ask, env: process.env, exists: existsSync, log: console.log })
+  if (jq.dir) {
+    extraPath.push(jq.dir)
+    // 이 실행은 위 폴더로 끝까지 돌지만, 사용자의 터미널과 AI 의 셸에는 IDE 를 다시 열어야 jq 가 보인다
+    jqNote = (jq.installed ? 'jq 를 설치했습니다.' : 'jq 가 설치돼 있지만 이 터미널의 PATH 에는 아직 없습니다.') + ' 이 IDE 를 한 번 다시 열면 이후 명령에서 쓸 수 있습니다.'
+  }
   for (const name of Object.keys(process.env)) if (name.startsWith('DFLOW_')) delete process.env[name]
   const repo = spawnSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' })
   if (repo.status !== 0) {
@@ -300,18 +367,19 @@ export async function main(args) {
       console.log('이미 연결된 저장소입니다. 연결은 바꾸지 않고 점검만 합니다.')
       await diagnose(current)
       myWork()
-      return
+      return noteJq()
     }
     if (await ask('기존 연결 키가 있습니다. 교체하려면 replace를 입력하세요. 그 외에는 취소합니다.') !== 'replace') return
   }
   if (args.length) {
     if (!await register(...args, guided)) return
-    if (guided) return myWork()
+    if (guided) { myWork(); return noteJq() }
   } else {
     if (!existsSync(script)) stop('먼저 웹의 내 PC 연결에서 실행 명령을 복사하세요.')
     await diagnose(readConnection())
     run(['sh', script, 'doctor', '--strict'])
   }
+  noteJq()
   console.log('1 내 작업 확인   2 자동 작업   3 팀 개발 도움말   4 Codex로 내 작업 확인   Enter 종료')
   console.log('자동 작업과 팀 개발은 맡긴 작업을 가져옵니다. 기존 승인 작업이 병합될 수 있습니다.')
   for (const k of ['test','build','start']) if (config[k]) console.log(k, JSON.stringify(config[k]))
