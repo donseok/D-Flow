@@ -62,3 +62,16 @@ describe('describeNotifyResult', () => {
     expect(out.message).not.toContain('{')
   })
 })
+
+describe('describeNotifyResult — 변화관리 문구(CHANGE_NOTIFY_COPY)', () => {
+  it('판정은 같고 글자만 변화관리 글 기준이다(제외 사유는 공용)', async () => {
+    const { describeNotifyResult, CHANGE_NOTIFY_COPY } = await import('@/lib/mail/outcome')
+    const { t } = await import('@/lib/i18n/dict')
+    expect(describeNotifyResult({ ok: true, sentTo: ['가'], skipped: [] }, t, CHANGE_NOTIFY_COPY))
+      .toEqual({ kind: 'toast', message: '수신자 1명에게 변화관리 안내 메일을 보냈습니다.' })
+    expect(describeNotifyResult({ ok: true, sentTo: ['가'], skipped: [{ name: '나', reason: 'rejected' }] }, t, CHANGE_NOTIFY_COPY))
+      .toEqual({ kind: 'panel', tone: 'warn', message: '글이 저장되었습니다. 1명에게 발송했고, 다음 수신자는 제외했습니다 — 나(수신 거부됨)' })
+    expect(describeNotifyResult({ ok: false, error: 'x', sentTo: [], skipped: [] }, t, CHANGE_NOTIFY_COPY).message)
+      .toBe('글은 정상 저장되었습니다. 다만 메일 발송에 실패했습니다 — x')
+  })
+})

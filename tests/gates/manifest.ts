@@ -102,6 +102,8 @@ export const ACTION_GATES: Readonly<Record<string, GateEntry>> = {
   [`${A('changes')}#createChangePost`]: { guard: 'projectMember', module: 'changes', note: CHANGES_WRITE, sample: [P, {}], target: 'project' },
   [`${A('changes')}#updateChangePost`]: { guard: 'projectMember', module: 'changes', note: CHANGES_WRITE, sample: [P, U, {}], target: 'project' },
   [`${A('changes')}#deleteChangePost`]: { guard: 'projectMember', module: 'changes', note: CHANGES_WRITE, sample: [P, U], target: 'project' },
+  // ── changeNotify — 변화관리 안내 메일(글 행의 프로젝트·워크스페이스 → 멤버 가드 → 모듈 관문 → 입력 검증 → 작성자 또는 프로젝트 관리자)
+  [`${A('changeNotify')}#notifyChangePostSaved`]: { guard: 'projectMember', module: 'changes', note: '작성자(멤버 이상) 또는 프로젝트 관리자 — 작성자 비교는 관문 뒤 글 조회에서', sample: [U, 'created', [], []] },
   // ── chat
   [`${A('chat')}#reindexProjectAction`]: { guard: 'projectAdmin', module: 'chatbot', sample: [P] },
   // ── importBackup·importReceipts — 가져오기 읽기(SP4 §4.4, core). 가드 앞에서 uuid 를 본다 — 표본이 그 검사를 통과한다

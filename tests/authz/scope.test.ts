@@ -29,6 +29,12 @@ describe('readScope', () => {
     expect(seen).toEqual({ table: 'minutes', cols: 'project_id, workspace_id', eq: ['id', 'mn1'] })
   })
 
+  it('(a2) change_posts 도 자기 workspace_id 를 읽는다(복합 FK 가 프로젝트와의 짝을 보증)', async () => {
+    const { db, seen } = fakeDb({ data: { project_id: 'p1', workspace_id: 'w1' }, error: null })
+    expect(await readScope(db, 'change_posts', 'c1', 't')).toEqual({ ok: true, projectId: 'p1', workspaceId: 'w1' })
+    expect(seen).toEqual({ table: 'change_posts', cols: 'project_id, workspace_id', eq: ['id', 'c1'] })
+  })
+
   it('(b) 다른 표는 projects!inner 임베드로 워크스페이스를 읽는다 — 객체·배열 모양 둘 다', async () => {
     const obj = fakeDb({ data: { project_id: 'p1', projects: { workspace_id: 'w1' } }, error: null })
     expect(await readScope(obj.db, 'wbs_items', 'i1', 't')).toEqual({ ok: true, projectId: 'p1', workspaceId: 'w1' })

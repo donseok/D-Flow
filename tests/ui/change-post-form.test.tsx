@@ -28,6 +28,8 @@ vi.mock('@/app/actions/changes', () => ({
   createChangePost: (...a: unknown[]) => mocks.createChangePost(...a),
   updateChangePost: (...a: unknown[]) => mocks.updateChangePost(...a),
 }))
+vi.mock('@/app/actions/changeNotify', () => ({ notifyChangePostSaved: vi.fn() }))
+vi.mock('@/components/ui/Toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('@/lib/changes/uploadChangeFiles', () => ({ uploadChangeFiles: (...a: unknown[]) => mocks.uploadChangeFiles(...a) }))
 vi.mock('@/components/providers/LocaleProvider', async () => {
   const { t } = await vi.importActual<typeof import('@/lib/i18n/dict')>('@/lib/i18n/dict')

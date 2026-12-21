@@ -23,27 +23,40 @@ function fill(template: string, vars: Record<string, string>): string {
 
 type T = (key: DictKey) => string
 
+/** 결과 문구 다섯 — 무엇을 저장했는지(회의·변화관리 글)만 다르고 판정은 같다. 제외 사유(meet.notify.reason.*)는 공용이다. */
+export interface NotifyCopy {
+  failed: DictKey; unknown: DictKey; noneSent: DictKey; sent: DictKey; partial: DictKey
+}
+export const MEETING_NOTIFY_COPY: NotifyCopy = {
+  failed: 'meet.notify.failed', unknown: 'meet.notify.unknown', noneSent: 'meet.notify.noneSent',
+  sent: 'meet.notify.sent', partial: 'meet.notify.partial',
+}
+export const CHANGE_NOTIFY_COPY: NotifyCopy = {
+  failed: 'changes.notify.failed', unknown: 'changes.notify.unknown', noneSent: 'changes.notify.noneSent',
+  sent: 'changes.notify.sent', partial: 'changes.notify.partial',
+}
+
 /**
  * 발송 결과 → 화면 표시 방식.
  * 토스트는 3.5초 뒤 사라지므로 성공에만 쓰고, 나쁜 소식은 패널로 남긴다.
  */
-export function describeNotifyResult(res: MeetingNotifyResult, t: T): NotifyOutcome {
+export function describeNotifyResult(res: MeetingNotifyResult, t: T, copy: NotifyCopy = MEETING_NOTIFY_COPY): NotifyOutcome {
   if (!res.ok) {
     return {
       kind: 'panel',
       tone: 'error',
       message: res.error
-        ? fill(t('meet.notify.failed'), { error: res.error })
-        : t('meet.notify.unknown'),
+        ? fill(t(copy.failed), { error: res.error })
+        : t(copy.unknown),
     }
   }
 
   if (res.sentTo.length === 0) {
-    return { kind: 'panel', tone: 'warn', message: t('meet.notify.noneSent') }
+    return { kind: 'panel', tone: 'warn', message: t(copy.noneSent) }
   }
 
   if (res.skipped.length === 0) {
-    return { kind: 'toast', message: fill(t('meet.notify.sent'), { n: String(res.sentTo.length) }) }
+    return { kind: 'toast', message: fill(t(copy.sent), { n: String(res.sentTo.length) }) }
   }
 
   // `as DictKey` 를 붙이지 않는다. 이 템플릿 리터럴이 DictKey 에 그대로 assignable 해야
@@ -56,6 +69,6 @@ export function describeNotifyResult(res: MeetingNotifyResult, t: T): NotifyOutc
   return {
     kind: 'panel',
     tone: 'warn',
-    message: fill(t('meet.notify.partial'), { n: String(res.sentTo.length), names }),
+    message: fill(t(copy.partial), { n: String(res.sentTo.length), names }),
   }
 }

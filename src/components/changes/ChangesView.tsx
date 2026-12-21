@@ -16,6 +16,7 @@ import { fill } from '@/lib/i18n/translate'
 import { formatStampIn } from '@/lib/i18n/format'
 import { deleteChangePost, fetchChangePosts, getChangePreviewUrls } from '@/app/actions/changes'
 import { canManageChangePost, type ChangeListResult, type ChangePostView } from '@/lib/domain/changePosts'
+import type { ProjectMember } from '@/lib/domain/types'
 import { ChangeAttachments, type ChangePreviewUrls } from './ChangeAttachments'
 import { ChangePostForm, type ChangeSavedStatus } from './ChangePostForm'
 
@@ -29,8 +30,12 @@ const ICON = { size: 16, strokeWidth: 1.75, 'aria-hidden': true } as const
 type Mode = { kind: 'list' } | { kind: 'create' } | { kind: 'edit'; post: ChangePostView }
 type LoadOutcome = 'ok' | 'failed' | 'stale'
 
-export function ChangesView({ projectId, timeZone, canWrite, currentUserId, initial }: {
+export function ChangesView({ projectId, timeZone, canWrite, currentUserId, initial, members = [], rosterFailed = false }: {
   projectId: string; timeZone: string; canWrite: boolean; currentUserId: string; initial: ChangeListResult
+  /** 메일 받을 사람을 고르는 명단(쓰기 자격이 있을 때만 페이지가 읽는다) */
+  members?: ProjectMember[]
+  /** 명단을 못 읽었다 — 폼의 수신자 칸이 사유를 띄운다 */
+  rosterFailed?: boolean
 }) {
   const { t } = useLocale()
   const [mode, setMode] = useState<Mode>({ kind: 'list' })
@@ -263,6 +268,7 @@ export function ChangesView({ projectId, timeZone, canWrite, currentUserId, init
         <ChangePostForm key={mode.kind === 'edit' ? mode.post.id : 'new'} projectId={projectId}
           post={mode.kind === 'edit' ? mode.post : null}
           previews={previewUrls}
+          members={members} rosterFailed={rosterFailed}
           onConflict={() => { staleAfterConflict.current = true }}
           onCancel={() => closeForm(mode.kind === 'edit' ? mode.post.id : 'add')}
           onSaved={r => void onSaved(r)} />

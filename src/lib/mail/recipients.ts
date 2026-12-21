@@ -21,6 +21,12 @@ const EMAIL_RE = /^[^\s@,;<>"]+@[^\s@.,;<>"]+(\.[^\s@.,;<>"]+)*\.[A-Za-z]{2,}$/
 /** 폼의 추가 수신 이메일 상한. 클라이언트 사전 검증과 서버 가드가 같은 값을 본다. */
 export const MAX_EXTRA_EMAILS = 20
 
+/**
+ * 변화관리 안내의 구성원 id 입력 상한 — 서버가 받는 배열의 길이만 묶는다(작업량 상한). 실제로 나가는 구성원은 그 프로젝트 명단과
+ * 겹치는 사람뿐이라 명단 크기를 넘지 않는다.
+ */
+export const MAX_NOTIFY_MEMBER_IDS = 1000
+
 /** 254자는 RFC 5321 경로 상한 — 넘는 주소는 어차피 수신이 불가능하다. */
 export function isValidEmail(email: string): boolean {
   return email.length <= 254 && EMAIL_RE.test(email)
