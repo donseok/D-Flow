@@ -362,6 +362,8 @@ export const adminUiKo = {
   'llm.profile.chatEnabled': '업무와 회의록 채팅에서 사용자 선택 허용',
   'llm.profile.chatHint': '모든 워크스페이스의 AI 사용자가 프로필 이름과 모델을 볼 수 있습니다. 업무 자료와 회의록을 전송해도 되는 서버만 허용하세요.',
   'llm.profile.maxTokens': '최대 출력 토큰 (선택)',
+  'llm.profile.lowOutput': '최대 출력이 {n}토큰입니다. 연결 테스트에 성공해도 답변이나 도구 호출이 중간에 끊길 수 있습니다.',
+  'llm.profile.resetOutput': '기본값 사용',
   'llm.profile.maxTokensHint': '비우면 모델 기본값(Gemini 4096)을 사용합니다.',
   'llm.profile.unset': '미지정',
   // components/admin/TeamsManager.tsx

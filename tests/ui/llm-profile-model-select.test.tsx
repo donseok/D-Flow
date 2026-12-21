@@ -107,3 +107,23 @@ it('기존 Gemini 편집에서는 Claude 프리셋으로 덮어쓸 수 없다', 
   expect(modelSelect().value).toBe('gemini-3.8-flash')
   expect(document.querySelector<HTMLInputElement>('input[type=password]')!.value).toBe('')
 })
+
+it('최대 출력 5토큰의 위험을 알리고 기본값으로 되돌릴 수 있다', async () => {
+  await mount()
+  const limit = document.querySelector<HTMLInputElement>('input[type=number]')!
+  await setValue(limit, '5')
+  expect(document.querySelector('[role=alert]')?.textContent).toContain('5토큰')
+  await act(async () => document.querySelector<HTMLButtonElement>('[role=alert] button')!.click())
+  expect(limit.value).toBe('')
+  expect(document.querySelector('[role=alert]')).toBeNull()
+})
+
+it('프리셋을 바꾸면 앞 프리셋에 적던 최대 출력도 비운다', async () => {
+  await mount()
+  const limit = document.querySelector<HTMLInputElement>('input[type=number]')!
+  await setValue(limit, '5')
+  const preset = (label: string) => [...document.querySelectorAll('button')].find(b => b.textContent?.includes(label))!
+  await act(async () => preset('Anthropic Claude').click())
+  expect(limit.value).toBe('')
+  expect(document.querySelector('[role=alert]')).toBeNull()
+})

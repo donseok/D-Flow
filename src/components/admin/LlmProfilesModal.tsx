@@ -7,6 +7,7 @@ import { Eye, EyeOff, KeyRound, Pencil, PlugZap, Plus, Server, Trash2 } from 'lu
 import { Modal } from '@/components/ui/Modal'
 import { useLocale } from '@/components/providers/LocaleProvider'
 import type { DictKey } from '@/lib/i18n/dict'
+import { fill } from '@/lib/i18n/translate'
 import { DEFAULT_GEMINI_MODEL, GEMINI_MODEL_OPTIONS, isGeminiModelOption } from '@/lib/ai/models'
 import {
   createLlmProfile, deleteLlmProfile, listLlmProfiles, testLlmConnection, updateLlmProfile,
@@ -139,6 +140,7 @@ export function LlmProfilesModal({
     setPresetId(p.id)
     setProvider(p.provider)
     setBaseUrl(p.baseUrl)
+    setMaxOut('')
     setModel(p.provider === 'gemini' ? DEFAULT_GEMINI_MODEL : p.provider === 'anthropic' ? CLAUDE_MODELS[0].id : '')
     setModelCustom(false)
     setApiKey('')
@@ -445,6 +447,16 @@ export function LlmProfilesModal({
           <Field label={t('llm.profile.maxTokens')} hint={t('llm.profile.maxTokensHint')}>
             <input className="app-input" type="number" min={0} value={maxOut} onChange={(e) => setMaxOut(e.target.value)} placeholder={t('llm.profile.unset')} />
           </Field>
+
+          {/* 너무 작은 상한은 연결 테스트(짧은 응답)는 통과하고 실제 답변·도구 호출만 끊는다 — 저장 전에 알린다 */}
+          {Number(maxOut) > 0 && Number(maxOut) < 256 && (
+            <div role="alert" className="rounded-lg border border-border bg-pending-weak p-3 text-xs text-pending">
+              <p>{fill(t('llm.profile.lowOutput'), { n: maxOut })}</p>
+              <button type="button" className="mt-2 font-semibold underline" disabled={pending} onClick={() => setMaxOut('')}>
+                {t('llm.profile.resetOutput')}
+              </button>
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center gap-3">
             <button type="button" onClick={runTest} className="btn btn-ghost" disabled={pending || !model.trim()}>
