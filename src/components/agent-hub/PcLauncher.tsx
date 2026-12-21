@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react'
 import { pairAgentPc } from '@/app/actions/agentTokens'
-import { installerArchive, type InstallerOS } from '@/lib/domain/pcInstaller'
 import { PAIR_MS, pairingCommand, pairingKey, parsePairing } from '@/lib/domain/agentConnect'
 import { useLocale } from '@/components/providers/LocaleProvider'
 import { CopyText } from '@/components/agents/OfficeJournal'
@@ -25,31 +24,6 @@ function commandFor(project: string, renew = false) {
 export function PcLauncher({ projectId }: { projectId: string }) {
   const { t } = useLocale()
   const [command, setCommand] = useState<string | null>(null)
-  const [downloading, setDownloading] = useState(false)
-  const [failed, setFailed] = useState(false)
-  async function download(os: InstallerOS) {
-    if (downloading) return
-    setDownloading(true)
-    setFailed(false)
-    try {
-      const response = await fetch('/api/kit/agent.mjs', { redirect: 'error', cache: 'no-store' })
-      if (!response.ok || !response.headers.get('content-type')?.includes('javascript')) throw Error()
-      const source = new Uint8Array(await response.arrayBuffer())
-      const next = commandFor(projectId, true)
-      setCommand(next)
-      if (!next) throw Error()
-      const nonce = localStorage.getItem(pairingKey(projectId))?.split('.')[0]
-      if (!nonce) throw Error()
-      const bytes = await installerArchive(os, location.origin, projectId, nonce, source)
-      const a = document.createElement('a')
-      a.download = 'D-Flow-' + os + '.zip'
-      a.href = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'application/zip' }))
-      document.body.appendChild(a)
-      a.click()
-      a.remove()
-      setTimeout(() => URL.revokeObjectURL(a.href), 60_000)
-    } catch { setFailed(true) } finally { setDownloading(false) }
-  }
   useEffect(() => {
     const update = () => setCommand(commandFor(projectId))
     update()
@@ -60,23 +34,15 @@ export function PcLauncher({ projectId }: { projectId: string }) {
     <section className="space-y-2 rounded-xl bg-surface-subtle p-4 text-xs">
       <h3 className="text-sm font-semibold">{t('agentStart.install')}</h3>
 
+      {/* 한 길: 요청 복사 → AI CLI 에 붙여 넣기 → 브라우저에서 허용. 나머지 두 길은 접어 둔다 */}
       {command ? <>
-        <p>{t('agentStart.paste')}</p>
         <CopyText primary label={t('agentStart.copySetup')} copied={t('agentStart.copied')}
           text={t('agentStart.setupPrompt') + '\n' + command + ' --guided'} />
-        <p>{t('agentStart.allow')}</p>
+        <ol className="list-decimal space-y-1 pl-4">
+          <li>{t('agentStart.paste')}</li>
+          <li>{t('agentStart.allow')}</li>
+        </ol>
         <p>{t('pcLab.privacy')}</p>
-        <details className="space-y-2 border-t border-border pt-2">
-          <summary className="cursor-pointer font-medium text-fg-secondary">{t('pcLab.download')}</summary>
-          <p>{t('agentStart.require')}</p>
-          <p>{t('pcLab.installHelp')}</p>
-          <div className="flex flex-wrap gap-2">
-            {(['macos', 'windows'] as const).map(os => <button type="button" key={os} className="btn btn-ghost px-3"
-              disabled={downloading} onClick={() => download(os)}>{os === 'macos' ? 'macOS' : 'Windows (WSL)'} ↓ .zip</button>)}
-          </div>
-          {failed && <p role="alert" className="text-danger">{t('pcLab.failed')}</p>}
-        </details>
-        <CopyText stable label={t('pcLab.copy')} text={restart + ' --diagnose'} />
         <details className="space-y-2 border-t border-border pt-2">
           <summary className="cursor-pointer font-medium text-fg-secondary">{t('agentStart.direct')}</summary>
           <p>{t('agentStart.require')}</p>
@@ -88,6 +54,11 @@ export function PcLauncher({ projectId }: { projectId: string }) {
           </div>
           <p>{t('agentStart.reuse')}</p>
           <code>{restart}</code>
+        </details>
+        <details className="space-y-2 border-t border-border pt-2">
+          <summary className="cursor-pointer font-medium text-fg-secondary">{t('agentStart.check')}</summary>
+          <p>{t('agentStart.checkHelp')}</p>
+          <CopyText stable label={t('pcLab.copy')} text={restart + ' --diagnose'} />
         </details>
       </> : <p>{t('agentStart.restricted')}</p>}
     </section>
