@@ -46,6 +46,8 @@ export const PORTRAIT_POOL: readonly PortraitProfile[] = [
   {
     id: 'p05', // human_f — 서연 (하이 포니테일 · 아이보리 블레이저 시크룩)
     work: '/agent-portraits/human_f-work.webp',
+    relax: '/agent-portraits/human_f-relax.webp',
+    blocked: '/agent-portraits/human_f-blocked.webp',
   },
   {
     id: 'p06', // 수아 (웨이브 중단발 · 크림 니트 가디건)
@@ -53,20 +55,30 @@ export const PORTRAIT_POOL: readonly PortraitProfile[] = [
     relax: '/agent-portraits/p06-relax.webp',
   },
   {
-    id: 'p07', // 민재 (다운펌 숏컷 · 올리브 그린 하프집)
+    id: 'p07', // 민재 (다운펌 숏컷 · 올리브 그린 하프집 · 4종 포즈)
     work: '/agent-portraits/p07-work.webp',
+    relax: '/agent-portraits/p07-relax.webp',
+    blocked: '/agent-portraits/p07-blocked.webp',
+    stale: '/agent-portraits/p07-stale.webp',
   },
   {
-    id: 'p08', // 지민 (블랙 칼단발 · 더스티 라벤더 셔츠)
+    id: 'p08', // 지민 (블랙 칼단발 · 더스티 라벤더 셔츠 · 4종 포즈)
     work: '/agent-portraits/p08-work.webp',
+    relax: '/agent-portraits/p08-relax.webp',
+    blocked: '/agent-portraits/p08-blocked.webp',
+    stale: '/agent-portraits/p08-stale.webp',
   },
   {
     id: 'p09', // 태현 (웨이브 리프컷 · 차콜 니트 · 실버 반무테 안경)
     work: '/agent-portraits/p09-work.webp',
+    relax: '/agent-portraits/p09-relax.webp',
+    blocked: '/agent-portraits/p09-blocked.webp',
   },
   {
     id: 'p10', // 유진 (로우 번 · 테라코타 니트)
     work: '/agent-portraits/p10-work.webp',
+    relax: '/agent-portraits/p10-relax.webp',
+    blocked: '/agent-portraits/p10-blocked.webp',
   },
   {
     id: 'p11', // 시우 (아이비리그 숏컷 · 라이트 그레이 후드 · 블랙 헤드폰)
