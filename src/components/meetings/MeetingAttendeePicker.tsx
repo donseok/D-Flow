@@ -21,7 +21,6 @@ export function MeetingAttendeePicker({
       searchPlaceholder={t('meet.attendeeSearch')}
       selectedSuffix={t('meet.attendeeSelected')}
       missingEmailWarning={t('meet.form.noEmailWarn')}
-      selectAll
     />
   )
 }

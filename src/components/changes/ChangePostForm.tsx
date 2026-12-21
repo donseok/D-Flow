@@ -324,7 +324,7 @@ export function ChangePostForm({ projectId, post, previews, members = [], roster
                   <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-pending" aria-hidden />{t('changes.notify.rosterFailed')}
                 </p>
               )}
-              <ProjectMemberMultiPicker members={members} selected={memberIds} onChange={setMemberIds} selectAll
+              <ProjectMemberMultiPicker members={members} selected={memberIds} onChange={setMemberIds}
                 searchPlaceholder={t('changes.notify.search')} selectedSuffix={t('changes.notify.selectedSuffix')}
                 missingEmailWarning={t('changes.notify.noEmailWarn')} />
             </div>

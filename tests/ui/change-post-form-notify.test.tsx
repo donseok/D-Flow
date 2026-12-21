@@ -94,7 +94,8 @@ describe('메일 알림 체크 기본값', () => {
     expect(toggle().checked).toBe(true)
     expect(container.textContent).toContain('구성원에게 등록 안내 메일 보내기')
     expect(extraInput()).not.toBeNull()
-    expect(buttonByText('전체 선택')).toBeDefined()
+    // 전체 선택은 두지 않는다 — 메일은 하나씩 고른 사람에게만 간다(12/21 결정)
+    expect(buttonByText('전체 선택')).toBeUndefined()
   })
 
   it('수정은 꺼져 있고 「수정 안내」 문구, 고르는 칸은 접혀 있다', async () => {
@@ -111,12 +112,12 @@ describe('메일 알림 체크 기본값', () => {
 })
 
 describe('저장 뒤 발송', () => {
-  it('전체 선택 → 한 명 해제 → 추가 이메일 — 저장이 성공한 뒤 그 id·주소로 created 안내를 보내고, 전원 성공이면 토스트 + onSaved', async () => {
+  it('두 명을 고르고 추가 이메일 — 저장이 성공한 뒤 그 id·주소로 created 안내를 보내고, 전원 성공이면 토스트 + onSaved', async () => {
     mocks.notifyChangePostSaved.mockResolvedValue({ ok: true, sentTo: ['가람', '다온', 'guest@partner.co.kr'], skipped: [] })
     await render()
     await fillPost()
-    await click(buttonByText('전체 선택'))
-    await click(memberBox('나래'))
+    await click(memberBox('가람'))
+    await click(memberBox('다온'))
     await act(async () => setValue(extraInput()!, 'Guest@Partner.co.kr, '))
     await submit()
     expect(mocks.createChangePost).toHaveBeenCalledTimes(1)
@@ -203,7 +204,8 @@ describe('결과 패널', () => {
     mocks.notifyChangePostSaved.mockResolvedValue({ ok: true, sentTo: ['가람'], skipped: [{ name: '다온', reason: 'no_email' }] })
     await render()
     await fillPost()
-    await click(buttonByText('전체 선택'))
+    await click(memberBox('가람'))
+    await click(memberBox('다온'))
     await submit()
     const panel = container.querySelector('[data-change-notify-result]')
     expect(panel?.textContent).toBe('글이 저장되었습니다. 1명에게 발송했고, 다음 수신자는 제외했습니다 — 다온(이메일 없음)')
