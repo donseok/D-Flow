@@ -28,6 +28,7 @@
 @source not "../../.githooks";
 @source not "../../.github";
 @source not "../../.claude";
+@source not "../../.dflow";
 @source not "../../assets";
 @source not "../../CLAUDE.md";
 @source not "../../README.md";
