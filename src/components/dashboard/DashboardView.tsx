@@ -40,8 +40,8 @@ import { ScreenOpsBridge } from '@/components/chat/ScreenOpsBridge'
 import { dashboardSnapshot } from '@/lib/screen-ops/snapshots'
 
 /** 경영진·관리자 대시보드 — 읽기 순서(2026-08-28 재배치 + A안 고도화):
- *  어디까지 왔나(요약·위험신호/병목·마일스톤·S-Curve·팀/단계별) → 앞으로 뭐가 있나(회의)
- *  → 이슈가 어떤 상태인가(현황·추이) → 조치 큐(WBS 큐·이슈 큐) → 운영 거버넌스(주간업무·산출물).
+ *  어디까지 왔나(요약·마일스톤·S-Curve·팀/단계별) → 앞으로 뭐가 있나(회의)
+ *  → 위험 신호·선행 병목 → 이슈가 어떤 상태인가(현황·추이) → 조치 큐(WBS 큐·이슈 큐) → 운영 거버넌스(주간업무·산출물).
  *  모든 집계는 도메인 함수가 담당하고 여기서는 조립만 한다.
  *  WBS 가 비어도 회의·이슈·공지는 그린다 — WBS 카드(요약·위험신호·S-Curve·팀별·실행 큐)만 빠지고 그 자리에 안내 카드를 둔다.
  *  조회 실패(null·historyFailed)는 빈 데이터로 치지 않는다 — 그 위젯 자리에 사유를 둔다(에러 처리 3원칙 ①). */
@@ -229,22 +229,12 @@ export async function DashboardView({
 
       {/* A. 경영진 요약 — 게이지 + 신호등 3 + 리포트. WBS 가 없으면 그 자리에 WBS 화면 안내. */}
       {wbs ? (
-        <>
-          <ExecSummary
-            items={items} projectId={projectId} projectName={projectName}
-            projectDescription={projectDescription} startDate={startDate} endDate={endDate}
-            today={today} canGenerateBrief={canGenerateBrief} canExportReport={canExportReport}
-            milestoneKeywords={milestoneKeywords} topLevelLabel={topLevelLabel} thresholds={thresholds}
-          />
-          {/* A-2. 위험 신호 · 선행 병목 · 계획 데이터 품질(이상 0건이면 1줄 정상 스트립으로 접힌다) */}
-          <RiskInsightsCard
-            report={wbs.riskReport}
-            depInsights={wbs.depInsights}
-            projectId={projectId}
-            minutesBase={minutesBase}
-            minuteBodyHashById={minuteBodyHashById}
-          />
-        </>
+        <ExecSummary
+          items={items} projectId={projectId} projectName={projectName}
+          projectDescription={projectDescription} startDate={startDate} endDate={endDate}
+          today={today} canGenerateBrief={canGenerateBrief} canExportReport={canExportReport}
+          milestoneKeywords={milestoneKeywords} topLevelLabel={topLevelLabel} thresholds={thresholds}
+        />
       ) : (
         <section className="card flex flex-wrap items-center justify-between gap-3 px-5 py-4">
           <p className="text-sm text-fg-secondary">{tr('dash.wbsEmpty')}</p>
@@ -286,6 +276,17 @@ export async function DashboardView({
         <MeetingSchedule projectId={projectId} meetings={meetings} exceptions={meetingExceptions} today={realToday}
           currentUserId={currentUserId} canManage={canManage} minutesHref={minutesHref} categories={meetingCategories} />
       ))}
+
+      {/* D-2. 위험 신호 · 선행 병목 · 계획 데이터 품질(이상 0건이면 1줄 정상 스트립으로 접힌다) */}
+      {wbs && (
+        <RiskInsightsCard
+          report={wbs.riskReport}
+          depInsights={wbs.depInsights}
+          projectId={projectId}
+          minutesBase={minutesBase}
+          minuteBodyHashById={minuteBodyHashById}
+        />
+      )}
 
       {/* E. 이슈 — 좌: 이슈 현황(KPI·상태 분포·Mega별), 우: 등록·해결 추이(차트 + 최근 6주 표).
           추이 카드는 표로 높이를 채워 좌측과 균형을 맞춘다(차트만 두면 아래가 빈다 — 목업 B안에서 확인).
