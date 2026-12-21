@@ -280,7 +280,9 @@ async function register(origin, project, nonce, guided) {
     const data = await me.json()
     if (data.token_prefix !== prefix || !data.projects?.some(p => p.id === project)) stop('연결한 계정의 프로젝트 권한을 확인하세요.')
     run(['sh', '-s', '--', '--server', origin, '--project', project], {
-      stdio: ['pipe', 'inherit', 'inherit'], input: installer, env: { DFLOW_TOKEN: token },
+      stdio: ['pipe', 'inherit', 'inherit'], input: installer,
+      // 키는 이 자식 프로세스의 환경에만 있다 — connect.sh 가 "터미널에서 unset 하세요" 안내를 내지 않게 표시한다
+      env: { DFLOW_TOKEN: token, DFLOW_TOKEN_EPHEMERAL: '1' },
     })
     try { await diagnose({ origin, project, token }) }
     catch (e) { console.warn('연결은 완료했지만 PC 점검이 필요합니다.', e.message) }

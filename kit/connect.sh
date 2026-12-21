@@ -333,12 +333,13 @@ get_token() {
     token_ok || fail 2 '환경변수 DFLOW_TOKEN 의 값이 연결 키 형식이 아닙니다 — 키는 dflow_pat_ 로 시작하고 공백이 없어야 합니다(값은 찍지 않았습니다).' \
                        '  에이전트 화면 「내 PC 연결」에서 복사한 키를 그대로 넣으세요.'
     _gt_from='환경변수 DFLOW_TOKEN'
-    C_TOKEN_FROM_ENV=1
+    # 실행기(agent.mjs)가 자식 환경으로만 넘긴 키면 사용자 터미널에는 그 변수가 없다 — "unset 하세요" 안내만 끈다(키를 받는 동작은 같다)
+    [ "${DFLOW_TOKEN_EPHEMERAL:-}" = 1 ] || C_TOKEN_FROM_ENV=1
   else
     prompt_token
     _gt_from='입력'
   fi
-  unset DFLOW_TOKEN   # 뒤에 부르는 프로그램(설치·점검)의 환경에 남기지 않는다(사용자 창의 값은 끝에 지우라고 말한다)
+  unset DFLOW_TOKEN DFLOW_TOKEN_EPHEMERAL   # 뒤에 부르는 프로그램(설치·점검)의 환경에 남기지 않는다(사용자 창의 값은 끝에 지우라고 말한다)
   if [ "$C_TOKEN" = "$C_OLD_TOKEN" ]; then
     C_TOKEN_CHANGED=''
     if [ -n "$C_PROMPT_SKIPPED" ]; then
@@ -597,7 +598,7 @@ run_doctor() {
   fi
   say '점검(dflow.sh doctor):'
   ( cd "$C_TOP" || exit 2
-    unset DFLOW_PATS DFLOW_PAT DFLOW_API_BASE DFLOW_PROJECT_ID DFLOW_PROJECT_MAP DFLOW_AS DFLOW_ENV_FILE
+    unset DFLOW_PATS DFLOW_PAT DFLOW_API_BASE DFLOW_PROJECT_ID DFLOW_PROJECT_MAP DFLOW_AS DFLOW_ENV_FILE DFLOW_TOKEN_EPHEMERAL
     sh "$C_KIT/skills/dflow-work/scripts/dflow.sh" doctor --strict ) >"$C_TMP/doctor.out"
   _rd_rc=$?
   cat "$C_TMP/doctor.out"

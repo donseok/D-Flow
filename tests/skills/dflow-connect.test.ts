@@ -662,6 +662,27 @@ describe('connect.sh — DFLOW_TOKEN 을 지우라는 안내', () => {
     expect(r.stderr).toContain('read -rs DFLOW_TOKEN && export DFLOW_TOKEN')
     expect(r.stderr).toMatch(/연결이 끝나면 .*unset DFLOW_TOKEN/)
   }, 60_000)
+
+  it('실행기가 넘긴 키(DFLOW_TOKEN_EPHEMERAL=1)면 unset 안내를 내지 않는다 — 사용자 터미널에는 그 변수가 없다', () => {
+    const r = run({ env: { DFLOW_TOKEN_EPHEMERAL: '1' } })
+    expect(r.status, r.stdout + r.stderr).toBe(0)
+    expect(r.stdout).toContain('연결 키 받음(환경변수 DFLOW_TOKEN)') // 키를 env 에서 받는 동작 자체는 그대로다
+    expect(r.stdout + r.stderr).not.toContain('unset DFLOW_TOKEN')
+    expectNoLeak(r)
+  }, 60_000)
+
+  it('점검이 실패해도 마찬가지다', () => {
+    const r = run({ env: { DFLOW_TOKEN_EPHEMERAL: '1', FAKE_BODY: ME({ scopes: ['work:read'] }) } })
+    expect(r.status, r.stdout + r.stderr).toBe(1)
+    expect(r.stderr).toContain('점검에서 문제가 나왔습니다')
+    expect(r.stdout + r.stderr).not.toContain('unset DFLOW_TOKEN')
+  }, 60_000)
+
+  it('1 이 아닌 값은 표식으로 치지 않는다', () => {
+    const r = run({ env: { DFLOW_TOKEN_EPHEMERAL: 'yes' } })
+    expect(r.status, r.stdout + r.stderr).toBe(0)
+    expect(r.stdout).toContain(UNSET)
+  }, 60_000)
 })
 
 // 후속 수정(2026-12-15) — F5 키 세기·F6 시간 제한·F7 .gitignore 판정·F8 http 경고·F9 터미널 없는 다시 실행
@@ -864,6 +885,8 @@ it('AI 설정 요청은 별도 키 입력 없이 허용된 프로젝트 한 곳�
   expect(statSync(join(repo,'.env')).mode & 0o777).toBe(0o600)
   // 끝에 실행기가 내 작업을 직접 조회해 보여 준다(AI 의 셸에 sh·jq 가 없어도 같은 결과)
   expect(result.stdout).toContain('내 작업')
+  // 키는 실행기의 자식 환경에만 있었다 — 사용자 터미널에서 지우라는 안내는 틀린 말이라 내지 않는다
+  expect(result.stdout + result.stderr).not.toContain('unset DFLOW_TOKEN')
   expect(readFileSync(curlLog, 'utf8')).toContain('/api/v1/agent/work/mine?scope=assigned')
   // 같은 요청을 다시 받으면 오류가 아니라 점검만 한다 — 키를 새로 만들지 않고 .env 는 그대로다
   const again = launch()
