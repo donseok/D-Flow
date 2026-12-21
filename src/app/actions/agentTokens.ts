@@ -32,9 +32,32 @@ async function sessionUserId(): Promise<string | null> {
   return data.user.id
 }
 
-export async function createAgentToken(input: {
+type IssueInput = {
   name: string; workspaceId?: string; projectIds?: string[] | null; projectId?: string | null; scopes: string[]; expiresDays: number
-}): Promise<{ ok: true; token: string; prefix: string } | { ok: false; error: string }> {
+}
+type IssueResult = { ok: true; token: string; prefix: string } | { ok: false; error: string }
+
+export async function createAgentToken(input: IssueInput): Promise<IssueResult> {
+  return issue(input)
+}
+
+// PC에서 생성한 키의 조회 접두사와 해시만 등록한다. 등록 범위와 수명은 서버에서 고정한다.
+export async function pairAgentPc(input: {
+  name: string; projectId: string; workspaceId?: string; prefix: string; hash: string
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!input || typeof input.projectId !== 'string' || !isUuidLike(input.projectId)
+    || typeof input.prefix !== 'string' || !/^[a-f0-9]{12}$/.test(input.prefix)
+    || typeof input.hash !== 'string' || !/^[a-f0-9]{64}$/.test(input.hash)) {
+    return { ok: false, error: (await serverTranslator())('err.invalidRequest') }
+  }
+  const result = await issue({
+    name: input.name, projectIds: [input.projectId], workspaceId: input.workspaceId,
+    scopes: ['work:read', 'work:claim'], expiresDays: 90,
+  }, { token: '', prefix: input.prefix, hash: input.hash })
+  return result.ok ? { ok: true } : result
+}
+
+async function issue(input: IssueInput, device?: { token: string; prefix: string; hash: string }): Promise<IssueResult> {
   const t = await serverTranslator()
   if (!agentApiEnabled()) return { ok: false, error: t('srv.agentTokens.agentApiOffTokensCannot') }
   const uid = await sessionUserId()
@@ -73,7 +96,7 @@ export async function createAgentToken(input: {
   if (!gate.ok) return denied(gate)
   // DB 트리거가 프로젝트 소속과 현재 소유자 멤버십을 다시 검사한다.
   const allowedProjects = projectIds === null ? null : [...new Set(projectIds)]
-  const { token, prefix, hash } = generateAgentToken()
+  const { token, prefix, hash } = device ?? generateAgentToken()
   const { data, error } = await admin.from('integration_credentials').insert({
     workspace_id: workspaceId, name, kind: 'agent_runner', owner_user_id: uid, token_prefix: prefix, token_hash: hash,
     project_ids: allowedProjects, default_project_id: allowedProjects?.length === 1 ? allowedProjects[0] : null, scopes: [...new Set(input.scopes)],

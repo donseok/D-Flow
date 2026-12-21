@@ -63,6 +63,17 @@ describe('WbsSpecPanel — 우선순위·위임의 debounce 저장', () => {
     vi.useRealTimers()
   })
 
+  it('담당자는 명세를 펼치지 않고 맡기며 실패 안내도 접힌 상태로 본다', async () => {
+    const task = { projectId: 'p', allowed: true, assigned: true, waiting: false, saving: false, finished: false }
+    setAgentDelegation.mockResolvedValueOnce({ ok: false, error: '권한 변경' })
+    await act(async () => root.render(<WbsSpecPanel itemId="task" editable={false} agentTask={task} />))
+    await act(async () => q('[data-agent-start]')!.click())
+    expect(setAgentDelegation).toHaveBeenCalledWith('task', true)
+    expect(q('[role=alert]')?.textContent).toBe('권한 변경')
+    await act(async () => root.render(<WbsSpecPanel itemId="task" editable={false} agentTask={{ ...task, allowed: false }} />))
+    expect(q('[data-agent-start]')).toBeNull()
+  })
+
   async function render(itemId = 'item-1') {
     await act(async () => { root.render(<WbsSpecPanel itemId={itemId} editable />) })
     await act(async () => {})

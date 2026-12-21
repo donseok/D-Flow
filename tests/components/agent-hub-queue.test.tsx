@@ -162,3 +162,10 @@ describe('HubStatusBar', () => {
     expect(host.textContent).toContain('프로젝트 설정 → 모듈·메뉴')
   })
 })
+
+it('에이전트가 제출한 검사 기록과 코드 반영 안내를 구분한다', () => {
+  render({ queue: [{ ...Q[0], evidence: { branch: 'feature/a', checks: [{ name: 'test', status: 'failed' }], links: [] } }] })
+  expect(host.textContent).toContain('test · failed')
+  expect(host.textContent).toContain('feature/a')
+  expect(host.textContent).toContain('코드 병합과 배포')
+})

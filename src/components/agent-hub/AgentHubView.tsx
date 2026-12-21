@@ -38,6 +38,7 @@ import { fill } from '@/components/agents/labelKeys'
 import { HubStatusBar } from './HubStatusBar'
 import { AgentFrame, type HeroTile } from './AgentFrame'
 import { DelegationTable, type HubFilter } from './DelegationTable'
+import { AgentGuide } from './AgentGuide'
 import { ApprovalQueue } from './ApprovalQueue'
 import { useHubPresence } from './useHubPresence'
 
@@ -275,7 +276,7 @@ export function AgentHubView({ initial, wbs, me = null, timeZone, showTimeZone =
   const tools = (
     <>
       <span aria-hidden className="h-4 w-px bg-border" />
-      <HubStatusBar projectId={hub.projectId} workspaceId={wbs.actorView?.workspaceId ?? null} timeZone={timeZone} registered={hub.registered} enabled={hub.enabled}
+      <HubStatusBar key={hub.projectId} members={wbs.members} projectId={hub.projectId} workspaceId={wbs.actorView?.workspaceId ?? null} timeZone={timeZone} registered={hub.registered} enabled={hub.enabled}
         watchers={hub.watchers} isAdmin={hub.viewer.isAdmin} />
       {/* 갱신 실패 문구는 길다(오류 메시지가 붙는다) — 문구가 줄을 바꾸고 새로고침 단추는 제 폭을 지킨다. 실패한 바로 그때 단추가
           한 글자씩 세로로 눌렸다(2026-12-17 반응형 점검) */}
@@ -303,6 +304,7 @@ export function AgentHubView({ initial, wbs, me = null, timeZone, showTimeZone =
         {/* 상태 줄이 가려져 있는 동안의 갱신 실패 — 낡은 표를 최신으로 읽지 않게 안에서도 알린다 */}
         {fullscreen && error && <p data-hub-fullscreen-stamp role="status" className="shrink-0 text-xs tabular-nums text-warning">{stamp}</p>}
         {wbs.membersError && <div className="shrink-0"><RosterLoadError error={wbs.membersError} /></div>}
+        {!fullscreen && <AgentGuide hub={hub} onSelect={openDetail} />}
         <DelegationTable rows={rows} numbers={numbers} projectId={hub.projectId} isAdmin={hub.viewer.isAdmin} filter={filter} onFilter={setFilter}
           nowMs={nowMs} onHub={applyHub} onChanged={refresh} onSelect={openDetail}
           online={online} meId={me?.id} rowPeers={rowPeers} onActivityChange={setTableActivity}
@@ -343,7 +345,7 @@ export function AgentHubView({ initial, wbs, me = null, timeZone, showTimeZone =
             maxDepth={wbs.maxDepth}
             members={wbs.members}
             predecessorGate={wbs.predecessorGate}
-            approvedItemIds={wbs.approvedItemIds}
+            approvedItemIds={wbs.approvedItemIds} viewerId={wbs.actorView?.userId}
             onSelectItem={setSelectedId}
             unresolvedRefs={wbs.unresolvedDepends[selectedItem.id] ?? EMPTY_REFS}
           />

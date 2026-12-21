@@ -57,6 +57,7 @@ export const ACTION_GATES: Readonly<Record<string, GateEntry>> = {
   // ── authzEvents — 권한 변경 이력 읽기(SP3a Phase D) — 워크스페이스 관리자, 플랫폼 행은 플랫폼 관리자에게만
   [`${A('authzEvents')}#listAuthzEvents`]: { ...nul('workspaceAdmin'), sample: [U] },
   // ── agentHub — 허브(agents)
+  [`${A('agentHub')}#getAgentPcChecks`]: { guard: 'projectAdmin', module: 'agents', sample: [P] },
   [`${A('agentHub')}#refreshAgentHub`]: { guard: 'projectMember', module: 'agents', sample: [P] },
   [`${A('agentHub')}#applyHubDelegations`]: { guard: 'projectMember', module: 'agents', sample: [P, [{ itemId: U, delegated: true }]] },   // 길이 0 은 가드 앞 검증에서 막힌다
   [`${A('agentHub')}#runHubProcessOp`]: { guard: 'projectMember', module: 'agents', sample: [P, { kind: 'stop', orderId: U }] },   // isProcessOp 가 가드 앞에서 본다. 내부 관문이 없는 갈래(stop)로 외곽 관문을 문다 — unapprove 는 loadOrderForReview 의 내부 관문이 대신 거부해 외곽 관문을 증명하지 못한다(B5 T17-I1)
@@ -67,6 +68,7 @@ export const ACTION_GATES: Readonly<Record<string, GateEntry>> = {
   [`${A('agentSeatmap')}#refreshSeatmap`]: { guard: 'session', module: 'agents', note: 'getActorForView + canViewAgents(인자 워크스페이스) — 층은 getSeatmap 이 그 워크스페이스로 거른다', sample: ['all', undefined, W], target: 'workspace' },
   // ── agentTokens — 계정 단위 PAT(P19)
   [`${A('agentTokens')}#createAgentToken`]: { guard: 'session', module: 'agents', note: '실제 소속 워크스페이스에 한정된 PAT 발급', target: 'session', sample: [{ name: 'gate-token', projectIds: null, scopes: ['work:read'], expiresDays: 30 }] },
+  [`${A('agentTokens')}#pairAgentPc`]: { guard: 'session', module: 'agents', note: 'PC용 단일 프로젝트 연결', target: 'session', sample: [{ name: 'gate-pc', projectId: P, prefix: '123456789abc', hash: 'a'.repeat(64) }] },
   [`${A('agentTokens')}#revokeAgentToken`]: { ...nul('session', '계정 단위 PAT 회수'), sample: [U] },   // isUuidLike 가 세션 앞
   [`${A('agentTokens')}#listMyAgentTokens`]: nul('session', '계정 단위 PAT 목록'),
   // ── agentWork — 옛 토글 둘은 모듈을 켜는 문(P8), 승인 계열은 agents
@@ -380,7 +382,8 @@ export const ROUTE_GATES: Readonly<Record<string, GateEntry>> = {
   [`${R('cron/inbox-retention')}#GET`]: nul('cronSecret', 'CRON_SECRET(잡 inbox-retention) — 알림함 보존(셸)'),
   [`${R('export')}#GET`]: { guard: 'projectMember', module: null, note: '정본 §4.8 — requireProjectMember. wbs 는 core 라 모듈 관문은 없다. form=1 은 양식, 그 밖은 프로파일 라운드트립' },
   [`${R('csp-report')}#POST`]: nul('public', 'CSP 위반 보고 수집 — 무인증(브라우저가 직접 보낸다). 표·RPC 를 읽지 않고 저장하지 않는다: 지시어와 차단된 주소(쿼리 제거)만 서버 로그에 남긴다. 콘텐츠 타입·본문 상한·IP 별 요청 제한'),
-  [`${R('kit/[file]')}#GET`]: nul('public', '에이전트 킷 내려받기 — 무인증(연결 명령이 로그인 없이 받는다). 허용 이름 셋만, 빌드 때 묶은 정적 파일을 그대로 준다. 표·RPC 를 읽지 않는다'),
+  [`${R('kit/pairing')}#POST`]: nul('public', '신규 PC의 승인 대기 확인. 10분 이내 발급 키의 접두사와 확인값을 대조해 승인 여부만 응답하고 실제 인증은 /me 가 맡는다.'),
+  [`${R('kit/[file]')}#GET`]: nul('public', '에이전트 킷 내려받기 — 무인증(연결 명령이 로그인 없이 받는다). 허용 이름 넷만, 빌드 때 묶은 정적 파일을 그대로 준다. 표·RPC 를 읽지 않는다'),
   [`${R('health')}#GET`]: nul('public', '헬스체크 — 무인증 생존 신호({ ok: true })만. ?deep=1 의 DB 한 줄 조회는 CRON_SECRET Bearer 가 맞을 때만(없으면 얕은 응답). 행·오류 문구를 돌려주지 않는다'),
   [`${R('import/execute')}#POST`]: nul('projectAdmin'),
   [`${R('import/inspect')}#POST`]: nul('projectAdmin'),
@@ -394,6 +397,7 @@ export const ROUTE_GATES: Readonly<Record<string, GateEntry>> = {
   [`${R('nav/switch-target')}#GET`]: nul('session', '로그인 — 대상 프로젝트 숨김 판정 후 effectiveModules 로 전환 대상만 계산(읽기 전용, D41)'),
   [`${R('nav/module-off')}#GET`]: nul('session', '로그인 — 404 화면이 자기 주소가 꺼진 모듈 화면인지 묻는다. 보이는 프로젝트·소속 워크스페이스에만 답하고 effectiveModules 만 읽는다(읽기 전용, 모듈 데이터 없음)'),
   [`${R('track')}#POST`]: sess('usage', 'tests/actions/usage-track-gate.test.ts', '로그인 claims — 경로의 프로젝트, 없으면 본문 workspaceId(소속 확인), 둘 다 없으면 400(D26, 과제 34). 꺼지면 200 skipped(P19)'),
+  [`${R('v1/agent/diagnostics')}#POST`]: agent(),
   [`${R('v1/agent/me')}#GET`]: agent(),
   [`${R('v1/agent/watch')}#POST`]: agent(),
   [`${R('v1/agent/lead/lease')}#POST`]: agent(),
@@ -433,6 +437,7 @@ export const ROUTE_MODULE_OVERRIDES: Readonly<Record<string, string>> = {
 export const CORE_ROUTE_ALLOW: Readonly<Record<string, string>> = {
   '/api/brand/[workspaceId]/[slot]': '브랜딩 설정의 현재 로고 — 비공개 버킷, 소속 판정',
   '/api/health': '운영 — 헬스체크(무인증 생존 신호, 깊은 점검은 CRON_SECRET)',
+  '/api/kit/pairing': '운영 — 신규 PC의 연결 승인 확인(접두사와 확인값 대조)',
   '/api/kit/[file]': '운영 — 에이전트 킷 내려받기(무인증, 정적 파일)',
   '/api/csp-report': '운영 — CSP 위반 보고 수집(무인증, 로그만 — 저장소 없음)',
   '/api/prefs': '셸 — 개인 UI 설정',

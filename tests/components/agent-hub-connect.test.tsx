@@ -8,8 +8,11 @@ import { renderToString } from 'react-dom/server'
 
 ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
 
-const list = vi.fn(), create = vi.fn()
+const checkPcs = vi.fn()
+vi.mock('@/app/actions/agentHub', () => ({ getAgentPcChecks: (project: string) => checkPcs(project) }))
+const list = vi.fn(), create = vi.fn(), pair = vi.fn()
 vi.mock('@/app/actions/agentTokens', () => ({
+  pairAgentPc: (...a: unknown[]) => pair(...a),
   listMyAgentTokens: (...a: unknown[]) => list(...(a as [])),
   createAgentToken: (...a: unknown[]) => create(...(a as [unknown])),
 }))
@@ -200,4 +203,68 @@ describe('내 PC 연결 패널', () => {
     expect(document.body.textContent).not.toMatch(/\{(name|time)\}/)
     expect(text('[data-connect-panel]')).toContain('연결 키 만들기')
   })
+})
+
+it('새로 만든 키로 연결을 확인할 때 이전 PC 기록은 제외한다', async () => {
+  list.mockResolvedValue({ ok: true, tokens: [key({ last_seen_at: '2026-12-15T04:00:00Z' })] })
+  create.mockResolvedValue({ ok: true, token: TOKEN, prefix: 'NEW' })
+  await openPanel()
+  await click('[data-connect-create]')
+  await click('[data-connect-check]')
+  expect(text('[data-connect-status]')).toContain('아직 접속 기록이 없습니다')
+})
+
+it('같은 브라우저의 PC 연결 요청만 명시적으로 등록하고 URL과 일회용 값을 지운다', async () => {
+  const nonce = 'a'.repeat(32), prefix = '123456789abc', hash = 'b'.repeat(64)
+  localStorage.setItem('dflow:pair:p-1', nonce + '.' + Date.now())
+  history.replaceState(null, '', '#dflow-pair=' + [nonce, prefix, hash].join('.'))
+  pair.mockResolvedValue({ ok: true })
+  await act(async () => root.render(tree))
+  expect(location.hash).toBe('')
+  expect(pair).not.toHaveBeenCalled()
+  const button = [...document.querySelectorAll('button')].find(b => b.textContent === '이 PC의 연결 허용')
+  await act(async () => button!.click())
+  expect(pair).toHaveBeenCalledWith({ name: '내 PC ' + prefix, projectId: 'p-1', workspaceId: 'w-1', prefix, hash })
+  expect(localStorage.getItem('dflow:pair:p-1')).toBeNull()
+})
+
+it('첫 화면은 AI 설정 요청 한 번으로 시작하며 키는 발급하지 않는다', async () => {
+  list.mockResolvedValue({ ok: true, tokens: [] })
+  const writeText = vi.fn<(value: string) => Promise<void>>().mockResolvedValue(undefined)
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+  await openPanel()
+  const button = [...document.querySelectorAll('button')].find(b => b.textContent === 'AI에게 보낼 설정 요청 복사')
+  await act(async () => button!.click())
+  expect(writeText.mock.calls[0][0]).toContain('/api/kit/agent.mjs')
+  expect(writeText.mock.calls[0][0]).toContain('--guided')
+  expect(writeText.mock.calls[0][0]).not.toContain('dflow_pat_')
+  expect(create).not.toHaveBeenCalled()
+  expect(q('[data-connect-create]')?.closest('details')?.open).toBe(false)
+})
+
+it('관리자만 담당자별 점검 기록을 열고 임의 구성으로 연습한다', async () => {
+  const find = (label: string) => [...document.querySelectorAll('button')].find(b => b.textContent === label)
+  await act(async () => root.render(tree))
+  expect(find('PC 점검·테스트')).toBeUndefined()
+  const pc = { state: 'ready', os: 'macos', checkedAt: '2026-12-01T00:00:00Z', running: 1, owner: 'u1', missing: [] }
+  checkPcs.mockResolvedValue({ ok: true, pcs: [{ ...pc, name: '집' }, { ...pc, name: '연구실' }] })
+  const members = ['가','나'].map((name,i) => ({ name, active: true, userId: 'u' + (i+1) }))
+  await act(async () => root.render(<LocaleProvider>
+    <HubStatusBar projectId="p-1" timeZone="Asia/Seoul" workspaceId="w-1" registered enabled watchers={[]} isAdmin
+      members={members as import('@/lib/domain/types').ProjectMember[]} />
+  </LocaleProvider>))
+  const press = (label: string) => act(async () => find(label)!.click())
+  await press('PC 점검·테스트')
+  expect(checkPcs).toHaveBeenCalledWith('p-1')
+  expect(document.body.textContent).toContain('가 · 2대')
+  expect(document.body.textContent).toContain('나 · 점검 기록 없음')
+  await press('가상 테스트')
+  await press('팀 구성 불러오기')
+  expect(input('#pc-counts').value).toBe('2,1')
+  await type(input('#pc-counts'), '1,2,3,1,2')
+  await press('테스트 시작')
+  expect(document.body.textContent).toContain('가상 PC 9대 중 9대 통과')
+  await type(input('#pc-counts'), '0')
+  expect(find('테스트 시작')!.disabled).toBe(true)
+  expect(document.body.textContent).not.toContain('9대 통과')
 })

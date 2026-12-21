@@ -271,7 +271,7 @@ describe('가득 찬 프로젝트의 삭제', () => {
       const r = await del(c, U.wsAdmin, A, '  RLS A ')
       await c.query('reset role')
 
-      expect(r).toMatchObject({ status: 'deleted', project_id: A, workspace_id: F.ws, name: 'RLS A', storage_prefix: PREFIX_A, credentials: 3 })
+      expect(r).toMatchObject({ status: 'deleted', project_id: A, workspace_id: F.ws, name: 'RLS A', storage_prefix: PREFIX_A, credentials: 4 })   // 이 케이스의 토큰 셋 + 픽스처의 PC 연결 키(fixture-ws.sql 'rls-pc' — 프로젝트 A 한정)
       expect(r.removed).toEqual(summary.removed)
       expect(r.removed).toMatchObject({ wbs_items: 3, issues: 1, weekly_reports: 1, meetings: 1, wiki_items: 2, wiki_topics: 2, project_members: 3, teams: 2, attachments: 2 })
       // 옮긴 회의록의 첨부가 아직 옛 접두를 가리킨다 — 앱은 그 버킷을 정리하지 않는다

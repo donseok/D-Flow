@@ -12,6 +12,7 @@ const inAP = 't.project_id in ' + AP
 
 export const A_ROW_FILTER: Record<string, string> = {
   agent_lead_leases: inAP,
+  agent_pc_checks: inAP,
   agent_watchers: `(${inAP} or t.user_id in ${A_ONLY})`,
   agent_work_orders: inAP,
   agent_work_reports: `t.work_order_id in (select id from public.agent_work_orders where project_id in ${AP})`,
@@ -125,7 +126,7 @@ export const KNOWN_LEAKS: Record<'bea' | 'ben', readonly string[]> = { bea: [], 
  * 빼고(그때부터 탐침이 그 표의 정책을 태운다), 새 표가 UPDATE 없이 생기면 더한다.
  */
 export const UPDATE_DENIED_BY_GRANT: ReadonlySet<string> = new Set([
-  'agent_lead_leases', 'agent_watchers', 'agent_work_orders', 'agent_work_reports',
+  'agent_lead_leases', 'agent_pc_checks', 'agent_watchers', 'agent_work_orders', 'agent_work_reports',
   'ai_chat_feedback', 'ai_documents', 'ai_index_jobs', 'area_teams', 'authz_commands', 'authz_events', 'change_logs', 'change_post_files', 'change_posts', 'command_receipts', 'deliverable_attachments', 'form_templates', 'integration_credentials', 'issue_analysis_runs',
   'issue_assignees', 'issue_attachments', 'issue_links', 'issue_major_processes', 'issue_number_counters',
   'minute_embeddings', 'minute_files', 'minute_highlights', 'minute_insights', 'minute_versions', 'minutes',

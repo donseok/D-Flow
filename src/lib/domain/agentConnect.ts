@@ -58,3 +58,21 @@ export function latestSeenKey(
   }
   return best ? { name: best.name, lastSeenAt: best.lastSeenAt } : null
 }
+
+// 브라우저가 시작한 요청만 받는다. 저장하는 값은 10분짜리 요청 ID와 시각뿐이다.
+export const pairingKey = (project: string) => 'dflow:pair:' + project
+export const PAIR_MS = 600_000
+export function pairingCommand(origin: string, project: string, nonce: string): string | null {
+  if (!/^https:\/\/[a-z0-9.-]+(:\d+)?$|^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(origin)
+    || !/^[a-z0-9-]+$/i.test(project) || !/^[a-f0-9]{32}$/.test(nonce)) return null
+  return `mkdir -p "$HOME/.dflow" && curl -fsS ${origin}/api/kit/agent.mjs -o "$HOME/.dflow/agent.mjs" && node "$HOME/.dflow/agent.mjs" ${origin} ${project} ${nonce}`
+}
+
+export function parsePairing(fragment: string, stored: string | null, now: number) {
+  const match = /^#dflow-pair=([0-9a-f]{32})\.([0-9a-f]{12})\.([0-9a-f]{64})$/.exec(fragment)
+  if (!match || !stored) return null
+  const [nonce, stamp] = stored.split('.')
+  const age = now - Number(stamp)
+  if (match[1] !== nonce || !(age >= 0 && age < PAIR_MS)) return null
+  return { prefix: match[2], hash: match[3], nonce }
+}

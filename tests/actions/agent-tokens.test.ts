@@ -134,3 +134,17 @@ describe('createAgentToken', () => {
   })
 
 })
+
+it('PC 등록은 지정 프로젝트 한 곳과 고정 권한만 허용하고 평문을 반환하지 않는다', async () => {
+  mockSession({ id: 'u-1' })
+  const inserted = mockAdmin({ data: [{ id: 'r-1' }] })
+  const { pairAgentPc } = await import('@/app/actions/agentTokens')
+  const input = { name: '내 PC', projectId: '11111111-1111-4111-8111-111111111111', prefix: '123456789abc', hash: 'f'.repeat(64) }
+  expect((await pairAgentPc({ ...input, hash: 'bad' })).ok).toBe(false)
+  expect((await pairAgentPc({ ...input, projectId: '' })).ok).toBe(false)
+  expect(await pairAgentPc(input)).toEqual({ ok: true })
+  expect(inserted).toEqual([expect.objectContaining({
+    project_ids: [input.projectId], scopes: ['work:read','work:claim'], owner_user_id: 'u-1',
+    token_prefix: input.prefix, token_hash: input.hash,
+  })])
+})

@@ -77,7 +77,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     const transition = await applyWorkflowEvent(admin, {
       event: 'claim', actorUserId: loaded.userId, orderId: id,
       agent: actor.agentLabel,
-      agentUserId: actor.userId,
+      agentUserId: actor.userId, credentialId: actor.principal.runnerId,
     })
     if (!transition.ok) {
       if (transition.conflict) {

@@ -25,7 +25,7 @@ import { walk } from './_walk'
 
 /** 마이그레이션에서 인자 이름이 정확히 p_actor 인 public 함수 — 닫힌 목록. 새 마이그레이션이 p_actor 함수를 만들면 그 과제가 같이 더한다 */
 const P_ACTOR_RPCS: ReadonlySet<string> = new Set([
-  'actor_is_project_admin', 'actor_is_project_member', 'actor_is_workspace_admin', 'archive_workspace', 'restore_workspace', 'activate_form_template', 'apply_project_settings', 'apply_wbs_bulk_item', 'apply_workflow_event', 'apply_workflow_event_cas', 'apply_workflow_event_stage_cas', 'apply_workspace_settings', 'backfill_custom_field', 'change_team_code', 'convert_inherited_teams', 'custom_field_command',
+  'actor_is_project_admin', 'actor_is_project_member', 'actor_is_workspace_admin', 'archive_workspace', 'restore_workspace', 'activate_form_template', 'apply_project_settings', 'apply_wbs_bulk_item', 'apply_pc_workflow_event', 'apply_workflow_event', 'apply_workflow_event_cas', 'apply_workflow_event_stage_cas', 'apply_workspace_settings', 'backfill_custom_field', 'change_team_code', 'convert_inherited_teams', 'custom_field_command',
   'deactivate_form_template', 'get_project_creation_receipt',
   'create_change_post', 'create_project_with_settings', 'create_weekly_report', 'create_wbs_items_from_minute', 'create_team', 'create_workspace_with_admin', 'delete_change_post', 'delete_empty_workspace', 'delete_project', 'ensure_team_roots', 'import_wbs_cmd', 'merge_teams', 'migrate_setting_code', 'purge_custom_field', 'record_password_reset', 'remove_workspace_member', 'rename_workspace', 'set_dependency_waiver', 'set_platform_admin', 'set_workspace_role',
   'update_change_post', 'upsert_project_area', 'upsert_project_member', 'upsert_project_member_cmd',
@@ -59,6 +59,11 @@ const ACTOR_SOURCE_EXCEPTIONS: Readonly<Record<string, ActorException>> = {
     expr: 'args.actorUserId',
     count: 1,
     why: '워크플로 사건 도우미 applyWorkflowEvent — 세션 액션의 가드 결과와 에이전트 토큰 라우트(api/v1/agent/work/[id]/*)·위임(lib/agent/delegation.ts)의 행위자를 함께 받는다. 호출부는 HELPER_CALLERS 가 닫는다',
+  },
+  'src/lib/agent/workflowEvent.ts#apply_pc_workflow_event': {
+    expr: 'args.actorUserId',
+    count: 1,
+    why: 'applyWorkflowEvent 동일 호출부의 외부 에이전트 사건만 처리한다. HELPER_CALLERS와 DB의 연결 키 소유자 검사를 함께 적용한다.',
   },
   'src/lib/agent/workflowEvent.ts#apply_workflow_event_cas': {
     expr: 'args.actorUserId',

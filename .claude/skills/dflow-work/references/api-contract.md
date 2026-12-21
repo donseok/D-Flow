@@ -1,6 +1,12 @@
-# D-Flow Agent API 계약 v2.5
+# D-Flow Agent API 계약 v2.6
 
-`contract_version: "2.5"` — v1(전역 시크릿) 계약은 불변 유지, v2는 PAT 축 추가. v2.1은 stage 워크플로 재설계(0082) 반영, v2.2는 그 뒤 버전을 안 올린 채 넓혀온 세 필드를 뒤늦게 반영. v2.3은 단계 전이 원자화(0096)·실적 크레딧·선행 충족 세 축을 반영. v2.4는 `/me` 에 토큰 이름·prefix 를 더했다.
+`contract_version: "2.6"` — v1(전역 시크릿) 계약은 불변 유지, v2는 PAT 축 추가. v2.1은 stage 워크플로 재설계(0082) 반영, v2.2는 그 뒤 버전을 안 올린 채 넓혀온 세 필드를 뒤늦게 반영. v2.3은 단계 전이 원자화(0096)·실적 크레딧·선행 충족 세 축을 반영. v2.4는 `/me` 에 토큰 이름·prefix 를 더했다.
+
+## v2.6 변경점
+
+- PC마다 본인 계정으로 별도의 프로젝트 키를 발급한다. 신규 착수는 인증된 사용자와 그 키에 귀속된다. 같은 계정의 다른 키도 `heartbeat`, `release`, `report`에서 403 `not_claim_owner`를 받는다. 이전에 시작한 작업은 키 정보가 없어 사용자 기준으로 확인한다.
+- `mine`의 착수 목록과 감시 응답의 재개 요청은 현재 키로 처리할 수 있는 건만 돌려준다. 담당자 목록은 계정 단위다. 같은 이름의 감시 신호는 워크스페이스, 프로젝트, 사용자, 키별로 분리한다. 팀장 잠금 범위는 유지한다.
+- `POST /api/v1/agent/diagnostics`는 `work:read`와 프로젝트 멤버 권한이 필요하다. 본문은 `project_id`와 `installation_id`(UUID), `os`(macos, wsl, linux), `checks`(git, repo, kit, claude, codex, jq, curl, tar의 불리언)만 허용한다. 응답은 `{ok: true, can_claim: boolean}`이다. 프로젝트 안에서 동일 키를 다른 설치가 다시 등록하면 409 `pc_key_in_use`로 거부한다. 점검은 연결된 폴더에서 `node "$HOME/.dflow/agent.mjs" --diagnose`로 실행한다.
 
 ## v2.5 변경점 (2026-10-23 — D-Flow 이식, 원본 wbs-web 2026-09-23)
 
@@ -96,14 +102,14 @@ stage 워크플로 재설계(마이그레이션 0082)를 계약에 반영. **엔
   `work:report` 는 폐지됐다(2026-08-25) — claim 할 수 있으면 그 결과도 적을 수 있어야 하고, claim 이 무제한이라 보고만 막는 건 방어선이 아니었다(본인 claim 건만 쓸 수 있다는 강제는 report 라우트가 한다). 신규 발급에는 없고, **옛 토큰의 `work:report` 는 `work:claim` 과 동등하게 수용**한다.
 - PAT는 `project_id` 지정 시 그 프로젝트만. 멤버십: PAT principal은 모든 조회·쓰기에서 그 프로젝트의 멤버 이상이어야 한다 — 플랫폼 관리자, 그 워크스페이스 관리자(승계), 명단 `project_members.access_role` 이 'admin'·'member' 인 사람(서버 `isProjectMember`). 아니면 404.
 
-## 엔드포인트 (v1 5개 불변 + 신규 3개)
+## 주요 엔드포인트
 
 | 메서드·경로 | 신원 | 요지 |
 |---|---|---|
 | GET `/api/v1/agent/work?project_id=[&status=]` | legacy·pat | v1 계약 + `status` 필터(v2.2). PAT는 멤버십·스코프 강제. legacy 는 `&user_email=` 필수 + 같은 멤버십(2026-09-26) |
 | GET `/api/v1/agent/work/{id}` | legacy·pat | v1 + PAT 호출 시 `mine:boolean`·`claimed_by_user_email` 추가. legacy 는 `?user_email=` 필수 + 같은 멤버십(2026-09-26) |
 | POST `/api/v1/agent/work/{id}/claim` | legacy·pat | PAT: `claimed_by_user_id` 서버 유도 기록. 배정 항목은 담당자만(403 `not_assignee`) |
-| POST `/api/v1/agent/work/{id}/release` | legacy·pat | 소유 판정: PAT=claimed_by_user_id, legacy=claimed_by 라벨. 교차 403 `not_claim_owner` |
+| POST `/api/v1/agent/work/{id}/release` | legacy·pat | 소유 판정: PAT 소유자와 착수 키 일치. 교차 403 `not_claim_owner` |
 | POST `/api/v1/agent/work/{id}/report` | legacy·pat | 위와 같음 + PAT는 `evidence` 객체 허용 |
 | GET `/api/v1/agent/me` | **pat 전용** | legacy 호출 400 `identity_required` |
 | GET `/api/v1/agent/work/mine?scope=&limit=` | **pat 전용** | scope: `available`(기본)·`claimed`·`all`·`assigned` |
@@ -115,10 +121,10 @@ stage 워크플로 재설계(마이그레이션 0082)를 계약에 반영. **엔
 ```json
 { "ok": true, "user_email": "a@b.c", "token_name": "맥북 에어", "token_prefix": "OxMb1D1097Qz",
   "scopes": ["work:read"], "kind": "user_pat",
-  "token_expires_at": "2026-11-08T00:00:00Z", "contract_version": "2.5",
+  "token_expires_at": "2026-11-08T00:00:00Z", "contract_version": "2.6",
   "projects": [{ "id": "<uuid>", "name": "…", "role": "admin|member|superuser" }] }
 ```
-응답의 `contract_version`은 `src/lib/agent/externalApi.ts`의 `AGENT_CONTRACT_VERSION` 상수 값이다 — 현재 `"2.5"`. 스킬은 **major 만** 비교한다(`dflow.sh` 의 `CONTRACT_VERSION`): 서버가 minor 를 올리는 것은 additive 라 정상이고, 등호로 보면 상향 때마다 전 세션이 오경보를 본다.
+응답의 `contract_version`은 `src/lib/agent/externalApi.ts`의 `AGENT_CONTRACT_VERSION` 상수 값이다 — 현재 `"2.6"`. 스킬은 **major 만** 비교한다(`dflow.sh` 의 `CONTRACT_VERSION`): 서버가 minor 를 올리는 것은 additive 라 정상이고, 등호로 보면 상향 때마다 전 세션이 오경보를 본다.
 `projects`는 에이전트 모듈이 켜진 프로젝트(프로젝트 설정 › 모듈·메뉴의 에이전트) ∩ 토큰 범위(워크스페이스·프로젝트 한정) ∩ 내가 멤버인 프로젝트만. 켜고 끄는 입구는 그 설정 하나다 — 새 프로젝트는 켜진 채 만들어지고, 관리자가 끈 프로젝트는 은닉된다. 따로 등록하는 단계는 없다.
 
 `GET /agent/work/mine` 200:

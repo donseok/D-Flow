@@ -66,7 +66,8 @@ describe('kit-pack.mjs', () => {
     const r = spawnSync(NODE, [PACK], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, DFLOW_KIT_DIST: dist } })
     expect(r.status, r.stderr).toBe(0)
     expect(readFileSync(join(dist, 'connect.sh'), 'utf8')).toBe(readFileSync(join(ROOT, 'kit/connect.sh'), 'utf8'))
-    expect(readdirSync(dist).sort()).toEqual(['VERSION', 'connect.sh', 'dflow-kit.tgz'])
+    expect(readFileSync(join(dist, 'agent.mjs'), 'utf8')).toBe(readFileSync(join(ROOT, 'kit/agent.mjs'), 'utf8'))
+    expect(readdirSync(dist).sort()).toEqual(['VERSION', 'agent.mjs', 'connect.sh', 'dflow-kit.tgz'])
   })
 
   it('connect.sh 가 빠진 킷은 조립·묶기 모두 실패한다(연결 명령이 404 인 서버를 내보내지 않는다)', () => {

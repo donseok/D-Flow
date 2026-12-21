@@ -1,6 +1,6 @@
 // scripts/kit-pack.mjs — 에이전트 킷을 서버가 내려 줄 묶음으로 만든다(`npm run build` 의 prebuild · `npm run dev` 의 predev).
 // 사용법: node scripts/kit-pack.mjs [--soft]
-// 출력 폴더: DFLOW_KIT_DIST (없으면 <저장소>/kit-dist) — dflow-kit.tgz · connect.sh · VERSION(셋 다 반드시 있다).
+// 출력 폴더: DFLOW_KIT_DIST (없으면 <저장소>/kit-dist) — dflow-kit.tgz · connect.sh · agent.mjs · VERSION.
 //   dflow-kit.tgz 는 풀면 최상위에 install.sh · skills/ · hooks/ · VERSION 이 바로 나온다(감싸는 폴더 없음).
 // 실패하면 종료 코드 1(빌드가 멈춘다 — 킷 없는 서버가 조용히 나가지 않게). --soft 면 경고만 찍고 0(로컬 dev 용).
 // DFLOW_KIT_SKIP=1 이면 아무것도 하지 않고 0. VERCEL_GIT_COMMIT_SHA 가 있으면 앞 8자가 VERSION 의 출처가 된다.
@@ -51,6 +51,7 @@ function pack(dist) {
     }
     put(join(work, 'dflow-kit.tgz'), 'dflow-kit.tgz')
     put(join(stage, 'VERSION'), 'VERSION')
+    put(join(ROOT, 'kit/agent.mjs'), 'agent.mjs')
     put(join(stage, 'connect.sh'), 'connect.sh')
   } finally {
     rmSync(work, { recursive: true, force: true })

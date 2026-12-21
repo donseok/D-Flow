@@ -1,3 +1,4 @@
+import { ownsPcClaim } from '@/lib/domain/agentPc'
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { isUuidLike } from '@/lib/domain/agentWork'
@@ -51,12 +52,15 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       return apiFail(409, 'conflict', `heartbeat 가능한 상태가 아닙니다(현재: ${order.status}).`)
     }
     // 소유 판정 — report 라우트와 같은 규칙. 점유자 계정이 없는 옛 행(claimed_by_user_id null)도 403 이다.
+    if (order.claimed_by_user_id === actor.userId && !ownsPcClaim(order, actor.userId, actor.principal.runnerId)) {
+      return apiFail(403, 'not_claim_owner', '작업을 시작한 PC의 연결 키로만 처리할 수 있습니다.')
+    }
     if (order.claimed_by_user_id === null) return apiFail(403, 'not_claim_owner', '레거시 세션이 점유한 주문입니다.')
     if (order.claimed_by_user_id !== actor.userId) return apiFail(403, 'not_claim_owner', '본인이 점유한 주문만 처리할 수 있습니다.')
 
     const now = new Date().toISOString()
     // phase 를 생략하면 null — 사람이 답한 뒤 팀원의 다음 heartbeat 가 BLOCKED 를 푼다(훅은 항상 phase 를 보낸다).
-    const { data: updated, error } = await admin
+    const update = admin
       .from('agent_work_orders')
       .update({
         last_heartbeat_at: now, updated_at: now, heartbeat_agent: agent,
@@ -68,7 +72,10 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
         ...(model !== null ? { heartbeat_model: (model as string).trim() } : {}),
       })
       .eq('id', id).eq('status', 'claimed')
-      .select('id')
+      .eq('claimed_by_user_id', actor.userId)
+    const { data: updated, error } = await (order.claimed_by_credential_id
+      ? update.eq('claimed_by_credential_id', actor.principal.runnerId)
+      : update.is('claimed_by_credential_id', null)).select('id')
     if (error) {
       console.error('[agent-api] heartbeat 갱신 실패:', error.message)
       return apiInternalError()

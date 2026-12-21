@@ -823,3 +823,42 @@ describe('connect.sh — 후속 수정', () => {
     expect(existsSync(join(home, '.dflow'))).toBe(false)
   }, 60_000)
 })
+
+it('AI 설정 요청은 별도 키 입력 없이 허용된 프로젝트 한 곳에 연결하고 기존 키는 교체하지 않는다', () => {
+  seedFirstRun(repo)
+  for (const tool of ['open','xdg-open','wslview']) {
+    writeFileSync(join(bin, tool), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+  }
+  const stub = join(tmp, 'server.mjs')
+  writeFileSync(stub, `
+    import { readFileSync } from 'node:fs'
+    globalThis.fetch = async (url, init) => {
+      if (url === 'https://x.test/api/kit/connect.sh') return new Response(readFileSync(process.env.INSTALLER))
+      if (url === 'https://x.test/api/kit/pairing' && !init.body.includes('dflow_pat_') && JSON.parse(init.body).receipt) return Response.json({ approved: true })
+      if (url === 'https://x.test/api/v1/agent/diagnostics') {
+        const report = JSON.parse(init.body)
+        if (report.checks.kit && report.checks.repo && !init.body.includes('dflow_pat_')) return Response.json({ ok: true, can_claim: true })
+      }
+      if (url !== 'https://x.test/api/v1/agent/me') throw Error('unexpected request')
+      const token_prefix = init.headers.Authorization.split('_')[2]
+      return Response.json({ ...JSON.parse(process.env.FAKE_BODY), token_prefix })
+    }
+  `)
+  const launch = () => spawnSync(process.execPath, ['--import', stub, join(dist, 'agent.mjs'), 'https://x.test', P, 'b'.repeat(32), '--guided'], {
+    cwd: repo, encoding: 'utf8', timeout: 15000, env: {
+      ...baseEnv(), PATH: bin + ':' + process.env.PATH, HOME: home, INSTALLER: CONNECT, FAKE_BODY: ME(),
+    },
+  })
+  const result = launch()
+  expect(result.status, result.stdout + result.stderr).toBe(0)
+  expect(result.stdout).toContain('연결 준비 완료')
+  expect(result.stdout).toContain('/agents#dflow-pair=')
+  expect(result.stdout).toContain('관리자 PC 점검에 전송')
+  const env = readEnv(repo)
+  const token = env.match(/^DFLOW_PATS=(.+)$/m)?.[1]
+  expect(token).toMatch(/^dflow_pat_[a-f0-9]{12}_/)
+  expect(result.stdout + result.stderr).not.toContain(token)
+  expect(statSync(join(repo,'.env')).mode & 0o777).toBe(0o600)
+  expect(launch().status).not.toBe(0)
+  expect(readEnv(repo)).toBe(env)
+}, 20000)

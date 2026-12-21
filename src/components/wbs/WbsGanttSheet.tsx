@@ -288,7 +288,7 @@ export function WbsGanttSheet({
   members?: ProjectMember[]
   /** 프로젝트의 선행 기준(SP5b D21) — 상세 패널의 spec 선행 판정이 claim 게이트와 같은 기준이 되게. 생략은 reached */
   predecessorGate?: PredecessorGate
-  /** approved 주문이 있는 항목 id(SP5b D21 — 승인 축). agents 꺼짐이면 서버가 빈 목록을 준다 */
+  /** approved 주문이 있는 항목 id(SP5b D21 — 승인 축). agents 꺼짐이거나 승인 조회가 실패하면 생략 */
   approvedItemIds?: readonly string[]
   /** 프로젝트의 단계 이름(SP5b W2 — workflow.wbs_stage_labels). null·없는 칸은 사전 이름 */
   stageLabels?: StageLabels | null
@@ -2755,7 +2755,7 @@ export function WbsGanttSheet({
           onSelectItem={selectLinkedItem}
           unresolvedRefs={unresolvedDepends[selectedItem.id] ?? EMPTY_REFS}
           predecessorGate={predecessorGate}
-          approvedItemIds={approvedItemIds}
+          approvedItemIds={approvedItemIds} viewerId={actorView?.userId}
         />
       )}
 

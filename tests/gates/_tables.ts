@@ -14,7 +14,7 @@ export const MODULE_TABLE_OWNER: Readonly<Record<string, ModuleId>> = {
   announcements: 'announcements', announcement_seen: 'announcements',
   attendance_records: 'attendance',
   agent_work_orders: 'agents', agent_work_reports: 'agents',   // 옛 등록 표·옛 PAT 저장소는 0041 이 지웠다(src 0건은 legacy-auth-removed 가 고정)
-  agent_lead_leases: 'agents', agent_watchers: 'agents',
+  agent_lead_leases: 'agents', agent_watchers: 'agents', agent_pc_checks: 'agents',
   minutes: 'minutes', minute_folders: 'minutes', minute_files: 'minutes', minute_highlights: 'minutes',
   minute_insights: 'minutes', minute_versions: 'minutes', minute_favorites: 'minutes', minute_embeddings: 'minutes',
   wbs_item_links: 'minutes',   // 회의록 문단 → WBS 작업 연결(0061) — 쓰기는 회의록 관문 뒤의 등록 RPC 하나

@@ -15,7 +15,7 @@ type Resp = { data?: unknown; error?: { message: string } | null; count?: number
 const RUNNER = agentCredential({ scopes: ['work:claim'] })
 const PAT = { token: RUNNER.token }
 const LEGACY_SECRET = 'legacy-secret'
-const ORDER = { id: O1, project_id: P1, status: 'claimed', claimed_by: 'pat-r-1', claimed_by_user_id: CRED_OWNER as string | null, wbs_item_id: null }
+const ORDER = { id: O1, project_id: P1, status: 'claimed', claimed_by: 'pat-r-1', claimed_by_user_id: CRED_OWNER as string | null, claimed_by_credential_id: null as string | null, wbs_item_id: null }
 
 /** 큐 순서(work-routes-pat.test.ts 상세 조회와 같다): integration_credentials(조회, last_used) → 주문 → 권한 4축 → project_members(명단 권한) → 주문 update */
 function useAdmin(queues: Record<string, Resp[]>, calls: Record<string, unknown[]> = {}) {
@@ -24,6 +24,7 @@ function useAdmin(queues: Record<string, Resp[]>, calls: Record<string, unknown[
       const resp = (queues[table] ?? []).shift() ?? { data: null, error: null }
       const b: Record<string, unknown> = {}
       b.select = () => b
+      b.is = () => b
       b.update = (payload: unknown) => { (calls[table] ??= []).push(payload); return b }
       b.insert = (payload: unknown) => { (calls[`${table}:insert`] ??= []).push(payload); return b }
       for (const k of ['eq', 'in', 'limit', 'order', 'range']) b[k] = () => b
@@ -135,6 +136,12 @@ describe('POST /agent/work/[id]/heartbeat', () => {
   it('409 conflict — cancelled 가 아닌 다른 상태 불일치는 지금처럼 conflict', async () => {
     useAdmin(okQueues({ ...ORDER, status: 'reported' }))
     expect((await (await post({ agent: 'a', phase: 'build' })).json()).code).toBe('conflict')
+  })
+  it('같은 계정의 다른 PC 요청도 거부한다', async () => {
+    useAdmin(okQueues({ ...ORDER, claimed_by_user_id: CRED_OWNER, claimed_by_credential_id: 'second-pc' }))
+    const res = await post({ agent: 'a', phase: 'build' })
+    expect(res.status).toBe(403)
+    expect((await res.json()).code).toBe('not_claim_owner')
   })
   it('403 not_claim_owner — 다른 사용자가 점유한 주문', async () => {
     useAdmin(okQueues({ ...ORDER, claimed_by_user_id: 'u-9' }))

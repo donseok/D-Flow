@@ -1,3 +1,4 @@
+import { ownsPcClaim } from '@/lib/domain/agentPc'
 import { NextRequest, NextResponse, after } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -64,6 +65,9 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     }
 
     // 소유 판정(§2.3) — 점유자 계정이 없는 옛 행(claimed_by_user_id null)과 남의 점유 모두 403 not_claim_owner.
+    if (order.claimed_by_user_id === actor.userId && !ownsPcClaim(order, actor.userId, actor.principal.runnerId)) {
+      return apiFail(403, 'not_claim_owner', '작업을 시작한 PC의 연결 키로만 처리할 수 있습니다.')
+    }
     if (order.claimed_by_user_id === null) {
       return apiFail(403, 'not_claim_owner', '레거시 세션이 점유한 주문입니다.')
     }
@@ -80,10 +84,11 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     const { data: report, error: repErr } = await admin
       .from('agent_work_reports')
       .insert({
-        work_order_id: id, kind, percent, summary, links, evidence: ev.evidence,
+        work_order_id: id, reporting_credential_id: actor.principal.runnerId, kind, percent, summary, links, evidence: ev.evidence,
         agent: actor.agentLabel, actor_user_id: loaded.userId, applied_to_wbs: appliedToWbs,
       })
       .select('id')
+    if (repErr?.message === 'PC_CLAIM_CHANGED') return apiFail(409, 'conflict', '작업을 실행하는 PC가 바뀌었습니다.')
     if (repErr || !report || (report as unknown[]).length === 0) {
       console.error('[agent-api] 보고 기록 실패:', repErr?.message ?? '0행')
       return apiInternalError('보고를 기록하지 못했습니다. 같은 내용으로 재시도하세요.')
@@ -97,7 +102,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       const transition = await applyWorkflowEvent(admin, {
         event: 'report_completion', actorUserId: loaded.userId, orderId: id,
         agent: null,
-        agentUserId: actor.userId,
+        agentUserId: actor.userId, credentialId: actor.principal.runnerId,
       })
       if (!transition.ok) {
         const { error: cleanupErr } = await admin
@@ -142,10 +147,13 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       if (transition.reachedFirst && order.wbs_item_id) await notifyOnReached(admin, order.wbs_item_id, loaded.userId)
     } else {
       // progress 는 상태 유지 — updated_at 만 갱신해 보드의 활동 시각을 살린다.
-      const { error: touchErr } = await admin
+      const touch = admin
         .from('agent_work_orders')
         .update({ updated_at: new Date().toISOString() })
-        .eq('id', id).eq('status', 'claimed')
+        .eq('id', id).eq('status', 'claimed').eq('claimed_by_user_id', actor.userId)
+      const { error: touchErr } = await (order.claimed_by_credential_id
+        ? touch.eq('claimed_by_credential_id', actor.principal.runnerId)
+        : touch.is('claimed_by_credential_id', null))
       if (touchErr) console.error('[agent-api] 주문 활동 시각 갱신 실패:', touchErr.message)
     }
 

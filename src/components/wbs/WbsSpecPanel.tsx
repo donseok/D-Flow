@@ -11,6 +11,7 @@ import {
   type AgentDelegationResult, type WbsPriority, type WbsSpecDetail,
 } from '@/app/actions/wbsSpec'
 import { useDebouncedSave } from './useDebouncedSave'
+import { CopyText } from '@/components/agents/OfficeJournal'
 import { PendingSaveChip } from './PendingSaveChip'
 import {
   approveAgentCompletion, getAgentOrderForItem, rejectAgentCompletion,
@@ -53,7 +54,8 @@ const PRIORITY_KEYS: Record<WbsPriority, DictKey> = {
  */
 const EMPTY_UNRESOLVED: readonly string[] = []
 
-export function WbsSpecPanel({ itemId, editable, unresolvedRefs = EMPTY_UNRESOLVED }: {
+export function WbsSpecPanel({ itemId, editable, agentTask, unresolvedRefs = EMPTY_UNRESOLVED }: {
+  agentTask?: { mine?: boolean; projectId: string; waiting: boolean; assigned: boolean; allowed: boolean; saving: boolean; finished: boolean }
   itemId: string; editable: boolean; unresolvedRefs?: readonly string[]
 }) {
   const router = useRouter()
@@ -233,6 +235,27 @@ export function WbsSpecPanel({ itemId, editable, unresolvedRefs = EMPTY_UNRESOLV
         </div>
       </div>
 
+      {agentTask && detail && !detail.milestone && !agentTask.finished && (
+        <div className="mt-2 space-y-1.5 rounded-lg border border-border bg-surface p-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <strong>{t(delegated ? 'agentStart.assigned' : 'agentStart.start')}</strong>
+            {delegated ? (
+              <Link className="font-semibold text-action" href={`/p/${agentTask.projectId}/agents`}>{t('agentStart.track')}</Link>
+            ) : agentTask.allowed && (
+              <button type="button" data-agent-start className="btn btn-primary h-8 px-3 text-xs"
+                disabled={agentTask.saving || quick.saving || quick.isPending || refBusy || specEditing}
+                onClick={() => { setRefErr(null); quick.set('delegate', true); void quick.flush() }}>
+                {t('wbs.specAgentDelegateLabel')}
+              </button>
+            )}
+          </div>
+          {(!delegated || !agentTask.assigned || agentTask.waiting) && <p className="text-fg-secondary">{t(!agentTask.allowed && !delegated ? 'agentStart.denied'
+            : agentTask.saving ? 'agentStart.saving' : !agentTask.assigned ? 'agentStart.owner'
+            : agentTask.waiting ? 'agentStart.wait' : 'agentStart.poll')}</p>}
+          {!delegated && !detail.spec?.trim() && <p className="text-warning">{t('agentStart.spec')}</p>}
+        </div>
+      )}
+      {!bodyOpen && refErr && <p role="alert" className="mt-2 text-xs text-danger">{refErr}</p>}
       {!bodyOpen ? null : loaded === null ? (
         <p className="mt-2 text-xs text-fg-muted">{t('common.loading')}</p>
       ) : loaded === 'error' ? (
@@ -384,7 +407,7 @@ export function WbsSpecPanel({ itemId, editable, unresolvedRefs = EMPTY_UNRESOLV
 
       {/* 진행 상황은 명세 본문 밖이다 — 승인·반려는 사람만 할 수 있고 이 화면이 유일한 자리라,
           명세 접힘 안쪽에 두면 승인 대기 주문이 두 겹 접힘 뒤로 사라진다. */}
-      <WbsAgentOrderStatus itemId={itemId} editable={editable} refreshKey={orderRefreshKey} />
+      <WbsAgentOrderStatus key={itemId} showStart={agentTask?.mine && delegated} itemId={itemId} editable={editable} refreshKey={orderRefreshKey} />
     </section>
   )
 }
@@ -401,7 +424,7 @@ const ORDER_STATUS_LABEL: Record<string, DictKey> = {
  * 실패는 refErr 처럼 별도 alert 를 세우지 않고 조용히 숨긴다. 실패가 잦으면 getAgentOrderForItem 의
  * console.error 로그가 남는다.
  */
-function WbsAgentOrderStatus({ itemId, editable, refreshKey }: { itemId: string; editable: boolean; refreshKey: number }) {
+function WbsAgentOrderStatus({ itemId, editable, refreshKey, showStart }: { showStart?: boolean; itemId: string; editable: boolean; refreshKey: number }) {
   const { t } = useLocale()
   const [order, setOrder] = useState<AgentOrderStatus | null>(null)
   // 최신 주문 앞에 있던 주문들. 승인된 주문은 항목을 비워주므로 재발행이 새 주문을 만들고,
@@ -484,6 +507,13 @@ function WbsAgentOrderStatus({ itemId, editable, refreshKey }: { itemId: string;
           </span>
         </span>
       </div>
+      {showStart && order.status === 'ready' && (
+        <div className="mt-2 text-xs text-fg-secondary">
+          <CopyText primary label={t('agentStart.single')} text={t('agentStart.singlePrompt').replace('{id}', order.id)} />
+          <p className="mt-1">{t('agentStart.pasteTask')}</p>
+        </div>
+      )}
+      {order.status === 'reported' && <p className="mt-2 text-xs text-fg-secondary">{t(order.approval && order.approval.index < order.approval.total ? 'agentStart.nextReview' : 'agentStart.merge')}</p>}
       {!open ? null : <>
       {order.status === 'claimed' && (
         <p className="text-xs text-fg-muted">

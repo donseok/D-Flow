@@ -29,6 +29,7 @@ const PRIORITY_LABELS = new Set(['critical', 'high', 'medium', 'low'])
 export type WbsPriority = 'critical' | 'high' | 'medium' | 'low'
 
 export interface WbsSpecDetail {
+  milestone?: boolean
   category: string | null
   domain: string | null
   priority: WbsPriority | null
@@ -87,7 +88,7 @@ export async function getWbsSpec(itemId: string): Promise<WbsSpecDetail | null> 
   const sb = await createServerClient()
   const { data, error } = await sb
     .from('wbs_items')
-    .select('category, domain, priority, model, tags, depends, prd_ref, entry_point, acceptance, spec, external_ref, agent_prompt')
+    .select('category, domain, priority, model, tags, depends, prd_ref, entry_point, acceptance, spec, external_ref, agent_prompt, milestone')
     .eq('id', itemId).maybeSingle()
   if (error) {
     console.error('[getWbsSpec] 조회 실패:', error.message)
@@ -95,6 +96,7 @@ export async function getWbsSpec(itemId: string): Promise<WbsSpecDetail | null> 
   }
   if (!data) return null
   const row = data as {
+    milestone: boolean
     category: string | null
     domain: string | null
     priority: string | null
@@ -109,6 +111,7 @@ export async function getWbsSpec(itemId: string): Promise<WbsSpecDetail | null> 
     agent_prompt: string | null
   }
   return {
+    milestone: row.milestone,
     category: row.category ?? null,
     domain: row.domain ?? null,
     priority: (row.priority as WbsPriority | null) ?? null,

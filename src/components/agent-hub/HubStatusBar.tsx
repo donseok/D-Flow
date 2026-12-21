@@ -6,6 +6,8 @@ import { Bot, PauseCircle } from 'lucide-react'
 import type { Watcher } from '@/lib/domain/seatmap'
 import { useLocale } from '@/components/providers/LocaleProvider'
 import { fill, type Translate } from '@/components/agents/labelKeys'
+import type { ProjectMember } from '@/lib/domain/types'
+import { AgentTestCenter } from './AgentTestCenter'
 import { ConnectPcPanel } from './ConnectPcPanel'
 
 type Props = {
@@ -17,6 +19,7 @@ type Props = {
   registered: boolean
   enabled: boolean
   watchers: Watcher[]
+  members?: ProjectMember[]
   isAdmin: boolean
 }
 
@@ -26,7 +29,7 @@ export function watchLabel(w: Watcher[], t: Translate): string {
   return w.map(x => `${x.agent}${x.slots != null ? ` ${x.busy ?? 0}/${x.slots}` : ''}${x.untilLabel ? ` ~${x.untilLabel}` : ''}`).join(' · ')
 }
 
-export function HubStatusBar({ projectId, workspaceId, timeZone, registered, enabled, watchers, isAdmin }: Props) {
+export function HubStatusBar({ projectId, workspaceId, timeZone, registered, enabled, watchers, isAdmin, members = [] }: Props) {
   const { t } = useLocale()
   const badge = !registered
     ? { cls: 'bg-surface-subtle text-fg-muted', label: t('agentHub.status.unregistered'), icon: PauseCircle }
@@ -45,6 +48,7 @@ export function HubStatusBar({ projectId, workspaceId, timeZone, registered, ena
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-meta text-fg-secondary">
         <span className="min-w-0 [overflow-wrap:anywhere]" title={watchLabel(watchers, t)}>{watchers.length ? fill(t('agents.watch.on'), { list: watchLabel(watchers, t) }) : t('agents.watch.none')}</span>
+        {isAdmin && <AgentTestCenter projectId={projectId} members={members} timeZone={timeZone} />}
         <ConnectPcPanel projectId={projectId} workspaceId={workspaceId} timeZone={timeZone} />
         <Link href="/account" className="shrink-0 whitespace-nowrap text-action underline-offset-2 hover:underline pointer-coarse:py-1">{t('agentHub.status.myToken')}</Link>
       </div>

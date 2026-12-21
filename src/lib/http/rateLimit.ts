@@ -35,6 +35,9 @@ export const RATE_RULES = {
   passwordResetRequest: { limit: 10, windowMs: TEN_MINUTES },
   /** 외부 API·에이전트 API(/api/v1/**)의 토큰 인증 실패. 회수된 토큰으로 계속 물어보는 에이전트가 같은 사무실의 다른 에이전트를 막지 않게 넉넉히 */
   apiCredential: { limit: 30, windowMs: TEN_MINUTES },
+  /** PC 연결 승인 대기(/api/kit/pairing) — 실패가 아니라 요청 수. 인증 실패(apiCredential)와 통이 달라, 사무실 공용 IP 에서 여러 PC 가 함께 승인을 기다려도
+   *  인증 실패 한도에 닿지 않는다. PC 한 대의 대기는 많아야 10여 회다 */
+  pcPair: { limit: 600, windowMs: 60_000 },
   /** CSP 위반 보고(/api/csp-report) — 실패가 아니라 요청 수(무인증 수집이라 요청마다 로그 한 줄이 될 수 있다). 위반이 많은 화면 하나가 수십 건을
    *  보내므로 넉넉히 잡는다 — 넘친 보고는 버려도 된다(같은 위반은 다음 창에 다시 온다) */
   cspReport: { limit: 120, windowMs: TEN_MINUTES },
@@ -141,6 +144,13 @@ export function rateLimitedFor(kind: RateKind, h: HeaderBag): number {
 /** 라우트 핸들러용 — 실패 한 번을 센다(잘못된 토큰. 조회 장애는 세지 않는다 — 서버의 문제로 정상 사용자를 막지 않는다) */
 export function noteRateFailureFor(kind: RateKind, h: HeaderBag): void {
   if (enabled()) limiter.hit(keyOf(kind, h), RATE_RULES[kind])
+}
+/** 라우트 핸들러용 — IP 단위로 요청마다 세는 대상(/api/kit/pairing 등). 막혀 있으면 남은 초, 아니면 세고 0. IP 저장소(limiter)만 써서 userLimiter 와 격리한다 */
+export function consumeRateFor(kind: RateKind, h: HeaderBag): number {
+  if (!enabled()) return 0
+  const wait = rateLimitedFor(kind, h)
+  if (wait === 0) noteRateFailureFor(kind, h)
+  return wait
 }
 
 /** 서버 액션·서버 컴포넌트용 — 요청 헤더를 next/headers 에서 읽는다. 꺼져 있으면 헤더도 읽지 않는다(요청 밖에서 부르는 단위 테스트) */

@@ -46,7 +46,7 @@ function useAdmin(queues: Record<string, Resp[]>) {
     from: vi.fn((table: string) => {
       const resp: Resp = (queues[table] ?? []).shift() ?? { data: null, error: null }
       const b: Record<string, unknown> = {}
-      for (const k of ['select', 'insert', 'delete', 'eq', 'in', 'limit', 'order', 'range']) b[k] = () => b
+      for (const k of ['is', 'select', 'insert', 'delete', 'eq', 'in', 'limit', 'order', 'range']) b[k] = () => b
       b.update = (p: unknown) => { captured.push(p); return b }
       b.maybeSingle = async () => ({ data: resp.data ?? null, error: resp.error ?? null })
       b.then = (r: (v: unknown) => unknown) =>

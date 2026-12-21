@@ -1,8 +1,9 @@
 'use client'
 // 「내 PC 연결」 — 키 만들기 → 명령 실행 → 연결 확인 세 단계를 한 창에 모은다(스펙 2026-12-15 §6.4 a).
-// 새 서버 액션은 없다: 기존 createAgentToken·listMyAgentTokens 만 부른다.
+// 기본 경로는 PC 키 등록, 수동 경로는 기존 키 발급·조회다.
 // 연결 키는 만든 직후 이 창에서 한 번만 보인다 — state 에만 두고(창을 닫으면 본문이 내려가며 사라진다) 로그·주소·저장소에 쓰지 않는다.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { PairPc, PcLauncher } from './PcLauncher'
 import { Laptop } from 'lucide-react'
 import { Modal } from '@/components/ui/Modal'
 import { CopyText } from '@/components/agents/OfficeJournal'
@@ -29,9 +30,10 @@ export function ConnectPcPanel({ projectId, workspaceId, timeZone }: { projectId
   const [open, setOpen] = useState(false)
   return (
     <>
-      <button type="button" data-connect-open onClick={() => setOpen(true)} className="btn btn-ghost h-8 shrink-0 gap-1.5 px-2.5 text-xs">
+      <button type="button" data-connect-open onClick={() => setOpen(true)} className="btn btn-primary h-8 shrink-0 gap-1.5 px-2.5 text-xs">
         <Laptop className="h-3.5 w-3.5" aria-hidden />{t('agentHub.connect.open')}
       </button>
+      <PairPc projectId={projectId} workspaceId={workspaceId} />
       <Modal open={open} onClose={() => setOpen(false)} title={t('agentHub.connect.title')} size="lg">
         {/* 열려 있을 때만 그린다 — 닫으면 이 본문의 상태(만든 키 포함)가 통째로 내려간다 */}
         {open && <PanelBody projectId={projectId} workspaceId={workspaceId} timeZone={timeZone} />}
@@ -48,6 +50,7 @@ function PanelBody({ projectId, workspaceId, timeZone }: { projectId: string; wo
   const [loadError, setLoadError] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
+  const issuedPrefix = useRef<string | null>(null)
   const [issuedKey, setIssuedKey] = useState<string | null>(null)
   const [checking, setChecking] = useState(false)
   const [status, setStatus] = useState<Status | null>(null)
@@ -74,6 +77,8 @@ function PanelBody({ projectId, workspaceId, timeZone }: { projectId: string; wo
         projectIds: [projectId], scopes: ['work:read', 'work:claim'], expiresDays: 90,
       })
       if (!r.ok) { setCreateError(r.error); return }
+      issuedPrefix.current = r.prefix
+      setStatus(null)
       setIssuedKey(r.token)
     } catch {
       setCreateError(t('agentHub.connect.requestFailed'))
@@ -88,7 +93,7 @@ function PanelBody({ projectId, workspaceId, timeZone }: { projectId: string; wo
       let r: KeyList
       try { r = await listMyAgentTokens() } catch { r = { ok: false, error: t('agentHub.connect.requestFailed') } }
       if (!r.ok) { setStatus({ kind: 'error', message: r.error }); return }   // 읽기 실패를 "접속 기록 없음"으로 위장하지 않는다
-      const seen = latestSeenKey(r.tokens, projectId, workspaceId, Date.now())
+      const seen = latestSeenKey(r.tokens.filter(k => !issuedPrefix.current || k.token_prefix === issuedPrefix.current), projectId, workspaceId, Date.now())
       setStatus(seen ? { kind: 'seen', name: seen.name, at: seen.lastSeenAt } : { kind: 'none' })
     } finally {
       setChecking(false)
@@ -99,55 +104,63 @@ function PanelBody({ projectId, workspaceId, timeZone }: { projectId: string; wo
     <div data-connect-panel className="space-y-5 text-sm text-fg">
       <p className="text-fg-secondary">{t('agentHub.connect.lede')}</p>
 
-      <section className="space-y-2">
-        <h3 className="text-xs font-semibold text-fg-secondary">{t('agentHub.connect.step1')}</h3>
-        {loadError && <p role="alert" className="text-xs font-medium text-danger">{t('agentHub.connect.loadFailed')}{loadError}</p>}
-        <label className="block">
-          <span className="mb-1.5 block text-xs font-semibold text-fg-secondary">{t('agentHub.connect.nameLabel')}</span>
-          <input className="app-input" value={name} maxLength={64} disabled={creating || issuedKey !== null}
-            onChange={e => { nameTouched.current = true; setName(e.target.value) }} />
-        </label>
-        {issuedKey === null ? (
-          <button type="button" data-connect-create className="btn btn-primary" disabled={creating || !name.trim()} onClick={() => { void createKey() }}>
-            {creating ? t('agentHub.connect.creating') : t('agentHub.connect.create')}
+      <PcLauncher projectId={projectId} />
+      <details className="text-xs text-fg-secondary">
+        <summary className="cursor-pointer font-semibold">{t('agentStart.linked')}</summary>
+        <p className="mt-2">{t('agentStart.after')}</p>
+      </details>
+      <details className="rounded-lg border border-border p-3">
+        <summary className="cursor-pointer font-semibold">{t('agentStart.manual')}</summary>
+        <section className="mt-3 space-y-2">
+          <h3 className="text-xs font-semibold text-fg-secondary">{t('agentHub.connect.step1')}</h3>
+          {loadError && <p role="alert" className="text-xs font-medium text-danger">{t('agentHub.connect.loadFailed')}{loadError}</p>}
+          <label className="block">
+            <span className="mb-1.5 block text-xs font-semibold text-fg-secondary">{t('agentHub.connect.nameLabel')}</span>
+            <input className="app-input" value={name} maxLength={64} disabled={creating || issuedKey !== null}
+              onChange={e => { nameTouched.current = true; setName(e.target.value) }} />
+          </label>
+          {issuedKey === null ? (
+            <button type="button" data-connect-create className="btn btn-primary" disabled={creating || !name.trim()} onClick={() => { void createKey() }}>
+              {creating ? t('agentHub.connect.creating') : t('agentHub.connect.create')}
+            </button>
+          ) : (
+            <div className="rounded-xl border border-border bg-surface-subtle px-3.5 py-3">
+              <p className="text-xs font-medium text-danger">{t('agentHub.connect.keyOnce')}</p>
+              <code data-connect-key className="mt-2 block break-all rounded-lg bg-surface px-2.5 py-1.5 font-mono text-xs text-fg">{issuedKey}</code>
+              <CopyText stable label={t('agentHub.connect.copyKey')} text={issuedKey} />
+            </div>
+          )}
+          {createError && <p role="alert" className="text-xs font-medium text-danger">{createError}</p>}
+          {issuedKey === null && <p className="text-xs text-fg-muted">{t('agentHub.connect.haveKey')}</p>}
+        </section>
+
+        <section className="space-y-2">
+          <h3 className="text-xs font-semibold text-fg-secondary">{t('agentHub.connect.step2')}</h3>
+          {origin !== null && (
+            <>
+              <code data-connect-command className="block break-all rounded-lg bg-surface-subtle px-3 py-2 font-mono text-xs text-fg">{connectCommand(origin, projectId)}</code>
+              <CopyText stable label={t('agentHub.connect.copyCommand')} text={connectCommand(origin, projectId)} />
+            </>
+          )}
+          <p className="text-xs text-fg-muted">{t('agentHub.connect.windows')}</p>
+        </section>
+
+        <section className="space-y-2">
+          <h3 className="text-xs font-semibold text-fg-secondary">{t('agentHub.connect.step3')}</h3>
+          <button type="button" data-connect-check className="btn btn-ghost" disabled={checking} onClick={() => { void checkConnection() }}>
+            {checking ? t('agentHub.connect.checking') : t('agentHub.connect.check')}
           </button>
-        ) : (
-          <div className="rounded-xl border border-border bg-surface-subtle px-3.5 py-3">
-            <p className="text-xs font-medium text-danger">{t('agentHub.connect.keyOnce')}</p>
-            <code data-connect-key className="mt-2 block break-all rounded-lg bg-surface px-2.5 py-1.5 font-mono text-xs text-fg">{issuedKey}</code>
-            <CopyText stable label={t('agentHub.connect.copyKey')} text={issuedKey} />
-          </div>
-        )}
-        {createError && <p role="alert" className="text-xs font-medium text-danger">{createError}</p>}
-        {issuedKey === null && <p className="text-xs text-fg-muted">{t('agentHub.connect.haveKey')}</p>}
-      </section>
+          {status && (
+            <p data-connect-status role={status.kind === 'error' ? 'alert' : 'status'}
+              className={`text-xs font-medium ${status.kind === 'seen' ? 'text-success' : status.kind === 'error' ? 'text-danger' : 'text-fg-secondary'}`}>
+              {status.kind === 'seen' && fill(t('agentHub.connect.seen'), { name: status.name, time: formatStampIn(status.at, timeZone) })}
+              {status.kind === 'none' && t('agentHub.connect.notSeen')}
+              {status.kind === 'error' && <>{t('agentHub.connect.loadFailed')}{status.message}</>}
+            </p>
+          )}
+        </section>
 
-      <section className="space-y-2">
-        <h3 className="text-xs font-semibold text-fg-secondary">{t('agentHub.connect.step2')}</h3>
-        {origin !== null && (
-          <>
-            <code data-connect-command className="block break-all rounded-lg bg-surface-subtle px-3 py-2 font-mono text-xs text-fg">{connectCommand(origin, projectId)}</code>
-            <CopyText stable label={t('agentHub.connect.copyCommand')} text={connectCommand(origin, projectId)} />
-          </>
-        )}
-        <p className="text-xs text-fg-muted">{t('agentHub.connect.windows')}</p>
-      </section>
-
-      <section className="space-y-2">
-        <h3 className="text-xs font-semibold text-fg-secondary">{t('agentHub.connect.step3')}</h3>
-        <button type="button" data-connect-check className="btn btn-ghost" disabled={checking} onClick={() => { void checkConnection() }}>
-          {checking ? t('agentHub.connect.checking') : t('agentHub.connect.check')}
-        </button>
-        {status && (
-          <p data-connect-status role={status.kind === 'error' ? 'alert' : 'status'}
-            className={`text-xs font-medium ${status.kind === 'seen' ? 'text-success' : status.kind === 'error' ? 'text-danger' : 'text-fg-secondary'}`}>
-            {status.kind === 'seen' && fill(t('agentHub.connect.seen'), { name: status.name, time: formatStampIn(status.at, timeZone) })}
-            {status.kind === 'none' && t('agentHub.connect.notSeen')}
-            {status.kind === 'error' && <>{t('agentHub.connect.loadFailed')}{status.message}</>}
-          </p>
-        )}
-      </section>
-
+      </details>
       <details data-connect-manual className="rounded-xl border border-border px-3.5 py-2.5">
         {/* 터치 기기에서는 누르는 높이를 24px 로(pointer-coarse:py-1) — 글 한 줄(16px)만 눌렸다(2026-12-17 반응형 점검) */}
         <summary className="cursor-pointer text-xs font-semibold text-fg-secondary pointer-coarse:py-1">{t('agentHub.connect.manual')}</summary>

@@ -6,6 +6,7 @@
     "node": "^22.13.0 || >=24"
   },
   "scripts": {
+    "setup": "node scripts/setup-local.mjs",
     "predev": "node scripts/check-env-target.mjs && node scripts/kit-pack.mjs --soft",
     "dev": "next dev",
     "env:local": "node scripts/env-swap.mjs local",
@@ -30,6 +31,7 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
+    "test:pcs": "node scripts/test-pcs.mjs",
     "test:watch": "vitest",
     "test:rls": "vitest run -c vitest.config.rls.ts",
     "smoke:prod": "node scripts/smoke-prod.mjs",

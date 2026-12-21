@@ -6,6 +6,7 @@
 // 승인·반려는 카드가 보여 준 보고 id 를 싣는다 — 그 사이 재보고됐으면 서버가 stale 로 거부하고, 카드는 허브를
 // 다시 읽어 새 보고를 보여 준다(H1 Task 11).
 import { useEffect, useState } from 'react'
+import { officeEvidence } from '@/lib/domain/officeEvidence'
 import type { AgentHub, HubQueueEntry } from '@/lib/domain/agentHub'
 import { HUB_ROW_PEERS_MAX, type HubActivityKind, type HubPresencePeer } from '@/lib/domain/hubPresence'
 import { presenceStyle } from '@/lib/domain/sheetPresence'
@@ -71,6 +72,7 @@ function QueueCard({ q, projectId, isAdmin, onHub, onChanged, timeZone, showTime
     }
   }, [rejecting, q.itemId, onActivityChange])
 
+  const evidence = q.evidence ?? officeEvidence(null, q.links)
   const run = async (op: HubProcessOp) => {
     setBusy(true); setErr(null); setWarn(null)
     editSessionStore.setSession(sid, 'agent_hub', q.orderId, 'saving')
@@ -97,7 +99,7 @@ function QueueCard({ q, projectId, isAdmin, onHub, onChanged, timeZone, showTime
   }
 
   return (
-    <li data-queue-card={q.orderId} className="rounded-(--radius-control) border border-border bg-surface p-3">
+    <li id={'report-' + q.orderId} data-queue-card={q.orderId} className="rounded-(--radius-control) border border-border bg-surface p-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         {/* 끊을 곳 없는 긴 이름·주소·에이전트 id 는 아무 데서나 줄을 바꾼다 — 카드 목록이 옆으로 밀리지 않게(2026-12-17 반응형 점검) */}
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -126,12 +128,22 @@ function QueueCard({ q, projectId, isAdmin, onHub, onChanged, timeZone, showTime
             .replace('{label}', q.approval.label ?? t('wbs.approveStepDefault'))}
         </p>
       )}
+      <h3 className="mt-3 text-xs font-semibold text-fg-secondary">{t('agentStart.report')}</h3>
       {q.summary && <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere] text-xs text-fg">{q.summary}</p>}
-      {q.links.length > 0 && (
-        <ul className="mt-1 flex min-w-0 flex-wrap gap-2 text-meta [overflow-wrap:anywhere]">
-          {q.links.map((l, i) => <li key={i}><a href={l.url} target="_blank" rel="noreferrer" className="text-action underline-offset-2 hover:underline">{l.label ?? l.url}</a></li>)}
-        </ul>
-      )}
+      <div className="mt-2 rounded-lg bg-surface-subtle p-2.5 text-xs text-fg-secondary [overflow-wrap:anywhere]">
+        <strong>{t('agentStart.evidence')}</strong>
+        {(evidence.branch || evidence.head) && <code className="ml-2">{[evidence.branch, evidence.head?.slice(0, 10)].filter(Boolean).join(' · ')}</code>}
+        {evidence.checks.length ? <ul className="mt-1 flex flex-wrap gap-2">
+          {evidence.checks.map((c, i) => <li key={i} className="rounded border border-border bg-surface px-2 py-1">{c.name} · {c.status}</li>)}
+        </ul> : <p className="mt-1">{t('agentStart.noChecks')}</p>}
+        {evidence.links.length > 0 && (
+          <ul className="mt-1 flex min-w-0 flex-wrap gap-2 text-meta [overflow-wrap:anywhere]">
+            {evidence.links.map((l, i) => <li key={i}><a href={l.url} target="_blank" rel="noreferrer" className="text-action underline-offset-2 hover:underline">{l.label ?? l.url}</a></li>)}
+          </ul>
+        )}
+        {!evidence.links.length && <p className="mt-1">{t('agentStart.noLinks')}</p>}
+      </div>
+      <p className="mt-2 text-meta text-fg-secondary">{t(q.approval && q.approval.index < q.approval.total ? 'agentStart.nextReview' : 'agentStart.merge')}</p>
       {(isAdmin || q.assigneeMine || q.canManage) ? (
         // 승인은 canApprove(관리자, 또는 자기 담당·자기 착수가 아닌 서브트리 관리자), 반려는 +담당자 본인도
         // (2026-09-14 §11, 2026-09-15 트랙 B). 담당자는 자기 완료 보고를 스스로 물릴 수 있다 — 분리 원칙은
@@ -140,7 +152,7 @@ function QueueCard({ q, projectId, isAdmin, onHub, onChanged, timeZone, showTime
           <div className="flex flex-wrap gap-2">
             {q.canApprove && (
               <button type="button" data-queue-approve disabled={busy} title={t(OP_TITLE_KEY.approve)}
-                onClick={() => { void run({ kind: 'approve', orderId: q.orderId, expectedReportId: q.reportId, ...(q.approval ? { expectedStep: q.approval.step } : {}) }) }} className="btn btn-primary h-8 px-3 text-xs">{t(OP_LABEL_KEY.approve)}</button>
+                onClick={() => { void run({ kind: 'approve', orderId: q.orderId, expectedReportId: q.reportId, ...(q.approval ? { expectedStep: q.approval.step } : {}) }) }} className="btn btn-primary h-8 px-3 text-xs">{t('agentStart.approve')}</button>
             )}
             <button type="button" data-queue-reject-open disabled={busy} aria-expanded={rejecting} title={t(OP_TITLE_KEY.reject)}
               onClick={() => setRejecting(v => !v)} className="btn btn-ghost h-8 px-3 text-xs">{t(OP_LABEL_KEY.reject)}</button>
@@ -151,6 +163,7 @@ function QueueCard({ q, projectId, isAdmin, onHub, onChanged, timeZone, showTime
           {rejecting && (
             <div className="flex flex-col gap-1">
               {/* app-textarea — app-input 의 고정 높이(36px)가 rows 를 이겨 두 줄 칸이 한 줄 남짓으로 보였다(2026-12-17 반응형 점검) */}
+              <p className="text-meta text-fg-secondary">{t('agentStart.feedback')}</p>
               <textarea value={note} onChange={e => setNote(e.target.value)} rows={2} placeholder={t(NOTE_PLACEHOLDER_KEY.reject)} className="app-textarea text-xs" />
               <div>
                 <button type="button" data-queue-reject disabled={busy || note.trim() === ''}

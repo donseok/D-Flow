@@ -1,6 +1,8 @@
 'use server'
 // 에이전트 허브 액션 — 재조회와 위임 묶음 저장. 판정은 authz 가드로만, 본체는 src/lib/agent/delegation.ts.
-import { requireProjectMember } from '@/lib/authz'
+import { projectPcs, type CheckRow, type ProjectPc } from '@/lib/domain/agentPc'
+import { fetchAllPages } from '@/lib/data/paging'
+import { requireProjectAdmin, requireProjectMember } from '@/lib/authz'
 import { serverTranslator } from '@/lib/i18n/server'
 import { fill } from '@/lib/i18n/translate'
 import { requireModule } from '@/lib/modules/gate'
@@ -213,7 +215,7 @@ async function stopOrderByAdmin(
   } else {
     const { data: updated, error: upErr } = await admin
       .from('agent_work_orders')
-      .update({ status: 'cancelled', claimed_by: null, claimed_by_user_id: null, claimed_at: null, updated_at: new Date().toISOString() })
+      .update({ status: 'cancelled', claimed_by_credential_id: null, claimed_by: null, claimed_by_user_id: null, claimed_at: null, updated_at: new Date().toISOString() })
       .eq('id', orderId).eq('status', 'claimed')
       .select('id')
     if (upErr) return { ok: false, error: fill(t('err.couldNotCancelOrder'), { message: upErr.message }) }
@@ -355,5 +357,29 @@ export async function runHubProcessOp(projectId: string, op: HubProcessOp): Prom
   } catch (e) {
     console.error('[agentHub] 조정 뒤 재조회 실패:', e instanceof Error ? e.message : e)
     return { ok: true, hub: null, hubError: t('srv.agentHub.requestProcessedButStatusCould'), ...warning }
+  }
+}
+
+export async function getAgentPcChecks(projectId: string): Promise<{ ok: true; pcs: ProjectPc[] } | { ok: false; error: string }> {
+  const t = await serverTranslator()
+  if (!isUuidLike(projectId)) return { ok: false, error: t(ERR_BAD) }
+  const g = await requireProjectAdmin(projectId)
+  if (!g.ok) return { ok: false, error: g.error }
+  const mod = await requireModule({ projectId }, 'agents')
+  if (!mod.ok) return { ok: false, error: mod.error }
+  try {
+    const admin = createAdminClient()
+    const [rows, orders] = await Promise.all([
+      fetchAllPages('PC', (from, to) => admin.from('agent_pc_checks')
+        .select('credential_id,installation_id,os,checks,checked_at,integration_credentials!inner(name,owner_user_id,project_ids,enabled,scopes,expires_at,revoked_at)', { count: 'exact' })
+        .eq('project_id', projectId).order('credential_id').range(from, to)),
+      fetchAllPages('PC claims', (from, to) => admin.from('agent_work_orders')
+        .select('claimed_by_credential_id', { count: 'exact' })
+        .eq('project_id', projectId).eq('status', 'claimed').order('id').range(from, to)),
+    ])
+    return { ok: true, pcs: projectPcs(projectId, rows as unknown as CheckRow[], orders.map(o => o.claimed_by_credential_id)) }
+  } catch (e) {
+    console.error('[agentHub] PC 점검 조회 실패', e instanceof Error ? e.message : e)
+    return { ok: false, error: t('srv.agentHub.couldNotReloadAgentStatus') }
   }
 }

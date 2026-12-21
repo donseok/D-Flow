@@ -22,6 +22,7 @@ export type WorkflowEventArgs = {
   /** claim 은 기록, report_completion·release 는 점유자 일치 조건. 사람 사건은 null. */
   agent?: string | null
   agentUserId?: string | null
+  credentialId?: string
   /** approve·reject 전용 — 사람이 본 completion 보고 id(보고 없음 = null). RPC 가 주문 행 잠금 아래에서 최신 보고와 대조한다(0011 H2-i).
    *  생략하면 null 로 대조한다(보고가 있으면 stale). */
   expectedReportId?: string | null
@@ -93,6 +94,11 @@ export async function applyWorkflowEvent(admin: AdminClient, args: WorkflowEvent
     : args.expectedStage !== undefined && args.event === 'set_stage'
     ? await admin.rpc('apply_workflow_event_stage_cas', { p_project_id: args.projectId, p_actor: args.actorUserId,
         p_item_id: args.itemId, p_expected_stage: args.expectedStage, p_stage: args.stage ?? null, p_expected_step: args.expectedStep ?? null })
+    : args.credentialId
+    ? await admin.rpc('apply_pc_workflow_event', {
+        p_event: args.event, p_actor: args.actorUserId, p_agent_user_id: args.agentUserId,
+        p_agent: args.agent ?? null, p_order_id: args.orderId, p_pc_key: args.credentialId,
+      })
     : await admin.rpc('apply_workflow_event', {
     p_event: args.event, p_actor: args.actorUserId,
     p_item_id: args.itemId ?? null, p_order_id: args.orderId ?? null, p_stage: args.stage ?? null,

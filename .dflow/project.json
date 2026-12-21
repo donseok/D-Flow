@@ -1,0 +1,6 @@
+{
+  "setup": [["npm", "run", "setup"]],
+  "test": ["npm", "test"],
+  "build": ["npm", "run", "build"],
+  "start": ["npm", "run", "dev"]
+}

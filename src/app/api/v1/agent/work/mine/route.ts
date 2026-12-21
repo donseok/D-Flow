@@ -50,7 +50,8 @@ export async function GET(req: NextRequest) {
       const { data: claimed, error: claimedErr } = await admin
         .from('agent_work_orders')
         .select('id, project_id, status, priority, instructions, claimed_at, wbs_item_id, created_at')
-        .in('project_id', projectIds).eq('claimed_by_user_id', principal.userId).in('status', ['claimed', 'reported'])
+        .in('project_id', projectIds).eq('claimed_by_user_id', principal.userId)
+        .or(`claimed_by_credential_id.is.null,claimed_by_credential_id.eq.${principal.runnerId}`).in('status', ['claimed', 'reported'])
         .order('priority', { ascending: false }).order('created_at', { ascending: true })
         .limit(limit)
       if (claimedErr) {

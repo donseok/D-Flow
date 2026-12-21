@@ -1,0 +1,236 @@
+#!/usr/bin/env node
+// D-Flow Agent. Node.js 20+, macOS/Linux/WSL. No npm dependencies.
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { spawnSync } from 'node:child_process'
+import { homedir, release } from 'node:os'
+import { mkdirSync, writeFileSync, existsSync, readFileSync, lstatSync, realpathSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { createInterface } from 'node:readline/promises'
+import { setTimeout as delay } from 'node:timers/promises'
+
+const script = '.claude/skills/dflow-work/scripts/dflow.sh'
+const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i
+const stop = message => { throw new Error(message) }
+const has = cmd => spawnSync('sh', ['-c', 'command -v "$1"', 'sh', cmd], { stdio: 'ignore' }).status === 0
+
+export function connection(origin, project, nonce) {
+  const url = new URL(origin)
+  if (url.origin !== origin || !(url.protocol === 'https:' ||
+    (url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)))
+    || !uuid.test(project) || !/^[0-9a-f]{32}$/.test(nonce)) stop('내 PC 연결에서 새 명령을 복사하세요.')
+  const prefix = randomBytes(6).toString('hex')
+  const token = 'dflow_pat_' + prefix + '_' + randomBytes(32).toString('base64url')
+  const hash = createHash('sha256').update(token).digest('hex')
+  const receipt = createHash('sha256').update('dflow-pair:' + hash).digest('hex')
+  return { token, prefix, receipt, link: origin + '/p/' + project + '/agents#dflow-pair=' + [nonce, prefix, hash].join('.') }
+}
+
+export function projectConfig(raw) {
+  const config = JSON.parse(raw)
+  if (!config || typeof config !== 'object' || Array.isArray(config) ||
+    Object.keys(config).some(k => !['node', 'setup', 'test', 'build', 'start'].includes(k))) stop('.dflow/project.json 항목을 확인하세요.')
+  if (config.node !== undefined && (!Number.isInteger(config.node) || config.node < 1)) stop('node에는 주 버전 숫자를 지정하세요.')
+  if (config.setup !== undefined && !Array.isArray(config.setup)) stop('setup은 명령 배열이어야 합니다.')
+  const commands = [...(config.setup ?? []), ...['test','build','start'].filter(k => k in config).map(k => config[k])]
+  for (const args of commands) {
+    if (!Array.isArray(args) || !args.length || !args.every(s => typeof s === 'string' && s && !/[\x00-\x1f\x7f]/.test(s))
+      || !/^[a-zA-Z0-9._-]+$/.test(args[0])) stop('각 명령은 실행 파일과 인자 배열로 작성하세요.')
+  }
+  return config
+}
+
+function run(args, options = {}) {
+  const result = spawnSync(args[0], args.slice(1), { stdio: 'inherit', ...options })
+  if (result.status !== 0) stop(args[0] + ' 실행 실패. 위 안내를 확인한 뒤 다시 시도하세요.')
+}
+
+async function ask(prompt) {
+  const rl = createInterface({ input: process.stdin, output: process.stdout })
+  try { return (await rl.question(prompt + ' ')).trim() } finally { rl.close() }
+}
+
+async function prepare(initial) {
+  const file = '.dflow/project.json'
+  if (!existsSync(file)) return {}
+  const config = projectConfig(readFileSync(file, 'utf8'))
+  if (config.node && config.node !== Number(process.versions.node.split('.')[0])) stop('Node.js ' + config.node + ' 버전으로 전환하세요.')
+  if (initial && config.setup?.length) {
+    console.log('프로젝트 초기 설정 명령', JSON.stringify(config.setup, null, 2))
+    if (await ask('신뢰하는 저장소에서 위 명령을 실행할까요? [y/N]') === 'y') {
+      for (const args of config.setup) run(args)
+    }
+  }
+  return config
+}
+
+function installationId(origin, project) {
+  const dir = resolve(homedir(), '.dflow')
+  mkdirSync(dir, { recursive: true, mode: 0o700 })
+  const path = resolve(dir, 'installation-id')
+  try { writeFileSync(path, randomUUID(), { flag: 'wx', mode: 0o600 }) }
+  catch (err) { if (err.code !== 'EEXIST') throw err }
+  if (!lstatSync(path).isFile()) stop('PC 식별 파일을 확인하세요.')
+  const id = readFileSync(path, 'utf8').trim()
+  if (!uuid.test(id)) stop('PC 식별 파일을 확인하세요.')
+  // 프로젝트 간에 동일한 기기 번호를 공유하지 않는다.
+  const hex = createHash('sha256').update([id, origin, project].join('/')).digest('hex')
+  return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20,32)].join('-')
+}
+
+export function localKey(raw, selected) {
+  const env = new Map()
+  for (const line of raw.replace(/^\uFEFF/, '').split(/\r?\n/)) {
+    // dflow.sh 의 load_dflow_env 와 같은 규칙. 뒤의 줄이 이기고, 따옴표 값은 첫 닫는 따옴표까지, 그 밖에는 공백 뒤의 # 부터 버린다.
+    const match = /^\s*(?:export\s+)?(DFLOW_[A-Z0-9_]*)\s*=\s*(.*?)\s*$/.exec(line)
+    if (!match) continue
+    const quoted = /^(['"])((?:(?!\1).)*)\1(?:\s+#.*)?$/.exec(match[2])
+    env.set(match[1], quoted ? quoted[2] : match[2].replace(/\s+#.*$/, '').trim())
+  }
+  const origin = env.get('DFLOW_API_BASE'), project = env.get('DFLOW_PROJECT_ID')
+  if (!origin || !project) stop('개발 폴더의 .env 연결 설정을 확인하세요.')
+  connection(origin, project, '0'.repeat(32))
+  const prefix = selected || env.get('DFLOW_AS')
+  const tokens = (env.get('DFLOW_PATS') || env.get('DFLOW_PAT') || '').split(/[\s,]+/)
+    .filter(t => /^dflow_pat_[a-zA-Z0-9]{12}_[a-zA-Z0-9_-]{20,}$/.test(t) && (!prefix || t.startsWith('dflow_pat_' + prefix + '_')))
+  if (tokens.length !== 1) stop('내 PC 연결 키를 확인하세요. 키가 여러 개면 DFLOW_AS에 키의 12자리 접두어를 지정하세요.')
+  return { origin, project, token: tokens[0] }
+}
+
+async function diagnose({ origin, project, token }) {
+  const os = process.platform === 'darwin' ? 'macos' : /microsoft/i.test(release()) || process.env.WSL_DISTRO_NAME ? 'wsl' : 'linux'
+  const checks = {
+    git: has('git'), repo: spawnSync('git', ['rev-parse', '--show-toplevel'], { stdio: 'ignore' }).status === 0,
+    kit: existsSync(script), claude: has('claude'), codex: has('codex'), jq: has('jq'), curl: has('curl'), tar: has('tar'),
+  }
+  console.log('PC 점검', os, '· 프로젝트', project)
+  for (const [name, ok] of Object.entries(checks)) console.log(ok ? '✓' : '–', name)
+  if (!checks.claude && !checks.codex) console.warn('개발 AI를 사용하려면 Claude Code 또는 Codex를 설치하고 로그인하세요.')
+  const body = { project_id: project, installation_id: installationId(origin, project), os, checks }
+  const res = await fetch(origin + '/api/v1/agent/diagnostics', {
+    method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    redirect: 'error', signal: AbortSignal.timeout(10000), body: JSON.stringify(body),
+  }).catch(() => stop('점검 전송 실패. 네트워크와 서버 주소를 확인하세요.'))
+  if (res.status === 409) stop('다른 PC에서 등록한 키입니다. 이 PC에서 내 PC 연결로 새 키를 만드세요.')
+  if (!res.ok) stop('점검 전송 실패 (' + res.status + '). 연결 키와 프로젝트 권한, 서버 버전을 확인하세요.')
+  const result = await res.json()
+  if (!result.ok) stop('점검 결과를 확인할 수 없습니다.')
+  console.log('✓ 관리자 PC 점검에 전송했습니다.')
+  if (!result.can_claim) console.warn('조회 전용 키입니다. 작업을 시작하려면 내 PC 연결로 다시 연결하세요.')
+  return result.can_claim && checks.git && checks.repo && checks.kit && checks.jq && checks.curl && checks.tar && (checks.claude || checks.codex)
+}
+
+function readConnection() {
+  if (!existsSync('.env') || !lstatSync('.env').isFile()) stop('연결된 프로젝트의 최상위 폴더에서 실행하세요.')
+  return localKey(readFileSync('.env', 'utf8'), process.env.DFLOW_AS)
+}
+
+async function register(origin, project, nonce, guided) {
+  const { token, prefix, receipt, link } = connection(origin, project, nonce)
+  if (existsSync('.env') && (lstatSync('.env').isSymbolicLink() ||
+    spawnSync('git', ['ls-files', '--error-unmatch', '.env'], { stdio: 'ignore' }).status === 0)) stop('.env가 링크이거나 Git 추적 중입니다. 먼저 저장소 설정을 확인하세요.')
+  console.log('저장소', process.cwd(), '\n서버', origin, '\n프로젝트', project)
+  console.log('킷 설치 시 .env, .claude 설정, Git 제외 규칙과 사용자 신호 훅이 변경될 수 있습니다.')
+  console.log('관리자는 PC 이름, 프로젝트별 설치 번호, OS, 도구 설치 여부와 점검 시각을 확인할 수 있습니다.')
+  if (!guided && await ask('이 저장소와 서버를 신뢰하고 연결할까요? [y/N]') !== 'y') return false
+  const res = await fetch(origin + '/api/kit/connect.sh', { redirect: 'error', signal: AbortSignal.timeout(15000) })
+  if (!res.ok) stop('서버에서 설치 파일을 받지 못했습니다.')
+  const installer = await res.text()
+  console.log('확인 번호', prefix, '\n명령을 복사한 브라우저에서 다음 주소를 열어 연결을 허용하세요.\n' + link)
+  const browser = process.platform === 'darwin' ? 'open' : has('wslview') ? 'wslview' : 'xdg-open'
+  if (has(browser)) spawnSync(browser, [link], { stdio: 'ignore', timeout: 5000 })
+  if (!guided) await ask('브라우저에서 연결을 허용한 뒤 여기서 Enter를 누르세요.')
+  // 등록을 마친 뒤에만 실제 키로 인증한다. 브라우저 대기 시간은 인증 실패 횟수에 영향을 주지 않는다.
+  for (const seconds of (guided ? [2, 3, 4, 5, 8, 10, 15, 20, 30, 30, 30] : [0, 3, 5, 10])) {
+    await delay(seconds * 1000)
+    const pending = await fetch(origin + '/api/kit/pairing', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefix, receipt }),
+      redirect: 'error', signal: AbortSignal.timeout(10000),
+    })
+    if (pending.status === 429) {
+      const retry = Math.min(30, Math.max(1, Number(pending.headers.get('retry-after')) || 5))
+      await delay(retry * 1000)
+      continue
+    }
+    if (!pending.ok) stop('연결 승인 확인 실패 (' + pending.status + '). 서버 버전과 에이전트 API 설정을 확인하세요.')
+    if (!(await pending.json()).approved) continue
+    const me = await fetch(origin + '/api/v1/agent/me', {
+      headers: { Authorization: 'Bearer ' + token }, redirect: 'error', signal: AbortSignal.timeout(10000),
+    })
+    if (me.status === 429) stop('연결 요청이 많습니다. 잠시 뒤 내 PC 연결에서 다시 시도하세요.')
+    if (!me.ok) stop('연결 확인 실패 (' + me.status + '). 프로젝트의 에이전트 API 설정을 확인하세요.')
+    const data = await me.json()
+    if (data.token_prefix !== prefix || !data.projects?.some(p => p.id === project)) stop('연결한 계정의 프로젝트 권한을 확인하세요.')
+    run(['sh', '-s', '--', '--server', origin, '--project', project], {
+      stdio: ['pipe', 'inherit', 'inherit'], input: installer, env: { ...process.env, DFLOW_TOKEN: token },
+    })
+    try { await diagnose({ origin, project, token }) }
+    catch (e) { console.warn('연결은 완료했지만 PC 점검이 필요합니다.', e.message) }
+    return true
+  }
+  stop('연결 시간이 지났습니다. 웹에서 새 실행 명령을 복사하세요.')
+}
+
+export async function main(args) {
+  const guided = args.length === 4 && args[3] === '--guided'
+  if (guided) args = args.slice(0, 3)
+  if (Number(process.versions.node.split('.')[0]) < 20 || process.platform === 'win32') stop('Node.js 20 이상을 사용하세요. Windows는 WSL에서 실행하세요.')
+  if (args.length === 1 && args[0] === '--diagnose') {
+    if (!await diagnose(readConnection())) process.exitCode = 1
+    return
+  }
+  if (!guided && !process.stdin.isTTY) stop('터미널에서 실행하세요.')
+  if (args.length) {
+    if (args.length !== 3) stop('내 PC 연결에서 명령 전체를 복사하세요.')
+    connection(...args)
+  }
+  const missing = ['sh','git','jq','curl','tar'].filter(tool => !has(tool))
+  if (missing.length) stop('설치가 필요합니다. ' + missing.join(', ') + (missing.includes('jq') ? '\nmacOS: brew install jq · Ubuntu: sudo apt install jq' : ''))
+  for (const name of Object.keys(process.env)) if (name.startsWith('DFLOW_')) delete process.env[name]
+  const repo = spawnSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' })
+  if (repo.status !== 0) {
+    if (guided) stop('개발할 Git 저장소 안에서 실행하세요.')
+    const from = await ask('기존 저장소 폴더 또는 복제할 HTTPS Git 주소를 입력하세요.')
+    if (!from) return
+    if (from.startsWith('https://')) {
+      const url = new URL(from)
+      if (url.username || url.password || url.search || url.hash) stop('인증 정보가 없는 Git 주소를 입력하세요.')
+      const dest = await ask('새로 만들 폴더 이름')
+      if (!dest || existsSync(dest)) stop('새 폴더를 지정하세요.')
+      run(['git', 'clone', '--', url.href, resolve(dest)])
+      process.chdir(dest)
+    } else process.chdir(from)
+    const top = spawnSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' })
+    if (top.status !== 0) stop('Git 저장소 안에서 실행하세요.')
+    process.chdir(top.stdout.trim())
+  } else process.chdir(repo.stdout.trim())
+  console.log('✓ Git · jq · curl · tar\n개발 폴더', process.cwd())
+  console.log('Claude Code', has('claude') ? '✓' : '미설치', '· Codex', has('codex') ? '✓' : '미설치')
+  const config = guided ? {} : await prepare(args.length > 0)
+  const env = existsSync('.env') && lstatSync('.env').isFile() ? readFileSync('.env','utf8') : ''
+  if (args.length && /^\s*(?:export\s+)?DFLOW_PATS?\s*=\s*\S/m.test(env)) {
+    if (guided) stop('기존 연결이 있어 변경하지 않았습니다. 같은 프로젝트인지 확인한 후 doctor로 점검하세요.')
+    if (await ask('기존 연결 키가 있습니다. 교체하려면 replace를 입력하세요. 그 외에는 취소합니다.') !== 'replace') return
+  }
+  if (args.length) {
+    if (!await register(...args, guided) || guided) return
+  } else {
+    if (!existsSync(script)) stop('먼저 웹의 내 PC 연결에서 실행 명령을 복사하세요.')
+    await diagnose(readConnection())
+    run(['sh', script, 'doctor', '--strict'])
+  }
+  console.log('1 내 작업 확인   2 자동 작업   3 팀 개발 도움말   4 Codex로 내 작업 확인   Enter 종료')
+  console.log('자동 작업과 팀 개발은 맡긴 작업을 가져옵니다. 기존 승인 작업이 병합될 수 있습니다.')
+  for (const k of ['test','build','start']) if (config[k]) console.log(k, JSON.stringify(config[k]))
+  const mode = await ask('실행할 번호 또는 명령 이름')
+  if (['test','build','start'].includes(mode) && config[mode]) run(config[mode])
+  else if (mode === '4') run(['codex', 'Read .claude/skills/dflow-work/SKILL.md. List my assigned D-Flow work in Korean using dflow.sh list --scope assigned. Do not print credentials, claim work or modify files.'])
+  else if (['1','2','3'].includes(mode)) {
+    if (!has('claude')) stop('Claude Code를 설치하고 로그인한 뒤 실행기를 다시 여세요.')
+    run(['claude', { 1: '/dflow-work', 2: '/dflow-poll', 3: '/dflow-team help' }[mode]])
+  }
+}
+
+if (process.argv[1] && existsSync(process.argv[1]) && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
+  main(process.argv.slice(2)).catch(error => { console.error('✗', error.message); process.exitCode = 1 })
+}

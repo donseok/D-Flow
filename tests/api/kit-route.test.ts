@@ -1,5 +1,5 @@
 // @vitest-environment node
-// GET /api/kit/[file] — 에이전트 킷 내려받기(무인증). 허용 이름 셋만 디스크에서 그대로 준다.
+// GET /api/kit/[file] — 에이전트 킷 내려받기(무인증). 허용 이름 넷만 디스크에서 그대로 준다.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -13,6 +13,7 @@ beforeAll(() => {
   dist = mkdtempSync(join(tmpdir(), 'dflow-kit-route-'))
   saved = process.env.DFLOW_KIT_DIST
   process.env.DFLOW_KIT_DIST = dist
+  writeFileSync(join(dist, 'agent.mjs'), 'export function main() {}')
   writeFileSync(join(dist, 'connect.sh'), '#!/bin/sh\necho hi\n')
   writeFileSync(join(dist, 'dflow-kit.tgz'), Buffer.from([0x1f, 0x8b, 0x08, 0x00, 0xff, 0x00, 0x80, 0x7f]))
   writeFileSync(join(dist, 'VERSION'), 'source: d-flow test\n')
@@ -30,6 +31,7 @@ const call = (file: string) => GET(new Request(`https://x.test/api/kit/${file}`)
 
 describe('GET /api/kit/[file]', () => {
   it.each([
+    ['agent.mjs', 'text/javascript; charset=utf-8'],
     ['connect.sh', 'text/x-shellscript; charset=utf-8'],
     ['dflow-kit.tgz', 'application/gzip'],
     ['VERSION', 'text/plain; charset=utf-8'],

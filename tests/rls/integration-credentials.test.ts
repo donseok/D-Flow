@@ -107,7 +107,7 @@ describe('SP7 integration_credentials storage boundary', () => {
     await asService(pool, async c => {
       for (const ws of [F.ws, F.wsB]) {
         await c.query(`insert into public.agent_watchers(user_id, agent, workspace_id) values ($1, 'sp7-dual-watch', $2)
-          on conflict(workspace_id,user_id,agent) do update set workspace_id = excluded.workspace_id`, [F.users.dual, ws])
+          on conflict(workspace_id,user_id,agent,credential_id,project_id) do update set workspace_id = excluded.workspace_id`, [F.users.dual, ws])
       }
       expect((await c.query("select workspace_id from public.agent_watchers where user_id = $1 and agent = 'sp7-dual-watch' order by workspace_id", [F.users.dual])).rows)
         .toEqual([{ workspace_id: F.ws }, { workspace_id: F.wsB }])

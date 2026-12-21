@@ -3,7 +3,7 @@ import { NextRequest } from 'next/server'
 import { WATCHER_TTL_MS } from '@/lib/domain/seatState'
 import type { Actor, ProjectRole } from '@/lib/domain/authz'
 import { makeActor as baseActor, makeMemberActor as baseMemberActor } from '../fixtures/actor'
-import { agentCredential, CRED_OWNER, CRED_WS, ownerLookup } from '../fixtures/credentials'
+import { agentCredential, CRED_ID, CRED_OWNER, CRED_WS, ownerLookup } from '../fixtures/credentials'
 import { moduleState, projectsWithModule, requireModule, requireSessionModule, workspacesWithModule } from '@/lib/modules/gate'
 import { ERR_MODULE_DISABLED } from '@/lib/authz/errors'
 
@@ -39,10 +39,11 @@ function useAdmin(queues: Record<string, Resp[]>, calls: Record<string, unknown[
       const resp = (queues[table] ?? []).shift() ?? { data: null, error: null }
       const b: Record<string, unknown> = {}
       b.select = () => b
+      b.or = () => b
       b.upsert = (payload: unknown, opts: unknown) => { (calls[`${table}:upsert`] ??= []).push([payload, opts]); return b }
       b.delete = () => { (calls[`${table}:delete`] ??= []).push(true); return b }
       b.update = () => b
-      for (const k of ['eq', 'lt', 'gt', 'in', 'limit', 'order', 'not']) b[k] = (...args: unknown[]) => { (calls[`${table}:${k}`] ??= []).push(args); return b }
+      for (const k of ['is', 'eq', 'lt', 'gt', 'in', 'limit', 'order', 'not']) b[k] = (...args: unknown[]) => { (calls[`${table}:${k}`] ??= []).push(args); return b }
       b.maybeSingle = async () => ({ data: resp.data ?? null, error: resp.error ?? null })
       b.then = (r: (v: unknown) => unknown) => Promise.resolve({ data: resp.data ?? null, error: resp.error ?? null }).then(r)
       return b
@@ -76,8 +77,8 @@ describe('POST /agent/watch', () => {
     expect(res.status).toBe(200)
     const body = await res.json()
     const [payload, opts] = calls['agent_watchers:upsert'][0] as [Record<string, unknown>, Record<string, unknown>]
-    expect(payload).toMatchObject({ user_id: U, agent: 'hong/mbp/lead', host: 'mbp', slots: 3, busy: 1, until_label: '18:00', project_id: null, workspace_id: WS })
-    expect(opts).toEqual({ onConflict: 'workspace_id,user_id,agent' })
+    expect(payload).toMatchObject({ user_id: U, credential_id: CRED_ID, agent: 'hong/mbp/lead', host: 'mbp', slots: 3, busy: 1, until_label: '18:00', project_id: null, workspace_id: WS })
+    expect(opts).toEqual({ onConflict: 'workspace_id,user_id,agent,credential_id,project_id' })
     expect(Date.parse(body.expires_at) - Date.parse(payload.last_seen_at as string)).toBe(WATCHER_TTL_MS)
   })
   it('오래된 행(7일)을 같은 호출에서 지운다', async () => {
@@ -91,6 +92,8 @@ describe('POST /agent/watch', () => {
     useAdmin(runnerQueues(), calls)
     const res = await post({ agent: 'hong/mbp/lead', stop: true })
     expect((await res.json())).toEqual({ ok: true, stopped: true })
+    expect(calls['agent_watchers:eq']).toContainEqual(['credential_id', CRED_ID])
+    expect(calls['agent_watchers:is']).toContainEqual(['project_id', null])
     expect(calls['agent_watchers:upsert']).toBeUndefined()
     expect(calls['agent_watchers:delete']).toHaveLength(1)
   })

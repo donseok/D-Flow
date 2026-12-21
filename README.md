@@ -5,6 +5,14 @@
 근태, 프로젝트 멤버 초대, 슈퍼유저/프로젝트 관리자/멤버 3단 권한, 외부 에이전트 연동 API,
 한/영 i18n을 포함한다.
 
+## 프로젝트에서 AI로 개발하기
+
+**에이전트 → 위임·승인 → 내 PC 연결**에서 **AI에게 보낼 설정 요청 복사**를 누른다.
+개발 저장소를 연 Claude Code 또는 Codex에 붙여 넣고 같은 브라우저에서 번호를 대조한 뒤 허용한다.
+이후 **내 작업 고르기 → AI에게 맡기기**로 한 건을 지정한다. [키 복사 없이 연결하는 과정과 직접 설치](kit/README.md) 참고.
+
+담당자는 각 PC에서 별도로 연결한다. 관리자는 **위임·승인 → PC 점검·테스트**에서 설치 상태를 보고 팀 구성으로 연습할 수 있다. [여러 PC 격리 테스트](kit/README.md#여러-pc-검증)도 제공한다.
+
 ## 로컬 시작
 
 운영은 Vercel(`d-flow`)과 Supabase(`dflow-prod`)에 배포돼 있다(2026-10-14, `docs/runbook-staging.md` §5). 원격 스테이징은
@@ -12,12 +20,13 @@
 런타임(Docker Desktop 또는 colima)과 Supabase CLI가 필요하다.
 
 ```bash
-npm ci
-npm run db:start                                   # 로컬 Supabase 기동(Docker)
-npm run db:reset && npm run env:local && npm run dev:bootstrap
-                                                     # 기준선+마이그레이션+seed 적용 → .env.local 생성 → 첫 슈퍼유저 생성
-npm run dev                                         # http://localhost:3000
+npm run setup
+npm run dev
 ```
+
+Node.js 22.13 이상(22.x) 또는 24 이상에서 실행한다. `npm run setup`은 의존성이 없으면 `npm ci`,
+로컬 Supabase 기동, 대기 중인 로컬 마이그레이션 적용, 없는 경우에만 `.env.local` 생성과 첫 관리자 등록을 진행한다.
+데이터베이스를 초기화하지 않는다. `npm run setup -- --check`는 사전 점검만 한다. 서버는 http://localhost:3000 에서 열린다.
 
 `dev:bootstrap` 은 이메일·비밀번호(8자 이상)를 프롬프트로 묻거나 `BOOTSTRAP_EMAIL`/`BOOTSTRAP_PASSWORD` env 로
 받는다 — 비밀번호는 파일에 남기지 않는다. 워크스페이스 하나를 만들고 그 관리자 겸 플랫폼 관리자로 계정을 연결한다

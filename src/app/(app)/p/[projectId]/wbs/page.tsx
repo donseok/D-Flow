@@ -56,7 +56,7 @@ export default async function WbsPage({
     // 승인 주문 축(SP5b D21) — agents 가 꺼진 프로젝트는 주문 표를 읽지 않는다(승인 축 = false). 예전에는 위 묶음이 끝난 뒤 직렬로 읽어
     // 화면 하나의 직렬 단계가 하나 늘었다 — 모듈 상태는 관문(requireModulePage)이 이미 읽은 요청 캐시라 같은 묶음에서 돈다.
     moduleState({ projectId }, 'weekly'),
-    moduleState({ projectId }, 'agents').then((state) => (state === 'on' ? getApprovedItemIds(projectId) : [])),
+    moduleState({ projectId }, 'agents').then((state) => (state === 'on' ? getApprovedItemIds(projectId) : undefined)),
   ])
   // 명단은 담당자 선택·이름 표시용 곁가지 — 실패해도 간트는 그리되, 빈 선택 목록이 '0명' 으로 읽히지 않게 사유를 띄운다.
   if (!roster.ok) console.error(`[wbs] 명단 조회 실패(project=${projectId}) — 담당자 목록 없이 그리고 경고를 띄운다`)
@@ -161,7 +161,7 @@ export default async function WbsPage({
           initialGanttScale={uiPrefs.wbsGanttScale}
           members={members}
           predecessorGate={gate.ok ? gate.value : 'final'}
-          approvedItemIds={approvedItemIds ?? []}
+          approvedItemIds={approvedItemIds ?? undefined}
           stageLabels={stageLabels.ok ? stageLabels.value : null}
         />}
       </CustomFieldsProvider>

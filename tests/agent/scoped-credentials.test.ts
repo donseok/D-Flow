@@ -36,7 +36,7 @@ function mockAdmin(row: unknown = base, options: { error?: unknown; resume?: unk
   const from = vi.fn((table: string) => {
     let updating = false
     const b: Record<string, unknown> = {}
-    for (const op of ['select', 'eq', 'in', 'not', 'order', 'range', 'limit', 'delete', 'lt', 'upsert', 'update']) {
+    for (const op of ['is', 'or', 'select', 'eq', 'in', 'not', 'order', 'range', 'limit', 'delete', 'lt', 'upsert', 'update']) {
       b[op] = (...args: unknown[]) => { calls.push({ table, op, args }); if (op === 'update') updating = true; return b }
     }
     const result = () => ({

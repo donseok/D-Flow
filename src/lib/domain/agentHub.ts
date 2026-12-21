@@ -1,5 +1,6 @@
 // 에이전트 허브 조립 — 순수 함수. 트리 순서·행 상태·카운터·승인 큐·감시자를 한 번에 만든다. DB·세션을 모른다.
 // 좌석 층은 여기서 만들지 않는다 — /agents/office 가 좌석표 로더로 그린다(2026-09-14 스튜디오 분리 스펙 §4-2).
+import { officeEvidence, type OfficeEvidence } from './officeEvidence'
 import { deriveSeatState, isWatcherAlive, lastSignalMs, type OrderStatus, type SeatState } from './seatState'
 import { AGENT_TAG, canApproveCompletion, isLaterReport, isSubtreeManagerOf, type OrderRow, type Watcher, type WatcherRow } from './seatmap'
 import { deriveWaitReason, type WaitReason } from './waitReason'
@@ -16,6 +17,7 @@ export interface HubItemRow {
 /** 허브 명단 행 — 이름은 담당자 표시용(비활성 행 포함), active 는 명단 행·인물이 모두 활성인지(‘나’ 판정 축). */
 export interface HubMemberRow { id: string; name: string; user_id: string | null; active: boolean }
 export interface HubReportRow {
+  evidence?: unknown
   id: string; work_order_id: string; percent: number; summary: string; links: { label?: string; url: string }[]; agent: string
   review_action: 'approve' | 'reject' | null; review_note: string | null; created_at: string
 }
@@ -70,6 +72,7 @@ export interface HubRow {
   waitReason: WaitReason | null
 }
 export interface HubQueueEntry {
+  evidence?: OfficeEvidence
   orderId: string; itemId: string | null; code: string; name: string; agent: string; percent: number; summary: string
   links: { label?: string; url: string }[]; reportedAt: string
   /** 카드가 보여 주는 보고(최신 completion)의 id — 승인·반려에 expectedReportId 로 싣는다. 보고가 없으면 null. */
@@ -251,6 +254,7 @@ export function assembleAgentHub(rows: AgentHubRows, nowMs: number, viewer: HubV
       return {
         orderId: o.id, itemId: o.wbs_item_id, code: it?.code ?? '', name: it?.name ?? '',
         agent: rep?.agent ?? o.heartbeat_agent ?? o.claimed_by ?? '', percent: rep?.percent ?? 0, summary: rep?.summary ?? '',
+        evidence: officeEvidence(rep?.evidence, rep?.links),
         links: rep?.links ?? [], reportedAt: rep?.created_at ?? o.updated_at, reportId: rep?.id ?? null,
         assigneeMine, canManage,
         canApprove: canApproveCompletion({ isAdmin: viewer.isAdmin, subtreeManager: canManage, assigneeMine, claimedByMe: o.claimed_by_user_id === viewer.userId,

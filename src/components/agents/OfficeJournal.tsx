@@ -13,7 +13,7 @@ import { fill, wbsHref } from './labelKeys'
  * 복사가 거절돼 띄운 선택 창을 누른 시점의 본문으로 유지한다. 클립보드를 못 쓰는 환경(HTTP 자체 설치·권한 거부)에서는
  * 이 창이 유일한 복사 길이라, 30초 갱신이 지우면 복사할 수 없다. 끄면(기본) 본문이 바뀔 때 창을 닫는다 — 좌석 질문·주간 초안은 본문이 바뀌면 다른 내용이다.
  */
-export function CopyText({ label, text, stable = false }: { label: string; text: string; stable?: boolean }) {
+export function CopyText({ label, text, stable = false, primary = false, copied }: { label: string; text: string; stable?: boolean; primary?: boolean; copied?: string }) {
   const { t } = useLocale()
   const [result, setResult] = useState<{ text: string; ok: boolean } | null>(null)
   useEffect(() => {
@@ -32,8 +32,8 @@ export function CopyText({ label, text, stable = false }: { label: string; text:
   const current = result && (stable || result.text === text) ? result : null
   return (
     <div className="min-w-0 text-xs">
-      <button type="button" className="cursor-pointer py-1 font-semibold text-action hover:underline" aria-live="polite" onClick={copy}>
-        {current?.ok ? t('agents.copy.done') : label}
+      <button type="button" className={primary ? "btn btn-primary min-h-10 w-full px-3 py-2 text-sm" : "cursor-pointer py-1 font-semibold text-action hover:underline"} aria-live="polite" onClick={copy}>
+        {current?.ok ? copied ?? t('agents.copy.done') : label}
       </button>
       {current && !current.ok && (
         <>

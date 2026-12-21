@@ -24,7 +24,7 @@ import { credAxes, roster, rosterRow } from '../fixtures/actorQueues'
 import { agentCredential, CRED_OWNER, ownerLookup } from '../fixtures/credentials'
 
 // 보고의 신원은 자격증명(integration_credentials 의 agent_runner 행) 소유자다(SP7 §5.1.4 — 배포 전역 시크릿과 body user_email 신원·
-// 라벨 소유 판정은 삭제됐다). 점유 소유는 claimed_by_user_id(토큰 소유자) 하나로 판정한다.
+// 라벨 소유 판정은 삭제됐다). 새 점유는 소유자와 착수 키를 모두 확인한다.
 const LEGACY_SECRET = 'test-agent-secret'
 const CRED = agentCredential()
 type Resp = { data?: unknown; error?: { message: string } | null; count?: number | null }
@@ -43,7 +43,7 @@ function useAdmin(queues: Record<string, Resp[]>) {
       const b: Record<string, unknown> = {}
       const rec = { table, ops: [] as Array<[string, unknown[]]> }
       chains.push(rec)
-      for (const k of ['select', 'update', 'insert', 'delete', 'eq', 'in', 'limit', 'order', 'range']) b[k] = (...a: unknown[]) => { rec.ops.push([k, a]); return b }
+      for (const k of ['is', 'select', 'update', 'insert', 'delete', 'eq', 'in', 'limit', 'order', 'range']) b[k] = (...a: unknown[]) => { rec.ops.push([k, a]); return b }
       b.maybeSingle = async () => ({ data: resp.data ?? null, error: resp.error ?? null })
       b.then = (r: (v: unknown) => unknown) =>
         Promise.resolve({ data: resp.data ?? null, error: resp.error ?? null, count: resp.count ?? null }).then(r)
@@ -135,7 +135,7 @@ describe('POST report', () => {
     expect(res.status).toBe(200)
     expect((await res.json()).status).toBe('reported')
     expect(admin.rpc).toHaveBeenCalledTimes(1)
-    expect(admin.rpc).toHaveBeenCalledWith('apply_workflow_event', expect.objectContaining({
+    expect(admin.rpc).toHaveBeenCalledWith('apply_pc_workflow_event', expect.objectContaining({
       p_event: 'report_completion', p_order_id: ORDER_ID, p_agent: null, p_agent_user_id: CRED_OWNER, p_actor: CRED_OWNER,
     }))
   })
@@ -174,6 +174,13 @@ describe('POST report', () => {
   it('reported 등 다른 상태 불일치는 409 conflict 그대로', async () => {
     useAdmin({ agent_work_orders: [{ data: { ...CLAIMED, status: 'reported' } }], ...member() })
     expect((await (await reportPOST(post({ ...BASE, kind: 'progress', percent: 50 }), ctx)).json()).code).toBe('conflict')
+  })
+  it('같은 계정의 다른 PC 요청도 거부한다', async () => {
+    const admin = useAdmin({ agent_work_orders: [{ data: { ...CLAIMED, claimed_by: 'other', claimed_by_user_id: CRED_OWNER, claimed_by_credential_id: 'second-pc' } }], ...member() })
+    const res = await reportPOST(post({ ...BASE, kind: 'progress', percent: 50 }), ctx)
+    expect(res.status).toBe(403)
+    expect((await res.json()).code).toBe('not_claim_owner')
+    expect(admin.from.mock.calls.map(c => c[0])).not.toContain('agent_work_reports')
   })
   it('타 사용자 점유 주문에 보고 403 not_claim_owner — 보고 행을 남기지 않는다', async () => {
     const admin = useAdmin({ agent_work_orders: [{ data: { ...CLAIMED, claimed_by: 'other', claimed_by_user_id: 'u-other' } }], ...member() })

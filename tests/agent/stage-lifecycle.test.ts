@@ -56,7 +56,7 @@ function useAdmin(queues: Record<string, Resp[]>) {
     from: vi.fn((table: string) => {
       const resp: Resp = (queues[table] ?? []).shift() ?? { data: null, error: null }
       const b: Record<string, unknown> = {}
-      for (const k of ['select', 'delete', 'eq', 'in', 'order', 'limit', 'contains', 'range']) b[k] = () => b
+      for (const k of ['is', 'select', 'delete', 'eq', 'in', 'order', 'limit', 'contains', 'range']) b[k] = () => b
       b.update = (payload: unknown) => { (captured[table] ??= []).push({ op: 'update', payload }); return b }
       b.insert = (payload: unknown) => { (captured[table] ??= []).push({ op: 'insert', payload }); return b }
       b.maybeSingle = async () => ({ data: resp.data ?? null, error: resp.error ?? null })
@@ -108,7 +108,7 @@ describe('claim → 전이 RPC(claim 사건)', () => {
     const res = await claim()
     expect(res.status).toBe(200)
     expect(admin.rpc).toHaveBeenCalledTimes(1)
-    expect(admin.rpc).toHaveBeenCalledWith('apply_workflow_event', expect.objectContaining({
+    expect(admin.rpc).toHaveBeenCalledWith('apply_pc_workflow_event', expect.objectContaining({
       p_event: 'claim', p_order_id: O1, p_agent: 'claude-cli', p_agent_user_id: USER.id, p_actor: USER.id,
     }))
     expect(captured.wbs_items).toBeUndefined()
@@ -186,7 +186,7 @@ describe('completion 보고 → 전이 RPC(report_completion 사건)', () => {
     const res = await reportPOST(post(`http://l/api/v1/agent/work/${O1}/report`, reportBody('completion', 100)), ctx)
     expect(res.status).toBe(200)
     expect((await res.json()).status).toBe('reported')
-    expect(admin.rpc).toHaveBeenCalledWith('apply_workflow_event', expect.objectContaining({
+    expect(admin.rpc).toHaveBeenCalledWith('apply_pc_workflow_event', expect.objectContaining({
       p_event: 'report_completion', p_order_id: O1, p_agent: null, p_agent_user_id: USER.id, p_actor: USER.id,
     }))
     expect((captured.wbs_items ?? []).filter((c) => c.op === 'update')).toHaveLength(0)

@@ -50,6 +50,7 @@ async function loadResumeRequests(
     .from('agent_work_orders')
     .select('id, project_id, wbs_item_id, claimed_by, resume_requested_at, resume_requested_host, projects!inner(workspace_id)')
     .eq('claimed_by_user_id', userId).eq('status', 'claimed')
+    .or(`claimed_by_credential_id.is.null,claimed_by_credential_id.eq.${principal.runnerId}`)
     .not('resume_requested_at', 'is', null)
   if (projectId !== null) q = q.eq('project_id', projectId)
   if (leased !== null) q = q.in('project_id', [...leased])
@@ -126,8 +127,9 @@ export async function POST(req: NextRequest) {
     }
 
     if (stop) {
-      const { error } = await admin.from('agent_watchers').delete().eq('user_id', principal.userId).eq('agent', agent)
-        .eq('workspace_id', principal.credential.workspaceId)
+      const stopWatch = admin.from('agent_watchers').delete().eq('user_id', principal.userId).eq('agent', agent)
+        .eq('workspace_id', principal.credential.workspaceId).eq('credential_id', principal.runnerId)
+      const { error } = await (projectId ? stopWatch.eq('project_id', projectId) : stopWatch.is('project_id', null))
       if (error) { console.error('[agent-api] watch stop 실패:', error.message); return apiInternalError() }
       return NextResponse.json({ ok: true, stopped: true })
     }
@@ -158,12 +160,12 @@ export async function POST(req: NextRequest) {
     const { error: upErr } = await admin
       .from('agent_watchers')
       .upsert({
-        user_id: principal.userId, project_id: projectId, agent, host, slots, busy,
+        user_id: principal.userId, credential_id: principal.runnerId, project_id: projectId, agent, host, slots, busy,
         until_label: until, last_seen_at: now.toISOString(),
         // 프로젝트가 있어도 키를 싣는다(null) — insert 트리거가 제안 행을 프로젝트 워크스페이스로 채우고,
         // 충돌 갱신은 그 값(excluded)을 쓰므로 옛 행의 워크스페이스가 남아 불일치(23514)가 나지 않는다.
         workspace_id: workspaceId,
-      }, { onConflict: 'workspace_id,user_id,agent' })
+      }, { onConflict: 'workspace_id,user_id,agent,credential_id,project_id' })
     if (upErr) { console.error('[agent-api] watch upsert 실패:', upErr.message); return apiInternalError() }
     // 청소를 따로 두지 않는다 — 7일 넘게 조용한 행은 여기서 지운다. 실패는 로깅만.
     const { error: gcErr } = await admin

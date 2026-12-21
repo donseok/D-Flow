@@ -164,7 +164,8 @@ describe('SeatmapView — 프로젝트 스튜디오(projectId)', () => {
   })
   it('층이 비고 범위가 전체면 프로젝트에 위임이 없다는 문구', () => {
     act(() => root.render(<SeatmapView initial={map({ floors: [], attention: [], counters: { active: 0, standby: 0, idle: 0, offline: 0 }, scope: 'all' })} projectId="p1" timeZone="Asia/Seoul" />))
-    expect(host.textContent).toContain('이 프로젝트에 위임된 주문이 없습니다. 위임·승인 탭에서 리프 항목에 위임을 켜면 좌석이 생깁니다.')
+    expect(host.textContent).toContain('아직 AI에게 맡긴 작업이 없습니다.')
+    expect(host.querySelector('a[href="/p/p1/agents"]')).toBeTruthy()
     expect(host.textContent).not.toContain('표시할 주문이 없습니다')
     expect(host.textContent).not.toContain('내게 배정된')
   })

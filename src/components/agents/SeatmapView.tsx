@@ -281,9 +281,10 @@ export function SeatmapView({ initial, pollMs = 30_000, projectId, projectName, 
         {view === 'agent' ? <RosterBoard onBrief={showBrief} roster={roster} nowMs={nowMs} timeZone={timeZone} /> : (
         <section className={css.floors} data-view={view} aria-label={view === 'floor' ? t('agents.floors.aria') : t('agents.lanes.aria')}>
           {map.floors.length === 0 && (projectId !== undefined
-            ? (map.scope === 'mine'
-              ? <p className={css.doneNote}>{t('agents.empty.projectMine')}</p>
-              : <p className={css.doneNote}>{t('agents.empty.projectAll')}</p>)
+            ? <p className={css.doneNote}>
+                {t(map.scope === 'mine' ? 'agents.empty.projectMine' : 'agents.empty.projectAll')}{' '}
+                <Link className="font-semibold text-action underline" href={`/p/${projectId}/agents`}>{t('agentStart.guide')}</Link>
+              </p>
             : map.scope === 'mine'
               ? <p className={css.doneNote}>{t('agents.empty.allMine')}</p>
               : <p className={css.doneNote}>{t('agents.empty.allAll')}</p>)}

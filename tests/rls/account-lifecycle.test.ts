@@ -77,9 +77,9 @@ describe('remove_workspace_member — 정상 경로', () => {
   it('소속 행이 사라지고 그 워크스페이스 명단 권한이 전부 null — 명단 행 자체는 남는다. 이력에 소속 제거 1 + 권한 회수(연쇄) 3', async () => {
     await asService(pool, async (c) => {
       const m = await mark(c)
-      // alice: A 워크스페이스 멤버, 프로젝트 a(admin)·b(member)·aPrivate(member) 명단
+      // alice: A 워크스페이스 멤버, 프로젝트 a(admin)·b(member)·aPrivate(member) 명단. 키는 픽스처의 PC 연결 키 하나(fixture-ws.sql 'rls-pc')
       expect((await c.query(REMOVE, [U.wsAdmin, F.ws, U.member, CMD])).rows[0].r).toEqual({
-        status: 'applied', matched: 1, revoked_projects: 3, revoked_invites: 0, revoked_credentials: 0,
+        status: 'applied', matched: 1, revoked_projects: 3, revoked_invites: 0, revoked_credentials: 1,
       })
       expect(await membership(c, F.ws, U.member)).toBeNull()
       for (const id of [F.members.aliceA, F.members.aliceB, F.members.alicePrivate]) {

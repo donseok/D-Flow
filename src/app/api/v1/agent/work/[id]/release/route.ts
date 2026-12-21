@@ -1,3 +1,4 @@
+import { ownsPcClaim } from '@/lib/domain/agentPc'
 import { NextRequest, NextResponse, after } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import { isUuidLike } from '@/lib/domain/agentWork'
@@ -54,6 +55,9 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     const order = loaded.order
 
     // 소유 판정(§2.3) — 점유자 계정이 없는 옛 행(claimed_by_user_id null)과 남의 점유 모두 403 not_claim_owner.
+    if (order.claimed_by_user_id === actor.userId && !ownsPcClaim(order, actor.userId, actor.principal.runnerId)) {
+      return apiFail(403, 'not_claim_owner', '작업을 시작한 PC의 연결 키로만 처리할 수 있습니다.')
+    }
     if (order.claimed_by_user_id === null) {
       return apiFail(403, 'not_claim_owner', '레거시 세션이 점유한 주문입니다.')
     }
@@ -66,7 +70,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     const transition = await applyWorkflowEvent(admin, {
       event: 'release', actorUserId: loaded.userId, orderId: id,
       agent: null,
-      agentUserId: actor.userId,
+      agentUserId: actor.userId, credentialId: actor.principal.runnerId,
     })
     if (!transition.ok) {
       if (transition.conflict) return apiFail(409, 'conflict', '반납 가능한 상태가 아닙니다.')

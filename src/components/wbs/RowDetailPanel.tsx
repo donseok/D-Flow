@@ -45,7 +45,7 @@ export function RowDetailPanel({
   item, allItems = [], dependencies = [], schedule, onClose, editable = false, canAttach = false,
   canEditDeliverable = false, projectId, workspaceId = null, levelLabels, maxDepth = null,
   members = EMPTY_MEMBERS, onSelectItem, unresolvedRefs = EMPTY_REFS, timeZone,
-  predecessorGate = 'reached', approvedItemIds, extraAxisLabel = null, numbers = EMPTY_NUMBERS, shown, outOfRange = false, zeroShare = false, onDeleted,
+  predecessorGate = 'reached', approvedItemIds, viewerId, extraAxisLabel = null, numbers = EMPTY_NUMBERS, shown, outOfRange = false, zeroShare = false, onDeleted,
 }: {
   item: ComputedItem
   /** 개요 번호(항목 id → 1.2.1) — 표의 번호 열과 같은 계산(wbsDerived.outlineNumbers)을 숙주가 넘긴다. 저장 code 는 보이지 않는다(BUG-05) */
@@ -90,6 +90,7 @@ export function RowDetailPanel({
   predecessorGate?: PredecessorGate
   /** approved 주문이 있는 항목 id(SP5b D21 — claim 게이트의 승인 축). agents 모듈이 꺼진 프로젝트는 숙주가 주지 않는다(= false) */
   approvedItemIds?: readonly string[]
+  viewerId?: string
 }) {
   const router = useRouter()
   const { t } = useLocale()
@@ -521,7 +522,11 @@ export function RowDetailPanel({
               별도 오버레이가 아니라 이 패널의 섹션으로 둔다(리뷰 라운드 1 — 두 번째
               fixed dialog는 aria-modal 뒤에서 키보드·스크린리더로 도달 불가했다). */}
           {!editing && (
-            <WbsAssigneeStagePanel itemId={item.id} members={members} editable={editable} hasChildren={item.children.length > 0} unresolvedRefs={unresolvedRefs} />
+            <WbsAssigneeStagePanel itemId={item.id}
+              agentContext={approvedItemIds && viewerId ? {
+                projectId, viewerId, waiting: !!(readiness.unknownCount || readiness.waitingCount || unresolvedRefs?.length),
+                finished: item.stage === 'xx' || (item.actualPct ?? 0) >= 100,
+              } : undefined} members={members} editable={editable} hasChildren={item.children.length > 0} unresolvedRefs={unresolvedRefs} />
           )}
 
           {!editing && (

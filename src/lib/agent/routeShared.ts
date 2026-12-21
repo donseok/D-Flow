@@ -14,6 +14,7 @@ import {
 
 type OrderRow = {
   id: string; project_id: string; status: string
+  claimed_by_credential_id?: string | null
   claimed_by: string | null; claimed_by_user_id: string | null; wbs_item_id: string | null
 }
 
@@ -23,7 +24,7 @@ async function fetchOrderRow(admin: AdminClient, id: string): Promise<
 > {
   const { data: order, error } = await admin
     .from('agent_work_orders')
-    .select('id, project_id, status, claimed_by, claimed_by_user_id, wbs_item_id')
+    .select('id, project_id, status, claimed_by, claimed_by_user_id, claimed_by_credential_id, wbs_item_id')
     .eq('id', id).maybeSingle()
   if (error) {
     console.error('[agent-api] 주문 조회 실패:', error.message)

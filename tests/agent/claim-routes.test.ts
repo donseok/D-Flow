@@ -10,7 +10,7 @@ import { credAxes, roster, rosterRow } from '../fixtures/actorQueues'
 import { agentCredential, CRED_ID, CRED_OWNER, ownerLookup } from '../fixtures/credentials'
 
 // 쓰기 라우트의 신원은 자격증명(integration_credentials 의 agent_runner 행) 소유자다(SP7 §5.1.4 — 배포 전역 시크릿과
-// body user_email 신원·라벨 소유 판정은 삭제됐다). 점유 소유는 claimed_by_user_id(토큰 소유자) 하나로 판정한다.
+// body user_email 신원·라벨 소유 판정은 삭제됐다). 새 점유는 소유자와 착수 키를 모두 확인한다.
 const LEGACY_SECRET = 'test-agent-secret'
 const CRED = agentCredential()
 // UUID 형식 테스트 픽스처
@@ -68,8 +68,8 @@ describe('POST claim', () => {
     const res = await claimPOST(post(`http://l/api/v1/agent/work/${O1}/claim`, BODY), ctx)
     expect(res.status).toBe(200)
     expect(admin.rpc).toHaveBeenCalledTimes(1)
-    expect(admin.rpc).toHaveBeenCalledWith('apply_workflow_event', expect.objectContaining({
-      p_event: 'claim', p_order_id: O1, p_agent: 'claude-cli-dev1', p_agent_user_id: CRED_OWNER, p_actor: CRED_OWNER,
+    expect(admin.rpc).toHaveBeenCalledWith('apply_pc_workflow_event', expect.objectContaining({
+      p_event: 'claim', p_pc_key: CRED_ID, p_order_id: O1, p_agent: 'claude-cli-dev1', p_agent_user_id: CRED_OWNER, p_actor: CRED_OWNER,
     }))
   })
   it('옛 시크릿 값 Bearer 는 401 — env 에 AGENT_API_SECRET 이 있고 body user_email 이 멤버여도 점유하지 못한다', async () => {
@@ -113,7 +113,7 @@ describe('POST claim', () => {
     const admin = useAdmin({ agent_work_orders: [{ data: ORDER }], ...member() })
     const res = await claimPOST(post(`http://l/api/v1/agent/work/${O1}/claim`, { ...BODY, agent: '공백 있음' }), ctx)
     expect(res.status).toBe(200)
-    expect(admin.rpc).toHaveBeenCalledWith('apply_workflow_event', expect.objectContaining({
+    expect(admin.rpc).toHaveBeenCalledWith('apply_pc_workflow_event', expect.objectContaining({
       p_event: 'claim', p_agent: `pat-${CRED_ID.slice(0, 8)}`, p_agent_user_id: CRED_OWNER,
     }))
   })
@@ -132,6 +132,13 @@ describe('POST claim', () => {
 })
 
 describe('POST release', () => {
+  it('같은 계정의 다른 PC 요청도 거부한다', async () => {
+    const admin = useAdmin({ agent_work_orders: [{ data: { ...ORDER, status: 'claimed', claimed_by: 'other-cli', claimed_by_user_id: CRED_OWNER, claimed_by_credential_id: 'second-pc' } }], ...member() })
+    const res = await releasePOST(post(`http://l/api/v1/agent/work/${O1}/release`, BODY), ctx)
+    expect(res.status).toBe(403)
+    expect((await res.json()).code).toBe('not_claim_owner')
+    expect(admin.rpc).not.toHaveBeenCalled()
+  })
   it('본인 점유만 반납 가능 — 타인 점유 403', async () => {
     const admin = useAdmin({ agent_work_orders: [{ data: { ...ORDER, status: 'claimed', claimed_by: 'other-cli', claimed_by_user_id: 'u-other' } }], ...member() })
     const res = await releasePOST(post(`http://l/api/v1/agent/work/${O1}/release`, BODY), ctx)
@@ -158,7 +165,7 @@ describe('POST release', () => {
     })
     const res = await releasePOST(post(`http://l/api/v1/agent/work/${O1}/release`, BODY), ctx)
     expect(res.status).toBe(200)
-    expect(admin.rpc).toHaveBeenCalledWith('apply_workflow_event', expect.objectContaining({
+    expect(admin.rpc).toHaveBeenCalledWith('apply_pc_workflow_event', expect.objectContaining({
       p_event: 'release', p_order_id: O1, p_agent: null, p_agent_user_id: CRED_OWNER,
     }))
   })

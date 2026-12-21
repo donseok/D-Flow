@@ -13,6 +13,8 @@ const rollback = sql('supabase/rollbacks', '_integration_credentials_rollback.sq
 // 0041 이 옛 두 표를 지웠다 — 0035 의 이관·롤백은 agent_runners 를 전제하므로 롤백 순서대로(0041 → 0035) 먼저 0041 을 되돌려 표를 되만든다.
 // 0041 롤백은 자체 begin;/commit; 을 가진다 — 그 두 줄을 걷어 이 연결의 트랜잭션 안에서 돈다(tests/rls/drop-agent-legacy.test.ts 와 같은 방식).
 const dropLegacyRollback = sql('supabase/rollbacks', '_drop_agent_legacy_rollback.sql').replace(/^begin;[ \t]*$/m, '').replace(/^commit;[ \t]*$/m, '')
+// 0068 의 PC 점검 표는 integration_credentials 를 FK 로 가리킨다 — 롤백 순서대로(0068 → 0041 → 0035) 그 표부터 걷어야 0035 롤백이 표를 지울 수 있다.
+const pcRollback = sql('supabase/rollbacks', '_agent_pcs_rollback.sql')
 /** 옛 픽스처(fixture-ws.sql)에 있던 프로젝트 한정 PAT — 표가 없어져 케이스 안에서 넣는다 */
 const FIXTURE_RUNNER = '00000000-0000-0000-7e57-000000001126'
 
@@ -21,6 +23,7 @@ async function beforeMigration(run: (c: PoolClient) => Promise<void>) {
   await c.query('begin')
   try {
     // DB DDL도 이 연결의 rollback 안에서만 변경한다. 다른 테스트/앱 DB를 재적용하지 않는다.
+    await c.query(pcRollback)
     await c.query(dropLegacyRollback)
     // created_at 은 과거로 못 박는다 — 기본값 now() 는 이 트랜잭션의 시작 시각이라, 아래 '이관 뒤 created_at = now() 변경' 케이스가 무변경이 된다
     await c.query(`insert into public.agent_runners (id, name, owner_user_id, token_prefix, token_hash, expires_at, project_id, created_at)
@@ -82,6 +85,7 @@ describe('SP7 deterministic migration and guarded rollback', () => {
     const c = await pool.connect()
     await c.query('begin')
     try {
+      await c.query(pcRollback)
       await c.query(dropLegacyRollback)
       // 자격증명을 하나 둔다(0035 가 옮겼던 모양) — 원본 행은 0041 이 지웠고 롤백은 데이터를 되살리지 않는다
       await c.query(`insert into public.integration_credentials(workspace_id, kind, name, token_prefix, token_hash, scopes, owner_user_id, expires_at)

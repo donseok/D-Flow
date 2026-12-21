@@ -4,11 +4,12 @@ import path from 'node:path'
 /**
  * 에이전트 킷 내려받기 — 무인증·DB 없음. `connect.sh`(사용자 PC 의 한 줄 연결 명령이 받는다)가 이 주소에서 킷을 받는다.
  * 빌드 때 scripts/kit-pack.mjs 가 묶어 둔 정적 파일(`kit-dist/`, 위치는 DFLOW_KIT_DIST 로 바꿀 수 있다)을 그대로 준다.
- * 허용 이름은 아래 셋뿐 — 이름은 **허용 목록과의 문자열 일치**로만 고르고, 목록 밖 이름은 경로에 붙이지도 않는다(경로 이탈 차단).
+ * 허용 이름은 아래 목록뿐 — 이름은 **허용 목록과의 문자열 일치**로만 고르고, 목록 밖 이름은 경로에 붙이지도 않는다(경로 이탈 차단).
  */
 export const dynamic = 'force-dynamic'
 
 const TYPES = new Map<string, string>([
+  ['agent.mjs', 'text/javascript; charset=utf-8'],
   ['connect.sh', 'text/x-shellscript; charset=utf-8'],
   ['dflow-kit.tgz', 'application/gzip'],
   ['VERSION', 'text/plain; charset=utf-8'],

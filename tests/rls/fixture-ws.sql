@@ -325,3 +325,13 @@ values('00000000-0000-0000-7e57-00000000f902','00000000-0000-0000-7e57-00000000a
 'ws/00000000-0000-0000-7e57-00000000aa01/p/00000000-0000-0000-7e57-0000000000c1/change-files/00000000-0000-0000-7e57-00000000f901/00000000-0000-0000-7e57-00000000f902-rls.png',
 'image/png',10,0,'00000000-0000-0000-7e57-0000000000a2')
 on conflict(id) do nothing;
+
+-- 개인 PC 점검의 워크스페이스 격리 탐침.
+insert into public.integration_credentials(id,workspace_id,kind,name,token_prefix,token_hash,expires_at,owner_user_id,scopes,project_ids)
+values ('00000000-0000-0000-7e57-00000000f702','00000000-0000-0000-7e57-00000000aa01','agent_runner',
+  'rls-pc','RlsTestPc001',repeat('b',64),'2099-01-01T00:00:00Z','00000000-0000-0000-7e57-0000000000a3',
+  array['work:read','work:claim'],array['00000000-0000-0000-7e57-0000000000c1'::uuid])
+on conflict(id) do nothing;
+insert into public.agent_pc_checks(project_id,credential_id,installation_id,os,checks)
+values ('00000000-0000-0000-7e57-0000000000c1','00000000-0000-0000-7e57-00000000f702','00000000-0000-0000-7e57-00000000f703','linux','{}')
+on conflict do nothing;

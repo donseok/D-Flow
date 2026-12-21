@@ -147,7 +147,7 @@ export async function applyDelegation(
     if (cancelIds.length > 0) {
       const { data: cancelled, error: cancelErr } = await admin
         .from('agent_work_orders')
-        .update({ status: 'cancelled', claimed_by: null, claimed_by_user_id: null, claimed_at: null, updated_at: new Date().toISOString() })
+        .update({ status: 'cancelled', claimed_by_credential_id: null, claimed_by: null, claimed_by_user_id: null, claimed_at: null, updated_at: new Date().toISOString() })
         .in('id', cancelIds).in('status', ['ready', 'claimed'])
         .select('id')
       if (cancelErr) return { ok: false, error: `주문 취소 실패: ${cancelErr.message}` }

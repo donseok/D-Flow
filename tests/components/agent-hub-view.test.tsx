@@ -337,3 +337,14 @@ describe('동시 접속자 프레즌스 — 작업 계획과 동일하게 툴바
     expect(rt.track).toHaveBeenLastCalledWith(expect.objectContaining({ userId: 'u1', name: '돈석', itemId: 'a1', activity: 'detail' }))
   })
 })
+
+it('실습에서 수정 요청과 승인을 해도 실제 작업을 변경하지 않는다', async () => {
+  await act(async () => root.render(<AgentHubView initial={hub()} wbs={wbs()} timeZone="Asia/Seoul" />))
+  for (const label of ['예제로 연습', 'AI에게 맡기기', '수정 요청', '검토 후 승인']) {
+    const button = [...document.querySelectorAll('button')].find(b => b.textContent === label)
+    await act(async () => button!.click())
+  }
+  expect(document.body.textContent).toContain('검토가 끝났습니다.')
+  expect(apply).not.toHaveBeenCalled()
+  expect(refresh).not.toHaveBeenCalled()
+})
