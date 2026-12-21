@@ -1,6 +1,7 @@
 import { t } from '@/lib/i18n/dict'
 import type { Meeting } from '@/lib/domain/types'
 import { esc } from './esc'
+import { BODY_FONT, FONT_STACK, INK, INK_MUTED, escMultiline, oneLine } from './html'
 
 // src/lib/report/weekly.ts 에도 같은 배열이 있으나 export 되지 않으며,
 // 메일 모듈이 보고서 모듈에 의존하는 편이 중복보다 나쁘다.
@@ -92,39 +93,7 @@ function whenLabel(meeting: Meeting): string {
   return `${fmtRecurrence(meeting)} ${time}${until}`
 }
 
-/**
- * 이스케이프 후 줄바꿈을 <br> 로. 순서가 중요하다 — esc() 는 줄바꿈을 건드리지 않으므로
- * 이스케이프를 먼저 해야 <br> 자체가 다시 이스케이프되지 않는다.
- * 안건은 textarea 에서 오는 유일한 여러 줄 값이고, white-space:pre-wrap 은
- * Outlook(Word 엔진)·일부 Gmail 경로에서 무시되므로 마크업으로 직접 끊는다.
- */
-function escMultiline(s: string): string {
-  return esc(s).replace(/\n/g, '<br>')
-}
-
-/** 메일 헤더는 한 줄이다 — 제목의 CR/LF 는 헤더 주입 표면이므로 여기서 잘라낸다. */
-function oneLine(s: string): string {
-  return s.replace(/[\r\n]+/g, ' ')
-}
-
 type Row = { label: string; value: string }
-
-/**
- * 'Segoe UI' 를 맨 앞에 둔다 — Word 엔진이 아는 이름이어야 한다.
- * -apple-system 이 선두면 Word 가 스택 파싱에 실패해 통째로 무시할 위험이 있다.
- */
-const FONT_STACK = "'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,sans-serif"
-
-/**
- * Outlook(Word 엔진)은 폰트를 표 셀로 상속시키지 않는다. 래퍼 div 에만 선언하면
- * 모든 <td> 가 Word 기본 명조체(Times New Roman)·기본 크기로 떨어져 본문 전체가 뒤틀린다.
- * 그래서 셀마다 같은 선언을 되풀이한다. 여백을 HTML 속성으로도 못박는 것과 같은 이유다.
- * color 는 여기 넣지 않는다 — 라벨 셀은 회색이라, 한 style 안에 color 가 두 번 들어가는
- * 모호한 선언(뒤가 이긴다는 규칙에 기대는)을 만들지 않기 위함이다.
- */
-const BODY_FONT = `font-family:${FONT_STACK};font-size:14px;line-height:1.6`
-const INK = '#1f2328'
-const INK_MUTED = '#6b7280'
 
 /** 새 회의인지 이미 안내가 나간 회의의 변경인지. 제목 접두사만 가른다. */
 export type InviteKind = 'created' | 'updated'

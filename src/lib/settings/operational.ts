@@ -19,8 +19,8 @@ export const OPERATIONAL_SETTINGS: readonly OperationalDef[] = [
   ...env(['INVITE_ALLOWED_DOMAINS'], ['src/lib/settings/workspaceConfig.ts']),
   ...env(['NEXT_PUBLIC_BRAND_NAME', 'NEXT_PUBLIC_BRAND_TAGLINE', 'NEXT_PUBLIC_BRAND_COPYRIGHT'],
     ['src/lib/branding.ts'], { public: true }),
-  ...env(['NEXT_PUBLIC_APP_URL'], ['src/app/actions/meetingNotify.ts', 'src/app/actions/projectInvites.ts', 'src/app/actions/passwordReset.ts', 'src/app/api/v1/minutes/route.ts'], { public: true }),
-  ...env(['VERCEL_PROJECT_PRODUCTION_URL'], ['src/app/actions/meetingNotify.ts']),
+  ...env(['NEXT_PUBLIC_APP_URL'], ['src/lib/mail/appUrl.ts', 'src/app/actions/projectInvites.ts', 'src/app/actions/passwordReset.ts', 'src/app/api/v1/minutes/route.ts'], { public: true }),
+  ...env(['VERCEL_PROJECT_PRODUCTION_URL'], ['src/lib/mail/appUrl.ts']),
   ...env(['APP_ENV'], ['next.config.ts', 'src/app/api/track/route.ts', 'src/app/login/layout.tsx', 'src/app/actions/passwordReset.ts', 'src/lib/http/rateLimit.ts']),
   ...env(['RATE_LIMIT'], ['src/lib/http/rateLimit.ts']),
   // 기본(값 없음)은 강제 — 정확히 report 일 때만 보고 전용(되돌리는 스위치). 빌드 env 로 박혀 rebuild 다

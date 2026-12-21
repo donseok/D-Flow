@@ -7,6 +7,7 @@ import { requireModule } from '@/lib/modules/gate'
 import { classifyRecipients, MAX_EXTRA_EMAILS } from '@/lib/mail/recipients'
 import { renderMeetingInvite, type InviteKind } from '@/lib/mail/meetingInvite'
 import { getTransport } from '@/lib/mail/transport'
+import { resolveAppUrl } from '@/lib/mail/appUrl'
 import { smtpErrorMessage } from '@/lib/mail/errors'
 import { getProjectConfig } from '@/lib/settings/projectConfig'
 import { pick } from '@/lib/settings/pick'
@@ -21,14 +22,6 @@ import { serverTranslator } from '@/lib/i18n/server'
 import { fill } from '@/lib/i18n/translate'
 
 const NONE = { sentTo: [] as string[], skipped: [] as MeetingNotifyResult['skipped'] }
-
-/** 메일 본문 링크의 절대 주소. 없으면 링크를 생략한다(상대경로 링크는 메일에서 무의미하다). */
-function resolveAppUrl(): string | null {
-  const explicit = process.env.NEXT_PUBLIC_APP_URL?.trim()
-  if (explicit) return explicit
-  const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim()
-  return vercel ? `https://${vercel}` : null
-}
 
 /**
  * 회의 참석자에게 안내(생성)·변경(수정) 메일을 보낸다.
