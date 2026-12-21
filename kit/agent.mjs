@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// D-Flow Agent. Node.js 20+, macOS/Linux/WSL. No npm dependencies.
+// D-Flow Agent. Node.js 20+, macOS/Linux/WSL/Windows(Git for Windows). No npm dependencies.
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { homedir, release } from 'node:os'
 import { mkdirSync, writeFileSync, existsSync, readFileSync, lstatSync, realpathSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { delimiter, resolve, win32 } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createInterface } from 'node:readline/promises'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -12,7 +12,62 @@ import { setTimeout as delay } from 'node:timers/promises'
 const script = '.claude/skills/dflow-work/scripts/dflow.sh'
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i
 const stop = message => { throw new Error(message) }
-const has = cmd => spawnSync('sh', ['-c', 'command -v "$1"', 'sh', cmd], { stdio: 'ignore' }).status === 0
+
+// ── 플랫폼 층 — 킷은 POSIX sh 스크립트라 Windows 에서는 Git for Windows 의 sh 로 돌린다 ─────────────────────
+export function osName(platform, kernelRelease, env) {
+  if (platform === 'win32') return 'windows'
+  if (platform === 'darwin') return 'macos'
+  return /microsoft/i.test(kernelRelease) || env.WSL_DISTRO_NAME ? 'wsl' : 'linux'
+}
+
+/** 킷을 돌릴 셸. Windows 에서 PATH 에 sh 가 없으면(Git for Windows 기본 설치) Git 실행 폴더에서 위로 올라가며 usr\bin\sh.exe 를 찾는다 */
+export function findShell(platform, probe) {
+  if (platform !== 'win32' || probe.shOnPath) return { sh: 'sh', prepend: [] }
+  if (!probe.gitExecPath) return null
+  let dir = win32.normalize(probe.gitExecPath)
+  // 배치마다 깊이가 다르다(mingw64\libexec\git-core · clangarm64\… · scoop 의 current\…). 다섯 단계 안에서만 찾는다
+  for (let depth = 0; depth < 5; depth++) {
+    const parent = win32.dirname(dir)
+    if (parent === dir) break
+    dir = parent
+    const bin = win32.join(dir, 'usr', 'bin')
+    if (probe.exists(win32.join(bin, 'sh.exe'))) return { sh: win32.join(bin, 'sh.exe'), prepend: [bin] }
+  }
+  return null
+}
+
+/** 주소에 # 이 있어 셸·cmd 해석을 거치지 않고 인자 하나로 넘긴다 */
+export function browserArgv(platform, link, hasWslview) {
+  if (platform === 'darwin') return ['open', link]
+  if (platform === 'win32') return ['rundll32', 'url.dll,FileProtocolHandler', link]
+  return [hasWslview ? 'wslview' : 'xdg-open', link]
+}
+
+let found
+function shell() {
+  if (found) return found
+  const shOnPath = spawnSync('sh', ['-c', 'exit 0'], { stdio: 'ignore' }).status === 0
+  let gitExecPath = null
+  if (process.platform === 'win32' && !shOnPath) {
+    const git = spawnSync('git', ['--exec-path'], { encoding: 'utf8' })
+    if (git.status === 0) gitExecPath = git.stdout.trim()
+  }
+  found = findShell(process.platform, { shOnPath, gitExecPath, exists: existsSync })
+    ?? stop('Git for Windows 를 설치하세요. https://git-scm.com/download/win')
+  return found
+}
+
+/** 자식 프로세스의 환경 — 찾은 셸의 폴더를 PATH 앞에 더한다(curl·tar·coreutils). Windows 는 변수 이름이 Path 일 수 있어 실제 이름을 찾는다 */
+function childEnv(extra = {}) {
+  const key = Object.keys(process.env).find(k => k.toUpperCase() === 'PATH') ?? 'PATH'
+  return { ...process.env, ...extra, [key]: [...shell().prepend, process.env[key] ?? ''].join(delimiter) }
+}
+
+/** 찾은 셸로 스크립트 한 줄을 돌린다. 인자는 문자열로 합치지 않고 "$@" 로 넘긴다 */
+function sh(script, args = [], options = {}) {
+  return spawnSync(shell().sh, ['-c', script, 'sh', ...args], { ...options, env: childEnv(options.env) })
+}
+const has = cmd => sh('command -v "$1"', [cmd], { stdio: 'ignore' }).status === 0
 
 export function connection(origin, project, nonce) {
   const url = new URL(origin)
@@ -40,8 +95,9 @@ export function projectConfig(raw) {
   return config
 }
 
+// 도구는 셸의 exec 로 부른다 — Windows 에서 .cmd·.exe·sh 래퍼 가운데 무엇으로 깔렸든 셸이 찾는다
 function run(args, options = {}) {
-  const result = spawnSync(args[0], args.slice(1), { stdio: 'inherit', ...options })
+  const result = sh('exec "$@"', args, { stdio: 'inherit', ...options })
   if (result.status !== 0) stop(args[0] + ' 실행 실패. 위 안내를 확인한 뒤 다시 시도하세요.')
 }
 
@@ -98,7 +154,7 @@ export function localKey(raw, selected) {
 }
 
 async function diagnose({ origin, project, token }) {
-  const os = process.platform === 'darwin' ? 'macos' : /microsoft/i.test(release()) || process.env.WSL_DISTRO_NAME ? 'wsl' : 'linux'
+  const os = osName(process.platform, release(), process.env)
   const checks = {
     git: has('git'), repo: spawnSync('git', ['rev-parse', '--show-toplevel'], { stdio: 'ignore' }).status === 0,
     kit: existsSync(script), claude: has('claude'), codex: has('codex'), jq: has('jq'), curl: has('curl'), tar: has('tar'),
@@ -137,8 +193,11 @@ async function register(origin, project, nonce, guided) {
   if (!res.ok) stop('서버에서 설치 파일을 받지 못했습니다.')
   const installer = await res.text()
   console.log('확인 번호', prefix, '\n명령을 복사한 브라우저에서 다음 주소를 열어 연결을 허용하세요.\n' + link)
-  const browser = process.platform === 'darwin' ? 'open' : has('wslview') ? 'wslview' : 'xdg-open'
-  if (has(browser)) spawnSync(browser, [link], { stdio: 'ignore', timeout: 5000 })
+  if (!noBrowser) {
+    // 못 열어도 주소는 위에 출력했으므로 계속한다
+    const browser = browserArgv(process.platform, link, process.platform === 'linux' && has('wslview'))
+    if (process.platform === 'win32' || has(browser[0])) spawnSync(browser[0], browser.slice(1), { stdio: 'ignore', timeout: 5000 })
+  }
   if (!guided) await ask('브라우저에서 연결을 허용한 뒤 여기서 Enter를 누르세요.')
   // 등록을 마친 뒤에만 실제 키로 인증한다. 브라우저 대기 시간은 인증 실패 횟수에 영향을 주지 않는다.
   for (const seconds of (guided ? [2, 3, 4, 5, 8, 10, 15, 20, 30, 30, 30] : [0, 3, 5, 10])) {
@@ -162,7 +221,7 @@ async function register(origin, project, nonce, guided) {
     const data = await me.json()
     if (data.token_prefix !== prefix || !data.projects?.some(p => p.id === project)) stop('연결한 계정의 프로젝트 권한을 확인하세요.')
     run(['sh', '-s', '--', '--server', origin, '--project', project], {
-      stdio: ['pipe', 'inherit', 'inherit'], input: installer, env: { ...process.env, DFLOW_TOKEN: token },
+      stdio: ['pipe', 'inherit', 'inherit'], input: installer, env: { DFLOW_TOKEN: token },
     })
     try { await diagnose({ origin, project, token }) }
     catch (e) { console.warn('연결은 완료했지만 PC 점검이 필요합니다.', e.message) }
@@ -171,10 +230,14 @@ async function register(origin, project, nonce, guided) {
   stop('연결 시간이 지났습니다. 웹에서 새 실행 명령을 복사하세요.')
 }
 
+// 검증 스크립트가 브라우저를 띄우지 않게 한다. main 이 DFLOW_* 를 지우기 전에 읽어 둔다
+let noBrowser = false
+
 export async function main(args) {
   const guided = args.length === 4 && args[3] === '--guided'
   if (guided) args = args.slice(0, 3)
-  if (Number(process.versions.node.split('.')[0]) < 20 || process.platform === 'win32') stop('Node.js 20 이상을 사용하세요. Windows는 WSL에서 실행하세요.')
+  if (Number(process.versions.node.split('.')[0]) < 20) stop('Node.js 20 이상을 사용하세요.')
+  noBrowser = process.env.DFLOW_NO_BROWSER === '1'
   if (args.length === 1 && args[0] === '--diagnose') {
     if (!await diagnose(readConnection())) process.exitCode = 1
     return
@@ -227,7 +290,8 @@ export async function main(args) {
   else if (mode === '4') run(['codex', 'Read .claude/skills/dflow-work/SKILL.md. List my assigned D-Flow work in Korean using dflow.sh list --scope assigned. Do not print credentials, claim work or modify files.'])
   else if (['1','2','3'].includes(mode)) {
     if (!has('claude')) stop('Claude Code를 설치하고 로그인한 뒤 실행기를 다시 여세요.')
-    run(['claude', { 1: '/dflow-work', 2: '/dflow-poll', 3: '/dflow-team help' }[mode]])
+    // Git Bash 는 / 로 시작하는 인자를 Windows 경로로 바꾼다 — 슬래시 명령이 깨지지 않게 그 변환을 끈다
+    run(['claude', { 1: '/dflow-work', 2: '/dflow-poll', 3: '/dflow-team help' }[mode]], { env: { MSYS_NO_PATHCONV: '1' } })
   }
 }
 
