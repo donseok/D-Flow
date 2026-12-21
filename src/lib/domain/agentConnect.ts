@@ -62,10 +62,23 @@ export function latestSeenKey(
 // 브라우저가 시작한 요청만 받는다. 저장하는 값은 10분짜리 요청 ID와 시각뿐이다.
 export const pairingKey = (project: string) => 'dflow:pair:' + project
 export const PAIR_MS = 600_000
+/**
+ * 명령 한 줄 안의 Node 스크립트 — 실행기를 ~/.dflow/agent.mjs 로 받아 저장하고 받은 인자 그대로 이어서 실행한다.
+ * 같은 문자열이 zsh·bash·Git Bash·Windows PowerShell 5.1·PowerShell 7 의 큰따옴표 안에서 그대로 돌아야 하므로
+ * 셸마다 뜻이 달라지는 문자($ · 백틱 · ! · " · % · \ · 줄바꿈)를 쓰지 않는다(tests/domain/pairing-command.test.ts 가 고정한다).
+ */
+export const PAIR_SCRIPT =
+  "const a=process.argv.slice(1),p=require('path'),fs=require('fs'),f=p.join(require('os').homedir(),'.dflow','agent.mjs');"
+  + "fetch(a[0]+'/api/kit/agent.mjs',{redirect:'error'}).then(r=>r.ok?r.text():Promise.reject(Error('HTTP '+r.status)))"
+  + ".then(s=>{fs.mkdirSync(p.dirname(f),{recursive:true});fs.writeFileSync(f,s);"
+  + "process.exit(require('child_process').spawnSync(process.execPath,[f,...a],{stdio:'inherit'}).status??1)})"
+  + ".catch(e=>{console.error(e.message);process.exit(1)})"
+
+/** 값(서버·프로젝트·일회용 값)은 스크립트에 넣지 않고 인자로만 넘긴다. 뒤에 ` --guided` 를 붙이면 실행기에 그대로 전달된다 */
 export function pairingCommand(origin: string, project: string, nonce: string): string | null {
   if (!/^https:\/\/[a-z0-9.-]+(:\d+)?$|^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(origin)
     || !/^[a-z0-9-]+$/i.test(project) || !/^[a-f0-9]{32}$/.test(nonce)) return null
-  return `mkdir -p "$HOME/.dflow" && curl -fsS ${origin}/api/kit/agent.mjs -o "$HOME/.dflow/agent.mjs" && node "$HOME/.dflow/agent.mjs" ${origin} ${project} ${nonce}`
+  return `node -e "${PAIR_SCRIPT}" ${origin} ${project} ${nonce}`
 }
 
 export function parsePairing(fragment: string, stored: string | null, now: number) {
