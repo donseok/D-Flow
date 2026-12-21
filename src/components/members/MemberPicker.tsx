@@ -108,6 +108,7 @@ export function ProjectMemberMultiPicker({
   searchPlaceholder,
   selectedSuffix,
   missingEmailWarning,
+  selectAll = false,
 }: {
   members: ProjectMember[]
   selected: string[]
@@ -116,6 +117,12 @@ export function ProjectMemberMultiPicker({
   selectedSuffix: string
   /** 지정하면 이메일이 없는 사람에게 회의 안내 경고를 표시한다. */
   missingEmailWarning?: string
+  /**
+   * 「전체 선택」·「전체 해제」 단추(옵트인 — 회의 참석자·메일 수신자처럼 여럿을 한꺼번에 고르는 곳만).
+   * 대상은 지금 목록에 보이는 사람뿐이다 — 검색 중이면 검색 결과만 더하고·풀며 단추 글자도 「검색 결과 …」로 바뀐다.
+   * 비활성 인물은 목록에 없으니 더하지 않는다(이미 골라져 보이는 비활성 인물은 「전체 해제」로 풀린다).
+   */
+  selectAll?: boolean
 }) {
   const { t } = useLocale()
   const categoryOrder = useTeamCodes()
@@ -127,7 +134,21 @@ export function ProjectMemberMultiPicker({
     () => buildMemberPickerSections(members, { query, view, categoryOrder, selectedIds: selected }),
     [members, query, view, categoryOrder, selected],
   )
-  const visibleCount = sections.reduce((count, section) => count + section.members.length, 0)
+  const visibleIds = useMemo(() => sections.flatMap(section => section.members.map(member => member.id)), [sections])
+  const visibleCount = visibleIds.length
+  const filtering = query.trim() !== ''
+  const anyUnselectedVisible = visibleIds.some(id => !selectedSet.has(id))
+  const anySelectedVisible = visibleIds.some(id => selectedSet.has(id))
+
+  const selectVisible = () => {
+    const next = new Set(selectedSet)
+    for (const id of visibleIds) next.add(id)
+    onChange([...next])
+  }
+  const clearVisible = () => {
+    const visible = new Set(visibleIds)
+    onChange(selected.filter(id => !visible.has(id)))
+  }
 
   const toggle = (id: string) => {
     const next = new Set(selectedSet)
@@ -188,8 +209,22 @@ export function ProjectMemberMultiPicker({
           {selected.length}{selectedSuffix}
         </span>
       </div>
-      <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-subtle/40 px-3 py-1.5">
-        <span className="text-meta font-medium text-fg-muted">{t('ui.memberPicker.viewLabel')}</span>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-subtle/40 px-3 py-1.5">
+        {selectAll ? (
+          // 보기 방식 글자 대신 두 단추 — 좁은 폰에서는 보기 전환이 다음 줄로 내려간다(flex-wrap)
+          <span className="flex flex-wrap items-center gap-1">
+            <button type="button" onClick={selectVisible} disabled={!anyUnselectedVisible}
+              className="rounded-md px-2 py-1 text-meta font-medium text-action transition hover:bg-action-soft disabled:cursor-default disabled:text-fg-muted disabled:hover:bg-transparent pointer-coarse:min-h-8">
+              {t(filtering ? 'ui.memberPicker.selectAllFiltered' : 'ui.memberPicker.selectAll')}
+            </button>
+            <button type="button" onClick={clearVisible} disabled={!anySelectedVisible}
+              className="rounded-md px-2 py-1 text-meta font-medium text-fg-secondary transition hover:bg-surface-subtle disabled:cursor-default disabled:text-fg-muted disabled:hover:bg-transparent pointer-coarse:min-h-8">
+              {t(filtering ? 'ui.memberPicker.clearAllFiltered' : 'ui.memberPicker.clearAll')}
+            </button>
+          </span>
+        ) : (
+          <span className="text-meta font-medium text-fg-muted">{t('ui.memberPicker.viewLabel')}</span>
+        )}
         <MemberPickerViewToggle value={view} onChange={setView} compact />
       </div>
       <div className="max-h-52 overflow-y-auto p-1.5">
