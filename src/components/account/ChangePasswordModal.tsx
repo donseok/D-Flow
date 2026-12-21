@@ -5,7 +5,6 @@ import { Modal } from '@/components/ui/Modal'
 import { useLocale } from '@/components/providers/LocaleProvider'
 import { useToast } from '@/components/ui/Toast'
 import { isValidPassword } from '@/lib/domain/accounts'
-import { createBrowserClient } from '@/lib/supabase/client'
 import { reauthErrorKey, updateErrorKey } from '@/lib/auth/passwordChangeError'
 
 /**
@@ -33,6 +32,7 @@ export function ChangePasswordModal({ open, onClose }: { open: boolean; onClose:
     if (!isValidPassword(next)) { setError(t('account.pw.err.tooShort')); return }
     startTransition(async () => {
       try {
+        const { createBrowserClient } = await import('@/lib/supabase/client')
         const sb = createBrowserClient()
         const { data } = await sb.auth.getUser()
         const email = data.user?.email

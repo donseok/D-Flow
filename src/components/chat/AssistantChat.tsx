@@ -10,7 +10,6 @@ import {
   type DragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
-  type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
@@ -223,33 +222,11 @@ function useBusySeconds(busy: boolean): number {
 }
 
 /**
- * 전역 바의 AI 아이콘(1024 이상 — D33). 탐침이 통과했을 때만 버튼을 내고, 누르면 레일 점유자를 'ai' 로 바꾼다.
+ * 전역 바의 AI 아이콘(1024 이상 — D33). 가벼운 AiRailButton 모듈에서 재내보낸다(기존 테스트·호출부 호환).
  */
-export function useAiRailButton(): ReactNode | null {
-  const rail = useRightRailOptional()
-  const { t } = useLocale()
-  if (!rail?.aiAvailable) return null
-  const active = rail.occupant === 'ai'
-  return (
-    <button
-      type="button"
-      data-ai-open
-      aria-label={t('chat.open')}
-      aria-expanded={active}
-      onClick={() => (active ? rail.close('ai') : rail.open('ai'))}
-      className={`inline-flex h-8 items-center gap-1.5 rounded-(--radius-control) border px-2.5 text-xs font-semibold transition duration-(--motion-fast) ${
-        active
-          ? 'border-action/30 bg-action-soft text-action'
-          : 'border-border bg-surface text-fg-secondary hover:border-border-input hover:bg-surface-hover hover:text-fg'
-      }`}
-    >
-      <RobotMascot className="h-5 w-5 shrink-0 ring-1 ring-action/20" label={t('chat.open')} />
-      <span>{t('chat.panel.aiBadge')}</span>
-    </button>
-  )
-}
+export { useAiRailButton } from './AiRailButton'
 
-export function AssistantChat({ model = '' }: { model?: string }) {
+export function AssistantChat({ model = '', defaultOpen = false }: { model?: string; defaultOpen?: boolean }) {
   const { t } = useLocale()
   const assistantName = ASSISTANT_NAME.ko
   const router = useRouter()
@@ -269,7 +246,7 @@ export function AssistantChat({ model = '' }: { model?: string }) {
   const wide = useMinWidth(64)
   const railActive = !!rail && !!railHost && wide
   const fsHost = !railActive && railHost?.getAttribute('data-rail-host') === 'fullscreen' ? railHost : null
-  const [openLocal, setOpenLocal] = useState(false)
+  const [openLocal, setOpenLocal] = useState(defaultOpen)
   const open = railActive ? rail.occupant === 'ai' : openLocal
   const setOpen = useCallback((v: boolean) => {
     setOpenLocal(v)

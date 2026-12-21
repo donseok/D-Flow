@@ -7,6 +7,7 @@
 // 돋보기와 전체 화면(2026-12-16)은 표와 승인 큐에 걸쳐 있어 여기서 쥔다 — 카드·층·상세 패널 자리는 작업 계획과 같은 것이다.
 import type { PredecessorGate } from '@/lib/domain/agentWork'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import dynamic from 'next/dynamic'
 import { RefreshCw } from 'lucide-react'
 import type { AgentHub } from '@/lib/domain/agentHub'
 import type { ComputedItem, ProjectMember, TaskDependency } from '@/lib/domain/types'
@@ -22,7 +23,6 @@ import { hubOutlineNumbers, rowsInPlanOrder } from '@/lib/domain/hubRows'
 import { shownSchedules } from '@/lib/domain/wbsDerived'
 import { buildHubRowPresenceMap, onlineHubUsers, type HubActivityKind } from '@/lib/domain/hubPresence'
 import { editSessionStore } from '@/lib/sync/editSession'
-import { RowDetailPanel } from '@/components/wbs/RowDetailPanel'
 import { StageLabelsProvider } from '@/components/wbs/StageLabelsProvider'
 import { ProgressLensOverlay } from '@/components/wbs/WbsProgressLens'
 import { useProgressLens } from '@/components/wbs/useProgressLens'
@@ -45,6 +45,10 @@ const hhmmss = (iso: string, timeZone: string) => formatTimeIn(iso, timeZone)
 /** 글을 쓰거나 고르는 칸 — 그 안의 Esc 는 전체 화면을 닫는 뜻이 아니다(쓰던 화면이 갑자기 바뀌지 않게) */
 const ENTRY = 'textarea,select,input:not([type="checkbox"]),[contenteditable="true"]'
 const EMPTY_REFS: string[] = [] // 매 렌더 새 리터럴이면 패널 readiness useMemo 가 매번 다시 돈다 — 모듈 상수로 고정.
+const RowDetailPanel = dynamic(
+  () => import('@/components/wbs/RowDetailPanel').then(m => m.RowDetailPanel),
+  { ssr: false },
+)
 
 /** RowDetailPanel 이 요구하는 계산된 WBS 묶음 — WBS 페이지가 WbsGanttSheet 에 넘기는 것과 같은 데이터(서버 페이지가 로드). */
 export type HubWbsBundle = {

@@ -12,7 +12,6 @@ import { pickDefaultProjectId, sortMyProjectsFirst } from '@/lib/domain/projectP
 import {
   createMinute, fetchAttachmentPolicyForScope, fetchMinuteFoldersLite, fetchProjectMeetingsLite, recordMinuteFile,
 } from '@/app/actions/minutes'
-import { createBrowserClient } from '@/lib/supabase/client'
 import { useLocale } from '@/components/providers/LocaleProvider'
 import { useTeamCodes } from '@/components/app/TeamsProvider'
 import { useToast } from '@/components/ui/Toast'
@@ -224,6 +223,7 @@ export function MinuteUploadModal({
     const bodyPath = makeStoragePath({
       ...scope, entity: 'minutes', entityId: candidateId, fileName: stampedFileName(body.name, Date.now()),
     })
+    const { createBrowserClient } = await import('@/lib/supabase/client')
     const sb = createBrowserClient()
     const bodyUpload = await sb.storage.from(BUCKET).upload(bodyPath, body, { upsert: false })
     if (bodyUpload.error) { setErr(`${t('min.err.upload')}: ${bodyUpload.error.message}`); return null }
@@ -282,6 +282,7 @@ export function MinuteUploadModal({
       const progress = progressRef.current ?? await createWithBody(bodyFile)
       if (!progress) return   // createWithBody 가 사유를 이미 보였다
       const { id: minuteId, scope } = progress
+      const { createBrowserClient } = await import('@/lib/supabase/client')
       const sb = createBrowserClient()
       const files: { role: 'body' | 'attachment'; f: File }[] = [
         { role: 'body', f: bodyFile },

@@ -207,10 +207,17 @@ const EMPTY_ROWS = (): Record<MyWorkKind, MyWorkRow[]> => ({ wbs: [], issue: [],
  * 원천 하나의 실패는 failedKinds, 모듈·가시성 판정 실패는 fatal. 프로젝트 tz 판독이 실패하면 오늘이 필요한 원천(작업·이슈·회의)은 실패로.
  */
 export const loadMyWorkSources = cache(async (workspaceId: string, actor: Actor, client: Db | undefined, now: Date | undefined): Promise<MyWorkSources> => {
-  if (!projectsIn(actor, workspaceId).length) return { rows: EMPTY_ROWS(), failedKinds: [], fatal: null, visible: new Set(), todays: new Map() }
+  const pids = projectsIn(actor, workspaceId)
+  if (!pids.length) return { rows: EMPTY_ROWS(), failedKinds: [], fatal: null, visible: new Set(), todays: new Map() }
+  const dbPromise = client ? Promise.resolve(client) : createServerClient()
+  // 프로젝트 시간대(project_settings)는 모듈·가시성 판정(scopeOf)과 독립이라 같은 단계에서 병렬 시작해 직렬 1왕복을 제거한다.
+  const tzPromise = dbPromise
+    .then((c) => projectTodays(c, pids, now ?? new Date()))
+    .then((map) => ({ ok: true as const, map }), (e: unknown) => ({ ok: false as const, e }))
   let sc: Awaited<ReturnType<typeof scopeOf>>
   // 모듈 판정과 가시성(비공개 거르기)을 함께 — 둘 다 못 읽으면 내 업무를 그리지 않는다(비공개 프로젝트 이름을 샐 수 있다)
   try { sc = await scopeOf(workspaceId, actor, client) } catch (e) {
+    void tzPromise
     console.error('[portal] 모듈·가시성 판정 실패', workspaceId, errMsg(e))
     return { rows: EMPTY_ROWS(), failedKinds: [], fatal: '내 업무를 불러오지 못했습니다.', visible: new Set(), todays: new Map() }
   }
@@ -218,9 +225,12 @@ export const loadMyWorkSources = cache(async (workspaceId: string, actor: Actor,
   const mods = modsOf(sc.pids, sc.many)
   const failedKinds: MyWorkKind[] = []
   // 프로젝트마다 그 tz 의 오늘(기한·오늘 회의). 판독 자체가 실패하면 오늘이 필요한 원천은 모두 실패로(전체 실패는 아니다 — 결재 대기는 오늘이 필요 없다)
+  const tzRes = await tzPromise
   let todays: Map<string, string | null>
-  try { todays = await projectTodays(c, [...visible], now ?? new Date()) } catch (e) {
-    console.error('[portal] 프로젝트 시간대 판독 실패 — 오늘이 필요한 원천을 실패로', workspaceId, errMsg(e))
+  if (tzRes.ok) {
+    todays = new Map([...visible].map((p) => [p, tzRes.map.get(p) ?? null]))
+  } else {
+    console.error('[portal] 프로젝트 시간대 판독 실패 — 오늘이 필요한 원천을 실패로', workspaceId, errMsg(tzRes.e))
     todays = new Map()
   }
   const run = async (kind: MyWorkKind): Promise<MyWorkRow[]> => {

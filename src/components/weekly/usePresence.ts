@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { createBrowserClient } from '@/lib/supabase/client'
+import type { createBrowserClient } from '@/lib/supabase/client'
 import type { CellAddr } from '@/lib/domain/sheetSelection'
 import type { WeeklyCellKey } from '@/lib/domain/weeklySheet'
 import type { PresencePeer } from '@/lib/domain/sheetPresence'
@@ -63,7 +63,9 @@ export function usePresence({ projectId, reportId, me, active, editing, enabled 
     ;(async () => {
       try {
         const topic = weeklyPresenceTopic(projectId, reportId)
-        sb = createBrowserClient()
+        const mod = await import('@/lib/supabase/client')
+        if (!alive) return
+        sb = mod.createBrowserClient()
         const { data } = await sb.auth.getSession()
         if (!alive || !data.session) return
         sb.realtime.setAuth() // private 채널 인가 토큰 갱신

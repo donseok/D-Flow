@@ -1,4 +1,5 @@
 'use client'
+import dynamic from 'next/dynamic'
 import { createPortal } from 'react-dom'
 import type { PredecessorGate } from '@/lib/domain/agentWork'
 import { useCallback, useState, useEffect, useId, useLayoutEffect, useMemo, useRef } from 'react'
@@ -26,12 +27,9 @@ import { Icon } from '@/components/ui/Icon'
 import { weightToPct, formatWeightPct, formatPct1 } from '@/lib/domain/format'
 import { actualPctViolation, weightPctToFraction, weightViolation, WBS_NAME_MAX } from '@/lib/domain/wbsValueRules'
 import { OwnerBadges, STATUS, StageChip, fmtDate, levelBadgeText } from './shared'
-import { RowDetailPanel } from './RowDetailPanel'
 import { bulkUpdateWbsItems, createWbsBulkSnapshot, type WbsBulkSnapshotRow } from '@/app/actions/wbsBulk'
-import { WbsPasteDialog } from './WbsPasteDialog'
 import { type WbsPasteField } from '@/lib/domain/wbsPaste'
 import { WbsBulkBar } from './WbsBulkBar'
-import { WbsBulkEditDialog } from './WbsBulkEditDialog'
 import { GanttImpactConfirmDialog } from './GanttImpactConfirmDialog'
 import { StageLabelsProvider } from './StageLabelsProvider'
 import type { StageLabels } from '@/lib/settings/defs/project'
@@ -39,7 +37,11 @@ import { ProgressLensOverlay } from './WbsProgressLens'
 import { useProgressLens } from './useProgressLens'
 import { WbsFontSizeControl } from './WbsFontSizeControl'
 import { useWbsFontScale } from './useWbsFontScale'
-import { ReportModal } from '@/components/report/ReportModal'
+
+const RowDetailPanel = dynamic(() => import('./RowDetailPanel').then((m) => m.RowDetailPanel), { ssr: false })
+const WbsPasteDialog = dynamic(() => import('./WbsPasteDialog').then((m) => m.WbsPasteDialog), { ssr: false })
+const WbsBulkEditDialog = dynamic(() => import('./WbsBulkEditDialog').then((m) => m.WbsBulkEditDialog), { ssr: false })
+const ReportModal = dynamic(() => import('@/components/report/ReportModal').then((m) => m.ReportModal), { ssr: false })
 import { usePagePresence } from '@/components/app/usePagePresence'
 import { PresenceStrip } from '@/components/app/PresenceStrip'
 import { TaskFinder, useTaskFinder } from '@/components/wbs/TaskFinder'

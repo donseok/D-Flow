@@ -1,5 +1,5 @@
 'use client'
-
+import dynamic from 'next/dynamic'
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -21,10 +21,15 @@ import { useToast } from '@/components/ui/Toast'
 import { buildPresenceMap, onlinePeers } from '@/lib/domain/sheetPresence'
 import { PresenceStrip } from '@/components/app/PresenceStrip'
 import { useSheetGrid } from './useSheetGrid'
-import { WeeklyLintPanel } from './WeeklyLintPanel'
 import { WeeklyPptExport } from './WeeklyPptExport'
-import { WeeklyAiRewriteModal, type WeeklyAiRewriteItem } from './WeeklyAiRewriteModal'
+import type { WeeklyAiRewriteItem } from './WeeklyAiRewriteModal'
 import { CarryMappingModal, mergeCarrySources } from './CarryMappingModal'
+
+const WeeklyLintPanel = dynamic(
+  () => import('./WeeklyLintPanel').then((m) => m.WeeklyLintPanel),
+  { ssr: false },
+) as typeof import('./WeeklyLintPanel').WeeklyLintPanel
+const WeeklyAiRewriteModal = dynamic(() => import('./WeeklyAiRewriteModal').then((m) => m.WeeklyAiRewriteModal), { ssr: false })
 import type { CarryMapping, CarryOverflow, CarryPending } from '@/lib/domain/weeklyCarry'
 import { usePresence } from './usePresence'
 import { SheetCell, type BatchChip, type CellStatus } from './SheetCell'
@@ -1124,26 +1129,30 @@ export function WeeklySheetView({
           <div aria-live="polite" className="sr-only">{grid.live}</div>
         </div>
       </div>
-      <WeeklyLintPanel
-        columns={cellKeys}
-        labels={cellLabels}
-        open={lintOpen}
-        rows={rows}
-        groupOf={lintGroupOf}
-        canApply={canEditCells}
-        onClose={() => setLintOpen(false)}
-        onApply={edits => runBatch(edits, { undoable: true })}
-        onGoToCell={(rowId, col) => grid.focusCell({ rowId, col })}
-      />
-      <WeeklyAiRewriteModal
-        open={aiOpen}
-        busy={aiBusy}
-        error={aiError}
-        items={aiItems}
-        onClose={closeAiRewrite}
-        onRetry={retryAiRewrite}
-        onApply={applyAiRewrite}
-      />
+      {lintOpen && (
+        <WeeklyLintPanel
+          columns={cellKeys}
+          labels={cellLabels}
+          open
+          rows={rows}
+          groupOf={lintGroupOf}
+          canApply={canEditCells}
+          onClose={() => setLintOpen(false)}
+          onApply={edits => runBatch(edits, { undoable: true })}
+          onGoToCell={(rowId, col) => grid.focusCell({ rowId, col })}
+        />
+      )}
+      {aiOpen && (
+        <WeeklyAiRewriteModal
+          open
+          busy={aiBusy}
+          error={aiError}
+          items={aiItems}
+          onClose={closeAiRewrite}
+          onRetry={retryAiRewrite}
+          onApply={applyAiRewrite}
+        />
+      )}
       {(() => {
         // 저장 충돌 비교(개정 §5.8, Q05) — 내 입력은 칸에 그대로 있고, 서버의 현재 값과 나란히 보인다
         const k = conflictKey

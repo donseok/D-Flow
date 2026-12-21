@@ -29,6 +29,7 @@ import { loadProjectSetupSteps } from '@/lib/data/projectSetup'
 import { requireModulePage } from '@/lib/modules/pageGate'
 import { moduleSetFor } from '@/lib/modules/gate'
 import { workspaceRefById } from '@/lib/workspace/resolve'
+import { listMyWorkspaces } from '@/lib/workspace/list'
 import { wsHref } from '@/lib/workspace/paths'
 
 /** 탭 제목 — 화면 이름만 낸다(프로젝트 이름은 싣지 않는다 — 레이아웃의 존재 은닉과 같은 이유) */
@@ -53,10 +54,14 @@ export default async function Dashboard({ params }: { params: Promise<{ projectI
     // P20 — 교차 모듈 카드(이슈·공지·회의). 판정 실패는 core 만 = 숨김(로그는 moduleSetFor). 꺼진 모듈의 로더도 위에서 그대로 부른다
     // (관문은 로더 안 — 호출을 조건부로 바꾸면 이 묶음의 병렬이 깨진다). 데이터는 카드에서만 버린다
     moduleSetFor({ projectId }),
-    // D53 — 회의 카드의 '이 프로젝트 회의록' 슬러그. getActor 는 요청 캐시라 권한 조회를 더하지 않는다
+    // D53 — 회의 카드의 '이 프로젝트 회의록' 슬러그. 레이아웃과 공유하는 listMyWorkspaces 요청 캐시에서 먼저 찾아 추가 DB 왕복을 없앤다.
     getActorViewState().then(async ({ actor }) => {
       const wid = actor?.projectWorkspace.get(projectId)
-      return wid ? workspaceRefById(wid) : null
+      if (!wid) return null
+      const mine = await listMyWorkspaces().catch(() => null)
+      const cached = mine?.ok ? mine.rows.find((r) => r.id === wid) : undefined
+      if (cached) return { ok: true as const, ws: { id: cached.id, slug: cached.slug, name: cached.name } }
+      return workspaceRefById(wid)
     }),
     // GG1 — 명단 밖 비공개 숨김(레이아웃과 같은 판정자, 요청 캐시라 레이아웃과 왕복을 나눈다). 실패는 던져 오류 경계로
     getHiddenProjectIds(),

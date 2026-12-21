@@ -7,7 +7,6 @@ import {
 } from '@/app/actions/formTemplates'
 import { updateProjectSettings } from '@/app/actions/settings'
 import { newUuid } from '@/lib/domain/uuid'
-import { createBrowserClient } from '@/lib/supabase/client'
 import { formatBytes } from '@/lib/minutes/attachmentQueue'
 import type { FormSetting } from '@/lib/settings/defs/forms'
 import { FORM_FORMAT, type FormKind } from '@/lib/report/engine/types'
@@ -70,6 +69,7 @@ export function FormTemplatesManager({ projectId, revision, canEdit, kinds }: {
       try {
         const prepared = await prepareFormTemplateUpload(projectId, kind, file.name, file.size)
         if (!prepared.ok) { setError(prepared.error); return }
+        const { createBrowserClient } = await import('@/lib/supabase/client')
         const { error: upErr } = await createBrowserClient().storage.from(BUCKET)
           .upload(prepared.path, file, { upsert: false, contentType: file.type || undefined })
         if (upErr) { setError(t('settings.forms.uploadFailed')); return }

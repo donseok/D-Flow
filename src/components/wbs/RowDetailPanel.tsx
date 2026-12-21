@@ -19,7 +19,6 @@ import { ConflictResolver } from '@/components/ui/ConflictResolver'
 import { removeErrorKey } from '@/lib/attachments/removeErrors'
 import { wbsToastText } from '@/lib/wbs/actionErrors'
 import { moveExpectation } from '@/lib/wbs/moveExpectation'
-import { createBrowserClient } from '@/lib/supabase/client'
 import { makeStoragePath } from '@/lib/domain/storagePath'
 import { stampedFileName } from '@/lib/domain/minutes'
 import { formatWeightPct, formatPct1, fmtSize } from '@/lib/domain/format'
@@ -919,6 +918,7 @@ function AttachmentSection({ itemId, canAttach, projectId, workspaceId }: {
       const path = makeStoragePath({
         workspaceId, projectId, entity: 'deliverables', entityId: itemId, fileName: stampedFileName(file.name, Date.now()),
       })
+      const { createBrowserClient } = await import('@/lib/supabase/client')
       const sb = createBrowserClient()
       const up = await sb.storage.from('deliverables').upload(path, file, { upsert: false })
       if (up.error) { setErr(t('wbs.uploadFail') + ': ' + up.error.message); return }

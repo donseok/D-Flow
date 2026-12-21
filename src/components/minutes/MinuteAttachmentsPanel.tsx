@@ -13,7 +13,6 @@ import {
 import {
   fetchMinuteAttachmentPolicy, getMinuteFilePreviewUrl, getMinuteFileUrl, recordMinuteFile, removeMinuteFile,
 } from '@/app/actions/minutes'
-import { createBrowserClient } from '@/lib/supabase/client'
 import { useLocale } from '@/components/providers/LocaleProvider'
 import { useToast } from '@/components/ui/Toast'
 import { Modal } from '@/components/ui/Modal'
@@ -111,9 +110,10 @@ export function MinuteAttachmentsPanel({
     if (!file) { setQueue(q => setStatus(q, item.key, 'failed', t('min.err.upload'))); return }
     setQueue(q => setStatus(q, item.key, 'uploading'))
     void (async () => {
-      const sb = createBrowserClient()
       let path: string | null = null
       try {
+        const { createBrowserClient } = await import('@/lib/supabase/client')
+        const sb = createBrowserClient()
         path = makeStoragePath({
           workspaceId, projectId, entity: 'minute-files', entityId: minuteId, fileName: stampedFileName(file.name, Date.now()),
         })

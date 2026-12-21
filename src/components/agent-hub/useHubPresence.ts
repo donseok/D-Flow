@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { createBrowserClient } from '@/lib/supabase/client'
+import type { createBrowserClient } from '@/lib/supabase/client'
 import { pagePresenceTopic } from '@/lib/domain/presenceTopics'
 import { parseHubActivity, type HubActivityKind, type HubPresencePeer } from '@/lib/domain/hubPresence'
 
@@ -59,7 +59,9 @@ export function useHubPresence({ projectId, me, itemId, activity, enabled }: {
     ;(async () => {
       try {
         const topic = pagePresenceTopic(projectId, 'agents')
-        sb = createBrowserClient()
+        const mod = await import('@/lib/supabase/client')
+        if (!alive) return
+        sb = mod.createBrowserClient()
         const { data } = await sb.auth.getSession()
         if (!alive || !data.session) return
         sb.realtime.setAuth() // private 채널 인가 토큰 갱신

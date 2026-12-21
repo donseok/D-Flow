@@ -1,5 +1,4 @@
 'use client'
-import { createBrowserClient } from '@/lib/supabase/client'
 import { clearAllDrafts } from '@/lib/drafts/wikiDrafts'
 import { WS_COOKIE } from '@/lib/workspace/constants'
 import { clearAllPersisted, sessionStore } from '@/components/chat/chatPersist'
@@ -26,6 +25,7 @@ export async function signOutAndClear(router: { replace: (href: string) => void;
  * signOutAndClear 와 초대 화면의 불일치 계정 되돌림이 같이 쓴다(로그아웃 경로는 하나 — W16, U2b-3 보안 리뷰 AA8).
  */
 export async function endSession(): Promise<void> {
+  const { createBrowserClient } = await import('@/lib/supabase/client')
   const auth = createBrowserClient().auth
   let failed: unknown = null
   try { const { error } = await auth.signOut(); if (error) failed = error } catch (e) { failed = e }

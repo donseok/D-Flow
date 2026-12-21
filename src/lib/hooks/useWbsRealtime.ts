@@ -3,7 +3,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { createBrowserClient } from '@/lib/supabase/client'
+import type { createBrowserClient } from '@/lib/supabase/client'
 import { parseWbsPayload, wbsChannelTopic, type WbsChangePayload } from '@/lib/domain/wbsRealtime'
 
 export type UseWbsRealtimeArgs = {
@@ -38,7 +38,9 @@ export function useWbsRealtime({ projectId, onChange, onReconnect }: UseWbsRealt
     // @supabase/ssr 은 URL·키가 비면 그 자리에서 던지고, 그게 effect 밖이면 화면이 통째로 죽는다.
     ;(async () => {
       try {
-        sb = createBrowserClient()
+        const mod = await import('@/lib/supabase/client')
+        if (!alive) return
+        sb = mod.createBrowserClient()
         // getUser() 는 GoTrue 네트워크 왕복이다. 여기서 필요한 건 "세션이 있는가" 뿐이고
         // private 채널 인가는 서버(setAuth 토큰)가 검증하므로 로컬 세션 읽기로 충분하다
         // (useInboxRealtime 과 같은 판단, 2026-08-18 성능 감사).

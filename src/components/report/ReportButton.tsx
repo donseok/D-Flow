@@ -1,10 +1,12 @@
 'use client'
 
+import dynamic from 'next/dynamic'
 import { useState } from 'react'
 import { FileText } from 'lucide-react'
 import type { ComputedItem } from '@/lib/domain/types'
 import { useLocale } from '@/components/providers/LocaleProvider'
-import { ReportModal } from './ReportModal'
+
+const ReportModal = dynamic(() => import('./ReportModal').then((m) => m.ReportModal), { ssr: false })
 
 /**
  * 대시보드 히어로의 "주간 보고서" 액션 버튼.

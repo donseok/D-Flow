@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { createBrowserClient } from '@/lib/supabase/client'
+import type { createBrowserClient } from '@/lib/supabase/client'
 import { compareKoreanName } from '@/lib/domain/nameSort'
 import { pagePresenceTopic } from '@/lib/domain/presenceTopics'
 
@@ -45,7 +45,9 @@ export function usePagePresence({ projectId, pageKey, me, enabled }: {
     ;(async () => {
       try {
         const topic = pagePresenceTopic(projectId, pageKey)
-        sb = createBrowserClient()
+        const mod = await import('@/lib/supabase/client')
+        if (!alive) return
+        sb = mod.createBrowserClient()
         const { data } = await sb.auth.getSession()
         if (!alive || !data.session) return
         sb.realtime.setAuth() // private 채널 인가 토큰 갱신

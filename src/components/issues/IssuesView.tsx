@@ -1,4 +1,5 @@
 'use client'
+import dynamic from 'next/dynamic'
 // 이슈 목록 — 필터(상태·심각도·내담당) + 테이블 + ?focus= 딥링크. (KPI 3장은 사용자 요청으로 제거)
 // 보기 전환(?view=board — SPU2 이월)은 같은 필터 결과를 보드로 그리고, 목록의 다중 선택은 상태 일괄 이동(SPU3 이월)으로 간다.
 // 테이블 골격은 MeetingsView(가로 스크롤 + 행 키보드 패턴), 모달·focus 소비는 AnnouncementsView 복제.
@@ -10,7 +11,8 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { useToast } from '@/components/ui/Toast'
 import { useLocale } from '@/components/providers/LocaleProvider'
 import { DeleteIssueModal, IssueDetailModal, IssueFormModal } from './IssueModals'
-import { IssueAnalysisModal } from './IssueAnalysisModal'
+
+const IssueAnalysisModal = dynamic(() => import('./IssueAnalysisModal').then((m) => m.IssueAnalysisModal), { ssr: false })
 import { IssueBoard } from './IssueBoard'
 import { IssueBulkMoveDialog } from './IssueBulkMoveDialog'
 import { sortByKoreanName } from '@/lib/domain/nameSort'
@@ -697,40 +699,43 @@ export function IssuesView({
         />
       )}
 
-      <IssueDetailModal
-        areas={areas}
-        severities={severities}
-        sources={sources}
-        statuses={statusDefs}
-        analysisVisible={analysisVisible}
-        issue={viewing}
-        members={members}
-        memberName={memberName}
-        canEdit={viewing && entryContext ? canEditIssue(viewing, currentUserId, isProjectAdmin) : false}
-        canWrite={canWrite}
-        currentUserId={currentUserId}
-        isProjectAdmin={isProjectAdmin}
-        today={today}
-        timeZone={timeZone}
-        onClose={() => {
-          setViewingId(null)
-          // 파라미터가 남아 있으면 다음 소프트 내비게이션에서 같은 이슈가 다시 열린다.
-          if (focusParam !== null) {
-            const next = new URLSearchParams(searchParams.toString())
-            next.delete('focus')
-            const qs = next.toString()
-            router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
-          }
-        }}
-        onEdit={() => viewing && openEdit(viewing)}
-        onDelete={() => {
-          if (!viewing) return
-          setDeleting(viewing)
-          setViewingId(null)
-        }}
-      />
-      <IssueFormModal entryContext={entryContext ?? undefined} canManage={isProjectAdmin} open={formOpen && (editingId === null || editing !== null)} onClose={() => setFormOpen(false)} projectId={projectId} workspaceId={workspaceId} initial={editing} members={members} />
-      <DeleteIssueModal issue={deleting} onClose={() => setDeleting(null)} />
+      {viewing && (
+        <IssueDetailModal
+          areas={areas}
+          severities={severities}
+          sources={sources}
+          statuses={statusDefs}
+          analysisVisible={analysisVisible}
+          issue={viewing}
+          members={members}
+          memberName={memberName}
+          canEdit={entryContext ? canEditIssue(viewing, currentUserId, isProjectAdmin) : false}
+          canWrite={canWrite}
+          currentUserId={currentUserId}
+          isProjectAdmin={isProjectAdmin}
+          today={today}
+          timeZone={timeZone}
+          onClose={() => {
+            setViewingId(null)
+            // 파라미터가 남아 있으면 다음 소프트 내비게이션에서 같은 이슈가 다시 열린다.
+            if (focusParam !== null) {
+              const next = new URLSearchParams(searchParams.toString())
+              next.delete('focus')
+              const qs = next.toString()
+              router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
+            }
+          }}
+          onEdit={() => openEdit(viewing)}
+          onDelete={() => {
+            setDeleting(viewing)
+            setViewingId(null)
+          }}
+        />
+      )}
+      {formOpen && (editingId === null || editing !== null) && (
+        <IssueFormModal entryContext={entryContext ?? undefined} canManage={isProjectAdmin} open onClose={() => setFormOpen(false)} projectId={projectId} workspaceId={workspaceId} initial={editing} members={members} />
+      )}
+      {deleting && <DeleteIssueModal issue={deleting} onClose={() => setDeleting(null)} />}
       <IssueBulkMoveDialog
         open={bulkIds !== null}
         onClose={ran => { setBulkIds(null); if (ran) setSelectedIds(new Set()) }}
@@ -738,14 +743,16 @@ export function IssuesView({
         issues={issues}
         statuses={statusDefs}
       />
-      <IssueAnalysisModal
-        areas={areas}
-        open={analysisOpen}
-        onClose={() => setAnalysisOpen(false)}
-        projectId={projectId}
-        issues={issues}
-        areaFilter={areaFilter}
-      />
+      {analysisOpen && (
+        <IssueAnalysisModal
+          areas={areas}
+          open
+          onClose={() => setAnalysisOpen(false)}
+          projectId={projectId}
+          issues={issues}
+          areaFilter={areaFilter}
+        />
+      )}
     </div>
   )
 }

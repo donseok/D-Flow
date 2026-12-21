@@ -11,7 +11,6 @@ import {
   makeIssueAttachmentPath,
 } from '@/lib/domain/issueAttachments'
 import { errMsg } from '@/lib/domain/format'
-import { createBrowserClient } from '@/lib/supabase/client'
 
 const BUCKET = 'issue-attachments'
 
@@ -50,6 +49,7 @@ export async function uploadIssueAttachments(
   opts: UploadOptions = {},
 ): Promise<UploadResult> {
   const nowFn = opts.now ?? Date.now
+  const { createBrowserClient } = await import('@/lib/supabase/client')
   const sb = createBrowserClient()
   let done = 0
 

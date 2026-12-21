@@ -24,7 +24,6 @@ import { boardUnavailableReason } from '@/lib/wbs/boardAvailability'
 import { ViewSwitch } from '@/components/wbs/ViewSwitch'
 import { WbsAddButton } from '@/components/wbs/WbsAddButton'
 import { WbsRealtimeRefresh } from '@/components/wbs/WbsRealtimeRefresh'
-import { KanbanBoard } from '@/components/kanban/KanbanBoard'
 import { ConfigStateNotice } from '@/components/settings/ConfigStateNotice'
 import { StatusMessage } from '@/components/ui/StatusMessage'
 import { getApprovedItemIds } from '@/lib/data/approvedItems'
@@ -80,6 +79,10 @@ export default async function WbsPage({
   const decided = resolveWbsView({ view: one('view'), focus, stored: storedPick.ok ? storedPick.value.wbs : null, boardOn: boardGate.ok })
   const admin = isProjectAdmin(actor, projectId)
   const reason = decided.notice === 'board_off' ? await boardUnavailableReason(pc.cfg) : null
+  // 칸반 보드는 보드 뷰일 때만 동적 임포트해 시트·간트 초기 로드 번들에서 제외한다.
+  const KanbanBoard = decided.view === 'board'
+    ? (await import('@/components/kanban/KanbanBoard')).KanbanBoard
+    : null
 
   const customFields = pick(pc.cfg, 'fields.wbs_item')
   // 추가 축 이름(core.extra_axis_label) — 비었거나 손상이면 화면이 기본 문구로 그린다(표시 전용 — 판정에 쓰지 않는다)
@@ -119,7 +122,7 @@ export default async function WbsPage({
       hero={header}
     >
       <CustomFieldsProvider projectId={projectId} entity="wbs_item" defs={customFields.ok ? customFields.value : null} canAdmin={isProjectAdmin(actor, projectId)}>
-        {decided.view === 'board' ? <>
+        {decided.view === 'board' && KanbanBoard ? <>
           {/* 조작 화면의 done 보고를 짧은 창으로 재조회한다. 연속 이벤트는 합쳐 렌더하며 채널 구독을 중복하지 않는다. */}
           <WbsRealtimeRefresh projectId={projectId} delayMs={1_500} maxWaitMs={5_000} jitterMs={3_000} />
           <KanbanBoard

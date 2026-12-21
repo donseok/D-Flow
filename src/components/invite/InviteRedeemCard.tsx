@@ -4,7 +4,6 @@ import { useEffect, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { AlertTriangle, LogIn, ShieldCheck, UserPlus } from 'lucide-react'
-import { createBrowserClient } from '@/lib/supabase/client'
 import { endSession } from '@/lib/auth/signOut'
 import { useToast } from '@/components/ui/Toast'
 import { useLocale } from '@/components/providers/LocaleProvider'
@@ -115,6 +114,7 @@ export function InviteRedeemCard({ token, preview, loadError }: {
       const res = await redeemInviteWithSignup(token, { name, password, passwordConfirmation: confirmation })
       if (!res.ok) { setError(res.error); return }
       // 이메일은 서버가 초대 행에서 읽어 돌려준 값이다(클라이언트가 정하지 않는다).
+      const { createBrowserClient } = await import('@/lib/supabase/client')
       const { error: signInError } = await createBrowserClient().auth
         .signInWithPassword({ email: res.email, password })
       if (signInError) {
@@ -135,6 +135,7 @@ export function InviteRedeemCard({ token, preview, loadError }: {
     // 선검증에서 이메일을 대조하지 않는다 — 클라이언트가 가진 것은 마스킹뿐이라 다른 주소끼리
     // 통과·차단이 뒤바뀐다. 판정은 redeemInvite 가 원문끼리 하고, 불일치면 아래에서 세션을 되돌린다.
     run(async () => {
+      const { createBrowserClient } = await import('@/lib/supabase/client')
       const { error: signInError } = await createBrowserClient().auth
         .signInWithPassword({ email: email.trim(), password })
       if (signInError) { setError(t('login.err.credentials')); return }

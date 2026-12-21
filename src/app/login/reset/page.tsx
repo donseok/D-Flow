@@ -12,7 +12,6 @@ import { buttonClass } from '@/components/ui/buttonStyles'
 import { readRecoveryLink } from '@/lib/auth/recoveryLink'
 import { isValidPassword } from '@/lib/domain/accounts'
 import type { DictKey } from '@/lib/i18n/dict'
-import { createBrowserClient } from '@/lib/supabase/client'
 
 type Phase = 'checking' | 'ready' | 'expired' | 'invalid' | 'done'
 
@@ -43,7 +42,9 @@ export default function ResetPassword() {
     if (link.kind === 'error') { setPhase('expired'); return }
     if (link.kind === 'none') { setPhase('invalid'); return }
     let alive = true
-    createBrowserClient().auth.setSession({ access_token: link.accessToken, refresh_token: link.refreshToken })
+    import('@/lib/supabase/client')
+      .then(({ createBrowserClient }) =>
+        createBrowserClient().auth.setSession({ access_token: link.accessToken, refresh_token: link.refreshToken }))
       .then(({ error: sessionError }) => { if (alive) setPhase(sessionError ? 'expired' : 'ready') })
       .catch(() => { if (alive) setPhase('expired') })
     return () => { alive = false }
@@ -57,10 +58,12 @@ export default function ResetPassword() {
     if (password !== confirm) { setError(t('reset.err.mismatch')); return }
     setPending(true)
     try {
-      const { error: updateError } = await createBrowserClient().auth.updateUser({ password })
+      const { createBrowserClient } = await import('@/lib/supabase/client')
+      const sb = createBrowserClient()
+      const { error: updateError } = await sb.auth.updateUser({ password })
       if (!updateError) {
         try {
-          const { error: signOutError } = await createBrowserClient().auth.signOut({ scope: 'others' })
+          const { error: signOutError } = await sb.auth.signOut({ scope: 'others' })
           if (signOutError) { console.error('[reset] 다른 세션을 끊지 못했다:', signOutError.message); setOthersLeft(true) }
         } catch (e) {
           console.error('[reset] 다른 세션을 끊지 못했다:', e instanceof Error ? e.message : String(e))

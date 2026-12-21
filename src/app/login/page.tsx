@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowRight, Loader2, Mail } from 'lucide-react'
-import { createBrowserClient } from '@/lib/supabase/client'
 import { BRAND } from '@/lib/branding'
 import { BrandMark } from '@/components/ui/BrandMark'
 import { useLocale } from '@/components/providers/LocaleProvider'
@@ -42,6 +41,7 @@ export default function Login() {
     setError('')
     setLoading(true)
     try {
+      const { createBrowserClient } = await import('@/lib/supabase/client')
       const { error: authError } = await createBrowserClient().auth.signInWithPassword({ email, password })
       if (authError) {
         // 인증 서버에 닿지 못한 실패는 던져지지 않고 오류 값(status 0)으로 온다 — 비밀번호 오류로 안내하지 않는다

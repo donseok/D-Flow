@@ -1,4 +1,5 @@
 'use client'
+import dynamic from 'next/dynamic'
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import Link from 'next/link'
 import { StickyPageHead } from '@/components/app/PageFrame'
@@ -25,7 +26,7 @@ import {
 } from '@/app/actions/issues'
 import { createWbsItemsFromMinute, prepareMinuteWbsDrafts } from '@/app/actions/minuteWbs'
 import { prepareMinuteDesignSpec, prepareMinuteMockup } from '@/app/actions/minuteMockup'
-import { MinuteMockupModal, type BlueprintTab } from './MinuteMockupModal'
+import type { BlueprintTab } from './MinuteMockupModal'
 import type { DesignSpec, MockupSpec } from '@/lib/domain/mockup'
 import {
   fnv1a64, isMarkableBlock, minuteBlockDraftText, splitMinuteBlocks, type BlockMarks,
@@ -36,14 +37,11 @@ import {
 import { INS_PRIORITY, hlTier, visibleHighlights, visibleInsights } from '@/lib/minutes/annotations'
 import { resolveMinuteSourceBlock, type MinuteSourceAnchor } from '@/lib/minutes/source'
 import { compareKoreanName } from '@/lib/domain/nameSort'
-import { createBrowserClient } from '@/lib/supabase/client'
 import { useLocale } from '@/components/providers/LocaleProvider'
 import { useToast } from '@/components/ui/Toast'
 import { Modal } from '@/components/ui/Modal'
 import { MarkdownView } from './MarkdownView'
-import { MinuteMetaModal } from './MinuteMetaModal'
 import { MinuteBodyEditModal } from './MinuteBodyEditModal'
-import { MinuteShareModal } from './MinuteShareModal'
 import { useOpenMeetingAssistant } from '@/components/chat/MeetingAssistant'
 import { MinuteChatPanel } from './MinuteChatPanel'
 import { minuteDetailScreenAdapter, useScreenOps } from '@/lib/screen-ops'
@@ -67,9 +65,14 @@ import { fill } from '@/lib/i18n/translate'
 import {
   buildFallbackMinuteIssueDraft, type MinuteIssueDraft,
 } from '@/lib/ai/minute-issue-draft'
-import { IssueFormModal, type IssueFormDraft } from '@/components/issues/IssueModals'
+import type { IssueFormDraft } from '@/components/issues/IssueModals'
 import { MinuteWbsRegisterModal } from './MinuteWbsRegisterModal'
 import layout from './minuteViewer.module.css'
+
+const MinuteMockupModal = dynamic(() => import('./MinuteMockupModal').then((m) => m.MinuteMockupModal), { ssr: false })
+const MinuteMetaModal = dynamic(() => import('./MinuteMetaModal').then((m) => m.MinuteMetaModal), { ssr: false })
+const MinuteShareModal = dynamic(() => import('./MinuteShareModal').then((m) => m.MinuteShareModal), { ssr: false })
+const IssueFormModal = dynamic(() => import('@/components/issues/IssueModals').then((m) => m.IssueFormModal), { ssr: false })
 
 const EMPTY_WIKI_IMPACT: MinuteWikiImpactCardProps = {
   status: 'unlinked',
@@ -1132,6 +1135,7 @@ export function MinuteViewer({
     if (!minute.workspaceId) { setErr(t('min.err.noWorkspace')); return }
     setBusy(true)
     try {
+      const { createBrowserClient } = await import('@/lib/supabase/client')
       const sb = createBrowserClient()
       const path = makeStoragePath({
         workspaceId: minute.workspaceId, projectId: minute.ownProjectId ?? null, entity: 'minutes', entityId: minute.id,
@@ -1593,7 +1597,7 @@ export function MinuteViewer({
           onSaved={() => { setBodyEditOpen(false); router.refresh() }} />
       )}
 
-      <MinuteShareModal open={shareOpen} onClose={() => setShareOpen(false)} minuteId={minute.id} />
+      {shareOpen && <MinuteShareModal open onClose={() => setShareOpen(false)} minuteId={minute.id} />}
 
       <Modal open={confirmOpen} onClose={() => setConfirmOpen(false)} title={t('min.detail.delete')} size="sm"
         footer={

@@ -6,7 +6,6 @@
 // - 저장 Content-Type 은 앞 16바이트로 판정한 이미지 mime(PNG·JPEG·WebP·GIF), 아니면 application/octet-stream 이다. 브라우저가 주장한 type 은
 //   쓰지 않는다. storage-js 는 Blob 본문이면 contentType 옵션 대신 Blob.type 을 multipart 에 실으므로 그 type 으로 다시 자른 Blob 을 넘긴다
 //   (slice 는 바이트를 복사하지 않는다). 서버는 저장 때 바이트와 이 Content-Type 을 다시 본다(createChangePost·updateChangePost).
-import { createBrowserClient } from '@/lib/supabase/client'
 import { errMsg } from '@/lib/domain/format'
 import { CHANGE_BUCKET, sniffImageMime } from '@/lib/domain/changePosts'
 
@@ -24,6 +23,7 @@ async function storedContentType(file: Blob): Promise<string> {
 }
 
 export async function uploadChangeFiles(uploads: { objectKey: string; token: string }[], files: readonly File[]): Promise<ChangeUploadOutcome[]> {
+  const { createBrowserClient } = await import('@/lib/supabase/client')
   const sb = createBrowserClient()
   const results: ChangeUploadOutcome[] = []
   for (let i = 0; i < files.length; i++) {
