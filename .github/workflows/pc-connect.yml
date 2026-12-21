@@ -1,0 +1,92 @@
+name: pc-connect
+# 「내 PC 연결」을 진짜 셸에서 끝까지 돌린다 — 가짜 D-Flow 서버 + 진짜 킷(scripts/connect-e2e.mjs).
+# Windows 를 직접 설치(Git for Windows)한 PC 에서 도는지 볼 수 있는 유일한 자동 검사다(단위 테스트는 셸을 흉내 낸다).
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'kit/**'
+      - '.claude/skills/dflow-work/**'
+      - '.claude/skills/dflow-poll/**'
+      - '.claude/skills/dflow-dev/**'
+      - 'scripts/connect-e2e.mjs'
+      - 'scripts/kit-pack.mjs'
+      - 'scripts/kit-build.sh'
+      - 'src/lib/domain/agentConnect.ts'
+      - 'tests/skills/**'
+      - 'tests/domain/pairing-command.test.ts'
+      - '.github/workflows/pc-connect.yml'
+  pull_request:
+    paths:
+      - 'kit/**'
+      - '.claude/skills/dflow-work/**'
+      - '.claude/skills/dflow-poll/**'
+      - '.claude/skills/dflow-dev/**'
+      - 'scripts/connect-e2e.mjs'
+      - 'scripts/kit-pack.mjs'
+      - 'scripts/kit-build.sh'
+      - 'src/lib/domain/agentConnect.ts'
+      - 'tests/skills/**'
+      - 'tests/domain/pairing-command.test.ts'
+      - '.github/workflows/pc-connect.yml'
+permissions:
+  contents: read
+concurrency:
+  group: pc-connect-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  connect:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, shell: bash, shells: 'sh,bash' }
+          - { os: macos-latest, shell: zsh, shells: 'sh,bash,zsh' }
+          - { os: macos-latest, shell: bash, shells: 'sh,bash,zsh' }
+          - { os: windows-latest, shell: bash, shells: 'bash,pwsh,powershell' }
+          - { os: windows-latest, shell: pwsh, shells: 'bash,pwsh,powershell' }
+          - { os: windows-latest, shell: powershell, shells: 'bash,pwsh,powershell' }
+    name: connect (${{ matrix.os }}, ${{ matrix.shell }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: npm }
+      - run: npm ci
+      # npm run test:connect 와 같은 명령이다. 직접 부르는 이유: Windows 러너의 기본 셸(PowerShell)에서는 npm 이 `--` 뒤 인자를 잃을 수 있다.
+      - run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/connect-e2e.mjs --shell ${{ matrix.shell }}
+      # 화면이 주는 명령 한 줄이 이 OS 의 셸마다 그대로 도는지 — 목록의 셸이 없으면 건너뛰지 않고 실패한다
+      - run: npx vitest run tests/domain/pairing-command.test.ts
+        env:
+          DFLOW_REQUIRE_SHELLS: ${{ matrix.shells }}
+  connect-no-jq:
+    # jq 가 없는 PC — 실행기가 winget·brew 로 실제 설치하고 그 실행 안에서 연결을 끝내는지
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, shell: pwsh }
+          - { os: macos-latest, shell: zsh }
+    name: connect-no-jq (${{ matrix.os }}, ${{ matrix.shell }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: npm }
+      - run: npm ci
+      # 러너에 미리 깔린 brew 의 jq 를 지운다 — 남아 있으면 brew install 이 할 일이 없어 설치 길을 보지 못한다(시스템 /usr/bin/jq 는 스크립트가 가린다)
+      - if: runner.os == 'macOS'
+        run: brew uninstall --ignore-dependencies jq || true
+      - run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/connect-e2e.mjs --shell ${{ matrix.shell }} --no-jq
+  lab:
+    # 가상 PC 여러 대(도구는 스텁) — 담당자별 PC 구분·점검 집계
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: npm }
+      - run: npm ci
+      - run: npm run test:pcs -- --docker 2,1,4
