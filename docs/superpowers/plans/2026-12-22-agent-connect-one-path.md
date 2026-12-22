@@ -51,6 +51,8 @@
 | Task 10 | Step 1·2 완료(하네스 `withPath`, `skills-windows` 잡). **Step 3~5 는 러너 결과가 있어야 한다** — Windows 러너는 한 번도 돌지 않았다 |
 | Task 11 | Step 1~4 완료 — 전체 검사(lint · typecheck · test 1285 파일 · build · 전용 스택 test:rls 1205건), 이 Mac 의 실제 연결(next dev :3100 + 전용 스택: 연결 → PC 점검 `macos` → 내 작업 → 재실행은 점검만), Windows 실기 점검표(`kit/README.md`). **Step 5(운영 0069 적용 → main 머지·push)·Step 6 대기** |
 
+**브랜치 전체 리뷰(2026-12-22, 새 리뷰어 1회)** — Critical 0 · Important 4. 셋을 고쳤다: 죽은 키(401·409)로 재실행하면 새 키를 만든다 · 킷 묶기의 Windows 대비(`scripts/*.sh` 줄끝 LF, tar 상대 경로) · 검증 스크립트를 기본 설치한 Windows PC 의 PATH·홈에 맞춤(+ 실행기가 Git 의 curl 폴더도 앞에 둔다). **남긴 하나**: winget 으로 깐 네이티브 `jq.exe` 의 출력이 CRLF 면 `dflow.sh`·`poll.sh` 의 값 캡처가 깨질 수 있다 — 추정이라 러너(`connect` 의 "작업 보기" 단계, `skills-windows`)가 드러내면 Task 10 Step 3 에서 고친다. 머지 기준에 `skills-windows` 초록을 반드시 넣는다. 수정 뒤 전체 검사 통과(test 1284 파일 17667건 · lint · typecheck · build).
+
 **이어갈 때 먼저 묻는다**
 
 1. `kit/windows-connect` 브랜치 push 허용 여부(러너를 보며 여러 번 push 하게 된다). push 하면 `pc-connect` 워크플로가 돈다 — Windows 잡의 첫 실행이라 실패가 나오는 것이 정상이고, Task 10 Step 3 의 분류 규칙으로 고친다.
