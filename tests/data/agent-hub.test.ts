@@ -24,7 +24,7 @@ function admin(queues: Record<string, Resp[]>) {
       b.select = (cols: string) => { rec.select = cols; return b }
       for (const k of ['eq', 'in', 'or', 'gte', 'order', 'limit']) b[k] = (...a: unknown[]) => { rec.filters.push([k, a]); return b }
       b.maybeSingle = async () => ({ data: Array.isArray(resp.data) ? (resp.data[0] ?? null) : (resp.data ?? null), error: resp.error ?? null })
-      b.then = (r: (v: unknown) => unknown) => Promise.resolve({ data: resp.data ?? [], error: resp.error ?? null }).then(r)
+      b.then = (r: (v: unknown) => unknown) => Promise.resolve({ data: resp.data ?? [], error: resp.error ?? null, count: Array.isArray(resp.data ?? []) ? (resp.data ?? []).length : null }).then(r)
       return b
     }),
     // 뷰어 이메일은 읽지 않는다(신원 = people.user_id) — auth 조회가 일어나면 실패시킨다.

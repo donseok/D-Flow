@@ -5,6 +5,7 @@ import type { AdminClient } from '@/lib/minutes/externalApi'
 import type { PredecessorGate } from '@/lib/domain/agentWork'
 import type { UnmetDepend } from '@/lib/domain/waitReason'
 import { approvalCandidates, unmetManualPredecessors, type ManualLink, type ManualPredRow } from '@/lib/domain/manualPredecessors'
+import { fetchAllByKeyset, type PageResult } from '@/lib/data/paging'
 
 type LinkRow = { project_id: string; successor_id: string; predecessor_id: string; dependency_type: string }
 type TreeRow = ManualPredRow & { project_id: string }
@@ -25,10 +26,12 @@ export async function loadManualUnmet(
   if (linkRows.length === 0) return {}
   // 묶음에 그은 선은 그 아래 맨 끝 작업으로 판정하므로 프로젝트의 나무 전체가 필요하다
   const projectIds = [...new Set(linkRows.map(l => l.project_id))]
-  const treeRes = await admin.from('wbs_items')
-    .select('id, project_id, parent_id, code, name, stage, actual_pct, dev_workflow').in('project_id', projectIds)
-  if (treeRes.error) throw new Error(`선행 항목 조회 실패: ${treeRes.error.message}`)
-  const tree = (treeRes.data ?? []) as unknown as TreeRow[]
+  // 끝까지 읽는다 — 한 번에 읽으면 응답 상한(1,000행)에서 조용히 잘려, 묶음의 하위 일부만 보고 판정한다(claim 게이트와 다른 말을 하게 된다)
+  const tree = await fetchAllByKeyset<TreeRow>('선행 항목', r => r.id, (after, limit) => {
+    const q = admin.from('wbs_items')
+      .select('id, project_id, parent_id, code, name, stage, actual_pct, dev_workflow', { count: 'exact' }).in('project_id', projectIds)
+    return (after ? q.gt('id', after.id) : q).order('id').limit(limit) as unknown as PromiseLike<PageResult<TreeRow>>
+  })
   const bySuccessor = new Map<string, { projectId: string; links: ManualLink[] }>()
   for (const l of linkRows) {
     const cur = bySuccessor.get(l.successor_id) ?? { projectId: l.project_id, links: [] }

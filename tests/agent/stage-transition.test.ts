@@ -34,7 +34,7 @@ function useAdmin(queues: Record<string, Resp[]>) {
       }
       b.maybeSingle = async () => ({ data: resp.data ?? null, error: resp.error ?? null })
       b.then = (r: (v: unknown) => unknown) =>
-        Promise.resolve({ data: resp.data ?? null, error: resp.error ?? null }).then(r)
+        Promise.resolve({ data: resp.data ?? null, error: resp.error ?? null, count: (Array.isArray(resp.data) ? resp.data.length : 0) }).then(r)
       return b
     }),
   } as unknown as AdminClient

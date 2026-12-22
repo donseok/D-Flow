@@ -37,10 +37,10 @@ function mockAdmin(queues: Record<string, Resp[]>) {
     from: vi.fn((table: string) => {
       const resp: Resp = (queues[table] ?? []).shift() ?? { data: null, error: null }
       const b: Record<string, unknown> = {}
-      for (const k of ['select', 'update', 'eq', 'in', 'limit', 'order', 'range']) b[k] = () => b
+      for (const k of ['select', 'update', 'eq', 'in', 'limit', 'order', 'range', 'gt']) b[k] = () => b
       b.maybeSingle = async () => ({ data: resp.data ?? null, error: resp.error ?? null })
       b.then = (r: (v: unknown) => unknown) =>
-        Promise.resolve({ data: resp.data ?? null, error: resp.error ?? null, count: resp.count ?? null }).then(r)
+        Promise.resolve({ data: resp.data ?? null, error: resp.error ?? null, count: resp.count ?? (Array.isArray(resp.data) ? resp.data.length : 0) }).then(r)
       return b
     }),
     rpc: vi.fn(async () => ({ data: { ok: true, order_status: 'claimed', stage: null, actual_pct: null, stage_changed: false, actual_changed: false, reached_first: false, skipped: null }, error: null })),
@@ -260,6 +260,28 @@ describe('loadDependsInfo — 조회 실패 위장 금지', () => {
     })
     await expect(loadDependsInfo(mocks.createAdminClient(), { projectId: P1, depends: [DEP_REF] }))
       .rejects.toThrow('report boom')
+  })
+})
+
+// 2026-12-23 점검 4.6 — 묶음 선행은 그 아래 맨 끝 작업으로 판정하므로 프로젝트의 나무 전체가 필요하다.
+// 한 번에 읽으면 응답 상한(1,000행)에서 조용히 잘려, 남은 하위 작업이 잘린 쪽에 있으면 묶음이 "끝남" 으로 판정됐다(착수가 통과한다).
+describe('loadDependsInfo — 1,000행을 넘는 나무', () => {
+  const G = 'g0000000-0000-4000-8000-000000000000'
+  const leaf = (i: number, over: Record<string, unknown> = {}) => ({ id: `leaf-${String(i).padStart(4, '0')}`, parent_id: G, stage: 'xx', actual_pct: 100, dev_workflow: true, ...over })
+  const bundle = { id: G, parent_id: null, name: '묶음', external_ref: null, stage: null, actual_pct: null, dev_workflow: false }
+  const read = (pages: Resp[]) => {
+    const admin = mockAdmin({ wbs_items: [{ data: [bundle] }, ...pages], agent_work_orders: [{ data: [] }] })
+    return { admin, info: loadDependsInfo(admin as never, { projectId: P1, depends: [], gate: 'reached', manualLinks: [{ predecessorId: G, type: 'FS' }] }) }
+  }
+  it('둘째 쪽에 남은 하위 작업이 있으면 묶음 선행은 미충족이다 — 나무를 끝까지 읽는다', async () => {
+    const first = [bundle, ...Array.from({ length: 999 }, (_, i) => leaf(i))] // 1,000행 — 상한에서 잘린 응답과 같은 꼴
+    const { admin, info } = read([{ data: first, count: 1001 }, { data: [leaf(9999, { stage: 'ip', actual_pct: 40 })] }, { data: [] }])
+    expect((await info)[0]).toMatchObject({ origin: 'manual', reached: false })
+    expect(admin.from.mock.calls.filter(c => c[0] === 'wbs_items')).toHaveLength(4) // 선행 행, 나무 첫 쪽·둘째 쪽·끝 확인
+  })
+  it('읽은 행 수가 총합과 다르면 던진다 — 잘린 나무로 판정하지 않는다(호출부 500)', async () => {
+    const { info } = read([{ data: [bundle, leaf(1)], count: 7 }, { data: [] }])
+    await expect(info).rejects.toThrow(/끝까지 읽지 못했습니다/)
   })
 })
 

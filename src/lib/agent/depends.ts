@@ -3,6 +3,7 @@ import { predecessorReachedFor, type PredecessorGate } from '@/lib/domain/agentW
 import { officeEvidence, type OfficeEvidence } from '@/lib/domain/officeEvidence'
 import { loadPredecessorGate } from '@/lib/agent/predecessorGate'
 import { childrenIndex, leafDescendants, manualLinkReached, type ManualLink } from '@/lib/domain/manualPredecessors'
+import { fetchAllByKeyset, type PageResult } from '@/lib/data/paging'
 
 export type DependInfo = {
   external_ref: string; stage: string | null; branch: string | null; head_sha: string | null
@@ -113,10 +114,13 @@ export async function loadDependsInfo(
     }
     // 화면 선은 묶음(하위가 있는 행)에도 그을 수 있다. 묶음의 실적은 화면이 하위에서 계산할 뿐(rollup.ts) 행에는 없어서,
     // 행의 값만 보면 하위가 다 끝나도 영원히 미충족이다. 묶음은 맨 아래 작업들로 판정한다 — 화면의 롤업 100 과 같은 뜻이다.
-    const { data: tree, error: treeErr } = await admin
-      .from('wbs_items').select('id, parent_id, stage, actual_pct, dev_workflow').eq('project_id', args.projectId)
-    if (treeErr) throw new Error(`선행 하위 항목 조회 실패: ${treeErr.message}`)
-    kids = childrenIndex((tree ?? []) as unknown as Array<PredRow & { parent_id: string | null }>)
+    // 나무는 끝까지 읽는다 — 한 번에 읽으면 응답 상한(1,000행)에서 조용히 잘려, 묶음의 하위 일부만 보고 "끝남" 으로 판정한다(착수 게이트 재료).
+    type TreeRow = PredRow & { parent_id: string | null }
+    const tree = await fetchAllByKeyset<TreeRow>('선행 하위 항목', r => r.id, (after, limit) => {
+      const q = admin.from('wbs_items').select('id, parent_id, stage, actual_pct, dev_workflow', { count: 'exact' }).eq('project_id', args.projectId)
+      return (after ? q.gt('id', after.id) : q).order('id').limit(limit) as unknown as PromiseLike<PageResult<TreeRow>>
+    })
+    kids = childrenIndex(tree)
     for (const t of targets) {
       if (!t.link || !t.item) continue
       const leaves = leafDescendants(t.item.id, kids)

@@ -33,7 +33,7 @@ function useAdmin(queues: Record<string, Resp[]>, selects?: Record<string, strin
       for (const k of ['update', 'eq', 'in', 'limit', 'order', 'range']) b[k] = () => b
       b.maybeSingle = async () => ({ data: resp.data ?? null, error: resp.error ?? null })
       b.then = (r: (v: unknown) => unknown) =>
-        Promise.resolve({ data: resp.data ?? null, error: resp.error ?? null, count: resp.count ?? null }).then(r)
+        Promise.resolve({ data: resp.data ?? null, error: resp.error ?? null, count: resp.count ?? (Array.isArray(resp.data) ? resp.data.length : 0) }).then(r)
       return b
     }),
     // 소유자 해석(resolveAgentPrincipal)과 점유자 이메일 조회가 같이 쓴다 — 물은 id 를 그대로 돌려준다.

@@ -4,6 +4,7 @@ import { emitNotification } from '@/lib/notify/emit'
 import { predecessorReachedFor, type PredecessorGate } from '@/lib/domain/agentWork'
 import { loadPredecessorGate } from '@/lib/agent/predecessorGate'
 import { loadDependsInfo, loadManualLinks } from '@/lib/agent/depends'
+import { fetchAllByKeyset, type PageResult } from '@/lib/data/paging'
 
 type StageItem = { id: string; project_id: string; name: string; external_ref: string | null }
 
@@ -121,10 +122,16 @@ export async function notifySuccessorsOnReached(
     }
 
     // ② 화면에서 그은 선으로 이어진 후행 — 이 항목이나 그 조상(묶음)이 선행인 선. 묶음에 그은 선은 묶음의 마지막 하위가 끝날 때 풀린다
-    const { data: tree, error: treeErr } = await admin
-      .from('wbs_items').select('id, parent_id').eq('project_id', item.project_id)
-    if (treeErr) { console.error('[stageTransition] 조상 조회 실패:', treeErr.message); return }
-    const parentOf = new Map(((tree ?? []) as Array<{ id: string; parent_id: string | null }>).map(r => [r.id, r.parent_id]))
+    // 끝까지 읽는다 — 응답 상한(1,000행)에서 잘리면 조상 사슬이 끊겨, 묶음에 그은 선의 후행이 알림을 받지 못한다
+    type ParentRow = { id: string; parent_id: string | null }
+    let tree: ParentRow[]
+    try {
+      tree = await fetchAllByKeyset<ParentRow>('조상', r => r.id, (after, limit) => {
+        const q = admin.from('wbs_items').select('id, parent_id', { count: 'exact' }).eq('project_id', item.project_id)
+        return (after ? q.gt('id', after.id) : q).order('id').limit(limit) as unknown as PromiseLike<PageResult<ParentRow>>
+      })
+    } catch (e) { console.error('[stageTransition]', e instanceof Error ? e.message : e); return }
+    const parentOf = new Map(tree.map(r => [r.id, r.parent_id]))
     const chain = [item.id]
     for (let cur = parentOf.get(item.id) ?? null; cur && !chain.includes(cur); cur = parentOf.get(cur) ?? null) chain.push(cur)
     const { data: links, error: linkErr } = await admin

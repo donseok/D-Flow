@@ -11,6 +11,7 @@ import type { OrderRow, WatcherRow } from '@/lib/domain/seatmap'
 import { DONE_WINDOW_MS } from '@/lib/data/agentSeatmap'
 import { personOf } from '@/lib/data/memberSelect'
 import { requireModule } from '@/lib/modules/gate'
+import { fetchAllByKeyset, type PageResult } from '@/lib/data/paging'
 import {
   assembleAgentHub, type AgentHub, type AgentHubRows, type HubItemRow, type HubMemberRow, type HubReportRow,
 } from '@/lib/domain/agentHub'
@@ -34,7 +35,11 @@ function toHubMember(r: Record<string, unknown>): HubMemberRow {
 export async function fetchAgentHubRows(admin: AdminClient, projectId: string, nowMs: number): Promise<AgentHubRows> {
   const doneSince = new Date(nowMs - DONE_WINDOW_MS).toISOString()
   const [items, orders, members, projects, agentsOn] = await Promise.all([
-    admin.from('wbs_items').select(HUB_ITEM_COLS).eq('project_id', projectId).then(r => must<HubItemRow[]>('항목', r)),
+    // 항목은 끝까지 읽는다 — 한 번에 읽으면 응답 상한(1,000행)에서 조용히 잘려, 큰 프로젝트의 위임 표에서 행이 빠진다
+    fetchAllByKeyset<HubItemRow>('[agent-hub] 항목', r => r.id, (after, limit) => {
+      const q = admin.from('wbs_items').select(HUB_ITEM_COLS, { count: 'exact' }).eq('project_id', projectId)
+      return (after ? q.gt('id', after.id) : q).order('id').limit(limit) as unknown as PromiseLike<PageResult<HubItemRow>>
+    }),
     admin.from('agent_work_orders').select(ORDER_COLS).eq('project_id', projectId)
       .or(`status.in.(ready,claimed,reported),and(status.eq.approved,updated_at.gte.${doneSince})`)
       .order('created_at', { ascending: false }).limit(2000).then(r => must<OrderRow[]>('주문', r)),

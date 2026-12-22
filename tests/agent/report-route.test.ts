@@ -46,7 +46,7 @@ function useAdmin(queues: Record<string, Resp[]>) {
       for (const k of ['is', 'select', 'update', 'insert', 'delete', 'eq', 'in', 'limit', 'order', 'range']) b[k] = (...a: unknown[]) => { rec.ops.push([k, a]); return b }
       b.maybeSingle = async () => ({ data: resp.data ?? null, error: resp.error ?? null })
       b.then = (r: (v: unknown) => unknown) =>
-        Promise.resolve({ data: resp.data ?? null, error: resp.error ?? null, count: resp.count ?? null }).then(r)
+        Promise.resolve({ data: resp.data ?? null, error: resp.error ?? null, count: resp.count ?? (Array.isArray(resp.data) ? resp.data.length : 0) }).then(r)
       return b
     }),
     rpc: vi.fn(async () => {
