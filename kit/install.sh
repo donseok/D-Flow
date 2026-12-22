@@ -20,6 +20,12 @@ done
 TARGET=$(cd "$TARGET" && pwd)
 [ -d "$TARGET/.git" ] || echo "경고: $TARGET 은 git 리포가 아니다 — dflow-dev 는 git 리포 루트에서만 동작한다." >&2
 
+# Windows 의 네이티브 jq.exe(winget·choco)는 출력 줄끝을 CRLF 로 바꾼다 — $(jq -r …) 로 받은 값 끝에 CR 이 붙어 주소·비교·파일이 깨진다.
+# -b(jq 1.6+) 로 그 변환을 끈다. 다른 OS 는 건드리지 않는다. jq 가 없으면 감싸지 않는다(도구 점검이 "없음"을 그대로 보게).
+case "$(uname -s 2>/dev/null)" in
+  MINGW*|MSYS*|CYGWIN*) if command -v jq >/dev/null 2>&1; then jq() { command jq -b "$@"; }; fi ;;
+esac
+
 # 1) 의존 점검 — 필수: git·curl·jq (dflow.sh 는 curl·jq, poll.sh 는 jq). gh·node 는 일부 기능에만 쓰므로 없어도 설치하고 경고만 한다.
 #    Windows 는 Git Bash(Git for Windows) 에서 실행한다. dflow-team 은 powershell.exe 도 쓴다(프로세스 시작 시각).
 missing=""

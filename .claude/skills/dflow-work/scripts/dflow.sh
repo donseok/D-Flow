@@ -9,6 +9,11 @@ set -u
 # 이 스킬이 기대하는 계약 버전. doctor 는 major 만 본다 — 서버가 minor 를 올리는 것은
 # additive 라 정상이고, 등호로 보면 상향 때마다 전 세션이 오경보를 본다.
 CONTRACT_VERSION=2.4
+# Windows 의 네이티브 jq.exe(winget·choco)는 출력 줄끝을 CRLF 로 바꾼다 — $(jq -r …) 로 받은 값 끝에 CR 이 붙어 주소·비교·파일이 깨진다.
+# -b(jq 1.6+) 로 그 변환을 끈다. 다른 OS 는 건드리지 않는다. jq 가 없으면 감싸지 않는다(도구 점검이 "없음"을 그대로 보게).
+case "$(uname -s 2>/dev/null)" in
+  MINGW*|MSYS*|CYGWIN*) if command -v jq >/dev/null 2>&1; then jq() { command jq -b "$@"; }; fi ;;
+esac
 
 CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/dflow"
 LIST_CACHE="$CACHE_DIR/last-list.json"

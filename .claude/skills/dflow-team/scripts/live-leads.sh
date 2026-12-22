@@ -7,6 +7,11 @@
 # 첫 칸이 <신원>/<이 PC 의 host>/lead 이고, beat 가 70분 안(beat 가 없으면 잠금 디렉터리 수정 시각이 10분 안)이다.
 # 두 기준이 어긋나면 키 판정이 고른 키를 전제 검사가 거부하거나, 거부될 키를 키 판정이 후보로 낸다.
 set -u
+# Windows 의 네이티브 jq.exe(winget·choco)는 출력 줄끝을 CRLF 로 바꾼다 — $(jq -r …) 로 받은 값 끝에 CR 이 붙어 주소·비교·파일이 깨진다.
+# -b(jq 1.6+) 로 그 변환을 끈다. 다른 OS 는 건드리지 않는다. jq 가 없으면 감싸지 않는다(도구 점검이 "없음"을 그대로 보게).
+case "$(uname -s 2>/dev/null)" in
+  MINGW*|MSYS*|CYGWIN*) if command -v jq >/dev/null 2>&1; then jq() { command jq -b "$@"; }; fi ;;
+esac
 MAIN=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "FAIL NOT_GIT" >&2; exit 2; }
 host=$(hostname | cut -d. -f1 | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9-]/-/g')
 
