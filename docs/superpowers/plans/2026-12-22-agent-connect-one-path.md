@@ -40,18 +40,23 @@
 
 > 작업이 끝날 때마다 이 절을 고친다. 다른 PC 로 옮겨도 이 절만 읽으면 이어갈 수 있어야 한다.
 
-**2026-12-22 06:55 KST 기준 — 구현 0 / 11.** 설계(승인됨)와 이 계획만 있다. 코드는 한 줄도 바뀌지 않았다.
+**2026-12-22 10:20 KST 기준 — Task 1~9 완료, Task 10·11 은 로컬 부분만 완료.** 남은 것은 전부 사람 확인이 필요한 단계다(브랜치 push → 러너 결과 → 운영 적용·배포).
 
 | 항목 | 상태 |
 |---|---|
-| 브랜치 | `kit/windows-connect`(원격에 push 됨) = `main`(`4612f6b4`) + 문서 커밋 |
-| 운영 | `main` = `origin/main` = `4612f6b4` 배포됨. 운영 DB 는 0068 까지. 지금 운영의 실행기는 Windows 에서 멈춘다(이 계획이 고치는 것) |
-| Task 1~11 | 전부 미착수 |
+| 브랜치 | `kit/windows-connect` — 로컬에 구현 커밋이 쌓여 있고 **아직 push 하지 않았다**(원격은 문서 커밋 `dc17d4a3` 그대로) |
+| 운영 | `main` = `origin/main` = `4612f6b4` 배포됨. 운영 DB 는 0068 까지(0069 미적용). 지금 운영의 실행기는 Windows 에서 멈춘다 |
+| Task 1~8 | 완료 — 명령 한 줄(Node) · 실행기의 Windows 지원 · 통과 명령·재실행 점검 · jq 설치 · 임시 키 표시 · OS 값 windows(계약 2.7) · 0069(전용 스택 리허설) · 화면 한 길·ZIP 삭제 |
+| Task 9 | Step 1~4 완료(`scripts/connect-e2e.mjs` — 이 Mac 의 zsh·bash 통과, `pc-connect` 워크플로). **Step 5(브랜치 push) 대기** |
+| Task 10 | Step 1·2 완료(하네스 `withPath`, `skills-windows` 잡). **Step 3~5 는 러너 결과가 있어야 한다** — Windows 러너는 한 번도 돌지 않았다 |
+| Task 11 | Step 1~4 완료 — 전체 검사(lint · typecheck · test 1285 파일 · build · 전용 스택 test:rls 1205건), 이 Mac 의 실제 연결(next dev :3100 + 전용 스택: 연결 → PC 점검 `macos` → 내 작업 → 재실행은 점검만), Windows 실기 점검표(`kit/README.md`). **Step 5(운영 0069 적용 → main 머지·push)·Step 6 대기** |
 
-**사용자가 아직 정하지 않은 것 (이어갈 때 먼저 묻는다)**
+**이어갈 때 먼저 묻는다**
 
-1. 실행 방식 — 직접 실행(추천: 같은 실행기 파일을 네 Task 가 이어 고치고 Task 10 이 러너 결과를 보며 좁혀 가는 반복이라) / 서브에이전트 방식.
-2. `kit/windows-connect` 브랜치 push 를 실행 중에 계속 허용할지(Task 9·10 이 러너를 보려고 여러 번 push 한다). `main` push 와 운영 DB 적용은 Task 11 에서 단계마다 따로 확인받는다.
+1. `kit/windows-connect` 브랜치 push 허용 여부(러너를 보며 여러 번 push 하게 된다). push 하면 `pc-connect` 워크플로가 돈다 — Windows 잡의 첫 실행이라 실패가 나오는 것이 정상이고, Task 10 Step 3 의 분류 규칙으로 고친다.
+2. 러너가 초록이 된 뒤: 운영 DB 0069 적용 → `main` 머지·push(운영 배포). 단계마다 따로 확인받는다.
+
+**러너에서 처음 확인되는 가정(이 Mac 에서는 볼 수 없었다)** — winget 이 jq 를 두는 폴더·파일 이름(`jq.exe`), winget 을 sh 를 거치지 않고 직접 부르는 것, `MSYS_NO_PATHCONV=1`, PowerShell 5.1·7 에서 명령 한 줄의 따옴표, Node 22 의 타입 지우기로 `agentConnect.ts` 를 읽는 것, macOS 러너의 `brew install jq` 길.
 
 **다른 PC 에서 이어가기**
 

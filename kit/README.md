@@ -131,6 +131,21 @@ LF 로 고정한다(이미 CRLF 로 받은 클론은 `git add --renormalize .`).
 heartbeat 훅이 `\r` 을 걷어낸다. 네이티브 설치기(`irm https://claude.ai/install.ps1 | iex`)는 `~/.local/bin` 을
 PATH 에 넣으라고 경고하므로 그대로 따른다. `/dflow-team` 은 `powershell.exe` 를 쓴다(프로세스 시작 시각·권한 감지).
 
+### Windows 실기 점검표 (확인 중)
+
+Windows 직접 설치(Git for Windows — WSL 없음)는 GitHub 러너에서만 돌려 봤다. 실제 PC 한 대에서 아래 다섯 가지를 확인하기 전까지 화면·매뉴얼은 Windows 를 "확인 중"으로 적는다.
+준비: Node.js 20 이상 · Git for Windows · Claude Code(⑤는 Codex). jq 는 없어도 된다(실행기가 winget 으로 설치한다).
+
+1. **연결** — 프로젝트의 에이전트 → 위임·승인 → 내 PC 연결 → 「AI에게 보낼 설정 요청 복사」 → 저장소를 연 Claude Code 에 붙여 넣기 → 같은 브라우저에서 번호를 확인하고 허용. 다시 묻는 것 없이 "내 작업"까지 나오고 끝나는가. jq 를 새로 깔았다면 "IDE 를 한 번 다시 열면…" 안내가 나오는가.
+2. **PC 점검** — 프로젝트 관리자의 위임·승인 → PC 점검·테스트에 이 PC 가 **Windows** 로 보이는가(WSL 이 아니라).
+3. **내 작업 조회** — IDE 를 다시 연 뒤 `node "$HOME/.dflow/agent.mjs" dflow list --scope assigned` 가 PowerShell 과 Git Bash 에서 같은 목록을 내는가. 같은 요청을 한 번 더 붙여 넣으면 "이미 연결된 저장소입니다"로 점검만 하는가.
+4. **훅** — Claude Code 로 아무 도구나 한 번 쓴 뒤 훅 오류가 뜨지 않는가(좌석표 신호 훅은 `sh` 로 돈다).
+5. **Codex** — 다른 저장소(또는 같은 저장소의 새 클론)에서 1~3 을 Codex 로 되풀이한다.
+
+통과하면 "확인 중" 표기 세 곳(화면의 준비물 문구 · 연결 키 패널의 Windows 안내 · 매뉴얼)을 뗀다. 4번에서 훅이 돌지 않으면 연결을 막지 않고 Windows 에서는 훅 등록을 건너뛰게 닫는다(`--no-hooks` — 연결 결과에 그 사실을 한 줄로 알린다).
+
+알려진 한계: Windows 에서는 `.env`·식별 파일(`~/.dflow/installation-id`)의 권한(600)이 적용되지 않는다 — 사용자 프로필 폴더의 기본 권한에 기댄다. 여럿이 같은 Windows 계정을 쓰는 PC 에는 연결하지 않는다.
+
 ## 좌석표 heartbeat 훅
 
 D-Flow 좌석표(`/w/<slug>/agents`)가 "진행 중/무응답/끊김"을 구분하려면 에이전트가 도구를 쓸 때마다 60초에 1회 신호가 서버에 닿아야 한다.
