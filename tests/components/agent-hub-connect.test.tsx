@@ -97,7 +97,8 @@ describe('내 PC 연결 패널', () => {
     await openPanel()
     expect(text('[data-connect-command]')).toContain(`${window.location.origin}/api/kit/connect.sh`)
     expect(text('[data-connect-command]')).toContain('--project p-1')
-    expect(text('[data-connect-panel]')).toContain('Windows 는 Git Bash 또는 WSL 에서 실행합니다')
+    // Windows 는 실제 PC 에서 확인하기 전이라 '확인 중'으로 적는다(2026-12-22)
+    expect(text('[data-connect-panel]')).toContain('Windows 는 Git Bash 에서 실행합니다(확인 중).')
   })
 
   it('직접 설정하기에 서버 주소·프로젝트 ID·.env 예시가 있고 예시에는 키 자리표시만 있다', async () => {
