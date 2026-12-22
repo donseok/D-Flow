@@ -175,6 +175,7 @@ describe('스키마 불변식', () => {
     'restore_wiki_document_revision(uuid, uuid, timestamp with time zone)': WIKI_RPC, 'review_wiki_item(uuid, text)': WIKI_RPC,
     'save_wiki_document(uuid, text, text, text, timestamp with time zone)': WIKI_RPC, 'submit_wiki_feedback(uuid, text, text)': WIKI_RPC,
     'verify_wiki_document(uuid, integer, timestamp with time zone)': WIKI_RPC,
+    'force_complete_project(uuid, text)': '프로젝트 설정의 실적 일괄 완료(forceCompleteProject)가 세션으로 부른다(0070) — 안에서 is_project_admin 으로 호출자를 다시 판정하고(아니면 42501), 호출자 신원으로 돌아야 guard_workflow_actual 의 승인·점유 잠금이 그대로 걸린다',
   }
   it('authenticated 가 실행하는 비트리거 SECURITY DEFINER 함수 = 허용 목록(항목마다 사유) — 목록 밖 0건, 죽은 항목 0건', async () => {
     const got = await asService(pool, async (c) => (await c.query<{ fn: string }>(`
