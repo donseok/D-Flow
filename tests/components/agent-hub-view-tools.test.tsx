@@ -222,7 +222,13 @@ describe('위임 표 — 작업 계획과 같은 보기 도구', () => {
     expect($('col[data-col="ops"]')!.style.width).toBe('206px')
   })
 
-  it('저장 대기 표시는 표 아래 안내 줄에 뜬다 — 도구 줄이 접히며 표가 밀리지 않게', async () => {
+  it('저장할 것이 없으면 표 아래 줄을 그리지 않는다 — 안내 문구가 표와 승인 대기 사이 한 줄을 늘 차지했다(2026-12-22)', () => {
+    render()
+    expect($('[data-hub-foot]')).toBeNull()
+    expect(document.body.textContent).not.toContain('머리글 경계를 끌면')
+  })
+
+  it('저장 대기 표시는 표 아래 줄에 뜬다 — 도구 줄이 접히며 표가 밀리지 않게', async () => {
     render()
     await act(async () => { $<HTMLInputElement>('[data-hub-row="d3"] input[data-hub-toggle]')!.click() })
     expect($('[data-hub-toolbar] [data-hub-pending]')).toBeNull()

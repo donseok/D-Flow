@@ -460,7 +460,6 @@ export const agentsUiKo = {
   'agentHub.ariaFullscreen': '위임·승인 전체화면',
   'agentHub.resetWidths': '열 너비 초기화',
   'agentHub.resetWidthsTitle': '모든 열을 기본 폭으로 되돌립니다',
-  'agentHub.help': '리프 항목의 체크가 위임(발행)입니다. 부모 체크는 내가 켤 수 있는 하위 리프를 한 번에 켭니다. 머리글 경계를 끌면 열 너비가 바뀝니다.',
   'agentHub.notice.failed': '{n}건 실패: {codes}',
   'agentHub.failed': '실패',
   'agentHub.parent.aria': '하위 {n}건 한 번에 위임',

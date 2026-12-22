@@ -1026,15 +1026,15 @@ export function DelegationTable({
         {/* 돋보기 카드는 화면 아래에 떠 있다 — 마지막 줄을 그 위로 올려 볼 수 있게 여백을 둔다 */}
         {lens.enabled && <div aria-hidden data-lens-clearance className="h-96 lg:h-52" />}
       </div>
-      <div data-hub-foot className="mt-2 flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-border/70 bg-surface/70 px-3 py-1.5 text-meta text-fg-muted">
-        <p>{t('agentHub.help')}</p>
-        {(pend.isPending || pend.saving) && (
+      {/* 저장 대기 줄 — 저장할 것이 있을 때만 그린다. 늘 떠 있던 안내 문구는 뺐다(표 아래 공간 확보, 2026-12-22) */}
+      {(pend.isPending || pend.saving) && (
+        <div data-hub-foot className="mt-2 flex shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 rounded-xl border border-border/70 bg-surface/70 px-3 py-1.5 text-meta text-fg-muted">
           <span data-hub-pending className="-my-0.5 inline-flex items-center gap-1 text-fg-secondary">
             <span data-hub-pending-count>{fill(t('agentHub.pendingCount'), { n: pend.count })}</span>
             <PendingSaveChip isPending={pend.isPending} saving={pend.saving} remainingMs={pend.remainingMs} onSaveNow={() => { void pend.flush() }} />
           </span>
-        )}
-      </div>
+        </div>
+      )}
       <ConflictResolver
         open={!!conflict}
         target={conflict?.target}
