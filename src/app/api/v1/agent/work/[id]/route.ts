@@ -67,7 +67,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
       // 화면에서 그은 선의 선행도 싣는다(계약 v2.8) — claim 게이트와 같은 재료라, 킷의 착수 전 판정이 서버와 갈리지 않는다
       const manualLinks = row.wbs_item_id ? await loadManualLinks(admin, { projectId: row.project_id, itemId: row.wbs_item_id }) : []
       if (depends.length > 0 || manualLinks.length > 0) {
-        dependsInfo = await loadDependsInfo(admin, { projectId: row.project_id, depends, manualLinks, includeHandoff: true })
+        dependsInfo = await loadDependsInfo(admin, { projectId: row.project_id, depends, manualLinks, includeHandoff: true, includePending: true })
       }
     }
     const full = order as {
@@ -95,6 +95,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
       mine: ownsPcClaim(full, principal.userId, principal.runnerId), claimed_by_user_email: claimedByUserEmail,
       last_heartbeat_at: full.last_heartbeat_at, heartbeat_phase: full.heartbeat_phase,
       resume_requested_at: full.resume_requested_at, resume_requested_host: full.resume_requested_host,
+      // 계약 v2.9 — 킷이 착수 전에 "이 주문이 이 저장소의 프로젝트 것인가"를 목록(/work/mine, limit 에서 잘린다)이 아니라 여기서 읽는다
+      project_id: row.project_id,
     }
     return NextResponse.json({
       ok: true,

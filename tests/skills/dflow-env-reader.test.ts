@@ -125,7 +125,7 @@ describe('load_dflow_env — .env 를 실행하지 않고 읽는다', () => {
     const r = run(['list'], { FAKE_MINE: JSON.stringify(mine) })
     expect(r.status).toBe(0)
     expect(r.stdout).toContain('단일 프로젝트'); expect(r.stdout).toContain('모듈 프로젝트')
-    expect(logged()).toContain(' https://x.test/api/v1/agent/work/mine?scope=available\n')   // 주소에 공백·# 이 섞이지 않는다
+    expect(logged()).toContain(' https://x.test/api/v1/agent/work/mine?scope=available&limit=100\n')   // 주소에 공백·# 이 섞이지 않는다
     expect(logged()).not.toContain('#')
   })
 

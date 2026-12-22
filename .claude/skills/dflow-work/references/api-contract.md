@@ -1,6 +1,24 @@
-# D-Flow Agent API 계약 v2.8
+# D-Flow Agent API 계약 v2.9
 
-`contract_version: "2.8"` — v1(전역 시크릿) 계약은 불변 유지, v2는 PAT 축 추가. v2.1은 stage 워크플로 재설계(0082) 반영, v2.2는 그 뒤 버전을 안 올린 채 넓혀온 세 필드를 뒤늦게 반영. v2.3은 단계 전이 원자화(0096)·실적 크레딧·선행 충족 세 축을 반영. v2.4는 `/me` 에 토큰 이름·prefix 를 더했다.
+`contract_version: "2.9"` — v1(전역 시크릿) 계약은 불변 유지, v2는 PAT 축 추가. v2.1은 stage 워크플로 재설계(0082) 반영, v2.2는 그 뒤 버전을 안 올린 채 넓혀온 세 필드를 뒤늦게 반영. v2.3은 단계 전이 원자화(0096)·실적 크레딧·선행 충족 세 축을 반영. v2.4는 `/me` 에 토큰 이름·prefix 를 더했다.
+
+## v2.9 변경점 (2026-12-23)
+
+전부 **additive** 다. 2.8 클라이언트는 그대로 동작한다. 2026-12-23 흐름 점검에서 나온 세 가지다.
+
+- **`GET /work/mine` 의 `assigned` 구획은 착수 대기(`ready`)와 진행 중·승인 대기(`claimed`·`reported`)를 따로 `limit` 까지 채운다.**
+  종전에는 셋을 한 질의로 섞어 `limit` 에서 잘라, 승인을 기다리는 주문이 쌓인 사람의 새 착수 대기가 목록 밖으로 밀렸다(감시 중인 PC 가
+  그 작업을 보지 못한다). 그래서 `assigned` 는 최대 `2 × limit` 건이다. 구획 안 정렬(`priority desc, created_at asc`)은 그대로다.
+  `dflow.sh list` 는 `limit=100`(상한)을 지정한다. 한 구획의 착수 대기가 100건을 넘으면 넘는 만큼은 여전히 보이지 않는다.
+- **`GET /work/{id}` 의 `order` 에 `project_id` 가 실린다.** `dflow.sh claim` 이 "이 주문이 이 저장소에 연결된 프로젝트의 것인가"를 이 값으로
+  판정한다. 종전에는 `/work/mine?scope=all` 목록에서 주문을 찾았는데, 목록이 `limit` 에서 잘려 멀쩡한 주문이 `PROJECT_MISMATCH`
+  (목록에서 찾지 못했습니다)로 거부될 수 있었다. 값이 없는 옛 서버에는 목록으로 되돌아간다.
+- **`depends_evidence[]` 원소에 `pending: { order_id, branch|null, head_sha }` 가 붙을 수 있다**(claim·`GET /work/{id}`). 그 선행에 승인된 주문이
+  없고, 승인 대기(`reported`) 주문의 최신 완료 보고 evidence 에 `head_sha` 가 있을 때만 실린다. 묶음 선행에는 붙지 않는다.
+  기본 선행 기준은 검수 대기(`im`)도 `reached` 로 쳐서 후속의 착수를 허용하는데, 그때 선행의 코드는 아직 기본 브랜치에 없다.
+  `dflow.sh claim` 은 `reached` 가 참이고 `pending` 이 있는 선행마다 그 커밋이 현재 브랜치(HEAD)의 조상인지 확인하고, 아니면
+  **실행을 거부한다(exit 4)**. 통과하는 길은 둘이다 — 승인·병합된 뒤 기본 브랜치에서 시작하거나, 선행 브랜치 위에서(스택) 시작하거나.
+  `branch`·`head_sha` 는 보고한 에이전트가 제출한 값이다(서버가 검증하지 않는다). 승인 대기 주문·보고를 읽지 못하면 500 이다.
 
 ## v2.8 변경점 (2026-12-22)
 
@@ -146,7 +164,7 @@ stage 워크플로 재설계(마이그레이션 0082)를 계약에 반영. **엔
   "token_expires_at": "2026-11-08T00:00:00Z", "contract_version": "2.7",
   "projects": [{ "id": "<uuid>", "name": "…", "role": "admin|member|superuser" }] }
 ```
-응답의 `contract_version`은 `src/lib/agent/externalApi.ts`의 `AGENT_CONTRACT_VERSION` 상수 값이다 — 현재 `"2.7"`. 스킬은 **major 만** 비교한다(`dflow.sh` 의 `CONTRACT_VERSION`): 서버가 minor 를 올리는 것은 additive 라 정상이고, 등호로 보면 상향 때마다 전 세션이 오경보를 본다.
+응답의 `contract_version`은 `src/lib/agent/externalApi.ts`의 `AGENT_CONTRACT_VERSION` 상수 값이다 — 현재 `"2.9"`. 스킬은 **major 만** 비교한다(`dflow.sh` 의 `CONTRACT_VERSION`): 서버가 minor 를 올리는 것은 additive 라 정상이고, 등호로 보면 상향 때마다 전 세션이 오경보를 본다.
 `projects`는 에이전트 모듈이 켜진 프로젝트(프로젝트 설정 › 모듈·메뉴의 에이전트) ∩ 토큰 범위(워크스페이스·프로젝트 한정) ∩ 내가 멤버인 프로젝트만. 켜고 끄는 입구는 그 설정 하나다 — 새 프로젝트는 켜진 채 만들어지고, 관리자가 끈 프로젝트는 은닉된다. 따로 등록하는 단계는 없다.
 
 `GET /agent/work/mine` 200:
@@ -157,6 +175,7 @@ stage 워크플로 재설계(마이그레이션 0082)를 계약에 반영. **엔
   "available": [ …같은 셰이프… ], "assigned": [ …같은 셰이프… ] }
 ```
 요청 scope에 해당하는 구획만 채운다(`available`이면 `available`만). 정렬은 구획 내 `priority desc, created_at asc`. `limit` 기본 20 최대 100(구획별 적용). 미지원 scope → 400 `unsupported_scope`.
+v2.9 부터 `assigned` 구획은 착수 대기와 진행 중·승인 대기를 따로 `limit` 까지 채운다(최대 `2 × limit` 건 — 위 「v2.9 변경점」).
 
 `POST /wbs/import` 요청( `wbs-parse.mjs --export` 출력 v2 + 2필드 — dflow-export 스킬) — **계약 v2 확장(결정 E, 두 리포 공통·고정)**:
 ```json
@@ -222,7 +241,7 @@ stage 워크플로 재설계(마이그레이션 0082)를 계약에 반영. **엔
   403 `dependency_not_met` + `unmet: [{external_ref, stage}]`. 선행 external_ref가 프로젝트에 없으면 미충족(fail-closed).
   v2.8 부터 화면에서 그은 선의 선행도 같은 게이트가 막는다(위 「v2.8 변경점」).
   dflow.sh 는 이 403 을 바디 `code` 로 판독해 **exit 4**(선행·상태로 인한 진행 불가)로 낸다 — 권한 403(exit 5)과 처방이 다르기 때문이다(구조 필드 판독이므로 "산문 파싱 금지" 위반이 아니다).
-- **클라이언트 하드 차단**: ① claim 전 `show`의 depends_evidence로 `git cat-file -e <sha>` + `git merge-base --is-ancestor <sha> HEAD` 검사 — 미도달이면 메시지 출력 후 **실행 거부(exit 4)**. ② `done`은 `git ls-remote`로 현재 브랜치 tip이 원격에 도달했는지 확인 — 미도달이면 **보고 거부(exit 2)**. "완료 = push 완료"가 클라이언트 계약이다.
+- **클라이언트 하드 차단**: ① claim 전 `show`의 depends_evidence로 `git cat-file -e <sha>` + `git merge-base --is-ancestor <sha> HEAD` 검사 — 미도달이면 메시지 출력 후 **실행 거부(exit 4)**. 승인된 선행의 `head_sha` 와, v2.9 부터는 승인 대기 중인 선행의 `pending.head_sha`(`reached` 가 참일 때)를 모두 본다. ② `done`은 `git ls-remote`로 현재 브랜치 tip이 원격에 도달했는지 확인 — 미도달이면 **보고 거부(exit 2)**. "완료 = push 완료"가 클라이언트 계약이다.
 
 ## 상태 어휘 매핑 (§7.2-2, v2.3)
 

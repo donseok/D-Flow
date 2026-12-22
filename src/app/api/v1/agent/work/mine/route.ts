@@ -74,19 +74,28 @@ export async function GET(req: NextRequest) {
         }
         const assignedItemIds = (assignedItems ?? []).map((i) => (i as { id: string }).id)
         if (assignedItemIds.length > 0) {
-          const { data: assigned, error: assignedErr } = await admin
+          const assignedOrders = () => admin
             .from('agent_work_orders')
             .select('id, project_id, status, priority, instructions, claimed_at, wbs_item_id, created_at')
             // project_id 방어 — wbs_item_id→project_id 를 잇는 DB 제약이 없다(0057, 복합 FK 아님).
             // 항목이 접근 가능해도 주문 project_id 는 별도로 다시 좁힌다(claimed·available 과 동일 관례).
-            .in('project_id', projectIds).in('wbs_item_id', assignedItemIds).in('status', ['ready', 'claimed', 'reported'])
-            .order('priority', { ascending: false }).order('created_at', { ascending: true })
-            .limit(limit)
+            .in('project_id', projectIds).in('wbs_item_id', assignedItemIds)
+          // 착수 대기(ready)와 진행 중·승인 대기(claimed·reported)를 따로 limit 까지 읽는다(2026-12-23). 한 질의로 섞어 자르면
+          // 승인을 기다리는 주문이 쌓인 사람의 새 착수 대기가 limit 밖으로 밀려, 감시 중인 PC 가 그 작업을 영영 보지 못한다.
+          const [readyRes, liveRes] = await Promise.all([
+            assignedOrders().eq('status', 'ready')
+              .order('priority', { ascending: false }).order('created_at', { ascending: true }).limit(limit),
+            assignedOrders().in('status', ['claimed', 'reported'])
+              .order('priority', { ascending: false }).order('created_at', { ascending: true }).limit(limit),
+          ])
+          const assignedErr = readyRes.error ?? liveRes.error
           if (assignedErr) {
             console.error('[agent-api] mine assigned 조회 실패:', assignedErr.message)
             return apiInternalError()
           }
-          assignedRows = (assigned ?? []) as Row[]
+          // 구획 안 정렬 계약(priority desc, created_at asc)은 합친 뒤에도 지킨다
+          assignedRows = [...((readyRes.data ?? []) as Row[]), ...((liveRes.data ?? []) as Row[])].sort((x, y) =>
+            (Number(y.priority) - Number(x.priority)) || String(x.created_at).localeCompare(String(y.created_at)))
         }
       }
     }

@@ -166,6 +166,16 @@ Phase 서브에이전트의 `PHASE_RESULT` 자기 신고는 **참고 신호일 �
        <!-- worker:begin -->
        `--worker` 면 머지하지 않고 그 `head_sha` 를 기점으로 삼아 아래 claim 절차대로 스택한다(「--worker」 B).
        <!-- worker:end -->
+     - **승인 대기 중인 선행은 `d.pending` 으로 안다(v2.9)**: `{ order_id, branch, head_sha }` — 선행이 완료 보고를
+       올렸고 승인은 아직이다. 기본 선행 기준은 이 상태도 `reached` 로 쳐서 착수를 허용하지만, 선행의 코드는 아직
+       기본 브랜치에 없을 수 있다. `d.reached` 가 참이고 `d.pending` 이 있으면 아래 갈래로 가기 전에 먼저 본다:
+       `git fetch origin && git merge-base --is-ancestor <pending.head_sha> origin/<기본브랜치>`.
+       참이면(승인 전에 이미 반영됨) 기본 기점으로 진행한다. 거짓이면 **기점을 `pending.head_sha` 로 잡아 스택한다**
+       (3번 — `branch_base`·`risk: "선행 승인 대기(반려 시 재작업)"` 기록). 선행이 여럿이면 기점 규칙(모든 선행을
+       조상으로 갖는 기점)이 그대로 적용되고, 그런 기점이 없으면 착수 불가다(`/dflow-poll` 에서는 일시성 제외).
+       **`dflow.sh claim` 이 이것을 강제한다** — 그 커밋이 HEAD 의 조상이 아니면 exit 4 로 거부한다.
+       이유: 이 재료가 없던 때에는 승인 대기 선행이 아래 갈래 2 로 읽혀, 기본 브랜치에서 선행 코드 없이 구현을
+       시작했다(2026-12-23 점검). `pending` 이 없으면(옛 서버, 완료 보고에 커밋이 없는 선행) 아래 갈래를 그대로 쓴다.
      - `head_sha` 가 없으면 갈래 셋을 나눈다 — **"선행 미승인" 하나로 뭉개지 않는다**(뭉개면
        틀린 전제로 스택을 쌓거나 착수를 포기하고, 그 오분류가 무음이라 아무도 못 알아챈다):
        1. 미승인 + stage 미달 → 진짜 미승인. 선행 산출물이 로컬 `agent/` 브랜치에 실재하는지
@@ -330,6 +340,11 @@ description 의 사용법 줄에는 노출하지 않고, `.dflow-agent` 가 있�
 선행 주문을 `show` 하지 않는 이유: 워커의 서버 조회는 자기 `{ID8}` 하나로 제한되고(worker-prompt.md 「5」),
 `depends_evidence[]` 에는 주문 UUID 가 없어 어차피 아래 state.json 을 읽어야 UUID 를 얻는다.
 줄마다 단독으로 실행해 출력을 읽는다(git 을 감싼 명령 치환은 워커 git 호출 규칙이 금지한다).
+
+원소에 `pending` 이 있으면(계약 v2.9 — 선행이 완료 보고를 올리고 승인을 기다리는 중) 아래 확인보다 먼저
+`git fetch origin` 뒤 `git merge-base --is-ancestor <pending.head_sha> origin/<기본브랜치>` 를 본다. exit 0 이면 반영된
+것이므로 진행하고, 아니면 `skipped 선행 승인 대기` 로 끝낸다(워커는 스택하지 않는다). `dflow.sh claim` 도 같은 조건을
+강제한다 — 그 커밋이 HEAD 의 조상이 아니면 exit 4 다. `pending` 이 없는 원소는 아래 확인을 그대로 쓴다.
 
 판정은 `phase=merged` **AND** (아래 세 증거 중 하나라도 참) 이다. **첫 증거가 가장 강하다** — 선행 산출물이
 `origin/<기본브랜치>` 라는 기점에 실재한다는 직접 증거이기 때문이다. 커밋 그래프의 조상 관계는 git 이 보증하는

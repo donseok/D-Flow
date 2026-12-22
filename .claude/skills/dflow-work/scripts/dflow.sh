@@ -326,6 +326,10 @@ list_count() {
   case "$_lc" in ''|*[!0-9]*) printf 0 ;; *) printf '%s' "$_lc" ;; esac
 }
 
+# 목록 건수 — 서버 기본은 20 이고 상한은 100 이다. 기본값으로 두면 주문이 20건을 넘는 사람의 새 착수 대기가 잘려
+# 감시 중인 PC 에 보이지 않는다(2026-12-23 점검). 구획마다 적용되는 값이라 상한까지 받는다.
+LIST_LIMIT=100
+
 cmd_list() {
   _scope='available'; _all=''; _anyp=''
   while [ $# -gt 0 ]; do case "$1" in
@@ -343,13 +347,13 @@ cmd_list() {
   if [ -n "$_all" ]; then
     for _t in $(tokens); do
       printf '== %s ==\n' "$(profile_email "$_t" || printf '?')"
-      _body=$(TOKEN="$_t" api_raw GET "/api/v1/agent/work/mine?scope=$_scope") || exit $?
+      _body=$(TOKEN="$_t" api_raw GET "/api/v1/agent/work/mine?scope=$_scope&limit=$LIST_LIMIT") || exit $?
       printf '%s' "$_body" | jq '[.claimed[]?, .assigned[]?, .available[]?]' | filter_projects "$_anyp" | tee "$LIST_CACHE.tmp" | print_list
       _cnt=$((_cnt + $(list_count "$LIST_CACHE.tmp")))
       remember_ids "$LIST_CACHE.tmp"
     done
   else
-    _body=$(TOKEN="$TOK" api_raw GET "/api/v1/agent/work/mine?scope=$_scope") || exit $?
+    _body=$(TOKEN="$TOK" api_raw GET "/api/v1/agent/work/mine?scope=$_scope&limit=$LIST_LIMIT") || exit $?
     printf '%s' "$_body" | jq '[.claimed[]?, .assigned[]?, .available[]?]' | filter_projects "$_anyp" > "$LIST_CACHE.tmp" \
       || die 6 "목록 해석 실패"
     print_list < "$LIST_CACHE.tmp"
@@ -379,15 +383,31 @@ check_depends_local() { # $1=depends_evidence JSON 배열
   # 파싱 실패는 이쪽 환경·응답이 깨진 것이지 선행이 안 끝난 게 아니다 — 상태충돌(4)로 내면
   # 호출부가 "선행을 기다린다"로 읽고 영원히 재시도한다.
   _jq_out=$(printf '%s' "$1" | jq -c '.[] | select(.head_sha != null)' 2>&1) || die 6 "의존성 정보 파싱 실패"
-  [ -n "$_jq_out" ] || return 0  # 의존성 없으면 통과
-  printf '%s' "$_jq_out" | while IFS= read -r _d; do
-    _sha=$(printf '%s' "$_d" | jq -r '.head_sha' 2>/dev/null)
+  if [ -n "$_jq_out" ]; then
+    printf '%s\n' "$_jq_out" | while IFS= read -r _d; do
+      _sha=$(printf '%s' "$_d" | jq -r '.head_sha' 2>/dev/null)
+      _ref=$(printf '%s' "$_d" | jq -r '.external_ref' 2>/dev/null)
+      git cat-file -e "$_sha^{commit}" 2>/dev/null \
+        || die 4 "선행 $_ref 의 커밋($_sha)이 로컬에 없습니다 — git fetch/pull 후 다시 시도하세요."
+      git merge-base --is-ancestor "$_sha" HEAD 2>/dev/null \
+        || die 4 "선행 $_ref 의 커밋($_sha)이 현재 브랜치에 반영되지 않았습니다 — merge/rebase 후 다시 시도하세요."
+    done || exit $?   # while 는 서브셸 — die 의 exit 코드를 그대로 부모로 전파(4 로 뭉개지 않는다)
+  fi
+  # 승인 대기 중인 선행(계약 v2.9 의 pending) — 서버의 기본 선행 기준은 검수 대기도 끝남으로 쳐서 착수를 허용하는데,
+  # 그때 선행의 코드는 아직 기본 브랜치에 없다. 그 커밋이 현재 브랜치에 들어 있지 않으면 선행 코드 없이 구현하게 되므로
+  # 거부한다(2026-12-23 점검: 문서 규칙에만 기대던 자리다). 통과하는 길은 둘 — 승인·병합된 뒤 기본 브랜치에서 시작하거나,
+  # 선행 브랜치 위에서(스택) 시작하거나. 서버가 미충족으로 본 선행(reached=false)은 claim 이 403 으로 거부하니 여기서 보지 않는다.
+  _jq_pend=$(printf '%s' "$1" | jq -c '.[] | select(.reached == true and .pending.head_sha != null)' 2>&1) || die 6 "의존성 정보 파싱 실패"
+  [ -n "$_jq_pend" ] || return 0
+  printf '%s\n' "$_jq_pend" | while IFS= read -r _d; do
+    _sha=$(printf '%s' "$_d" | jq -r '.pending.head_sha' 2>/dev/null)
     _ref=$(printf '%s' "$_d" | jq -r '.external_ref' 2>/dev/null)
+    _br=$(printf '%s' "$_d" | jq -r '.pending.branch // "-"' 2>/dev/null)
     git cat-file -e "$_sha^{commit}" 2>/dev/null \
-      || die 4 "선행 $_ref 의 커밋($_sha)이 로컬에 없습니다 — git fetch/pull 후 다시 시도하세요."
+      || die 4 "선행 $_ref 는 승인 대기 중이고 그 커밋($_sha, 브랜치 $_br)이 로컬에 없습니다 — git fetch origin 뒤 선행 브랜치 위에서 시작하거나, 승인·병합을 기다리세요."
     git merge-base --is-ancestor "$_sha" HEAD 2>/dev/null \
-      || die 4 "선행 $_ref 의 커밋($_sha)이 현재 브랜치에 반영되지 않았습니다 — merge/rebase 후 다시 시도하세요."
-  done || exit $?   # while 는 서브셸 — die 의 exit 코드를 그대로 부모로 전파(4 로 뭉개지 않는다)
+      || die 4 "선행 $_ref 는 승인 대기 중이라 기본 브랜치에 아직 없고, 그 커밋($_sha, 브랜치 $_br)이 현재 브랜치에 들어 있지 않습니다 — 선행 브랜치 위에서 시작하거나(git switch --detach $_sha), 승인·병합을 기다리세요."
+  done || exit $?
 }
 
 # spec.md 로컬 캐시(결정 A) — DB 정본의 명세를 claim 시점에 스냅샷.
@@ -444,12 +464,22 @@ write_spec_cache() { # $1=claim 응답 JSON, $2=주문 id
   printf 'spec 캐시: docs/tasks/%s/spec.md\n' "$_tsk"
 }
 
-# 주문의 프로젝트가 이 리포 바인딩 안인지 확인한다. show 응답에는 project_id 가 없어 /work/mine 목록에서 찾는다.
-check_project() { # $1=전체 UUID
+# 프로젝트 바인딩이 없으면 어느 프로젝트의 작업인지 가릴 수 없다 — 서버를 부르기 전에 끝낸다.
+require_binding() {
   [ -n "$ALLOWED_PROJECTS" ] || die 2 "PROJECT_MISMATCH 프로젝트 바인딩 없음 — .env 에 DFLOW_PROJECT_ID 또는 DFLOW_PROJECT_MAP 을 넣으세요. 어느 프로젝트의 작업인지 가릴 수 없어 claim 하지 않습니다."
-  _body=$(TOKEN="$TOK" api_raw GET "/api/v1/agent/work/mine?scope=all") || exit $?
-  _p=$(printf '%s' "$_body" | jq -r --arg id "$1" '[.claimed[]?, .assigned[]?, .available[]?] | map(select(.id == $id)) | .[0].project_id // empty') \
-    || die 6 "목록 해석 실패"
+}
+
+# 주문의 프로젝트가 이 리포 바인딩 안인지 확인한다. 계약 v2.9 서버는 show 응답에 project_id 를 싣는다($2).
+# 옛 서버는 싣지 않아 /work/mine 목록에서 찾는다 — 목록은 limit 에서 잘리므로, 주문이 많은 사람은 멀쩡한 주문이
+# "목록에서 찾지 못했습니다" 로 거부될 수 있다(2026-12-23 점검). 그래서 show 의 값이 있으면 목록을 부르지 않는다.
+check_project() { # $1=전체 UUID, $2=show 응답의 order.project_id(없으면 빈 값)
+  require_binding
+  _p="${2:-}"
+  if [ -z "$_p" ]; then
+    _body=$(TOKEN="$TOK" api_raw GET "/api/v1/agent/work/mine?scope=all&limit=$LIST_LIMIT") || exit $?
+    _p=$(printf '%s' "$_body" | jq -r --arg id "$1" '[.claimed[]?, .assigned[]?, .available[]?] | map(select(.id == $id)) | .[0].project_id // empty') \
+      || die 6 "목록 해석 실패"
+  fi
   [ -n "$_p" ] || die 2 "PROJECT_MISMATCH 주문 $(printf '%s' "$1" | cut -c1-8) 의 프로젝트를 목록에서 찾지 못했습니다 — claim 하지 않습니다."
   printf '%s\n' "$ALLOWED_PROJECTS" | grep -qxF "$_p" \
     || die 2 "PROJECT_MISMATCH 주문 $(printf '%s' "$1" | cut -c1-8) 은 프로젝트 $(printf '%s' "$_p" | cut -c1-8) 소속입니다 — 이 리포의 바인딩 밖이라 claim 하지 않습니다."
@@ -457,9 +487,10 @@ check_project() { # $1=전체 UUID
 
 cmd_claim() {
   _id=$(resolve_ref "$1") || exit $?
-  check_project "$_id"
-  # ① show 로 선행 evidence 를 먼저 받아 로컬 검사 — 통과 전에는 claim 자체를 하지 않는다(결정 C-②).
+  require_binding
+  # ① show 로 주문의 프로젝트와 선행 evidence 를 먼저 받아 로컬 검사 — 통과 전에는 claim 자체를 하지 않는다(결정 C-②).
   _detail=$(TOKEN="$TOK" api_raw GET "/api/v1/agent/work/$_id") || exit $?
+  check_project "$_id" "$(printf '%s' "$_detail" | jq -r '.order.project_id // empty' 2>/dev/null)"
   check_depends_local "$(printf '%s' "$_detail" | jq -c '.depends_evidence // []')"
   # 라벨 결정론(§3) — 무작위·타임스탬프 금지. .dflow-agent 가 있으면 그 신원, 없으면 종전과 같은
   # claude-<host> — 어느 경로든 같은 자리는 늘 같은 문자열을 낸다. heartbeat(agent_id_default)와

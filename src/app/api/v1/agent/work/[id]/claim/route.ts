@@ -58,7 +58,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       const manualLinks = item ? await loadManualLinks(admin, { projectId: loaded.order.project_id, itemId: loaded.order.wbs_item_id }) : []
       if (depends.length > 0 || manualLinks.length > 0) {
         const gate = await loadPredecessorGate(admin, loaded.order.project_id)   // SP5b D21 — 판독 실패는 throw(아래 catch 의 500, fail-closed)
-        dependsInfo = await loadDependsInfo(admin, { projectId: loaded.order.project_id, depends, gate, manualLinks, includeHandoff: actor.principal.scopes.includes('work:read') })
+        dependsInfo = await loadDependsInfo(admin, { projectId: loaded.order.project_id, depends, gate, manualLinks, includeHandoff: actor.principal.scopes.includes('work:read'), includePending: true })
         // 충족 판정은 depends_evidence 의 reached 하나다(predecessorReachedFor — 프로젝트의 선행 기준, SP5b D21. 기본 reached 는 스펙 2026-09-15 §3.7):
         // stage ≥ im, **또는** 선행에 approved 주문이 있음(2026-08-25 — 승인이 반쪽으로 끝난 선행이 후속을
         // 영구히 막던 교착), **또는** 선행 실적 100(위임하지 않은 사람 Task). 응답에 실린 reached 와 같은

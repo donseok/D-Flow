@@ -230,7 +230,8 @@ describe('GET /api/v1/agent/work/[id]', () => {
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.reports).toHaveLength(1)
-    expect(body.order.project_id).toBeUndefined()
+    // 계약 v2.9 부터 싣는다 — 같은 호출자가 /work/mine 에서 이미 받는 값이고, 킷이 착수 전 프로젝트 확인에 쓴다
+    expect(body.order.project_id).toBe(P1)
   })
   it('없는 주문 404 — 유효 형식 UUID 사용', async () => {
     useAdmin({ agent_work_orders: [{ data: null }] })

@@ -87,6 +87,7 @@ describe('에이전트 응답 키 동결(SP5b P0)', () => {
     expect(Object.keys(body.order)).toEqual([
       'id', 'status', 'priority', 'instructions', 'claimed_by', 'claimed_at', 'wbs_item_id', 'item', 'stale',
       'mine', 'claimed_by_user_email', 'last_heartbeat_at', 'heartbeat_phase', 'resume_requested_at', 'resume_requested_host',
+      'project_id', // 계약 v2.9 — 킷의 착수 전 프로젝트 확인이 limit 에서 잘리는 목록 대신 이 값을 읽는다
     ])
   })
 })

@@ -263,6 +263,49 @@ describe('loadDependsInfo — 조회 실패 위장 금지', () => {
   })
 })
 
+// 계약 v2.9 — 선행이 승인을 기다리는 동안(검수 대기)에도 기본 선행 기준은 후속의 착수를 허용한다. 그때 선행의 코드는 기본 브랜치에 없어서,
+// 킷이 "이 커밋이 현재 브랜치에 들어 있는가"를 확인할 재료를 싣는다(2026-12-23 점검 4.3-③ — 파일럿의 3.1 이 선행 승인 전에 시작했다).
+describe('승인 대기 중인 선행의 증적(pending)', () => {
+  const dep = { id: DEP_ID, external_ref: DEP_REF, stage: 'im' }
+  const read = (queues: Record<string, Resp[]>, includePending = true) => {
+    mockAdmin({ wbs_items: [{ data: [dep] }], ...queues })
+    return loadDependsInfo(mocks.createAdminClient(), { projectId: P1, depends: [DEP_REF], includePending })
+  }
+  it('승인된 주문이 없고 승인 대기 주문의 완료 보고에 head_sha 가 있으면 싣는다', async () => {
+    const [d] = await read({
+      agent_work_orders: [{ data: null }, { data: { id: 'waiting' } }],
+      agent_work_reports: [{ data: { evidence: { branch: 'agent/aaaa1111-login', head_sha: 'abc123' } } }],
+    })
+    expect(d).toMatchObject({ reached: true, order_approved: false, head_sha: null })
+    expect(d.pending).toEqual({ order_id: 'waiting', branch: 'agent/aaaa1111-login', head_sha: 'abc123' })
+  })
+  it('승인 대기 주문이 없거나, 보고에 head_sha 가 없으면 싣지 않는다', async () => {
+    expect((await read({ agent_work_orders: [{ data: null }, { data: null }] }))[0]).not.toHaveProperty('pending')
+    const [d] = await read({ agent_work_orders: [{ data: null }, { data: { id: 'waiting' } }], agent_work_reports: [{ data: { evidence: { branch: 'b' } } }] })
+    expect(d).not.toHaveProperty('pending')
+  })
+  it('승인된 주문이 있으면 싣지 않는다 — 그 선행의 커밋은 head_sha 다', async () => {
+    const [d] = await read({
+      agent_work_orders: [{ data: { id: 'approved' } }],
+      agent_work_reports: [{ data: { evidence: { branch: 'b', head_sha: 'done999' } } }],
+    })
+    expect(d).toMatchObject({ order_approved: true, head_sha: 'done999' })
+    expect(d).not.toHaveProperty('pending')
+  })
+  it('includePending 이 없으면 읽지 않는다(알림 경로는 이 재료가 필요 없다)', async () => {
+    const admin = mockAdmin({ wbs_items: [{ data: [dep] }], agent_work_orders: [{ data: null }, { data: { id: 'waiting' } }] })
+    const [d] = await loadDependsInfo(admin as never, { projectId: P1, depends: [DEP_REF] })
+    expect(d).not.toHaveProperty('pending')
+    expect(admin.from.mock.calls.filter(c => c[0] === 'agent_work_orders')).toHaveLength(1)
+  })
+  it('승인 대기 주문·보고 조회가 실패하면 던진다 — 없음으로 위장하지 않는다', async () => {
+    await expect(read({ agent_work_orders: [{ data: null }, { error: { message: 'wait boom' } }] })).rejects.toThrow('wait boom')
+    await expect(read({
+      agent_work_orders: [{ data: null }, { data: { id: 'waiting' } }], agent_work_reports: [{ error: { message: 'rep boom' } }],
+    })).rejects.toThrow('rep boom')
+  })
+})
+
 describe('선행 인수인계', () => {
   async function read(includeHandoff: boolean, newer = false, review = 'approve') {
     const approved = { id: 'approved', wbs_item_id: DEP_ID, status: 'approved' }

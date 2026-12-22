@@ -30,6 +30,12 @@ export type DependInfo = {
   origin?: 'manual'
   /** 계약 v2.8 — `origin: 'manual'` 인 선행의 항목 이름. 행을 못 찾았으면 없다. */
   name?: string
+  /**
+   * 계약 v2.9 — 선행이 완료 보고를 올리고 **승인을 기다리는 중**일 때 그 보고의 증적. 승인된 주문이 없고 승인 대기(reported) 주문의
+   * 최신 완료 보고에 head_sha 가 있을 때만 실린다. 기본 선행 기준(reached)은 검수 대기도 끝남으로 쳐서 후속의 착수를 허용하는데,
+   * 그때 선행의 코드는 아직 기본 브랜치에 없다. 킷은 이 커밋이 현재 브랜치에 들어 있지 않으면 착수를 거부한다(dflow.sh check_depends_local).
+   */
+  pending?: { order_id: string; branch: string | null; head_sha: string }
 }
 
 /** 화면에서 그은 선 한 줄 — 이 항목이 후행인 것만 */
@@ -63,7 +69,7 @@ export const ITEM_DETAIL_COLUMNS =
  */
 export async function loadDependsInfo(
   admin: AdminClient,
-  args: { projectId: string; depends: string[]; gate?: PredecessorGate; includeHandoff?: boolean; manualLinks?: ManualLink[] },
+  args: { projectId: string; depends: string[]; gate?: PredecessorGate; includeHandoff?: boolean; includePending?: boolean; manualLinks?: ManualLink[] },
 ): Promise<DependInfo[]> {
   const manualLinks = args.manualLinks ?? []
   if (args.depends.length === 0 && manualLinks.length === 0) return []
@@ -166,13 +172,32 @@ export async function loadDependsInfo(
         }
       }
     }
+    // 승인 대기 중인 선행의 증적(계약 v2.9) — 승인된 주문이 없을 때만. 살아 있는 주문은 항목마다 하나라 reported 는 많아야 한 건이다.
+    let pending: DependInfo['pending']
+    if (args.includePending && !order) {
+      const { data: waiting, error: waitErr } = await admin
+        .from('agent_work_orders').select('id').eq('project_id', args.projectId).eq('wbs_item_id', item.id).eq('status', 'reported')
+        .order('updated_at', { ascending: false }).limit(1).maybeSingle()
+      // 킷의 착수 전 검사 재료 — "승인 대기 없음" 으로 삼키면 선행 코드 없이 시작하는 것을 막지 못한다(호출부 500)
+      if (waitErr) throw new Error(`선행 승인 대기 주문 조회 실패: ${waitErr.message}`)
+      if (waiting) {
+        const { data: rep, error: repErr } = await admin
+          .from('agent_work_reports').select('evidence').eq('work_order_id', (waiting as { id: string }).id)
+          .eq('kind', 'completion').order('created_at', { ascending: false }).order('id', { ascending: false }).limit(1).maybeSingle()
+        if (repErr) throw new Error(`선행 승인 대기 보고 조회 실패: ${repErr.message}`)
+        const ev = (rep as { evidence?: Record<string, unknown> } | null)?.evidence ?? {}
+        if (typeof ev.head_sha === 'string' && ev.head_sha) {
+          pending = { order_id: (waiting as { id: string }).id, branch: typeof ev.branch === 'string' ? ev.branch : null, head_sha: ev.head_sha }
+        }
+      }
+    }
     const actualPct = item.actual_pct == null ? null : Number(item.actual_pct)
     // 끝남 판정은 출신과 무관하게 한 함수다(프로젝트의 선행 기준). SS 선만 "선행이 시작했으면" 으로 넓힌다 —
     // 화면의 착수 판정(evaluateStartReadiness)·착수 대기 사유와 같은 규칙이다(manualPredecessors.ts).
     const result: DependInfo = {
       external_ref: ref, stage: item.stage, branch, head_sha: headSha, order_approved: order !== null, actual_pct: actualPct,
       reached: link ? manualLinkReached(link.type, item, kids, () => order !== null, gate) : finishedRow(item, order !== null),
-      ...manual,
+      ...manual, ...(pending ? { pending } : {}),
     }
     out.push(result)
     if (handoff && result.reached) candidates.set(item.id, { result, handoff })

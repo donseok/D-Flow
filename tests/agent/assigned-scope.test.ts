@@ -122,6 +122,57 @@ describe('scope=assigned', () => {
     expect(body.claimed).toBeUndefined()
     expect(body.available).toBeUndefined()
   })
+
+  // 2026-12-23 점검 4.4-① — 한 질의로 섞어 limit 에서 자르면 승인 대기가 쌓인 사람의 새 착수 대기가 밀려 PC 에 보이지 않았다.
+  it('착수 대기와 진행 중·승인 대기를 따로 limit 까지 읽어 합친다 — 정렬은 priority desc, created_at asc', async () => {
+    const order = (id: string, status: string, priority: number, day: string) =>
+      ({ id, project_id: P1, status, priority, instructions: '', claimed_at: null, wbs_item_id: W1, created_at: `2026-08-${day}T00:00:00Z` })
+    const filters: Array<Array<[string, unknown[]]>> = []
+    const queues: Record<string, Resp[]> = {
+      integration_credentials: RUNNER.queue(),
+      ...credAxes([P1]),
+      project_members: [roster(rosterRow(P1, 'member')), { data: [{ id: 'm1' }] }],
+      wbs_items: [{ data: [{ id: W1 }] }, { data: [{ id: W1, code: 'C1', name: '항목1', planned_start: null, planned_end: null }] }],
+      agent_work_orders: [
+        { data: [order('ready-new', 'ready', 0, '20')] },                                       // 착수 대기
+        { data: [order('reported-old', 'reported', 0, '01'), order('claimed-hi', 'claimed', 50, '10')] }, // 진행 중·승인 대기
+      ],
+    }
+    mocks.createAdminClient.mockReturnValue({
+      from: vi.fn((table: string) => {
+        const resp: Resp = (queues[table] ?? []).shift() ?? { data: null, error: null }
+        const calls: Array<[string, unknown[]]> = []
+        if (table === 'agent_work_orders') filters.push(calls)
+        const b: Record<string, unknown> = {}
+        for (const k of ['select', 'eq', 'in', 'limit', 'order', 'range']) b[k] = (...args: unknown[]) => { calls.push([k, args]); return b }
+        b.maybeSingle = async () => ({ data: resp.data ?? null, error: resp.error ?? null })
+        b.then = (r: (v: unknown) => unknown) =>
+          Promise.resolve({ data: resp.data ?? null, error: resp.error ?? null, count: resp.count ?? null }).then(r)
+        return b
+      }),
+      auth: { admin: { getUserById: vi.fn(ownerLookup()) } },
+    })
+    const res = await mineGET(get('http://l/api/v1/agent/work/mine?scope=assigned&limit=7', PAT.token))
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.assigned.map((o: { id: string }) => o.id)).toEqual(['claimed-hi', 'reported-old', 'ready-new'])
+    expect(filters).toHaveLength(2)
+    expect(filters[0]).toContainEqual(['eq', ['status', 'ready']])
+    expect(filters[1]).toContainEqual(['in', ['status', ['claimed', 'reported']]])
+    for (const f of filters) expect(f).toContainEqual(['limit', [7]])
+  })
+
+  it('둘 중 한 조회라도 실패하면 500 — 빈 목록으로 위장하지 않는다', async () => {
+    useAdmin({
+      integration_credentials: RUNNER.queue(),
+      ...credAxes([P1]),
+      project_members: [roster(rosterRow(P1, 'member')), { data: [{ id: 'm1' }] }],
+      wbs_items: [{ data: [{ id: W1 }] }],
+      agent_work_orders: [{ data: [] }, { error: { message: 'db down' } }],
+    })
+    const res = await mineGET(get('http://l/api/v1/agent/work/mine?scope=assigned', PAT.token))
+    expect(res.status).toBe(500)
+  })
 })
 
 describe('claim 배정 제한', () => {

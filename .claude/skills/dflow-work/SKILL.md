@@ -60,6 +60,8 @@ dflow.sh [--as <prefix|email>] list [--scope available|claimed|assigned|all] [--
 기본값: `--scope available` (새 작업).
 
 작업 목록 출력. 순번(1~N)을 사용자에게 그대로 보여준다.
+구획(착수 대기·진행 중)마다 서버 상한인 100건까지 받는다. 한 구획이 100건을 넘으면 넘는 만큼은 보이지 않는다
+(정렬은 우선순위 높은 것, 먼저 만든 것 순). 그 주문도 UUID 를 알면 `show`·`claim` 은 된다.
 
 **옵션**:
 - `--all`: 모든 프로필의 작업을 동시 조회 (다중 계정 설정 시)
