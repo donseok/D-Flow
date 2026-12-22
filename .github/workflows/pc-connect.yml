@@ -80,6 +80,32 @@ jobs:
       - if: runner.os == 'macOS'
         run: brew uninstall --ignore-dependencies jq || true
       - run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/connect-e2e.mjs --shell ${{ matrix.shell }} --no-jq
+  skills-windows:
+    # Git Bash 기준선 — connect.sh·dflow.sh·poll.sh·heartbeat 를 실제로 실행하는 기존 테스트를 Windows 의 Git Bash 로 돌린다.
+    # 빠진 것: dflow-team-*·dflow-lead-worktree(팀 스크립트는 이 기준선 밖)·kit-pack, 그리고 셸을 실행하지 않는 문서 검사.
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: npm }
+      - run: npm ci
+      - run: >-
+          npx vitest run
+          tests/skills/agent-
+          tests/skills/dflow-claim-identity
+          tests/skills/dflow-connect
+          tests/skills/dflow-doctor
+          tests/skills/dflow-env-
+          tests/skills/dflow-errors
+          tests/skills/dflow-exit-cancelled
+          tests/skills/dflow-handoff-spec
+          tests/skills/dflow-key-select
+          tests/skills/heartbeat-hook
+          tests/skills/shell-syntax
   lab:
     # 가상 PC 여러 대(도구는 스텁) — 담당자별 PC 구분·점검 집계
     runs-on: ubuntu-latest
