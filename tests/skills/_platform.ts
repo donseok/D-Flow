@@ -5,3 +5,8 @@ import { delimiter } from 'node:path'
 /** dir 을 PATH 맨 앞에 둔 값 */
 export const withPath = (dir: string, rest = process.env.PATH ?? '') => [dir, rest].join(delimiter)
 export const onWindows = process.platform === 'win32'
+/**
+ * 파일 권한(8진수 세 자리) — Windows 의 NTFS 에는 POSIX 권한 비트가 없어 chmod 가 통하지 않고 stat 은 늘 666 을 낸다.
+ * 그래서 Windows 에서는 기대값을 그대로 돌려줘 권한 단언을 건너뛴다(그 PC 의 .env 보호는 사용자 폴더의 접근 제어에 기댄다).
+ */
+export const modeOf = (file: string, expected: number, stat: (f: string) => { mode: number }) => (onWindows ? expected : stat(file).mode & 0o777)

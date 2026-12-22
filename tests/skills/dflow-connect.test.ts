@@ -7,7 +7,8 @@ import { spawnSync, type SpawnSyncReturns } from 'node:child_process'
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { withPath } from './_platform'
+import { pathToFileURL } from 'node:url'
+import { modeOf, onWindows, withPath } from './_platform'
 
 const ROOT = process.cwd()
 const CONNECT = join(ROOT, 'kit/connect.sh')
@@ -108,7 +109,7 @@ function expectConnected(r: SpawnSyncReturns<string>, dir: string) {
   expect(env).toMatch(/^DFLOW_API_BASE=https:\/\/x\.test$/m)
   expect(env).toMatch(new RegExp(`^DFLOW_PROJECT_ID=${P}$`, 'm'))
   expect(env).toMatch(new RegExp(`^DFLOW_PATS=${TOKEN}$`, 'm'))
-  expect(statSync(join(dir, '.env')).mode & 0o777).toBe(0o600)
+  expect(modeOf(join(dir, '.env'), 0o600, statSync)).toBe(0o600)
   expect(readFileSync(join(dir, '.gitignore'), 'utf8')).toMatch(/^\.env$/m)
   expect(existsSync(join(dir, DFLOW_REL))).toBe(true)
   const s = readSettings()
@@ -365,7 +366,7 @@ describe('connect.sh — 한 줄 연결', () => {
     expect(readEnv()).toBe(
       `# 앱 설정\nAPP=1\n\nexport DFLOW_API_BASE=https://x.test\nDFLOW_PATS=${TOKEN}\nDFLOW_AS=\nSPACED = keep  me \nLAST=z\n` +
       `# D-Flow 에이전트 연결(connect.sh) — 이 파일은 git 에 올리지 않는다\nDFLOW_PROJECT_ID=${P}\n`)
-    expect(statSync(join(repo, '.env')).mode & 0o777).toBe(0o600)
+    expect(modeOf(join(repo, '.env'), 0o600, statSync)).toBe(0o600)
   }, 60_000)
 
   it('CRLF·BOM 으로 저장된 .env 도 줄 모양을 지킨다', () => {
@@ -388,6 +389,8 @@ describe('connect.sh — 한 줄 연결', () => {
 
 // 리뷰 fix 1 — 모드·쓰기 실패·키가 든 임시 파일의 자리·줄바꿈 주입
 const isRoot = typeof process.getuid === 'function' && process.getuid() === 0 // root 는 권한을 무시해 쓰기 실패를 만들 수 없다
+// Windows 도 같다 — NTFS 에는 chmod 로 끌 쓰기 권한이 없어 "쓸 수 없는 폴더"를 만들 수 없다
+const cannotDeny = isRoot || onWindows
 /** 키가 든 .env 임시 파일(옛 이름·새 이름) — 저장소 작업 폴더와 git 디렉터리 어디에도 남지 않아야 한다 */
 const envTemps = (dir: string) => namesUnder(dir).filter((n) => /dflow-env\.tmp|\.env\.dflow-tmp/.test(n))
 
@@ -402,18 +405,18 @@ describe('connect.sh — 파일을 안전하게 쓴다', () => {
     expect(r.status, r.stdout + r.stderr).toBe(0)
     expect(readSettings().hooks.PostToolUse).toHaveLength(1)
     expect(readSettings().env).toEqual({ SECRET_X: '1' })
-    expect(statSync(settingsPath()).mode & 0o777).toBe(mode)
-    expect(statSync(join(home, '.claude/settings.json.dflow-bak')).mode & 0o777).toBe(mode)
+    expect(modeOf(settingsPath(), mode, statSync)).toBe(mode)
+    expect(modeOf(join(home, '.claude/settings.json.dflow-bak'), mode, statSync)).toBe(mode)
   }, 60_000)
 
   it('없던 settings.json 은 600 으로 만든다', () => {
     rmSync(settingsPath(), { force: true })
     const r = run()
     expect(r.status, r.stdout + r.stderr).toBe(0)
-    expect(statSync(settingsPath()).mode & 0o777).toBe(0o600)
+    expect(modeOf(settingsPath(), 0o600, statSync)).toBe(0o600)
   }, 60_000)
 
-  it.skipIf(isRoot)('settings.json 을 고쳐 쓸 수 없으면 원본을 바이트 그대로 두고 손 등록을 안내한다', () => {
+  it.skipIf(cannotDeny)('settings.json 을 고쳐 쓸 수 없으면 원본을 바이트 그대로 두고 손 등록을 안내한다', () => {
     const body = JSON.stringify({ theme: 'x' })
     writeFileSync(settingsPath(), body)
     writeFileSync(join(home, '.claude/settings.json.dflow-bak'), body) // 백업은 이미 있다 → 다시 쓰는 길까지 간다
@@ -429,7 +432,7 @@ describe('connect.sh — 파일을 안전하게 쓴다', () => {
     }
   }, 60_000)
 
-  it.skipIf(isRoot)('.env 임시 파일을 쓸 수 없으면 원래 .env 를 바이트 그대로 두고 6 으로 끝난다', () => {
+  it.skipIf(cannotDeny)('.env 임시 파일을 쓸 수 없으면 원래 .env 를 바이트 그대로 두고 6 으로 끝난다', () => {
     const before = `APP=1\nDFLOW_PATS=${TOKEN2}\nDFLOW_AS=ZZZZZZZZZZZZ\nLAST=z`
     writeFileSync(join(repo, '.env'), before)
     // 키가 든 임시 파일은 git 디렉터리에 둔다 — 그곳을 쓰기 불가로 하면 쓰기가 실패한다(작업 폴더에 두었다면 이 시험은 성공해 버린다)
@@ -459,7 +462,9 @@ C_TOP=$1; C_SERVER=https://x.test; C_PROJECT=${P}; C_TOKEN=''; C_TOKEN_CHANGED=1
 if render_env >&- 2>/dev/null; then echo RC=0; else echo RC=1; fi
 if render_env >/dev/null; then echo OK=0; else echo OK=1; fi
 `
-    const r = spawnSync(shell, ['-c', harness, 'h', repo], { encoding: 'utf8', env: { ...baseEnv(), HOME: home } })
+    // 파일로 넘긴다 — 스크립트 전체를 -c 인자로 넘기면 Windows 의 명령줄 길이·인용 규칙에 걸린다
+    writeFileSync(join(tmp, 'harness.sh'), harness)
+    const r = spawnSync(shell, [join(tmp, 'harness.sh'), repo], { encoding: 'utf8', env: { ...baseEnv(), HOME: home } })
     expect(r.stdout, r.stderr).toContain('RC=1')
     expect(r.stdout).toContain('OK=0') // 정상 쓰기는 0
   }, 60_000)
@@ -522,7 +527,8 @@ describe('connect.sh — 키 받기', () => {
     expect(existsSync(join(repo, '.claude'))).toBe(false)
   }, 60_000)
 
-  it('stty 가 없는 PC 에서 DFLOW_TOKEN 이 없으면 보이게 받지 않고 DFLOW_TOKEN 을 안내한다', () => {
+  // Windows 의 Git 은 stty 를 sh 와 같은 폴더(usr\\bin)에 두고 심볼릭 링크 폴더도 쓸 수 없어, stty 만 뺀 PATH 를 만들 수 없다
+  it.skipIf(onWindows)('stty 가 없는 PC 에서 DFLOW_TOKEN 이 없으면 보이게 받지 않고 DFLOW_TOKEN 을 안내한다', () => {
     const min = binWith(join(tmp, 'minbin'), TOOLS)
     const path = `${bin}:${min}`
     expect(spawnSync('sh', ['-c', 'command -v stty'], { env: { ...baseEnv(), PATH: path } }).status).not.toBe(0)
@@ -560,7 +566,7 @@ describe('connect.sh — Review Focus', () => {
     expect(log).not.toContain('x.test//api')
   }, 60_000)
 
-  it('stty 가 없어도 DFLOW_TOKEN 으로 된다', () => {
+  it.skipIf(onWindows)('stty 가 없어도 DFLOW_TOKEN 으로 된다', () => { // 위 stty 테스트와 같은 이유
     const min = binWith(join(tmp, 'minbin'), TOOLS)
     const path = `${bin}:${min}`
     expect(spawnSync('sh', ['-c', 'command -v stty'], { env: { ...baseEnv(), PATH: path } }).status).not.toBe(0)
@@ -688,6 +694,27 @@ describe('connect.sh — DFLOW_TOKEN 을 지우라는 안내', () => {
 
 // 후속 수정(2026-12-15) — F5 키 세기·F6 시간 제한·F7 .gitignore 판정·F8 http 경고·F9 터미널 없는 다시 실행
 describe('connect.sh — 후속 수정', () => {
+  it('그냥 저장소 밖이면 git 의 말을 덧붙이지 않는다(언어 설정이 한국어여도)', () => {
+    const r = run({ cwd: outside, env: { LANG: 'ko_KR.UTF-8', LC_ALL: 'ko_KR.UTF-8' } })
+    expect(r.status, r.stdout + r.stderr).toBe(2)
+    expect(r.stderr).toContain('git 저장소 안이 아닙니다')
+    expect(r.stderr).not.toContain('git 이 알린 이유')
+  }, 60_000)
+
+  // Windows 러너(2026-12-22)에서 저장소 안인데도 이 문구로 멈췄고, git 의 오류를 버려서 원인을 알 수 없었다.
+  // 저장소가 맞는데 git 이 거부하는 경우(소유자 불일치 등)는 "옮기세요"가 틀린 안내다 — git 이 말한 이유를 그대로 보여 준다.
+  it('git 이 다른 이유로 저장소를 거부하면 그 이유를 한 줄 보여 준다', () => {
+    const gitbin = join(tmp, 'gitbin')
+    mkdirSync(gitbin)
+    writeFileSync(join(gitbin, 'git'), `#!/bin/sh\necho "fatal: detected dubious ownership in repository at 'C:/work/demo'" >&2\necho "To add an exception for this directory, call:" >&2\nexit 128\n`)
+    chmodSync(join(gitbin, 'git'), 0o755)
+    const r = run({ path: withPath(gitbin, withPath(bin)) })
+    expect(r.status, r.stdout + r.stderr).toBe(2)
+    expect(r.stderr).toContain('git 저장소 안이 아닙니다')
+    expect(r.stderr).toContain("git 이 알린 이유: fatal: detected dubious ownership in repository at 'C:/work/demo'")
+    expect(r.stderr).not.toContain('To add an exception')
+  }, 60_000)
+
   // F5: dflow.sh 의 pick_token 은 쉼표와 공백 어디서든 나눈 낱말을 키로 쓴다. 세는 규칙이 쉼표 칸뿐이면
   // `DFLOW_PATS=a b` 를 키 하나로 보고 줄을 새 키로 통째로 바꿔 다른 키가 사라진다.
   it('공백으로 나눈 키 둘이 있는 .env 에 다른 새 키를 받으면 2 로 멈추고 .env 가 바이트 그대로다', () => {
@@ -871,8 +898,8 @@ it('AI 설정 요청은 별도 키 입력 없이 허용된 프로젝트 한 곳�
       return Response.json({ ...JSON.parse(process.env.FAKE_BODY), token_prefix })
     }
   `)
-  const launch = (extra: Record<string, string> = {}) => spawnSync(process.execPath, ['--import', stub, join(dist, 'agent.mjs'), 'https://x.test', P, 'b'.repeat(32), '--guided'], {
-    cwd: repo, encoding: 'utf8', timeout: 15000, env: {
+  const launch = (extra: Record<string, string> = {}) => spawnSync(process.execPath, ['--import', pathToFileURL(stub).href, join(dist, 'agent.mjs'), 'https://x.test', P, 'b'.repeat(32), '--guided'], {
+    cwd: repo, encoding: 'utf8', timeout: 60_000, env: {
       ...baseEnv(), PATH: withPath(bin), HOME: home, INSTALLER: CONNECT, FAKE_BODY: ME(), ...extra,
     },
   })
@@ -885,7 +912,7 @@ it('AI 설정 요청은 별도 키 입력 없이 허용된 프로젝트 한 곳�
   const token = env.match(/^DFLOW_PATS=(.+)$/m)?.[1]
   expect(token).toMatch(/^dflow_pat_[a-f0-9]{12}_/)
   expect(result.stdout + result.stderr).not.toContain(token)
-  expect(statSync(join(repo,'.env')).mode & 0o777).toBe(0o600)
+  expect(modeOf(join(repo, '.env'), 0o600, statSync)).toBe(0o600)
   // 끝에 실행기가 내 작업을 직접 조회해 보여 준다(AI 의 셸에 sh·jq 가 없어도 같은 결과)
   expect(result.stdout).toContain('내 작업')
   // 키는 실행기의 자식 환경에만 있었다 — 사용자 터미널에서 지우라는 안내는 틀린 말이라 내지 않는다

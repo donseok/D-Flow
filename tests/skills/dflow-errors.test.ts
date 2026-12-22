@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { withPath } from './_platform'
 
 const ROOT = process.cwd()
@@ -118,7 +118,9 @@ describe('dflow.sh — 오류 뒤 한 줄 처방', () => {
   it('.env 가 없으면 그 사실과 폴더를 말한다', () => {
     rmSync(join(repo, '.env'))
     const r = run(['doctor'])
-    expect(r.status).toBe(2); expect(r.stderr).toContain('.env 가 없습니다'); expect(r.stderr).toContain(repo)
+    expect(r.status).toBe(2); expect(r.stderr).toContain('.env 가 없습니다')
+    // Windows 의 Git sh 는 같은 폴더를 /tmp/… 꼴로 적는다 — 끝의 두 칸(임시 폴더 이름/repo)으로 본다
+    expect(r.stderr).toContain(repo.split(sep).slice(-2).join('/'))
   })
 
   it('목록이 비면 표준출력은 비우고, 안내는 표준오류로만 낸다', () => {

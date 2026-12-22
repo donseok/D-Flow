@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { withPath } from './_platform'
+import { onWindows, withPath } from './_platform'
 
 const ROOT = process.cwd()
 const DFLOW = join(ROOT, '.claude/skills/dflow-work/scripts/dflow.sh')
@@ -211,7 +211,8 @@ describe('dflow.sh doctor — 원인을 말한다', () => {
     for (const s of ['심볼릭 링크', '읽을 수 없거나', '새로 만들거나', '백업하거나', '고쳐 쓰지 못했을 때']) expect(hook, s).toContain(s)
   })
 
-  it('훅 파일이 실행 파일이 아니어도 경고한다', () => {
+  // Windows 의 NTFS 에는 실행 권한 비트가 없다 — Git 의 sh 는 #! 로 시작하는 파일을 늘 실행 파일로 본다
+  it.skipIf(onWindows)('훅 파일이 실행 파일이 아니어도 경고한다', () => {
     chmodSync(join(home, '.dflow/hooks/heartbeat.sh'), 0o644)
     const r = run(['doctor', '--strict'], { FAKE_BODY: ME() })
     expect(r.status).toBe(0)

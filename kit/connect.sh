@@ -16,6 +16,12 @@
 # 내려받기가 중간에 끊겨도 반쪽만 실행되지 않게 모든 일은 함수 안에 두고 맨 끝 줄에서 main 을 부른다.
 # DFLOW_CONNECT_TTY: 키를 물을 터미널 경로(기본 /dev/tty). 시험에서 진짜 터미널을 막으려고 둔다.
 
+# Windows 의 네이티브 jq.exe(winget·choco)는 출력 줄끝을 CRLF 로 바꾼다 — $(jq -r …) 로 받은 값 끝에 CR 이 붙어 주소·비교·파일이 깨진다.
+# -b(jq 1.6+) 로 그 변환을 끈다. 다른 OS 는 건드리지 않는다. jq 가 없으면 감싸지 않는다(도구 점검이 "없음"을 그대로 보게).
+case "$(uname -s 2>/dev/null)" in
+  MINGW*|MSYS*|CYGWIN*) if command -v jq >/dev/null 2>&1; then jq() { command jq -b "$@"; }; fi ;;
+esac
+
 # ---- 출력 --------------------------------------------------------------------
 say()  { printf '%s\n' "$1"; }
 ok()   { printf '  ✓ %s\n' "$1"; }
@@ -121,10 +127,18 @@ warn_plain_http() {
 # ---- 2) 자리 -----------------------------------------------------------------
 locate_repo() {
   command -v git >/dev/null 2>&1 || check_tools   # git 이 없으면 저장소인지 볼 수 없다 — 도구 안내로 끝낸다
-  C_TOP=$(git rev-parse --show-toplevel 2>/dev/null) && [ -n "$C_TOP" ] && [ -d "$C_TOP" ] \
-    || fail 2 "git 저장소 안이 아닙니다(지금 폴더: $PWD)." \
-              '  프로젝트 저장소 폴더로 옮겨(cd) 연결 명령을 다시 실행하세요.'
-  say "D-Flow 에이전트 연결 — 저장소: $C_TOP"
+  if C_TOP=$(git rev-parse --show-toplevel 2>/dev/null) && [ -n "$C_TOP" ] && [ -d "$C_TOP" ]; then
+    say "D-Flow 에이전트 연결 — 저장소: $C_TOP"
+    return 0
+  fi
+  # 저장소가 아닌 것 말고 다른 이유로 git 이 거부했으면(소유자 불일치 등) 그 이유를 보여 준다 — "옮기세요"만으로는 풀 수 없다.
+  # git 의 말은 언어 설정에 따라 달라지므로 영어로 받아 "저장소가 아니다"만 걸러 낸다.
+  _lr_why=$(LC_ALL=C git rev-parse --show-toplevel 2>&1 >/dev/null | head -n 1)
+  case "$_lr_why" in *'ot a git repository'*) _lr_why='' ;; esac
+  [ -z "$_lr_why" ] || _lr_why="  git 이 알린 이유: $_lr_why"
+  [ -z "${C_TOP:-}" ] || _lr_why="  git 이 알려 준 저장소 폴더를 이 셸에서 열 수 없습니다: $C_TOP"
+  fail 2 "git 저장소 안이 아닙니다(지금 폴더: $PWD)." ${_lr_why:+"$_lr_why"} \
+         '  프로젝트 저장소 폴더로 옮겨(cd) 연결 명령을 다시 실행하세요.'
 }
 
 # ---- 3) 도구 -----------------------------------------------------------------

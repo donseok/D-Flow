@@ -183,7 +183,7 @@ describe('스킬 지시문의 .env 소싱 제거(스펙 §10.1)', () => {
     join(ROOT, 'kit/install.sh'),
   ]
     .filter((f) => /\.(md|sh)$/.test(f))
-  const rel = (f: string) => relative(ROOT, f)
+  const rel = (f: string) => relative(ROOT, f).split('\\').join('/') // Windows 의 경로 구분자를 맞춘다
 
   it('검사 대상에 세 지시문과 훅·킷 안내서·설치기가 들어 있다', () => {
     const names = files.map(rel)
