@@ -217,7 +217,9 @@ api_raw() { # $1=METHOD $2=PATH [$3=JSON body] — TOKEN env 필요. 성공 시 
   mkdir -p "$CACHE_DIR"
   _body_tmp="$CACHE_DIR/dflow_body.$$"
   _base=$(base) || exit $?
-  _code=$(curl -sS -o "$_body_tmp" -w '%{http_code}' -X "$1" \
+  # curl 에는 파일 이름만 넘긴다(폴더로 옮겨 간 뒤) — Windows 의 curl 은 네이티브 프로그램이라 그 PC 의 코드 페이지로 못 적는 글자(한글 홈 등)가
+  # 든 경로를 열지 못하고 23 으로 끝난다(2026-12-22 러너 확인). 셸의 cd 와 cat·rm 은 그런 경로도 다룬다.
+  _code=$(cd "$CACHE_DIR" && curl -sS -o "dflow_body.$$" -w '%{http_code}' -X "$1" \
     -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
     ${3:+--data "$3"} "$_base$2" 2>/dev/null) \
     || { rm -f "$_body_tmp"; die 6 "네트워크 오류 — $_base 에 닿지 못했습니다(주소·네트워크·프록시를 확인하세요)."; }

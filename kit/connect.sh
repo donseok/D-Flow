@@ -163,7 +163,8 @@ check_tools() {
 fetch_kit() {
   _url="$C_SERVER/api/kit/dflow-kit.tgz"
   # 시간 제한 — 서버가 답하지 않거나 중간에 멈추면 영원히 기다리지 않고 아래 「받지 못했습니다」로 간다(curl 28).
-  if ! curl -fsSL --connect-timeout 15 --max-time 300 -o "$C_TMP/dflow-kit.tgz" "$_url" 2>"$C_TMP/curl.err"; then
+  # curl 에는 파일 이름만 넘긴다(폴더로 옮겨 간 뒤) — Windows 의 curl 은 그 PC 의 코드 페이지로 못 적는 글자가 든 경로를 열지 못한다(임시 폴더는 사용자 이름 아래다).
+  if ! (cd "$C_TMP" && curl -fsSL --connect-timeout 15 --max-time 300 -o dflow-kit.tgz "$_url") 2>"$C_TMP/curl.err"; then
     fail 6 "킷을 받지 못했습니다: $_url" "  $(head -n 3 "$C_TMP/curl.err" 2>/dev/null)" \
            '  서버 주소(--server)를 확인하세요. 주소가 맞는데도 안 되면 서버가 옛 판이거나 킷이 실리지 않은 것입니다 — 운영자에게 알리세요.'
   fi

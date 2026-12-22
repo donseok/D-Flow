@@ -271,7 +271,8 @@ const wingetDir = noJq && onWindows ? wingetJqDir(env, existsSync) : null
 const pollPath = [...posix.prepend, ...(wingetDir ? [wingetDir] : []), ...plainDirs].join(delimiter)
 const poll = await run('', {
   cmd: posix.sh, args: [join(repo, '.claude/skills/dflow-poll/scripts/poll.sh'), '--interval', '1', '--until', 'none'],
-  extra: { [pathKey]: pollPath }, timeout: 60_000,
+  // Git Bash 는 HOME 을 스스로 정해 준다(실행 파일 래퍼) — sh 를 직접 띄우는 여기서는 그 값을 넣어 준다
+  extra: { [pathKey]: pollPath, ...(onWindows ? { HOME: home } : {}) }, timeout: 60_000,
 })
 check(poll.code === 0, '종료 코드 ' + poll.code + '(0 = ready 발견)', poll.out)
 check(poll.out.includes(ORDER.id.slice(0, 8)) && poll.out.includes(ORDER.name), 'ready 작업을 찾지 못했습니다', poll.out)

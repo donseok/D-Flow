@@ -121,7 +121,7 @@ function expectConnected(r: SpawnSyncReturns<string>, dir: string) {
   expect(existsSync(join(home, '.claude/settings.json.dflow-bak'))).toBe(true)
   expect(JSON.parse(readFileSync(join(home, '.claude/settings.json.dflow-bak'), 'utf8')).hooks.PostToolUse).toHaveLength(1)
   expect(existsSync(join(home, '.dflow/hooks/heartbeat.sh'))).toBe(true)
-  expect(statSync(join(home, '.dflow/hooks/heartbeat.sh')).mode & 0o111).not.toBe(0)
+  if (!onWindows) expect(statSync(join(home, '.dflow/hooks/heartbeat.sh')).mode & 0o111).not.toBe(0) // NTFS 에는 실행 권한 비트가 없다
 }
 
 const seedFirstRun = (dir: string) => {
@@ -694,6 +694,16 @@ describe('connect.sh — DFLOW_TOKEN 을 지우라는 안내', () => {
 
 // 후속 수정(2026-12-15) — F5 키 세기·F6 시간 제한·F7 .gitignore 판정·F8 http 경고·F9 터미널 없는 다시 실행
 describe('connect.sh — 후속 수정', () => {
+  // Windows 러너(2026-12-22): 홈 경로에 한글이 있으면 curl -o <홈 아래 경로> 가 23(쓰기 실패)으로 끝나 점검이 「서버에 닿지 않습니다」가 됐다.
+  // Git 의 curl·Windows 의 curl 은 네이티브 프로그램이라 그 PC 의 코드 페이지로 못 적는 글자가 든 경로를 열지 못한다. 폴더로 옮겨 간 뒤 이름만 넘긴다.
+  it('curl 에는 받을 파일의 경로가 아니라 이름만 넘긴다(킷 받기 · 점검)', () => {
+    const r = run()
+    expect(r.status, r.stdout + r.stderr).toBe(0)
+    const outs = readFileSync(curlLog, 'utf8').split('\n').map((l) => / -o (\S+)/.exec(l)?.[1]).filter(Boolean)
+    expect(outs.length).toBeGreaterThanOrEqual(2)
+    for (const out of outs) expect(out).toMatch(/^[A-Za-z0-9._-]+$/)
+  }, 60_000)
+
   it('그냥 저장소 밖이면 git 의 말을 덧붙이지 않는다(언어 설정이 한국어여도)', () => {
     const r = run({ cwd: outside, env: { LANG: 'ko_KR.UTF-8', LC_ALL: 'ko_KR.UTF-8' } })
     expect(r.status, r.stdout + r.stderr).toBe(2)
