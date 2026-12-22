@@ -188,14 +188,8 @@ function QueueCard({ q, projectId, isAdmin, onHub, onChanged, timeZone, showTime
 
 export function ApprovalQueue({ queue, lensOn = false, ...rest }: Props) {
   const { t } = useLocale()
-  if (queue.length === 0) {
-    return (
-      <section aria-label={t('agents.state.wait')} className="card flex shrink-0 items-center justify-between gap-2 px-4 py-2.5">
-        <h2 className="text-xs font-semibold text-fg-secondary">{t('agents.state.wait')}</h2>
-        <p className="text-xs text-fg-muted">{t('agentHub.queue.empty')}</p>
-      </section>
-    )
-  }
+  // 승인할 것이 없으면 자리를 차지하지 않는다 — 보고가 들어오면 아래 카드가 나타난다(표의 공간 확보, 2026-12-23)
+  if (queue.length === 0) return null
   return (
     <section aria-label={t('agents.state.wait')} className="card shrink-0 overflow-hidden">
       <div className="flex items-center gap-2 border-b border-border bg-surface-subtle px-4 py-2">

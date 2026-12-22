@@ -41,9 +41,10 @@ const render = (over: Partial<Parameters<typeof ApprovalQueue>[0]> = {}) => {
 }
 
 describe('ApprovalQueue — 처리는 runHubProcessOp 1건, 응답의 허브로 교체(§11)', () => {
-  it('비면 안내 한 줄', () => {
+  it('비면 아무것도 그리지 않는다 — "승인 대기 없음" 한 줄이 표 아래 공간을 늘 차지했다(2026-12-23)', () => {
     render({ queue: [] })
-    expect(host.textContent).toContain('승인 대기 없음')
+    expect(host.querySelector('section')).toBeNull()
+    expect(host.textContent).toBe('')
   })
   it('카드에 코드·이름·에이전트·요약·링크가 보이고 승인 → {kind:approve} + onHub(hub), onChanged 없음', async () => {
     runOp.mockResolvedValueOnce({ ok: true, hub: HUB })

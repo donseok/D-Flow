@@ -97,7 +97,7 @@ describe('AgentHubView', () => {
     act(() => root.render(<AgentHubView initial={hub()} wbs={wbs()} timeZone="Asia/Seoul" />))
     expect(host.querySelector('[data-hero-tile="working"]')?.textContent).toBe('1')
     expect(host.querySelector('[data-hub-row="a1"]')).not.toBeNull()
-    expect(host.textContent).toContain('승인 대기 없음')
+    expect(host.querySelector('section[aria-label="승인 대기"]')).toBeNull()   // 승인할 것이 없으면 큐 자리를 그리지 않는다
     expect((host.querySelector('[data-hub-filter="mine"]') as HTMLButtonElement).getAttribute('aria-pressed')).toBe('true')
     // 기본 필터는 마운트 시점 초기값이라 새 루트로 다시 그린다.
     act(() => root.unmount()); root = createRoot(host)
@@ -161,7 +161,7 @@ describe('AgentHubView', () => {
     act(() => root.render(<AgentHubView initial={hub({ viewer: { isAdmin: true, memberIds: [] } })} wbs={wbs({ levelLabels: null, levelsError })} timeZone="Asia/Seoul" />))
     expect(host.querySelector('section[aria-label="에이전트 상태"]')).not.toBeNull()      // 킬스위치 줄
     expect(host.querySelector('[data-hub-row="a1"]')).not.toBeNull()
-    expect(host.textContent).toContain('승인 대기 없음')
+    expect(host.querySelector('section[aria-label="승인 대기"]')).toBeNull()   // 승인할 것이 없으면 큐 자리를 그리지 않는다
     expect(host.querySelector('[data-config-load-error]')).toBeNull()                   // 누르기 전에는 허브만
     await act(async () => { (host.querySelector('[data-hub-row="a1"] [data-hub-open="a1"]') as HTMLButtonElement).click() })
     expect(host.querySelector('[data-detail-panel]')).toBeNull()
@@ -338,13 +338,8 @@ describe('동시 접속자 프레즌스 — 작업 계획과 동일하게 툴바
   })
 })
 
-it('실습에서 수정 요청과 승인을 해도 실제 작업을 변경하지 않는다', async () => {
+it('표 위에 진행 방법 안내 줄을 그리지 않는다 — 늘 떠 있는 한 줄이 표의 공간을 차지했다(2026-12-23)', async () => {
   await act(async () => root.render(<AgentHubView initial={hub()} wbs={wbs()} timeZone="Asia/Seoul" />))
-  for (const label of ['예제로 연습', 'AI에게 맡기기', '수정 요청', '검토 후 승인']) {
-    const button = [...document.querySelectorAll('button')].find(b => b.textContent === label)
-    await act(async () => button!.click())
-  }
-  expect(document.body.textContent).toContain('검토가 끝났습니다.')
-  expect(apply).not.toHaveBeenCalled()
-  expect(refresh).not.toHaveBeenCalled()
+  expect(document.body.textContent).not.toContain('진행 방법')
+  expect([...document.querySelectorAll('button')].some(b => b.textContent === '예제로 연습')).toBe(false)
 })

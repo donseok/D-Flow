@@ -38,7 +38,6 @@ import { fill } from '@/components/agents/labelKeys'
 import { HubStatusBar } from './HubStatusBar'
 import { AgentFrame, type HeroTile } from './AgentFrame'
 import { DelegationTable, type HubFilter } from './DelegationTable'
-import { AgentGuide } from './AgentGuide'
 import { ApprovalQueue } from './ApprovalQueue'
 import { useHubPresence } from './useHubPresence'
 
@@ -304,7 +303,6 @@ export function AgentHubView({ initial, wbs, me = null, timeZone, showTimeZone =
         {/* 상태 줄이 가려져 있는 동안의 갱신 실패 — 낡은 표를 최신으로 읽지 않게 안에서도 알린다 */}
         {fullscreen && error && <p data-hub-fullscreen-stamp role="status" className="shrink-0 text-xs tabular-nums text-warning">{stamp}</p>}
         {wbs.membersError && <div className="shrink-0"><RosterLoadError error={wbs.membersError} /></div>}
-        {!fullscreen && <AgentGuide hub={hub} onSelect={openDetail} />}
         <DelegationTable rows={rows} numbers={numbers} projectId={hub.projectId} isAdmin={hub.viewer.isAdmin} filter={filter} onFilter={setFilter}
           nowMs={nowMs} onHub={applyHub} onChanged={refresh} onSelect={openDetail}
           online={online} meId={me?.id} rowPeers={rowPeers} onActivityChange={setTableActivity}
