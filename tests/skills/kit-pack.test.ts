@@ -45,7 +45,28 @@ describe('kit-build.sh', () => {
   })
 })
 
+describe('줄끝', () => {
+  it('scripts 의 셸 스크립트는 Windows 체크아웃에서도 LF 로 남는다(CRLF 면 sh 가 첫 줄부터 깨져 킷을 묶지 못한다)', () => {
+    const files = spawnSync('git', ['ls-files', 'scripts/*.sh'], { cwd: ROOT, encoding: 'utf8' }).stdout.trim().split('\n')
+    expect(files).toContain('scripts/kit-build.sh')
+    const attrs = spawnSync('git', ['check-attr', 'eol', '--', ...files], { cwd: ROOT, encoding: 'utf8' }).stdout.trim().split('\n')
+    expect(attrs).toEqual(files.map(f => `${f}: eol: lf`))
+  })
+})
+
 describe('kit-pack.mjs', () => {
+  it('묶음 파일을 상대 이름으로 만든다(Windows 의 GNU tar 는 C:\\… 의 C: 를 원격 호스트로 읽는다)', () => {
+    const dist = join(tmp, 'dist-relative'), bin = join(tmp, 'bin-tar'), log = join(tmp, 'tar-args.log')
+    mkdirSync(bin, { recursive: true })
+    const real = spawnSync('sh', ['-c', 'command -v tar'], { encoding: 'utf8' }).stdout.trim()
+    writeFileSync(join(bin, 'tar'), `#!/bin/sh\nprintf '%s\\n' "$@" > '${log}'\nexec '${real}' "$@"\n`, { mode: 0o755 })
+    const r = spawnSync(NODE, [PACK], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, DFLOW_KIT_DIST: dist, PATH: `${bin}:${process.env.PATH}` } })
+    expect(r.status, r.stderr).toBe(0)
+    expect(existsSync(join(dist, 'dflow-kit.tgz'))).toBe(true)
+    const args = readFileSync(log, 'utf8').trim().split('\n')
+    expect(args[0]).toBe('czf')
+    expect(args[1]).toBe('dflow-kit.tgz')
+  })
   it('풀면 바로 쓸 수 있는 묶음과 VERSION 을 만든다', () => {
     const dist = join(tmp, 'dist-ok')
     const r = spawnSync(NODE, [PACK], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, DFLOW_KIT_DIST: dist, VERCEL_GIT_COMMIT_SHA: 'deadbeefcafe0000', DFLOW_KIT_SOURCE: '' } })

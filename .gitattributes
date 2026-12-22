@@ -7,3 +7,5 @@ src/content/manual/chapters.generated.json text eol=lf
 .claude/skills/** text eol=lf
 # dflow-wbs 시험용 python zip 픽스처: 바이트 그대로 보관한다(위 text eol=lf 변환 금지 — 뒤에 둬야 이긴다). 생성법은 해당 폴더 README.md.
 .claude/skills/dflow-wbs/tests/golden/py-zips/*.xlsx binary
+# 셸 스크립트 — Windows 체크아웃(core.autocrlf=true)에서 CRLF 가 되면 sh 가 첫 줄부터 깨진다(킷 묶기 scripts/kit-build.sh 가 Windows 러너에서 돈다).
+scripts/*.sh text eol=lf

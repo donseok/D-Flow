@@ -40,7 +40,8 @@ function pack(dist) {
     }
 
     // macOS tar 가 ._ 파일(확장 속성)을 끼우지 않게 한다
-    run('tar', ['czf', join(work, 'dflow-kit.tgz'), '-C', stage, '.'], { env: { ...process.env, COPYFILE_DISABLE: '1' } })
+    // 묶음·폴더는 상대 이름으로 준다 — Windows 의 GNU tar(Git Bash)는 `C:\…` 의 `C:` 를 원격 호스트로 읽는다.
+    run('tar', ['czf', 'dflow-kit.tgz', '-C', 'stage', '.'], { cwd: work, env: { ...process.env, COPYFILE_DISABLE: '1' } })
 
     // 여기까지 다 됐을 때만 출력 폴더를 건드린다. 파일마다 같은 폴더의 임시 이름으로 복사한 뒤 rename — 읽는 쪽이 반쯤 쓴 파일을 보지 않는다.
     mkdirSync(dist, { recursive: true })
