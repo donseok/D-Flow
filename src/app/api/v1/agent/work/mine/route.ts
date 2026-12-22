@@ -5,6 +5,8 @@ import {
   requireScope, resolveAgentPrincipal,
 } from '@/lib/agent/externalApi'
 import { accessibleProjectIds, myMemberIdsAcrossProjects } from '@/lib/agent/mineShared'
+import { fetchAllByKeyset, type PageResult } from '@/lib/data/paging'
+import { chunked } from '@/lib/ai/util'
 
 /** GET /api/v1/agent/work/mine — 크로스 프로젝트 "내 작업"(계약 v2.0). */
 export const dynamic = 'force-dynamic'
@@ -12,6 +14,12 @@ export const dynamic = 'force-dynamic'
 const SUPPORTED_SCOPES = ['available', 'claimed', 'all', 'assigned'] as const
 
 type Row = { wbs_item_id: string | null } & Record<string, unknown>
+
+/** .in() 에 한 번에 싣는 id 수 — 주소 길이 한도 안쪽(저장소 관례: wbsImport·projectConfig 와 같은 값) */
+const IN_CHUNK = 200
+/** 구획 안 정렬 계약 — priority desc, created_at asc */
+const byPriorityThenCreated = (x: Row, y: Row) =>
+  (Number(y.priority) - Number(x.priority)) || String(x.created_at).localeCompare(String(y.created_at))
 
 export async function GET(req: NextRequest) {
   const scope = req.nextUrl.searchParams.get('scope') ?? 'available'
@@ -65,37 +73,47 @@ export async function GET(req: NextRequest) {
         userId: principal.userId, projectIds,
       })
       if (memberIds.length > 0) {
-        const { data: assignedItems, error: assignedItemErr } = await admin
-          .from('wbs_items').select('id')
-          .in('project_id', projectIds).in('assignee_member_id', memberIds)
-        if (assignedItemErr) {
-          console.error('[agent-api] mine 배정 항목 조회 실패:', assignedItemErr.message)
+        // 내 배정 항목은 끝까지 읽는다 — 한 번에 읽으면 응답 상한(1,000행)에서 조용히 잘려, 잘린 항목의 주문이 목록에서 빠진다
+        let assignedItemIds: string[]
+        try {
+          assignedItemIds = (await fetchAllByKeyset<{ id: string }>('배정 항목', r => r.id, (after, lim) => {
+            const q = admin.from('wbs_items').select('id', { count: 'exact' }).in('project_id', projectIds).in('assignee_member_id', memberIds)
+            return (after ? q.gt('id', after.id) : q).order('id').limit(lim) as unknown as PromiseLike<PageResult<{ id: string }>>
+          })).map(i => i.id)
+        } catch (e) {
+          console.error('[agent-api] mine', e instanceof Error ? e.message : e)
           return apiInternalError()
         }
-        const assignedItemIds = (assignedItems ?? []).map((i) => (i as { id: string }).id)
         if (assignedItemIds.length > 0) {
-          const assignedOrders = () => admin
+          const assignedOrders = (ids: string[]) => admin
             .from('agent_work_orders')
             .select('id, project_id, status, priority, instructions, claimed_at, wbs_item_id, created_at')
             // project_id 방어 — wbs_item_id→project_id 를 잇는 DB 제약이 없다(0057, 복합 FK 아님).
             // 항목이 접근 가능해도 주문 project_id 는 별도로 다시 좁힌다(claimed·available 과 동일 관례).
-            .in('project_id', projectIds).in('wbs_item_id', assignedItemIds)
+            .in('project_id', projectIds).in('wbs_item_id', ids)
           // 착수 대기(ready)와 진행 중·승인 대기(claimed·reported)를 따로 limit 까지 읽는다(2026-12-23). 한 질의로 섞어 자르면
           // 승인을 기다리는 주문이 쌓인 사람의 새 착수 대기가 limit 밖으로 밀려, 감시 중인 PC 가 그 작업을 영영 보지 못한다.
-          const [readyRes, liveRes] = await Promise.all([
-            assignedOrders().eq('status', 'ready')
-              .order('priority', { ascending: false }).order('created_at', { ascending: true }).limit(limit),
-            assignedOrders().in('status', ['claimed', 'reported'])
-              .order('priority', { ascending: false }).order('created_at', { ascending: true }).limit(limit),
-          ])
-          const assignedErr = readyRes.error ?? liveRes.error
-          if (assignedErr) {
-            console.error('[agent-api] mine assigned 조회 실패:', assignedErr.message)
-            return apiInternalError()
+          // 항목 id 는 IN_CHUNK 씩 나눠 싣는다 — 배정 항목이 수백 개인 사람의 조회가 주소 길이 한도에 걸리지 않게.
+          const ready: Row[] = []
+          const live: Row[] = []
+          for (const ids of chunked(assignedItemIds, IN_CHUNK)) {
+            const [readyRes, liveRes] = await Promise.all([
+              assignedOrders(ids).eq('status', 'ready')
+                .order('priority', { ascending: false }).order('created_at', { ascending: true }).limit(limit),
+              assignedOrders(ids).in('status', ['claimed', 'reported'])
+                .order('priority', { ascending: false }).order('created_at', { ascending: true }).limit(limit),
+            ])
+            const assignedErr = readyRes.error ?? liveRes.error
+            if (assignedErr) {
+              console.error('[agent-api] mine assigned 조회 실패:', assignedErr.message)
+              return apiInternalError()
+            }
+            ready.push(...((readyRes.data ?? []) as Row[]))
+            live.push(...((liveRes.data ?? []) as Row[]))
           }
-          // 구획 안 정렬 계약(priority desc, created_at asc)은 합친 뒤에도 지킨다
-          assignedRows = [...((readyRes.data ?? []) as Row[]), ...((liveRes.data ?? []) as Row[])].sort((x, y) =>
-            (Number(y.priority) - Number(x.priority)) || String(x.created_at).localeCompare(String(y.created_at)))
+          // 묶음마다 limit 까지 받았으므로 합쳐 정렬한 앞 limit 건이 전체의 앞 limit 건이다. 구획 안 정렬 계약은 합친 뒤에도 지킨다
+          assignedRows = [...ready.sort(byPriorityThenCreated).slice(0, limit), ...live.sort(byPriorityThenCreated).slice(0, limit)]
+            .sort(byPriorityThenCreated)
         }
       }
     }

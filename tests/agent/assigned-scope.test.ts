@@ -39,7 +39,7 @@ function useAdmin(queues: Record<string, Resp[]>) {
       for (const k of ['select', 'update', 'eq', 'in', 'limit', 'order', 'range']) b[k] = () => b
       b.maybeSingle = async () => ({ data: resp.data ?? null, error: resp.error ?? null })
       b.then = (r: (v: unknown) => unknown) =>
-        Promise.resolve({ data: resp.data ?? null, error: resp.error ?? null, count: resp.count ?? null }).then(r)
+        Promise.resolve({ data: resp.data ?? null, error: resp.error ?? null, count: resp.count ?? (Array.isArray(resp.data) ? resp.data.length : 0) }).then(r)
       return b
     }),
     rpc: vi.fn(async () => ({ data: { ok: true, order_status: 'claimed', stage: null, actual_pct: null, stage_changed: false, actual_changed: false, reached_first: false, skipped: null }, error: null })),
@@ -147,7 +147,7 @@ describe('scope=assigned', () => {
         for (const k of ['select', 'eq', 'in', 'limit', 'order', 'range']) b[k] = (...args: unknown[]) => { calls.push([k, args]); return b }
         b.maybeSingle = async () => ({ data: resp.data ?? null, error: resp.error ?? null })
         b.then = (r: (v: unknown) => unknown) =>
-          Promise.resolve({ data: resp.data ?? null, error: resp.error ?? null, count: resp.count ?? null }).then(r)
+          Promise.resolve({ data: resp.data ?? null, error: resp.error ?? null, count: resp.count ?? (Array.isArray(resp.data) ? resp.data.length : 0) }).then(r)
         return b
       }),
       auth: { admin: { getUserById: vi.fn(ownerLookup()) } },
@@ -160,6 +160,42 @@ describe('scope=assigned', () => {
     expect(filters[0]).toContainEqual(['eq', ['status', 'ready']])
     expect(filters[1]).toContainEqual(['in', ['status', ['claimed', 'reported']]])
     for (const f of filters) expect(f).toContainEqual(['limit', [7]])
+  })
+
+  // 배정 항목이 수백 개인 사람 — 항목 id 를 한 번에 주소에 실으면 길이 한도에 걸린다(운영에 183개 배정된 사람이 있다, 2026-12-23).
+  it('배정 항목 id 는 200개씩 나눠 조회하고, 묶음을 합쳐 앞 limit 건만 남긴다', async () => {
+    const ids = Array.from({ length: 250 }, (_, i) => `w-${String(i).padStart(3, '0')}`)
+    const order = (id: string, status: string, day: string) =>
+      ({ id, project_id: P1, status, priority: 0, instructions: '', claimed_at: null, wbs_item_id: ids[0], created_at: `2026-08-${day}T00:00:00Z` })
+    const inLists: unknown[][] = []
+    const queues: Record<string, Resp[]> = {
+      integration_credentials: RUNNER.queue(),
+      ...credAxes([P1]),
+      project_members: [roster(rosterRow(P1, 'member')), { data: [{ id: 'm1' }] }],
+      wbs_items: [{ data: ids.map(id => ({ id })) }, { data: [] }],
+      agent_work_orders: [
+        { data: [order('r-02', 'ready', '02'), order('r-04', 'ready', '04')] }, { data: [] },      // 첫 묶음: 착수 대기, 진행 중
+        { data: [order('r-01', 'ready', '01'), order('r-03', 'ready', '03')] }, { data: [order('c-01', 'claimed', '05')] }, // 둘째 묶음
+      ],
+    }
+    mocks.createAdminClient.mockReturnValue({
+      from: vi.fn((table: string) => {
+        const resp: Resp = (queues[table] ?? []).shift() ?? { data: null, error: null }
+        const b: Record<string, unknown> = {}
+        for (const k of ['select', 'eq', 'limit', 'order', 'range', 'gt']) b[k] = () => b
+        b.in = (col: string, list: unknown[]) => { if (table === 'agent_work_orders' && col === 'wbs_item_id') inLists.push(list); return b }
+        b.maybeSingle = async () => ({ data: resp.data ?? null, error: resp.error ?? null })
+        b.then = (r: (v: unknown) => unknown) =>
+          Promise.resolve({ data: resp.data ?? null, error: resp.error ?? null, count: resp.count ?? (Array.isArray(resp.data) ? resp.data.length : 0) }).then(r)
+        return b
+      }),
+      auth: { admin: { getUserById: vi.fn(ownerLookup()) } },
+    })
+    const res = await mineGET(get('http://l/api/v1/agent/work/mine?scope=assigned&limit=3', PAT.token))
+    expect(res.status).toBe(200)
+    expect(inLists.map(l => l.length)).toEqual([200, 200, 50, 50]) // 묶음마다 착수 대기·진행 중 한 번씩
+    // 착수 대기 4건 중 먼저 만든 3건 + 진행 중 1건 — 구획 정렬(priority desc, created_at asc)
+    expect((await res.json()).assigned.map((o: { id: string }) => o.id)).toEqual(['r-01', 'r-02', 'r-03', 'c-01'])
   })
 
   it('둘 중 한 조회라도 실패하면 500 — 빈 목록으로 위장하지 않는다', async () => {

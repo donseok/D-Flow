@@ -27,7 +27,7 @@ function useAdmin(queues: Record<string, Resp[]>) {
       for (const k of ['or', 'select', 'update', 'eq', 'in', 'limit', 'order', 'range']) b[k] = () => b
       b.maybeSingle = async () => ({ data: resp.data ?? null, error: resp.error ?? null })
       b.then = (r: (v: unknown) => unknown) =>
-        Promise.resolve({ data: resp.data ?? null, error: resp.error ?? null, count: resp.count ?? null }).then(r)
+        Promise.resolve({ data: resp.data ?? null, error: resp.error ?? null, count: resp.count ?? (Array.isArray(resp.data) ? resp.data.length : 0) }).then(r)
       return b
     }),
     auth: { admin: { getUserById: vi.fn(ownerLookup()) } },
