@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { withPath } from './_platform'
 
 const ROOT = process.cwd()
 const DFLOW = join(ROOT, '.claude/skills/dflow-work/scripts/dflow.sh')
@@ -32,7 +33,7 @@ function run(args: string[], env: Record<string, string> = {}) {
     cwd: repo,
     env: {
       NODE_ENV: process.env.NODE_ENV,
-      PATH: `${bin}:${process.env.PATH ?? ''}`,
+      PATH: withPath(bin),
       HOME: home,
       XDG_CACHE_HOME: join(tmp, 'cache'),
       ...env,
@@ -251,7 +252,7 @@ describe('dflow.sh doctor — 원인을 말한다', () => {
     mkdirSync(join(repo, 'sub/.claude/skills/dflow-work'), { recursive: true })
     const r = spawnSync('sh', [DFLOW, 'doctor', '--strict'], {
       encoding: 'utf8', cwd: join(repo, 'sub'),
-      env: { NODE_ENV: process.env.NODE_ENV, PATH: `${bin}:${process.env.PATH ?? ''}`, HOME: home,
+      env: { NODE_ENV: process.env.NODE_ENV, PATH: withPath(bin), HOME: home,
         XDG_CACHE_HOME: join(tmp, 'cache'), DFLOW_ENV_FILE: join(repo, '.env'), FAKE_BODY: ME() },
     })
     expect(r.status).toBe(0)

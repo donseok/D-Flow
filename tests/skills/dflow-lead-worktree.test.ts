@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { withPath } from './_platform'
 
 const ROOT = process.cwd()
 const TEAM = readFileSync(join(ROOT, '.claude/skills/dflow-team/SKILL.md'), 'utf8')
@@ -296,7 +297,7 @@ mkdir -p node_modules/.cache && echo abs > node_modules/.cache/x
 
   it('첫 팀원은 npm ci 하고 캐시를 채우며, 다음 팀원은 npm 없이 복제한다', () => {
     const bin = fakeBin()
-    const env = { PATH: `${bin}:${process.env.PATH}` }
+    const env = { PATH: withPath(bin) }
     const w1 = worker('dflow-11111111')
     const r1 = sh(w1, `bash '${DEPS}'`, env)
     expect(r1.code, r1.out).toBe(0)
@@ -321,7 +322,7 @@ mkdir -p node_modules/.cache && echo abs > node_modules/.cache/x
 
   it('lockfile 이 다르면 캐시를 쓰지 않고 npm ci 한다', () => {
     const bin = fakeBin()
-    const env = { PATH: `${bin}:${process.env.PATH}` }
+    const env = { PATH: withPath(bin) }
     sh(worker('dflow-11111111'), `bash '${DEPS}'`, env)
     const w2 = worker('dflow-22222222')
     writeFileSync(join(w2, 'package-lock.json'), '{"lockfileVersion":3,"x":1}\n')
@@ -332,7 +333,7 @@ mkdir -p node_modules/.cache && echo abs > node_modules/.cache/x
 
   it('npm ci 가 실패하면 DEPS_FAILED 와 그 exit 로 끝나고 캐시를 남기지 않는다', () => {
     const bin = fakeBin()
-    const r = sh(worker('dflow-11111111'), `bash '${DEPS}'`, { PATH: `${bin}:${process.env.PATH}`, FAKE_NPM_FAIL: '1' })
+    const r = sh(worker('dflow-11111111'), `bash '${DEPS}'`, { PATH: withPath(bin), FAKE_NPM_FAIL: '1' })
     expect(r.code).toBe(9)
     expect(r.out).toContain('DEPS_FAILED npm ci exit 9')
     expect(sh(primary, 'ls .git/dflow-deps 2>/dev/null | wc -l').out.trim()).toBe('0')
@@ -340,7 +341,7 @@ mkdir -p node_modules/.cache && echo abs > node_modules/.cache/x
 
   it('node_modules 가 이미 있거나 package.json 이 없으면 아무것도 하지 않는다', () => {
     const bin = fakeBin()
-    const env = { PATH: `${bin}:${process.env.PATH}` }
+    const env = { PATH: withPath(bin) }
     const w = worker('dflow-11111111')
     mkdirSync(join(w, 'node_modules'))
     expect(sh(w, `bash '${DEPS}'`, env).out).toContain('DEPS_SKIP')

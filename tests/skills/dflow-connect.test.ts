@@ -7,6 +7,7 @@ import { spawnSync, type SpawnSyncReturns } from 'node:child_process'
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { withPath } from './_platform'
 
 const ROOT = process.cwd()
 const CONNECT = join(ROOT, 'kit/connect.sh')
@@ -43,7 +44,7 @@ type RunOpts = { args?: string[]; env?: Record<string, string | undefined>; cwd?
 function run(opts: RunOpts = {}): SpawnSyncReturns<string> {
   const env: NodeJS.ProcessEnv = {
     ...baseEnv(),
-    PATH: opts.path ?? `${bin}:${process.env.PATH ?? ''}`,
+    PATH: opts.path ?? withPath(bin),
     HOME: home,
     XDG_CACHE_HOME: join(tmp, 'cache'),
     DFLOW_TOKEN: TOKEN,
@@ -491,7 +492,7 @@ describe('connect.sh — 키 받기', () => {
   it('터미널에서 빈 입력이면 .env 의 기존 키를 그대로 쓰고, 숨김 입력을 켰다가 되돌린다', () => {
     const stty = fakeStty()
     writeFileSync(join(repo, '.env'), `DFLOW_PATS=${TOKEN}\nDFLOW_AS=AAAAAAAAAAAA\n`)
-    const r = run({ env: { DFLOW_TOKEN: undefined, DFLOW_CONNECT_TTY: '/dev/null' }, path: `${stty.dir}:${bin}:${process.env.PATH ?? ''}` })
+    const r = run({ env: { DFLOW_TOKEN: undefined, DFLOW_CONNECT_TTY: '/dev/null' }, path: withPath(stty.dir, withPath(bin)) })
     expect(r.status, r.stdout + r.stderr).toBe(0)
     expect(readEnv()).toMatch(new RegExp(`^DFLOW_PATS=${TOKEN}$`, 'm'))
     expect(readEnv()).toMatch(/^DFLOW_AS=AAAAAAAAAAAA$/m) // 키가 바뀌지 않았다
@@ -504,7 +505,7 @@ describe('connect.sh — 키 받기', () => {
 
   it('터미널에서 형식이 맞는 키를 세 번 못 받으면 2 로 끝나고 아무것도 설치하지 않는다', () => {
     const stty = fakeStty()
-    const r = run({ env: { DFLOW_TOKEN: undefined, DFLOW_CONNECT_TTY: '/dev/null' }, path: `${stty.dir}:${bin}:${process.env.PATH ?? ''}` })
+    const r = run({ env: { DFLOW_TOKEN: undefined, DFLOW_CONNECT_TTY: '/dev/null' }, path: withPath(stty.dir, withPath(bin)) })
     expect(r.status, r.stdout + r.stderr).toBe(2)
     expect(r.stderr).toMatch(/dflow_pat_/)
     expect(existsSync(join(repo, '.claude'))).toBe(false)
@@ -515,7 +516,7 @@ describe('connect.sh — 키 받기', () => {
     ['stty 가 실패', { FAKE_STTY_FAIL: '1' }],
   ])('숨김 입력을 할 수 없으면(%s) 보이게 받지 않고 DFLOW_TOKEN 을 안내한다', (_n, extra) => {
     const stty = fakeStty()
-    const r = run({ env: { DFLOW_TOKEN: undefined, DFLOW_CONNECT_TTY: '/dev/null', ...extra }, path: `${stty.dir}:${bin}:${process.env.PATH ?? ''}` })
+    const r = run({ env: { DFLOW_TOKEN: undefined, DFLOW_CONNECT_TTY: '/dev/null', ...extra }, path: withPath(stty.dir, withPath(bin)) })
     expect(r.status).toBe(2)
     expect(r.stderr).toContain('DFLOW_TOKEN')
     expect(existsSync(join(repo, '.claude'))).toBe(false)
@@ -628,7 +629,7 @@ describe('connect.sh — 키가 여럿인 .env', () => {
   it('빈 입력이면 기존 키들과 DFLOW_AS 를 그대로 쓴다', () => {
     const stty = fakeStty()
     writeFileSync(join(repo, '.env'), `DFLOW_PATS=${TOKEN},${TOKEN2}\nDFLOW_AS=BBBBBBBBBBBB\n`)
-    const r = run({ env: { DFLOW_TOKEN: undefined, DFLOW_CONNECT_TTY: '/dev/null' }, path: `${stty.dir}:${bin}:${process.env.PATH ?? ''}` })
+    const r = run({ env: { DFLOW_TOKEN: undefined, DFLOW_CONNECT_TTY: '/dev/null' }, path: withPath(stty.dir, withPath(bin)) })
     expect(r.status, r.stdout + r.stderr).toBe(0)
     expect(readEnv()).toMatch(new RegExp(`^DFLOW_PATS=${TOKEN},${TOKEN2}$`, 'm'))
     expect(readEnv()).toMatch(/^DFLOW_AS=BBBBBBBBBBBB$/m)
@@ -816,7 +817,7 @@ describe('connect.sh — 후속 수정', () => {
   it('숨김 입력을 켤 수 없어도(stty 실패) .env 에 키가 있으면 그대로 쓴다 — 화면에 보이게 받지 않는다', () => {
     const stty = fakeStty()
     writeFileSync(join(repo, '.env'), `DFLOW_PATS=${TOKEN}\n`)
-    const r = run({ env: { DFLOW_TOKEN: undefined, DFLOW_CONNECT_TTY: '/dev/null', FAKE_STTY_FAIL: '1' }, path: `${stty.dir}:${bin}:${process.env.PATH ?? ''}` })
+    const r = run({ env: { DFLOW_TOKEN: undefined, DFLOW_CONNECT_TTY: '/dev/null', FAKE_STTY_FAIL: '1' }, path: withPath(stty.dir, withPath(bin)) })
     expect(r.status, r.stdout + r.stderr).toBe(0)
     expect(r.stdout).toContain('키를 묻지 않았습니다 — .env 의 기존 키를 그대로 씁니다')
     expect(readEnv()).toMatch(new RegExp(`^DFLOW_PATS=${TOKEN}$`, 'm'))
@@ -827,7 +828,7 @@ describe('connect.sh — 후속 수정', () => {
   it('stty -echo 만 실패해도 .env 에 키가 있으면 그대로 쓰고 터미널을 저장한 상태로 되돌린다', () => {
     const stty = fakeStty()
     writeFileSync(join(repo, '.env'), `DFLOW_PATS=${TOKEN}\n`)
-    const r = run({ env: { DFLOW_TOKEN: undefined, DFLOW_CONNECT_TTY: '/dev/null', FAKE_STTY_ECHO_FAIL: '1' }, path: `${stty.dir}:${bin}:${process.env.PATH ?? ''}` })
+    const r = run({ env: { DFLOW_TOKEN: undefined, DFLOW_CONNECT_TTY: '/dev/null', FAKE_STTY_ECHO_FAIL: '1' }, path: withPath(stty.dir, withPath(bin)) })
     expect(r.status, r.stdout + r.stderr).toBe(0)
     expect(r.stdout).toContain('터미널의 화면 표시를 끄지 못해 키를 묻지 않았습니다 — .env 의 기존 키를 그대로 씁니다')
     expect(readEnv()).toMatch(new RegExp(`^DFLOW_PATS=${TOKEN}$`, 'm'))
@@ -870,7 +871,7 @@ it('AI 설정 요청은 별도 키 입력 없이 허용된 프로젝트 한 곳�
   `)
   const launch = () => spawnSync(process.execPath, ['--import', stub, join(dist, 'agent.mjs'), 'https://x.test', P, 'b'.repeat(32), '--guided'], {
     cwd: repo, encoding: 'utf8', timeout: 15000, env: {
-      ...baseEnv(), PATH: bin + ':' + process.env.PATH, HOME: home, INSTALLER: CONNECT, FAKE_BODY: ME(),
+      ...baseEnv(), PATH: withPath(bin), HOME: home, INSTALLER: CONNECT, FAKE_BODY: ME(),
     },
   })
   const result = launch()

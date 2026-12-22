@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { withPath } from './_platform'
 
 const ROOT = process.cwd()
 const DFLOW = join(ROOT, '.claude/skills/dflow-work/scripts/dflow.sh')
@@ -21,7 +22,7 @@ function run(args: string[], env: Record<string, string> = {}) {
     cwd: repo,
     env: {
       NODE_ENV: process.env.NODE_ENV,
-      PATH: `${bin}:${process.env.PATH ?? ''}`,
+      PATH: withPath(bin),
       HOME: join(tmp, 'home'),
       XDG_CACHE_HOME: join(tmp, 'cache'),
       ...env,

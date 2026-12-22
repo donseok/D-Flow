@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
+import { withPath } from './_platform'
 
 const ROOT = process.cwd()
 const DFLOW = join(ROOT, '.claude/skills/dflow-work/scripts/dflow.sh')
@@ -39,7 +40,7 @@ function run(args: string[], env: Record<string, string> = {}) {
     cwd: repo,
     env: {
       ...BASE_ENV,
-      PATH: `${bin}:${process.env.PATH ?? ''}`,
+      PATH: withPath(bin),
       HOME: join(tmp, 'home'),
       XDG_CACHE_HOME: join(tmp, 'cache'),
       ...env,
@@ -238,7 +239,7 @@ describe('스킬 지시문의 .env 소싱 제거(스펙 §10.1)', () => {
     chmodSync(join(scripts, 'dflow.sh'), 0o755)
     const sh = () => spawnSync('sh', ['-c', snippet], {
       encoding: 'utf8', cwd: repo,
-      env: { ...BASE_ENV, PATH: `${bin}:${process.env.PATH ?? ''}`, HOME: join(tmp, 'home'), XDG_CACHE_HOME: join(tmp, 'cache') },
+      env: { ...BASE_ENV, PATH: withPath(bin), HOME: join(tmp, 'home'), XDG_CACHE_HOME: join(tmp, 'cache') },
     })
     writeEnv(`DFLOW_PATS=${TOKEN}\nDFLOW_AS=${TOKEN}\n`)
     const bad = sh()

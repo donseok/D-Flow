@@ -6,6 +6,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { withPath } from './_platform'
 
 const ROOT = process.cwd()
 const DFLOW = join(ROOT, '.claude/skills/dflow-work/scripts/dflow.sh')
@@ -30,7 +31,7 @@ function run(args: string[], env: Record<string, string> = {}) {
     cwd: repo,
     env: {
       NODE_ENV: process.env.NODE_ENV,
-      PATH: `${bin}:${process.env.PATH ?? ''}`,
+      PATH: withPath(bin),
       HOME: join(tmp, 'home'),
       XDG_CACHE_HOME: join(tmp, 'cache'),
       ...env,
@@ -175,7 +176,7 @@ describe('load_dflow_env — .env 를 실행하지 않고 읽는다', () => {
     chmodSync(fake, 0o755)
     const r = spawnSync('sh', [POLL, '--until', 'none', '--interval', '1'], {
       encoding: 'utf8', cwd: repo,
-      env: { NODE_ENV: process.env.NODE_ENV, PATH: `${bin}:${process.env.PATH ?? ''}`, HOME: join(tmp, 'home'),
+      env: { NODE_ENV: process.env.NODE_ENV, PATH: withPath(bin), HOME: join(tmp, 'home'),
         XDG_CACHE_HOME: join(tmp, 'cache'), DFLOW_SH: fake, DFLOW_WATCH: '0' },
     })
     expect(r.status).toBe(3)
