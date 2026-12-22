@@ -10,10 +10,10 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { release, tmpdir } from 'node:os'
+import { release, tmpdir, userInfo } from 'node:os'
 import { delimiter, dirname, join, parse, resolve, win32 } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { findShell, osName } from '../kit/agent.mjs'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { findShell, osName, wingetJqDir } from '../kit/agent.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const SHELLS = ['sh', 'bash', 'zsh', 'pwsh', 'powershell']
@@ -36,10 +36,13 @@ const { pairingCommand } = await import('../src/lib/domain/agentConnect.ts').cat
 })
 
 const mask = text => String(text).replace(/dflow_pat_[A-Za-z0-9_-]+/g, 'dflow_pat_<가림>')
-let current = '준비', root = '', server
+let current = '준비', root = '', server, probing = false
+class Failure extends Error {}
 function fail(message, output = '') {
   console.error('CONNECT_E2E_FAIL ' + current + ': ' + mask(message))
   if (output) console.error('--- 출력(끝 60줄) ---\n' + mask(output).split('\n').slice(-60).join('\n'))
+  // Windows 는 이 PC 에서 다시 돌려 볼 수 없다 — 끝내기 전에 같은 셸·같은 환경의 상태를 찍는다(아래 probe)
+  if (probing) throw new Failure(message)
   finish(1)
 }
 function finish(code) {
@@ -79,10 +82,6 @@ function withoutJq(list, farmRoot) {
     for (const name of readdirSync(dir)) if (!JQ.includes(name)) symlinkSync(join(dir, name), join(farm, name))
     return [farm]
   })
-}
-const wingetJq = () => {
-  const base = process.env.LOCALAPPDATA && win32.join(process.env.LOCALAPPDATA, 'Microsoft', 'WinGet')
-  return base ? [win32.join(base, 'Links'), win32.join(base, 'Packages', 'jqlang.jq_Microsoft.Winget.Source_8wekyb3d8bbwe')].filter(d => existsSync(win32.join(d, 'jq.exe'))) : []
 }
 
 // ── 1. 킷 묶기 ───────────────────────────────────────────────────────────────────────────────────
@@ -172,6 +171,55 @@ const command = pairingCommand(origin, PROJECT, nonce)
 check(command, 'pairingCommand 가 명령을 만들지 못했습니다')
 const envFile = join(repo, '.env'), kit = join(repo, '.claude/skills/dflow-work/scripts/dflow.sh')
 
+/**
+ * 실패한 Windows 실행의 상태 — 실행기와 같은 방법으로 찾은 sh 를 같은 셸·같은 환경에서 돌려 홈·도구 위치·git·jq 줄끝·curl 의 파일 쓰기를 찍는다.
+ * 가짜 서버가 답해야 하므로 비동기로 돌린다(연결 키는 쓰지 않는다 — /me 는 401 이면 된다).
+ */
+async function probe() {
+  const slash = file => file.split('\\').join('/')
+  const script = join(root, 'probe.sh'), runner = join(root, 'probe.mjs')
+  writeFileSync(script, [
+    'echo "HOME=$HOME"; echo "PWD=$PWD"; echo "MSYSTEM=${MSYSTEM:-} LANG=${LANG:-} LC_ALL=${LC_ALL:-}"; uname -s',
+    'for t in sh git curl jq tar; do printf "%s -> %s\\n" "$t" "$(command -v "$t" 2>&1)"; done',
+    'git --version; git rev-parse --show-toplevel; echo "git rev-parse rc=$?"',
+    'ls -ld . .git 2>&1',
+    'printf \'{"a":"x"}\' | jq -r .a | od -c | head -n 2',
+    'printf \'{"a":"x"}\' | jq -b -r .a | od -c | head -n 2',
+    'curl --version | head -n 1',
+    'mkdir -p "$HOME/.cache/probe"',
+    'curl -sS -o "$HOME/.cache/probe/body.txt" -w "%{http_code}" "$1/api/v1/agent/me"; echo " <- curl -o 홈 경로, rc=$?"',
+    '( cd "$HOME/.cache/probe" && curl -sS -o body2.txt -w "%{http_code}" "$1/api/v1/agent/me"; echo " <- curl -o 상대 경로, rc=$?" )',
+    'ls -l "$HOME/.cache/probe" 2>&1',
+    '',
+  ].join('\n'))
+  writeFileSync(runner, [
+    "import { spawnSync } from 'node:child_process'",
+    "import { existsSync } from 'node:fs'",
+    "import { delimiter } from 'node:path'",
+    'import { findShell, wingetJqDir } from ' + JSON.stringify(pathToFileURL(join(ROOT, 'kit/agent.mjs')).href),
+    "const shOnPath = spawnSync('sh', ['-c', 'exit 0'], { stdio: 'ignore' }).status === 0",
+    "const git = spawnSync('git', ['--exec-path'], { encoding: 'utf8' })",
+    "const found = findShell(process.platform, { shOnPath, gitExecPath: git.status === 0 ? git.stdout.trim() : null, exists: existsSync })",
+    "console.log('실행기가 찾을 셸', JSON.stringify(found), '· PATH 에 sh', shOnPath, '· git --exec-path', JSON.stringify(git.stdout?.trim()))",
+    "console.log('winget jq 폴더', wingetJqDir(process.env, existsSync), '· LOCALAPPDATA', process.env.LOCALAPPDATA, '· USERPROFILE', process.env.USERPROFILE)",
+    "const key = Object.keys(process.env).find(k => k.toUpperCase() === 'PATH') ?? 'PATH'",
+    "const r = spawnSync(found.sh, [process.argv[2], process.argv[3]], { encoding: 'utf8', env: { ...process.env, [key]: [...found.prepend, process.env[key] ?? ''].join(delimiter) } })",
+    "console.log(r.stdout + r.stderr + '탐침 종료 코드 ' + r.status)",
+    '',
+  ].join('\n'))
+  // winget 이 실제로 둔 곳 — 환경변수가 아니라 OS 가 아는 사용자 폴더 기준으로도 본다
+  for (const base of new Set([process.env.LOCALAPPDATA, join(home, 'AppData', 'Local'), join(userInfo().homedir, 'AppData', 'Local')])) {
+    for (const sub of ['Links', join('Packages', 'jqlang.jq_Microsoft.Winget.Source_8wekyb3d8bbwe')]) {
+      const dir = join(base ?? '', 'Microsoft', 'WinGet', sub)
+      console.error('  ' + dir + ' → ' + (existsSync(dir) ? readdirSync(dir).join(', ') || '(비어 있음)' : '없음'))
+    }
+  }
+  const out = await run("node '" + slash(runner) + "' '" + slash(script) + "' '" + origin + "'", { timeout: 60_000 })
+  console.error('--- 탐침(' + shell + ') ---\n' + mask(out.out))
+}
+
+probing = onWindows
+try {
 // ── 4·5. 화면의 명령 한 줄을 그 셸로 실행 ────────────────────────────────────────────────────────
 step('연결(' + shell + (noJq ? ' · jq 없음' : '') + ')')
 const first = await run(command + ' --guided')
@@ -219,7 +267,8 @@ check(seen.shown === 1 && shown.out.includes(ORDER.id), '작업 상세를 받지
 // ── 8. 자동 가져오기 1회 ─────────────────────────────────────────────────────────────────────────
 step('poll.sh 1회')
 // IDE 를 다시 연 뒤의 터미널을 흉내 낸다 — 방금 깐 jq 가 PATH 에 보인다
-const pollPath = [...posix.prepend, ...(noJq ? wingetJq() : []), ...plainDirs].join(delimiter)
+const wingetDir = noJq && onWindows ? wingetJqDir(env, existsSync) : null
+const pollPath = [...posix.prepend, ...(wingetDir ? [wingetDir] : []), ...plainDirs].join(delimiter)
 const poll = await run('', {
   cmd: posix.sh, args: [join(repo, '.claude/skills/dflow-poll/scripts/poll.sh'), '--interval', '1', '--until', 'none'],
   extra: { [pathKey]: pollPath }, timeout: 60_000,
@@ -231,3 +280,9 @@ step('마무리')
 check(seen.unexpected.length === 0, '가짜 서버가 모르는 요청을 받았습니다: ' + [...new Set(seen.unexpected)].join(', '))
 console.log('CONNECT_E2E_OK ' + want + ' ' + shell + (noJq ? ' no-jq' : ''))
 finish(0)
+} catch (error) {
+  if (!(error instanceof Failure)) throw error
+  probing = false
+  await probe().catch(e => console.error('탐침 실패: ' + e.message))
+  finish(1)
+}

@@ -93,8 +93,9 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '22', cache: npm }
       - run: npm ci
+      # Windows 는 프로세스를 띄우는 값이 비싸다(sh 한 번에 1~3초) — 기본 5초 제한으로는 셸을 여러 번 부르는 테스트가 잘린다
       - run: >-
-          npx vitest run
+          npx vitest run --testTimeout=60000
           tests/skills/agent-
           tests/skills/dflow-claim-identity
           tests/skills/dflow-connect
@@ -105,6 +106,7 @@ jobs:
           tests/skills/dflow-handoff-spec
           tests/skills/dflow-key-select
           tests/skills/heartbeat-hook
+          tests/skills/jq-binary-windows
           tests/skills/shell-syntax
   lab:
     # 가상 PC 여러 대(도구는 스텁) — 담당자별 PC 구분·점검 집계
