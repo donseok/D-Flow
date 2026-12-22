@@ -60,6 +60,11 @@ const shOnPath = spawnSync('sh', ['-c', 'exit 0'], { stdio: 'ignore' }).status =
 const gitExec = spawnSync('git', ['--exec-path'], { encoding: 'utf8' })
 const posix = findShell(process.platform, { shOnPath, gitExecPath: gitExec.status === 0 ? gitExec.stdout.trim() : null, exists: existsSync })
 if (!posix) fail('sh 를 찾지 못했습니다 — Git for Windows 를 설치하세요.')
+// Windows: Git 설치 폴더(…\Git). 러너는 Git 의 bin·usr\bin·mingw64\bin 을 모두 PATH 에 두지만 기본 설치한 PC 는 Git\cmd 만 둔다.
+const gitSh = onWindows ? findShell('win32', { shOnPath: false, gitExecPath: gitExec.status === 0 ? gitExec.stdout.trim() : null, exists: existsSync })?.sh : null
+const gitRoot = gitSh ? win32.dirname(win32.dirname(win32.dirname(gitSh))) : null
+const underGit = dir => !!gitRoot && win32.normalize(dir).toLowerCase().replace(/\\+$/, '').startsWith(gitRoot.toLowerCase() + '\\')
+const gitCmd = dir => !!gitRoot && win32.normalize(dir).toLowerCase().replace(/\\+$/, '') === win32.join(gitRoot, 'cmd').toLowerCase()
 const JQ = ['jq', 'jq.exe']
 /**
  * jq 를 가린 PATH 폴더 목록. Windows 는 jq 가 든 폴더를 뺀다. 그 밖의 OS 는 그 폴더(예: macOS 15 의 /usr/bin)에 git·curl 도 있어
@@ -85,9 +90,10 @@ step('킷 묶기')
 root = realpathSync.native(mkdtempSync(join(tmpdir(), 'dflow-e2e-')))
 // 사용자의 터미널을 흉내 낸 PATH:
 //  · --no-jq 면 jq 를 가린다
-//  · Windows 의 PowerShell 이면 sh.exe 가 든 폴더도 뺀다 — Git for Windows 기본 설치는 Git\cmd 만 PATH 에 둔다
+//  · Windows 의 PowerShell 이면 Git 폴더 중 Git\cmd 만 남기고, 그 밖에 sh.exe 가 든 폴더도 뺀다 — 기본 설치한 PC 의 PATH 와 같게
+//    (실행기가 git --exec-path 로 sh 를 찾고 Git 의 도구 폴더를 스스로 앞에 두는 길을 실제로 탄다)
 const plainDirs = noJq ? withoutJq(dirs, join(root, 'path')) : dirs
-const userDirs = plainDirs.filter(dir => !(onWindows && powershell && holds(dir, ['sh.exe'])))
+const userDirs = plainDirs.filter(dir => !(onWindows && powershell && ((underGit(dir) && !gitCmd(dir)) || holds(dir, ['sh.exe']))))
 const dist = join(root, 'kit')
 const packed = spawnSync(process.execPath, [join(ROOT, 'scripts/kit-pack.mjs')], {
   cwd: ROOT, encoding: 'utf8', env: { ...process.env, DFLOW_KIT_DIST: dist, [pathKey]: [...posix.prepend, ...dirs].join(delimiter) },
@@ -97,7 +103,7 @@ for (const name of ['agent.mjs', 'connect.sh', 'dflow-kit.tgz']) check(existsSyn
 
 // ── 2. 가짜 서버 ─────────────────────────────────────────────────────────────────────────────────
 step('가짜 서버')
-const seen = { pairing: 0, diagnostics: [], tokens: new Set(), unexpected: [] }
+const seen = { pairing: 0, diagnostics: [], shown: 0, tokens: new Set(), unexpected: [] }
 const order = { id: ORDER.id, project_id: PROJECT, status: 'ready', priority: 10, instructions: '', item: { id: ORDER.id, code: 'TSK-01-01', name: ORDER.name } }
 server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x')
@@ -127,6 +133,7 @@ server = createServer(async (req, res) => {
     return json(200, { ok: true, scope, claimed: [], available: pick('available'), assigned: pick('assigned') })
   }
   if (req.method === 'POST' && url.pathname === '/api/v1/agent/watch') return json(200, { ok: true })
+  if (req.method === 'GET' && url.pathname === '/api/v1/agent/work/' + ORDER.id) { seen.shown++; return json(200, { ok: true, order, reports: [], depends_evidence: [] }) }
   seen.unexpected.push(req.method + ' ' + url.pathname)
   json(404, { ok: false, code: 'not_found' })
 })
@@ -138,14 +145,18 @@ step('임시 홈과 저장소')
 const home = join(root, '홍 길동'), repo = join(home, 'src', 'demo')
 mkdirSync(repo, { recursive: true })
 const env = {}
-for (const [key, value] of Object.entries(process.env)) if (!/^(DFLOW_|GIT_)/i.test(key) && key !== pathKey) env[key] = value
-Object.assign(env, { HOME: home, USERPROFILE: home, DFLOW_NO_BROWSER: '1', [pathKey]: userDirs.join(delimiter) })
-// Windows PowerShell 5.1 의 $HOME 은 HOMEDRIVE+HOMEPATH 에서 온다
+for (const [key, value] of Object.entries(process.env)) if (!/^(DFLOW_|GIT_)/i.test(key) && key !== pathKey && key.toUpperCase() !== 'HOME') env[key] = value
+Object.assign(env, { USERPROFILE: home, DFLOW_NO_BROWSER: '1', [pathKey]: userDirs.join(delimiter) })
+// Windows 에는 HOME 이 없다 — Node 는 USERPROFILE, Git 의 sh 는 HOMEDRIVE+HOMEPATH(없으면 USERPROFILE)에서 홈을 정한다.
+// 일부러 HOME 을 주지 않아, 실행기(Node)와 킷(sh)이 같은 홈에 쓰는지 아래에서 확인한다.
 if (onWindows) Object.assign(env, { HOMEDRIVE: parse(home).root.replace(/\\$/, ''), HOMEPATH: home.slice(parse(home).root.length - 1) })
+else env.HOME = home
 check(spawnSync('git', ['init', '-q', repo], { env }).status === 0, 'git init 실패(이 PATH 에서 git 을 찾지 못했을 수 있습니다)')
 
 const shellArgs = command => powershell ? ['-NoProfile', '-Command', command] : ['-c', command]
-function run(command, { cmd = shell, args = shellArgs(command), extra = {}, timeout = 420_000 } = {}) {
+// Windows 의 bash 는 Git Bash 다 — PATH 의 bash 는 WSL 실행기(System32\bash.exe)일 수 있다
+const shellCmd = onWindows && shell === 'bash' && gitRoot ? win32.join(gitRoot, 'bin', 'bash.exe') : shell
+function run(command, { cmd = shellCmd, args = shellArgs(command), extra = {}, timeout = 420_000 } = {}) {
   return new Promise(done => {
     const child = spawn(cmd, args, { cwd: repo, env: { ...env, ...extra }, stdio: ['ignore', 'pipe', 'pipe'] })
     let out = ''
@@ -176,7 +187,12 @@ for (const name of ['git', 'repo', 'kit', 'jq', 'curl', 'tar']) check(seen.diagn
 for (const token of seen.tokens) check(!first.out.includes(token), '출력에 연결 키 원문이 있습니다')
 check(!first.out.includes('unset DFLOW_TOKEN'), '출력에 unset DFLOW_TOKEN 안내가 있습니다', first.out)
 check(first.out.includes(ORDER.name), '출력에 내 작업이 없습니다', first.out)
-if (noJq && onWindows) check(first.out.includes('IDE 를 한 번 다시 열면'), 'jq 를 설치한 뒤의 안내가 없습니다', first.out)
+// 설치 길을 실제로 탔는지 — "IDE 를 다시 열면" 문장은 이미 깔려 있던 jq 에도 나오므로 설치 문장을 본다
+if (noJq) check(first.out.includes('jq 가 없어 ' + (onWindows ? 'winget' : 'brew') + ' 로 설치합니다.'), '실행기가 jq 를 설치하지 않았습니다(러너에 이미 깔려 있었을 수 있습니다)', first.out)
+if (noJq && onWindows) check(first.out.includes('jq 를 설치했습니다.') && first.out.includes('IDE 를 한 번 다시 열면'), 'jq 를 설치한 뒤의 안내가 없습니다', first.out)
+// 실행기(Node 의 홈)와 킷(sh 의 $HOME)이 같은 홈에 썼는지 — 훅 파일과 훅 등록
+check(existsSync(join(home, '.dflow', 'hooks', 'heartbeat.sh')), '홈에 훅 파일(~/.dflow/hooks/heartbeat.sh)이 없습니다 — sh 의 $HOME 이 Node 의 홈과 다를 수 있습니다', first.out)
+check(existsSync(join(home, '.claude', 'settings.json')), '홈에 훅 등록(~/.claude/settings.json)이 없습니다 — sh 의 $HOME 이 Node 의 홈과 다를 수 있습니다', first.out)
 
 // ── 6. 같은 요청을 다시 — 점검만 ─────────────────────────────────────────────────────────────────
 step('같은 명령 재실행')
@@ -193,6 +209,12 @@ writeFileSync(envFile, envText.replace(/\r?\n/g, '\r\n'))
 const through = await run('', { cmd: process.execPath, args: [join(home, '.dflow', 'agent.mjs'), 'dflow', 'list', '--scope', 'assigned'] })
 check(through.code === 0, '종료 코드 ' + through.code, through.out)
 check(through.out.includes(ORDER.name), '통과 명령의 출력에 내 작업이 없습니다', through.out)
+
+// 목록의 순번을 주소로 바꾸는 길 — jq 출력에 CR 이 섞이면(Windows 네이티브 jq.exe) 여기서 주소가 깨진다
+step('통과 명령 · 작업 보기')
+const shown = await run('', { cmd: process.execPath, args: [join(home, '.dflow', 'agent.mjs'), 'dflow', 'show', '1'] })
+check(shown.code === 0, '종료 코드 ' + shown.code, shown.out)
+check(seen.shown === 1 && shown.out.includes(ORDER.id), '작업 상세를 받지 못했습니다(서버가 받은 요청 ' + seen.shown + '건)', shown.out)
 
 // ── 8. 자동 가져오기 1회 ─────────────────────────────────────────────────────────────────────────
 step('poll.sh 1회')
