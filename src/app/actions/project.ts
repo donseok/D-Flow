@@ -429,3 +429,24 @@ export async function removeHoliday(projectId: string, date: string): Promise<Ho
   after(() => recordProgressSnapshot(projectId))
   return { ok: true }
 }
+
+/** 프로젝트 관리자가 확인한 프로젝트의 WBS 실적을 한 트랜잭션에서 완료한다. */
+export async function forceCompleteProject(projectId: string, typedName: string) {
+  const g = await requireProjectAdmin(projectId)
+  if (!g.ok) return { ok: false, error: g.error } as const
+  const t = await serverTranslator()
+  if (typeof typedName !== 'string' || !typedName.trim()) return { ok: false, error: t('srv.complete.name') } as const
+  const sb = await createServerClient()
+  const { data, error } = await sb.rpc('force_complete_project', { p_project_id: projectId, p_expected_name: typedName.trim() })
+  if (error || typeof data !== 'number') {
+    const key = error?.message === 'PROJECT_NAME_MISMATCH' ? 'srv.complete.name'
+      : ['WORKFLOW_ACTUAL_LOCKED', 'WORKFLOW_APPROVAL_REQUIRED'].includes(error?.message ?? '') ? 'srv.complete.locked'
+      : 'srv.complete.failed'
+    if (key === 'srv.complete.failed') console.error('[forceCompleteProject]', error?.code)
+    return { ok: false, error: t(key) } as const
+  }
+  revalidatePath('/(app)/w/[slug]', 'layout')
+  revalidatePath('/(app)/p/[projectId]', 'layout')
+  after(() => recordProgressSnapshot(projectId))
+  return { ok: true, changed: data } as const
+}

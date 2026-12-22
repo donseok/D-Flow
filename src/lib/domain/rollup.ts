@@ -41,13 +41,19 @@ function weightedAvg<T extends { weight: number | null }>(group: readonly T[], v
   return group.reduce((s, x, i) => s + ws[i] * valueOf(x), 0) / total
 }
 
+// 모든 작업이 완료된 경우 가중치 합이 0이어도 실적은 100%다. 계획률은 기존 산식을 유지한다.
+function actualProgress(items: ComputedItem[]): number {
+  if (items.length && items.every(item => item.rolledActualPct >= 100)) return 100
+  return round1(weightedAvg(items, item => item.rolledActualPct))
+}
+
 /**
  * 프로젝트 전체 공정율 — 루트(Phase) 가중 평균(effectiveWeights, 몫의 합이 0 이면 1 로 나눠 0).
  * 대시보드·현황 보고서·기타 요약이 같은 값을 쓰도록 단일 출처로 공유한다. 가상 루트의 computeNode 와 같은 값이다(W9).
  */
 export function overallProgress(roots: ComputedItem[]): { actual: number; planned: number } {
   return {
-    actual: round1(weightedAvg(roots, r => r.rolledActualPct)),
+    actual: actualProgress(roots),
     planned: round1(weightedAvg(roots, r => r.plannedPct)),
   }
 }
@@ -66,7 +72,7 @@ export function computeNode(node: TreeNode, today: string, cal: DayCal): Compute
   if (children.length === 0) {
     rolledActual = node.actualPct ?? 0
   } else {
-    rolledActual = round1(weightedAvg(children, c => c.rolledActualPct))
+    rolledActual = actualProgress(children)
     rolledPlanned = round1(weightedAvg(children, c => c.plannedPct))
   }
 

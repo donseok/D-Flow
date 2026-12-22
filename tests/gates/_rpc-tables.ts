@@ -52,6 +52,7 @@ export const RPC_TABLES: Readonly<Record<string, readonly string[]>> = {
     'issue_assignees', 'issues', 'issue_major_processes', 'attendance_records', 'meeting_attendees', 'wiki_change_events', 'wiki_questions',
     'wiki_items', 'wbs_items', 'minute_folders', 'projects', 'authz_events'],
   ensure_team_roots: ['minute_folders'],
+  force_complete_project: ['wbs_items', 'change_logs'],
   get_project_creation_receipt: [], // command receipt read only; no writes
   import_wbs_cmd: ['wbs_items', 'item_owners', 'holidays', 'command_receipts'],
   // 팀 병합 — 원본 팀의 참조를 대상 팀으로 옮기고 원본을 비활성으로

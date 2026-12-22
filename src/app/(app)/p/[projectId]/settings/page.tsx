@@ -8,6 +8,7 @@ import { SettingsShell } from '@/components/settings/SettingsShell'
 import { ProjectSetupChecklist } from '@/components/settings/ProjectSetupChecklist'
 import { loadProjectSetupSteps } from '@/lib/data/projectSetup'
 import { listProjects } from '@/app/actions/project'
+import { ProjectCompletion } from '@/components/settings/ProjectCompletion'
 import { ProjectDeleteZone } from '@/components/settings/ProjectDeleteZone'
 import { getActorForView } from '@/lib/authz'
 import { isProjectAdmin } from '@/lib/domain/authz'
@@ -324,6 +325,8 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
           title={t('settings.coreInfoTitle')} help="project.core-info"
           icon={Info}
           actions={canMutate && project ? (
+            <>
+            <ProjectCompletion key={projectId} projectId={projectId} name={project.name} />
             <ProjectInfoEditButton
               projectId={projectId}
               name={project.name}
@@ -331,6 +334,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
               startDate={project.start_date ?? null}
               endDate={project.end_date ?? null}
             />
+            </>
           ) : undefined}
         >
         <HelpBox />

@@ -3,6 +3,9 @@
 // 서버 전용 사전이다 — 공용 모음(ko.ts)에 등록하지 않는다(클라이언트 공통 청크에 실린다). src/lib/i18n/serverDict.ts 만 가져온다.
 // 키 접두: err.* 는 여러 파일이 같이 쓰는 문구, srv.<파일>.* 는 그 파일의 문구.
 export const serverUiKo = {
+  'srv.complete.name': '프로젝트 이름을 확인하세요. 이름이 변경됐다면 새로고침하세요.',
+  'srv.complete.locked': '승인이 필요하거나 에이전트에 위임된 작업이 있습니다. 승인 또는 위임을 정리한 뒤 다시 시도하세요. 변경된 작업은 없습니다.',
+  'srv.complete.failed': '프로젝트 완료 결과를 확인할 수 없습니다. 새로고침 후 작업 실적을 확인하세요.',
   // 공용 — 두 파일 이상이 같은 문구를 돌려준다
   'err.assignee': '담당자',
   'err.authenticationRequired': '인증이 필요합니다.',

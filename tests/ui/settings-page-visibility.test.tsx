@@ -38,6 +38,7 @@ vi.mock('@/lib/settings/projectConfig', async () => {
 vi.mock('@/lib/settings/workspaceConfig', () => ({ getWorkspaceConfig: (...a: unknown[]) => h.workspaceConfig(...a) }))
 vi.mock('@/lib/settings/workspaceLinks', () => ({ manageableWorkspaceLinks: (...a: unknown[]) => h.links(...a) }))
 vi.mock('@/lib/ai/health', () => ({ assistantIndexStatus: vi.fn(async () => ({ freshness: 'disabled', indexed: 0 })) }))
+vi.mock('@/components/ui/Toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }), redirect: vi.fn(() => { throw new Error('NEXT_REDIRECT') }) }))
 vi.mock('next/link', () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }))
 vi.mock('@/components/app/ProjectPageShell', () => ({ ProjectPageShell: ({ children }: { children: ReactNode }) => children }))
@@ -77,6 +78,7 @@ describe('설정 페이지 — 위험 구역(프로젝트 삭제)은 워크스�
   it('프로젝트 관리자(워크스페이스 관리자 아님)에게는 구역도 목차 항목도 없고, 사전 조회도 부르지 않는다', async () => {
     h.deleteSummary.mockResolvedValue(SUMMARY)
     const html = await render()
+    expect(html).toContain('settings.complete.title')
     expect(h.deleteSummary).not.toHaveBeenCalled()
     expect(h.deleteZone).not.toHaveBeenCalled()
     expect(html).not.toContain('mock-danger-zone')

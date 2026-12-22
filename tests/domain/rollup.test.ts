@@ -141,3 +141,10 @@ describe('가중치 규칙 — 루트·하위 같은 함수(effectiveWeights, �
     }
   })
 })
+
+it('완료된 작업만 있으면 상위와 하위 가중치 합이 모두 0이어도 실적은 100%다', () => {
+  const roots = computeTree([{ ...leaf('root', '', 0, 0), parentId: null }, leaf('A', 'root', 100, 0)], '2026-07-01', calUtcSun, OPTS)
+  expect(roots[0].status).toBe('done')
+  expect(overallProgress(roots)).toEqual({ actual: 100, planned: 0 })
+  expect(overallProgress([]).actual).toBe(0)
+})
