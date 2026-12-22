@@ -31,7 +31,10 @@ export function findShell(platform, probe) {
     if (parent === dir) break
     dir = parent
     const bin = win32.join(dir, 'usr', 'bin')
-    if (probe.exists(win32.join(bin, 'sh.exe'))) return { sh: win32.join(bin, 'sh.exe'), prepend: [bin] }
+    if (!probe.exists(win32.join(bin, 'sh.exe'))) continue
+    // Git Bash 와 같은 도구를 쓰게 Git 의 curl 폴더도 앞에 둔다(curl 은 usr\bin 이 아니라 mingw64\bin · ARM64 는 clangarm64\bin 에 있다)
+    const tools = ['mingw64', 'clangarm64', 'mingw32'].map(name => win32.join(dir, name, 'bin')).filter(d => probe.exists(win32.join(d, 'curl.exe')))
+    return { sh: win32.join(bin, 'sh.exe'), prepend: [...tools.slice(0, 1), bin] }
   }
   return null
 }
@@ -57,7 +60,7 @@ function shell() {
   return found
 }
 
-/** 자식 프로세스의 환경 — 찾은 셸의 폴더를 PATH 앞에 더한다(curl·tar·coreutils). Windows 는 변수 이름이 Path 일 수 있어 실제 이름을 찾는다 */
+/** 자식 프로세스의 환경 — 찾은 셸과 Git 도구의 폴더를 PATH 앞에 더한다(tar·coreutils · curl). Windows 는 변수 이름이 Path 일 수 있어 실제 이름을 찾는다 */
 function childEnv(extra = {}) {
   const key = Object.keys(process.env).find(k => k.toUpperCase() === 'PATH') ?? 'PATH'
   return { ...process.env, ...extra, [key]: [...shell().prepend, ...extraPath, process.env[key] ?? ''].join(delimiter) }

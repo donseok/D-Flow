@@ -30,6 +30,17 @@ it('Windows — ARM64·scoop 처럼 깊이가 다른 배치도 찾는다', () =>
   })
 })
 
+it('Windows — Git 의 curl 폴더도 앞에 둔다(Git Bash 와 같은 도구를 쓰게 — curl 은 usr\\bin 이 아니라 mingw64\\bin 에 있다)', () => {
+  const git = 'C:\\Program Files\\Git'
+  const tree = new Set([git + '\\usr\\bin\\sh.exe', git + '\\mingw64\\bin\\curl.exe'])
+  const probe = { shOnPath: false, gitExecPath: 'C:/Program Files/Git/mingw64/libexec/git-core', exists: (p: string) => tree.has(p) }
+  expect(findShell('win32', probe)?.prepend).toEqual([git + '\\mingw64\\bin', git + '\\usr\\bin'])
+  const arm = 'C:\\Program Files\\Git'
+  const armTree = new Set([arm + '\\usr\\bin\\sh.exe', arm + '\\clangarm64\\bin\\curl.exe'])
+  expect(findShell('win32', { shOnPath: false, gitExecPath: 'C:/Program Files/Git/clangarm64/libexec/git-core', exists: (p: string) => armTree.has(p) })?.prepend)
+    .toEqual([arm + '\\clangarm64\\bin', arm + '\\usr\\bin'])
+})
+
 it('Windows — Git 이 없거나 sh.exe 를 못 찾으면 null', () => {
   expect(findShell('win32', { shOnPath: false, gitExecPath: null, exists: () => false })).toBeNull()
   expect(findShell('win32', { shOnPath: false, gitExecPath: 'D:/x/libexec/git-core', exists: () => false })).toBeNull()
