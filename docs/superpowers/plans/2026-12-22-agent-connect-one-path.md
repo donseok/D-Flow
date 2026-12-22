@@ -40,16 +40,16 @@
 
 > 작업이 끝날 때마다 이 절을 고친다. 다른 PC 로 옮겨도 이 절만 읽으면 이어갈 수 있어야 한다.
 
-**2026-12-22 13:00 KST 기준 — Task 1~10 완료, Task 11 은 운영 적용·배포(Step 5)와 Windows 실기(Step 6)만 남았다.** 둘 다 사람 확인이 필요하다.
+**2026-12-22 14:20 KST 기준 — 운영에 배포했다. 남은 것은 Windows 실기 점검(Task 11 Step 6) 하나다.** 실제 Windows PC 를 쓰는 사람이 `kit/README.md` 의 점검표를 통과해야 "확인 중" 표기 세 곳을 뗀다.
 
 | 항목 | 상태 |
 |---|---|
-| 브랜치 | `kit/windows-connect` — **push 했다**(사용자 허용 2026-12-22). 워크플로 `pc-connect` 가 Windows 3개 셸 · jq 없는 PC · 킷 테스트까지 초록 |
-| 운영 | 운영 DB 는 0069 미적용. `origin/main` 은 그 사이 다른 작업(0070 `force_complete_project`)으로 앞서 갔다 — 이 브랜치와 충돌은 없지만 ff 가 아니라 머지가 필요하다. 지금 운영의 실행기는 Windows 에서 멈춘다 |
+| 브랜치 | `kit/windows-connect` 는 `main` 에 전부 들어갔다(`main` = `d26e31f2`). 남겨 둔 브랜치는 지워도 된다 |
+| 운영 | 2026-12-22 14:00 배포(사용자 승인). 운영 DB 0069 적용·이력 기록(제약이 네 값을 받는 것 확인) → `main` push → Vercel Ready · 스모크 통과 · 운영의 `/api/kit/agent.mjs`·`connect.sh` 가 저장소와 같음 · Actions `ci`·`pc-connect`(10개 작업) 초록 |
 | Task 1~8 | 완료 — 명령 한 줄(Node) · 실행기의 Windows 지원 · 통과 명령·재실행 점검 · jq 설치 · 임시 키 표시 · OS 값 windows(계약 2.7) · 0069(전용 스택 리허설) · 화면 한 길·ZIP 삭제 |
 | Task 9 | 완료 — `scripts/connect-e2e.mjs` + `pc-connect` 워크플로, 브랜치 push |
 | Task 10 | 완료 — 러너 세 번 만에 초록. 아래 「러너가 드러낸 것」 |
-| Task 11 | Step 1~4 완료(전체 검사 · 이 Mac 의 실제 연결 · Windows 실기 점검표). **Step 5(운영 0069 적용 → main 머지·push)·Step 6(실기) 대기** |
+| Task 11 | Step 1~5 완료. **Step 6(Windows 실기) 대기** — 통과하면 `agentStart.require` · `agentHub.connect.windows` · 매뉴얼 `11-agents.md` 의 "확인 중"을 떼고 `npm run manual:build` |
 
 **러너가 드러낸 것(2026-12-22, 세 번 실행)** — 이 Mac 에서는 볼 수 없던 것들이고 모두 고쳤다.
 
@@ -65,7 +65,7 @@
 
 **브랜치 전체 리뷰(2026-12-22, 새 리뷰어 1회)** — Critical 0 · Important 4. 셋은 그때 고쳤고(죽은 키 재실행 · 킷 묶기의 Windows 대비 · 검증 스크립트의 PATH·홈), 남긴 하나(jq CRLF)는 위 1번으로 닫았다.
 
-**이어갈 때 먼저 묻는다** — 운영 DB 0069 적용 → `main` 머지·push(운영 배포). 단계마다 따로 확인받는다. 그 뒤 Windows 실기 점검표(`kit/README.md`)를 Windows PC 를 쓰는 한 사람에게 넘긴다.
+**이어갈 때** — Windows 실기 점검 결과를 먼저 묻는다. 실패한 항목이 있으면 고친 뒤 브랜치에 push 해 `pc-connect` 로 확인한다(Windows 는 이 Mac 에서 돌릴 수 없다). main 에 함께 들어온 것: `force_complete_project` 를 DEFINER 허용 목록에 올림(`tests/rls/schema-invariants.test.ts` — 0070 뒤로 `test:rls` 1건이 빨갰다).
 
 **다른 PC 에서 이어가기**
 
