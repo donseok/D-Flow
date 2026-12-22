@@ -1,6 +1,6 @@
 // 실행기의 플랫폼 층 — OS 판정·셸 찾기·브라우저 명령. 순수 함수라 Windows 가 없는 PC 에서도 Windows 갈래를 본다.
 import { expect, it } from 'vitest'
-import { browserArgv, findShell, osName } from '../../kit/agent.mjs'
+import { browserArgv, findShell, osName, winQuote } from '../../kit/agent.mjs'
 
 it('OS 판정', () => {
   expect(osName('win32', '10.0.26100', {})).toBe('windows')
@@ -58,4 +58,23 @@ it('브라우저 명령은 주소를 셸 해석 없이 인자 하나로 넘긴�
   expect(browserArgv('win32', link, false)).toEqual(['rundll32', 'url.dll,FileProtocolHandler', link])
   expect(browserArgv('linux', link, true)).toEqual(['wslview', link])
   expect(browserArgv('linux', link, false)).toEqual(['xdg-open', link])
+})
+
+// Windows 러너(2026-12-22): 통과 명령의 인자 it's 가 its 로 도착했다. Git 의 sh(MSYS)는 Windows 프로세스가 넘긴 명령줄을 스스로 다시 나누는데,
+// 따옴표로 감싸지 않은 인자의 작은따옴표를 인용 부호로 읽고(뒤 인자까지 삼킨다) * ? [ 는 파일 이름으로 펼치고 @이름 은 파일 내용으로 바꾼다.
+// Node 는 공백·큰따옴표가 없는 인자를 감싸지 않으므로, 실행기가 모든 인자를 큰따옴표로 감싸 넘긴다.
+it('Windows — sh 에 넘기는 인자는 빠짐없이 큰따옴표로 감싼다', () => {
+  expect(winQuote("it's")).toBe(`"it's"`)
+  expect(winQuote('*')).toBe('"*"')
+  expect(winQuote('@note')).toBe('"@note"')
+  expect(winQuote('list')).toBe('"list"')
+  expect(winQuote('a b')).toBe('"a b"')
+  expect(winQuote('')).toBe('""')
+})
+
+it('Windows — 큰따옴표와 그 앞의 역슬래시, 끝의 역슬래시는 Windows 명령줄 규칙대로 적는다', () => {
+  expect(winQuote('exec "$@"')).toBe('"exec \\"$@\\""')
+  expect(winQuote('C:\\Users\\홍 길동\\x.sh')).toBe('"C:\\Users\\홍 길동\\x.sh"')
+  expect(winQuote('C:\\dir\\')).toBe('"C:\\dir\\\\"')
+  expect(winQuote('a\\"b')).toBe('"a\\\\\\"b"')
 })

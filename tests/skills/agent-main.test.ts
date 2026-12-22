@@ -62,6 +62,16 @@ it('dflow 통과 — 인자를 그대로 넘기고 종료 코드를 돌려준다
   expect(process.exitCode).toBe(7)
 })
 
+// Windows 의 Git sh 는 받은 명령줄을 스스로 다시 나눈다 — 작은따옴표·별표·@·큰따옴표·한글 문장이 든 보고 인자가 한 글자도 바뀌지 않아야 한다
+it('dflow 통과 — 보고 문장에 들 수 있는 문자(작은따옴표·* ? [·@·큰따옴표·역슬래시·한글·빈 값)를 그대로 넘긴다', async () => {
+  installKit()
+  writeFileSync(join(repo, 'a1.txt'), '')
+  const args = ['report', '1', '--summary', "don't", '--pct', '100', '한글 요약 문장입니다', '*', 'a?.txt', '[x]', '@a1.txt', 'say "hi"', 'back\\slash\\', '', 'end']
+  await main(['dflow', ...args])
+  expect(passed().slice(0, args.length)).toEqual(args)
+  expect(process.exitCode).toBe(0)
+})
+
 it('dflow 통과 — 하위 폴더에서 불러도 저장소 최상위의 킷을 쓴다', async () => {
   installKit()
   process.chdir(join(repo, 'sub', 'deep'))

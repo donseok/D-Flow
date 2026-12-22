@@ -68,17 +68,40 @@ function childEnv(extra = {}) {
 // 이 실행에서만 자식 프로세스 PATH 에 더하는 폴더 — winget 이 깐 jq 는 새로 여는 터미널에서만 PATH 에 보인다
 const extraPath = []
 
+/**
+ * Windows 명령줄에 인자 하나를 적는 꼴 — 늘 큰따옴표로 감싼다. Git 의 sh(MSYS)는 Windows 프로세스가 넘긴 명령줄을 스스로 다시 나누면서
+ * 감싸지 않은 인자의 작은따옴표를 인용 부호로 읽고(it's → its, 뒤 인자까지 삼킨다) * ? [ 를 파일 이름으로 펼치고 @이름 을 파일 내용으로 바꾼다.
+ * Node 는 공백·큰따옴표가 없는 인자를 감싸지 않아 보고 문장 같은 인자가 그대로 깨진다.
+ */
+export function winQuote(arg) {
+  return '"' + String(arg).replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1') + '"'
+}
+
+/** 찾은 셸을 인자 목록으로 돌린다. Windows 는 명령줄을 직접 만든다(winQuote) */
+function spawnSh(argv, options = {}) {
+  const file = shell().sh, env = childEnv(options.env)
+  if (process.platform !== 'win32') return spawnSync(file, argv, { ...options, env })
+  return spawnSync(file, argv.map(winQuote), { ...options, env, argv0: winQuote(file), windowsVerbatimArguments: true })
+}
+
 /** 찾은 셸로 스크립트 한 줄을 돌린다. 인자는 문자열로 합치지 않고 "$@" 로 넘긴다 */
 function sh(script, args = [], options = {}) {
-  return spawnSync(shell().sh, ['-c', script, 'sh', ...args], { ...options, env: childEnv(options.env) })
+  return spawnSh(['-c', script, 'sh', ...args], options)
 }
 const has = cmd => sh('command -v "$1"', [cmd], { stdio: 'ignore' }).status === 0
 
-/** winget 이 jq 를 두는 곳 — 링크 폴더, 링크를 만들 수 없는 PC 는 패키지 폴더. 없으면 null */
-function wingetJqDir(env, exists) {
-  const base = env.LOCALAPPDATA && win32.join(env.LOCALAPPDATA, 'Microsoft', 'WinGet')
-  if (!base) return null
-  return [win32.join(base, 'Links'), win32.join(base, 'Packages', 'jqlang.jq_Microsoft.Winget.Source_8wekyb3d8bbwe')]
+/**
+ * winget 이 jq 를 두는 곳 — 링크 폴더, 링크를 만들 수 없는 PC 는 패키지 폴더. 없으면 null.
+ * winget 은 LOCALAPPDATA 환경변수가 아니라 사용자 프로필에서 폴더를 정하므로 프로필 쪽도 보고, 기기 전체 설치(Program Files)도 본다.
+ */
+export function wingetJqDir(env, exists) {
+  const programs = env.ProgramFiles ?? env.PROGRAMFILES
+  const bases = [
+    env.LOCALAPPDATA && win32.join(env.LOCALAPPDATA, 'Microsoft', 'WinGet'),
+    env.USERPROFILE && win32.join(env.USERPROFILE, 'AppData', 'Local', 'Microsoft', 'WinGet'),
+    programs && win32.join(programs, 'WinGet'),
+  ].filter(Boolean)
+  return bases.flatMap(base => [win32.join(base, 'Links'), win32.join(base, 'Packages', 'jqlang.jq_Microsoft.Winget.Source_8wekyb3d8bbwe')])
     .find(dir => exists(win32.join(dir, 'jq.exe'))) ?? null
 }
 
@@ -299,7 +322,7 @@ async function register(origin, project, nonce, guided) {
 /** AI 경유 연결의 끝 — 내 작업을 실행기가 직접 출력한다(AI 의 셸에 sh·jq 가 없어도 같은 결과가 나오게) */
 function myWork() {
   console.log('내 작업')
-  if (spawnSync(shell().sh, [script, 'list', '--scope', 'assigned'], { stdio: 'inherit', env: childEnv() }).status !== 0) {
+  if (spawnSh([script, 'list', '--scope', 'assigned'], { stdio: 'inherit' }).status !== 0) {
     console.warn('내 작업을 불러오지 못했습니다. 위 안내를 확인한 뒤 저장소에서 doctor 로 점검하세요.')
     process.exitCode = 1
   }
@@ -325,7 +348,7 @@ export async function main(args) {
     process.chdir(top.stdout.trim())
     if (!existsSync(script)) stop('먼저 웹의 내 PC 연결에서 실행 명령을 복사하세요.')
     adoptJq()
-    process.exitCode = spawnSync(shell().sh, [script, ...args.slice(1)], { stdio: 'inherit', env: childEnv() }).status ?? 1
+    process.exitCode = spawnSh([script, ...args.slice(1)], { stdio: 'inherit' }).status ?? 1
     return
   }
   if (!guided && !process.stdin.isTTY) stop('터미널에서 실행하세요.')

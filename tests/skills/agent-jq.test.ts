@@ -7,7 +7,7 @@ const LINKS = LOCAL + '\\Microsoft\\WinGet\\Links'
 const PACKAGE = LOCAL + '\\Microsoft\\WinGet\\Packages\\jqlang.jq_Microsoft.Winget.Source_8wekyb3d8bbwe'
 const WINGET = ['winget', 'install', '--id', 'jqlang.jq', '-e', '--accept-source-agreements', '--accept-package-agreements', '--disable-interactivity']
 
-type Over = { platform?: string; guided?: boolean; tools?: string[]; code?: number; answer?: string; files?: string[]; afterInstall?: string[] }
+type Over = { platform?: string; guided?: boolean; tools?: string[]; code?: number; answer?: string; files?: string[]; afterInstall?: string[]; env?: Record<string, string> }
 function deps(over: Over = {}) {
   const calls: string[][] = [], asked: string[] = [], lines: string[] = []
   const tools = new Set(over.tools ?? [])
@@ -23,7 +23,7 @@ function deps(over: Over = {}) {
       return over.code ?? 0
     },
     ask: async (q: string) => { asked.push(q); return over.answer ?? '' },
-    env: { LOCALAPPDATA: LOCAL }, exists: (p: string) => files.has(p), log: (line: string) => { lines.push(line) },
+    env: over.env ?? { LOCALAPPDATA: LOCAL }, exists: (p: string) => files.has(p), log: (line: string) => { lines.push(line) },
   }
 }
 
@@ -51,6 +51,22 @@ it('Windows — 링크를 만들 수 없는 PC 는 패키지 폴더의 jq.exe �
 it('Windows — 이미 깔렸는데 이 터미널의 PATH 에만 없으면 다시 설치하지 않고 그 위치를 쓴다', async () => {
   const d = deps({ tools: ['winget'], files: [LINKS + '\\jq.exe'] })
   expect(await ensureJq(d)).toEqual({ installed: false, dir: LINKS })
+  expect(d.calls).toHaveLength(0)
+})
+
+// Windows 러너(2026-12-22): winget 은 "Successfully installed" 였는데 실행기가 위치를 찾지 못했다 — winget 은 LOCALAPPDATA 환경변수가 아니라
+// 사용자 프로필에서 설치 폴더를 정한다. 두 값이 어긋난 PC(프로필을 옮긴 PC 등)에서도 찾게 프로필 쪽도 본다.
+it('Windows — LOCALAPPDATA 가 다른 곳을 가리켜도 사용자 프로필 아래의 winget 폴더를 찾는다', async () => {
+  const profile = 'D:\\Profiles\\홍 길동'
+  const links = profile + '\\AppData\\Local\\Microsoft\\WinGet\\Links'
+  const d = deps({ tools: ['winget'], afterInstall: [links + '\\jq.exe'], env: { LOCALAPPDATA: LOCAL, USERPROFILE: profile } })
+  expect(await ensureJq(d)).toEqual({ installed: true, dir: links })
+})
+
+it('Windows — 기기 전체에 설치된 jq(Program Files\\WinGet)도 찾는다', async () => {
+  const links = 'C:\\Program Files\\WinGet\\Links'
+  const d = deps({ tools: ['winget'], files: [links + '\\jq.exe'], env: { LOCALAPPDATA: LOCAL, ProgramFiles: 'C:\\Program Files' } })
+  expect(await ensureJq(d)).toEqual({ installed: false, dir: links })
   expect(d.calls).toHaveLength(0)
 })
 
