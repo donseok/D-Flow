@@ -169,3 +169,21 @@ it('에이전트가 제출한 검사 기록과 코드 반영 안내를 구분한
   expect(host.textContent).toContain('feature/a')
   expect(host.textContent).toContain('코드 병합과 배포')
 })
+
+// 실패한 검사가 통과한 검사와 같은 모양이면 검토자는 목록을 읽지 않고 승인한다. 킷은 실패를 "실패(…)" 로 적어 보낸다.
+it('실패한 검사는 따로 표시하고 몇 건인지 알린다', () => {
+  render({ queue: [{ ...Q[0], evidence: { branch: 'agent/x', links: [], checks: [
+    { name: 'npm test', status: '통과 · node v22.24.0 · Darwin' },
+    { name: '통합 예행(origin/main + origin/agent/y)', status: '실패(exit 1) · node v22.24.0 · Darwin' },
+    { name: 'lint', status: 'failed' },
+  ] } }] })
+  const failed = [...host.querySelectorAll('[data-check-failed]')].map(e => e.textContent)
+  expect(failed).toEqual(['통합 예행(origin/main + origin/agent/y) · 실패(exit 1) · node v22.24.0 · Darwin', 'lint · failed'])
+  expect(host.querySelector('[data-checks-failed]')?.textContent).toContain('실패한 검사가 2건 있습니다')
+})
+
+it('실패한 검사가 없으면 실패 안내를 보이지 않는다', () => {
+  render({ queue: [{ ...Q[0], evidence: { branch: 'agent/x', links: [], checks: [{ name: 'npm test', status: '통과' }] } }] })
+  expect(host.querySelector('[data-check-failed]')).toBeNull()
+  expect(host.querySelector('[data-checks-failed]')).toBeNull()
+})

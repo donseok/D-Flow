@@ -131,6 +131,31 @@ describe('/dflow-merge 수정(스펙 §6-4)', () => {
   })
 })
 
+describe('/dflow-merge state.json 없는 agent 브랜치(2026-12-22)', () => {
+  const work = readFileSync(join(ROOT, '.claude/skills/dflow-work/SKILL.md'), 'utf8')
+
+  // /dflow-work 로 claim 해 직접 개발하고 done 으로 보고한 작업에는 state.json 이 없다. 실제 프로젝트에서 승인된 작업이
+  // 후보 0건으로 보고돼, 세션이 사람에게 물은 뒤 규칙 밖 절차로 머지했다.
+  it('스윕은 머지하지 않되 approved 면 말없이 넘기지 않고 지정 방법을 보고한다', () => {
+    expect(skill).toContain('**state.json 없는 agent 브랜치(수동 경로)**')
+    expect(skill).toContain('인자 없는 스윕(자동 스윕 포함)은 이 브랜치를 **머지하지 않는다.**')
+    expect(skill).toContain('"머지 가능(state.json 없음): `/dflow-merge <id8>` 로 지정"')
+  })
+
+  it('사람이 ref 로 지정하면 증적의 branch·head_sha 가 브랜치와 맞을 때만 머지하고 state.json 커밋은 만들지 않는다', () => {
+    expect(skill).toContain('"건너뜀(증적 불일치)"')
+    expect(skill).toContain('`git rev-parse <머지 대상>` 이 증적 `head_sha` 와 같아야 한다')
+    expect(skill).toContain('4단계(state.json `merged` 커밋)는 하지 않는다')
+    expect(skill).toContain('`--on-report` 는 이 후보에 쓰지 않는다')
+  })
+
+  it('/dflow-work 는 수동 경로의 작업이 자동 머지되지 않는다는 것과 지정 방법을 알린다', () => {
+    expect(work).toContain('`/dflow-merge <id8>`')
+    expect(work).toContain('`/dflow-dev <ref>`')
+    expect(work).toContain('`docs/tasks/<TSK>/state.json` 이 없어')
+  })
+})
+
 describe('/dflow-merge --on-report 와 /dflow-team 자동 머지(2026-09-19)', () => {
   const team = readFileSync(join(ROOT, '.claude/skills/dflow-team/SKILL.md'), 'utf8')
   const dev = readFileSync(join(ROOT, '.claude/skills/dflow-dev/SKILL.md'), 'utf8')

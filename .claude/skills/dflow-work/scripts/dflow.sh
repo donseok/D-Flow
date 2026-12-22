@@ -38,7 +38,19 @@ usage() {
                          진행 중 신호(보고 행 없음). --agent 기본값은 워크트리 루트 .dflow-agent 첫 줄
   watch [--agent id] [--slots n] [--busy n] [--until HH:MM] [--project id] [--json] [--stop]
                          감시자 존재 신호(좌석표 STANDBY). 기본 agent 는 <신원>/<host>/poll
-  done <ref> <요약> [--auto-links]
+  check <ref> [--name <이름>] [-- <명령…>]
+                         검사 한 건을 돌려 결과를 이 PC 에 기록한다(서버·토큰 없이 동작). 명령을 생략하면 저장소의
+                         .dflow/project.json 의 test 를 돌린다. 이름을 생략하면 돌린 명령이 이름이다.
+                         exit 0 통과 / 1 실패(명령의 종료 코드는 기록에 남는다) / 2 돌릴 명령 없음
+  rehearse <ref> [--pending] [<브랜치>…]
+                         합쳐질 상태를 미리 돌려 본다 — 지금 커밋을 기본 브랜치의 최신(origin/<기본>)과 임시로 합쳐
+                         .dflow/project.json 의 test 를 돌리고 결과를 check 기록으로 남긴다. 작업 브랜치는 그대로다.
+                         --pending 은 승인을 기다리는 다른 작업 브랜치(tip 의 state.json 이 phase=reported, 같은 서버)를
+                         찾아, 넘긴 브랜치들과 함께 한 번 더 합쳐 돌리고 따로 기록한다.
+                         exit 0 통과 / 1 충돌·검사 실패 / 2 커밋 안 된 변경·검사 명령 없음
+  done <ref> <요약> [--auto-links] [--allow-failed]
+                         check 기록을 evidence.checks 로 함께 보낸다(같은 이름은 마지막 결과). 마지막 결과가 실패인
+                         검사가 있으면 보고를 거부한다(exit 2) — 실패를 그대로 보고하려면 --allow-failed
   release <ref>
   profiles               토큰마다 한 줄 JSON(n·prefix·name·email·expires_at·projects·bound·selected). 토큰 값은 내지 않는다
   doctor [--strict]      연결 점검 — 문제(✗)·경고(⚠)마다 원인과 할 일. 끝 줄은 「연결 준비 완료」 또는 「문제 N건 · 경고 M건」.
@@ -379,8 +391,11 @@ check_depends_local() { # $1=depends_evidence JSON 배열
 }
 
 # spec.md 로컬 캐시(결정 A) — DB 정본의 명세를 claim 시점에 스냅샷.
-write_spec_cache() { # $1=claim 응답 JSON
+# 폴더 이름(TSK)은 external_ref 의 마지막 / 뒤다. 웹에서 만든 항목은 external_ref 가 없으므로 주문 id8 을 쓴다 —
+# 이름에서 번호를 떼어 쓰면 이름을 고칠 때 폴더가 바뀌고, 캐시를 건너뛰면 세션마다 폴더와 형식을 지어낸다.
+write_spec_cache() { # $1=claim 응답 JSON, $2=주문 id
   _tsk=$(printf '%s' "$1" | jq -r '.item.external_ref // empty' 2>/dev/null | awk -F/ '{print $NF}')
+  [ -n "$_tsk" ] || _tsk=$(printf '%s' "$2" | cut -c1-8)
   [ -n "$_tsk" ] || return 0
   mkdir -p "docs/tasks/$_tsk"
   _spec_tmp="docs/tasks/$_tsk/spec.md.tmp"
@@ -411,7 +426,7 @@ write_spec_cache() { # $1=claim 응답 JSON
        else "" end) +
       "\n" + (($h.summary // "") | quoted);
     (uniq_handoffs) as $handoffs |
-    "# " + (.item.external_ref // "") + " " + (.item.name // "") + "\n" +
+    "# " + ([(.item.external_ref // ""), (.item.name // "")] | map(select(. != "")) | join(" ")) + "\n" +
     "> stage: " + (.item.stage // "-") + " · category: " + (.item.category // "-") +
     " · domain: " + (.item.domain // "-") + " · priority: " + (.item.priority // "-") +
     " · model: " + (.item.model // "-") + "\n" +
@@ -453,7 +468,7 @@ cmd_claim() {
   _label=$(agent_id_default)
   _resp=$(TOKEN="$TOK" api_raw POST "/api/v1/agent/work/$_id/claim" \
     "$(jq -nc --arg a "$_label" '{agent:$a}')") || exit $?
-  write_spec_cache "$_resp"
+  write_spec_cache "$_resp" "$_id"
   printf 'claimed %s\n' "$(printf '%s' "$_id" | cut -c1-8)"
 }
 
@@ -541,9 +556,207 @@ cmd_watch() {
   else printf '%s' "$_body" | jq -r '.expires_at'; fi
 }
 
+# ---- 검사 기록 ------------------------------------------------------------
+# check 가 돌린 결과를 주문별로 쌓아 두고 done 이 evidence.checks 로 싣는다. 서버와 승인 화면은 이 칸을 받지만
+# 킷이 채우지 않으면 검토자는 "제출된 검사 기록이 없습니다" 만 본다. 기록은 이 PC 의 캐시에만 둔다(저장소에 넣지 않는다).
+checks_file() { printf '%s/checks/%s.jsonl' "$CACHE_DIR" "$1"; }
+
+# 작업 기록(docs/tasks)은 코드가 아니다 — 상태 파일 커밋이 검사를 낡게 만들지 않는다.
+code_changed() { # $@ = 하위 명령과 그 인자. 저장소 최상위에서 코드 경로만 본다
+  (cd "$(${DFLOW_GIT:-git} rev-parse --show-toplevel)" && ${DFLOW_GIT:-git} "$@" -- . ':(exclude)docs/tasks')
+}
+
+# 저장소가 정한 검사 명령(.dflow/project.json 의 test)을 인자 한 줄씩 출력한다. 없거나 형식이 다르면 exit 2.
+# 문자열 한 줄은 받지 않는다 — 셸로 풀면 PC 마다 뜻이 달라진다. 실행기(agent.mjs projectConfig)와 같은 형식이다.
+project_test_args() { # $1=저장소 최상위
+  { [ -f "$1/.dflow/project.json" ] && jq -e '(.test | type) == "array" and (.test | length) > 0
+      and all(.test[]; type == "string" and length > 0 and (test("[\\x00-\\x1f]") | not))' "$1/.dflow/project.json" >/dev/null 2>&1; } \
+    || die 2 "돌릴 검사 명령이 없습니다 — 저장소의 .dflow/project.json 에 \"test\": [\"실행 파일\", \"인자\", …] 를 적거나 check <ref> -- <명령…> 으로 넘기세요."
+  jq -r '.test[]' "$1/.dflow/project.json" || die 2 ".dflow/project.json 을 읽지 못했습니다."
+}
+
+# 환경 한 줄 — 같은 명령이 PC 마다 다르게 끝나는 이유는 대개 여기 있다
+check_env() { # $1=저장소 최상위
+  _env=$(uname -s 2>/dev/null || printf '')
+  _want=''; [ -f "$1/.dflow/project.json" ] && _want=$(jq -r '.node // empty' "$1/.dflow/project.json" 2>/dev/null)
+  if { [ -n "$_want" ] || [ -f "$1/package.json" ]; } && command -v node >/dev/null 2>&1; then
+    _nv=$(node -v 2>/dev/null)
+    _env="node $_nv${_env:+ · $_env}"
+    if [ -n "$_want" ]; then
+      case "$_nv" in "v$_want".*) ;; *) _env="$_env · 프로젝트 지정 $_want 과 다름" ;; esac
+    fi
+  fi
+  printf '%s' "$_env"
+}
+
+# 결과 한 건을 쌓고 한 줄로 알린다. note 가 있으면 실패 사유로 종료 코드 대신 보인다(충돌 등).
+record_check() { # $1=주문 id $2=이름 $3=종료 코드 $4=기준 커밋 $5=환경 $6=dirty(true|false) [$7=note]
+  _rn=$(printf '%s' "$2" | tr '\r\n\t' '   ' | cut -c1-120)
+  mkdir -p "$CACHE_DIR/checks" && chmod 700 "$CACHE_DIR" 2>/dev/null
+  jq -nc --arg n "$_rn" --argjson x "$3" --arg h "$4" --arg e "$5" --argjson d "$6" --arg t "${7:-}" \
+    '{name:$n, exit:$x, head:$h, env:$e, dirty:$d} + (if $t != "" then {note:$t} else {} end)' >> "$(checks_file "$1")" \
+    || die 6 "검사 기록을 쓰지 못했습니다 — $CACHE_DIR/checks"
+  if [ "$3" -eq 0 ]; then _st='통과'; elif [ -n "${7:-}" ]; then _st="실패($7)"; else _st="실패(exit $3)"; fi
+  printf '검사 기록: %s · %s%s\n' "$_rn" "$_st" "${5:+ · $5}"
+}
+
+cmd_check() {
+  _id=$(resolve_ref "$1") || exit $?
+  shift
+  _name=''
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --name) [ $# -ge 2 ] || usage; _name="$2"; shift 2 ;;
+      --) shift; break ;;
+      *) usage ;;
+    esac
+  done
+  _top=$(${DFLOW_GIT:-git} rev-parse --show-toplevel 2>/dev/null) || die 2 "저장소 안에서 실행하세요."
+  _head=$(${DFLOW_GIT:-git} rev-parse HEAD 2>/dev/null) || die 2 "커밋이 없는 저장소입니다 — 검사는 커밋을 기준으로 기록합니다."
+  if [ $# -eq 0 ]; then
+    _args=$(project_test_args "$_top") || exit $?
+    _nl='
+'
+    _ifs=$IFS; IFS=$_nl; set -f
+    set -- $_args
+    set +f; IFS=$_ifs
+  fi
+  [ -n "$_name" ] || _name="$*"
+  # 커밋하지 않은 변경 위에서 돈 검사는 HEAD 의 결과가 아니다
+  _dirty=false
+  [ -z "$(code_changed status --porcelain --untracked-files=no 2>/dev/null)" ] || _dirty=true
+  _cenv=$(check_env "$_top")
+
+  "$@"
+  _rc=$?
+
+  record_check "$_id" "$_name" "$_rc" "$_head" "$_cenv" "$_dirty"
+  [ "$_rc" -eq 0 ] || return 1
+}
+
+# 합쳐질 상태를 미리 돌려 본다 — 지금 커밋을 기본 브랜치의 최신과(이어서 넘긴 브랜치들과) 임시로 합쳐 저장소의 검사 명령을 돌린다.
+# 작업 하나는 자기 브랜치에서만 검사되므로, 기본 브랜치가 그사이 움직였거나 다른 작업이 승인을 기다리면 합쳐진 결과는
+# 아무도 돌려 보지 않은 채 머지된다. 합친 커밋은 브랜치에 남기지 않는다(분리된 HEAD 에서 합치고 원래 브랜치로 돌아온다).
+cmd_rehearse() {
+  _id=$(resolve_ref "$1") || exit $?
+  shift
+  _pending=''
+  [ "${1:-}" = "--pending" ] && { _pending=1; shift; }
+  _top=$(${DFLOW_GIT:-git} rev-parse --show-toplevel 2>/dev/null) || die 2 "저장소 안에서 실행하세요."
+  cd "$_top" || die 6 "저장소 최상위로 가지 못했습니다."
+  _cur=$(${DFLOW_GIT:-git} branch --show-current 2>/dev/null)
+  [ -n "$_cur" ] || die 2 "브랜치 위에서 실행하세요 — 분리된 HEAD 에서는 돌아올 자리가 없습니다."
+  _head=$(${DFLOW_GIT:-git} rev-parse HEAD 2>/dev/null) || die 2 "커밋이 없는 저장소입니다."
+  [ -z "$(${DFLOW_GIT:-git} status --porcelain --untracked-files=no 2>/dev/null)" ] \
+    || die 2 "커밋하지 않은 변경이 있습니다 — 커밋한 뒤 다시 실행하세요(예행은 작업 트리를 잠시 바꿉니다)."
+  _args=$(project_test_args "$_top") || exit $?
+  ${DFLOW_GIT:-git} fetch -q --prune origin 2>/dev/null || die 6 "원격을 가져오지 못했습니다 — 네트워크와 origin 을 확인하세요."
+  _dbr=$(${DFLOW_GIT:-git} symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null); _dbr=${_dbr#origin/}
+  [ -n "$_dbr" ] || _dbr=$(${DFLOW_GIT:-git} ls-remote --symref origin HEAD 2>/dev/null \
+    | sed -n 's|^ref: refs/heads/\([^[:space:]]*\)[[:space:]]*HEAD$|\1|p')
+  [ -n "$_dbr" ] || die 2 "기본 브랜치를 알 수 없습니다 — origin 의 HEAD 를 확인하세요."
+  for _b in "$@"; do
+    ${DFLOW_GIT:-git} rev-parse -q --verify "$_b^{commit}" >/dev/null 2>&1 || die 2 "브랜치를 찾지 못했습니다: $_b"
+  done
+  # --pending: 보고를 마치고 승인을 기다리는 다른 작업 브랜치. 판정은 그 브랜치 tip 의 상태 파일로 한다 —
+  # 이름이 agent/<id8>-… 이고, 그 id8 로 시작하는 주문의 state.json 이 phase=reported 이며 같은 서버(api_base)의 것.
+  # 이미 기본 브랜치에 들어간 브랜치와 내 브랜치는 뺀다. 상태 파일이 없는 브랜치는 무엇인지 알 수 없어 합치지 않는다.
+  if [ -n "$_pending" ]; then
+    _api=$(base 2>/dev/null) || _api=''
+    for _b in $(${DFLOW_GIT:-git} for-each-ref --format='%(refname:short)' refs/remotes/origin/agent/ 2>/dev/null); do
+      [ "$_b" != "origin/$_cur" ] || continue
+      ${DFLOW_GIT:-git} merge-base --is-ancestor "$_b" "origin/$_dbr" 2>/dev/null && continue
+      _i8=$(printf '%s' "${_b#origin/agent/}" | cut -c1-8)
+      _hit=''
+      for _f in $(${DFLOW_GIT:-git} ls-tree -r --name-only "$_b" -- docs/tasks 2>/dev/null | grep '/state\.json$'); do
+        ${DFLOW_GIT:-git} show "$_b:$_f" 2>/dev/null | jq -e --arg i "$_i8" --arg a "$_api" \
+          '(.order // "" | startswith($i)) and .phase == "reported" and $a != "" and (.api_base // "") == $a' >/dev/null 2>&1 \
+          && { _hit=1; break; }
+      done
+      [ -n "$_hit" ] && set -- "$@" "$_b"
+    done
+  fi
+  _cenv=$(check_env "$_top")
+
+  rehearse_back() { ${DFLOW_GIT:-git} merge --abort >/dev/null 2>&1; ${DFLOW_GIT:-git} checkout -q -f "$_cur" >/dev/null 2>&1; }
+  # 넘긴 브랜치들을 차례로 합쳐 검사 명령을 돌리고 한 건으로 기록한다. 결과는 _rr.
+  rehearse_run() { # $@ = 합칠 브랜치들
+    _label=''
+    for _m in "$@"; do _label="${_label:+$_label + }$_m"; done
+    _label="통합 예행($_label)"
+    ${DFLOW_GIT:-git} checkout -q --detach "$_head" 2>/dev/null || die 6 "예행 자리를 만들지 못했습니다."
+    trap 'rehearse_back; exit 130' INT TERM
+    _rr=0; _note=''
+    for _m in "$@"; do
+      ${DFLOW_GIT:-git} merge -q --no-edit "$_m" >/dev/null 2>&1 && continue
+      _files=$(${DFLOW_GIT:-git} diff --name-only --diff-filter=U 2>/dev/null | tr '\n' ' ' | sed 's/ *$//')
+      _rr=1; _note="충돌: ${_files:-$_m}"
+      break
+    done
+    if [ "$_rr" -eq 0 ]; then
+      ( _nl='
+'
+        IFS=$_nl; set -f
+        set -- $_args
+        set +f; unset IFS
+        "$@" )
+      _rr=$?
+    fi
+    rehearse_back
+    trap - INT TERM
+    [ "$(${DFLOW_GIT:-git} branch --show-current 2>/dev/null)" = "$_cur" ] \
+      || die 6 "원래 브랜치($_cur)로 돌아오지 못했습니다 — 저장소 상태를 확인한 뒤 그 브랜치를 다시 체크아웃하세요."
+    record_check "$_id" "$_label" "$_rr" "$_head" "$_cenv" false "$_note"
+  }
+
+  # 먼저 기본 브랜치만 — 이것이 깨지면 내 작업이 고칠 일이다. 다른 작업까지 합친 결과는 따로 적는다(누구 탓인지 갈린다).
+  rehearse_run "origin/$_dbr"
+  [ "$_rr" -eq 0 ] || return 1
+  [ $# -gt 0 ] || return 0
+  rehearse_run "origin/$_dbr" "$@"
+  [ "$_rr" -eq 0 ] || return 1
+}
+
+# 주문의 검사 기록 → [{name,status,failed}] JSON. 같은 이름은 마지막 결과만, 순서는 처음 돌린 순서.
+collect_checks() { # $1=주문 id
+  _cf=$(checks_file "$1")
+  [ -f "$_cf" ] || { printf '[]'; return 0; }
+  _latest=$(jq -sc '[.[] | select((.name | type) == "string" and (.exit | type) == "number" and (.head | type) == "string")]
+      | reduce .[] as $r ({order: [], by: {}};
+          (if .by[$r.name] then . else .order += [$r.name] end) | .by[$r.name] = $r)
+      | [.order[] as $n | .by[$n]] | .[:20]' "$_cf" 2>/dev/null) || { printf '[]'; return 0; }
+  _out='[]'; _i=0
+  _n=$(printf '%s' "$_latest" | jq 'length')
+  while [ "$_i" -lt "${_n:-0}" ]; do
+    _row=$(printf '%s' "$_latest" | jq -c --argjson i "$_i" '.[$i]'); _i=$((_i + 1))
+    _h=$(printf '%s' "$_row" | jq -r '.head')
+    # 이 저장소의 지금 이력에 없는 커밋의 기록(다른 클론·버린 브랜치)은 이 작업의 결과가 아니다
+    { ${DFLOW_GIT:-git} cat-file -e "$_h^{commit}" 2>/dev/null && ${DFLOW_GIT:-git} merge-base --is-ancestor "$_h" HEAD 2>/dev/null; } || continue
+    _stale=false
+    code_changed diff --quiet "$_h" HEAD 2>/dev/null || _stale=true
+    _out=$(printf '%s' "$_out" | jq -c --argjson r "$_row" --argjson s "$_stale" '. + [{
+      name: $r.name, failed: ($r.exit != 0),
+      status: ((if $r.exit == 0 then "통과" elif ($r.note // "") != "" then "실패(\($r.note))" else "실패(exit \($r.exit))" end)
+        + (if $r.dirty == true then " · 커밋 안 된 변경 포함" else "" end)
+        + (if $s then " · 이후 코드 변경" else "" end)
+        + (if ($r.env // "") != "" then " · " + $r.env else "" end))
+    }]') || { printf '[]'; return 0; }
+  done
+  printf '%s' "$_out"
+}
+
 cmd_done() {
   _id=$(resolve_ref "$1") || exit $?
-  _sum="$2"; _auto="${3:-}"
+  _sum="$2"; shift 2
+  _auto=''; _allow=''
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --auto-links) _auto='--auto-links' ;;
+      --allow-failed) _allow=1 ;;
+      *) usage ;;
+    esac
+    shift
+  done
   # 완료 = push 완료(결정 C-③) — 현재 브랜치 tip 이 원격에 도달했는지 확인, 미도달이면 보고 거부.
   _branch=$(git branch --show-current 2>/dev/null)
   [ -n "$_branch" ] || die 2 "git 브랜치를 확인할 수 없습니다 — 리포 안에서 실행하세요."
@@ -564,6 +777,17 @@ cmd_done() {
       '{branch:$b, head_sha:$h}
        + (if $r|startswith("http") then {repo_url:$r} else {} end)
        + (if $p != "" then {pr_url:$p} else {} end)') || die 2 "증적 JSON 생성 실패"
+  fi
+  # 검사 기록 — 실패를 지우고 보고할 길은 없다. 고치고 다시 돌리거나(같은 이름의 마지막 결과가 이긴다) 실패라고 적어 보낸다.
+  _checks=$(collect_checks "$_id")
+  _failed=$(printf '%s' "$_checks" | jq -r '[.[] | select(.failed) | .name] | join(", ")')
+  if [ -n "$_failed" ] && [ -z "$_allow" ]; then
+    die 2 "실패한 검사가 있어 보고하지 않았습니다: $_failed — 고친 뒤 같은 검사를 다시 돌리거나, 실패를 그대로 알리려면 --allow-failed 를 붙이고 요약 첫머리에 사유를 적으세요."
+  fi
+  if [ "$(printf '%s' "$_checks" | jq 'length')" = 0 ]; then
+    printf '%s\n' '검사 기록 없이 보고합니다 — 검토자 화면에는 "제출된 검사 기록이 없습니다" 로 보입니다. 돌린 검사가 있으면 dflow.sh check <ref> -- <명령> 으로 남기세요.' >&2
+  else
+    _evidence=$(printf '%s' "$_evidence" | jq -c --argjson c "$_checks" '. + {checks: [$c[] | {name, status}]}') || die 2 "증적 JSON 생성 실패"
   fi
   # claim·progress 와 같은 신원 산출 — 완료 보고도 heartbeat_agent 와 귀속을 맞춘다.
   _body=$(TOKEN="$TOK" api_raw POST "/api/v1/agent/work/$_id/report" \
@@ -842,6 +1066,7 @@ AS="${DFLOW_AS:-}"; AS_EXACT=1          # .env 의 DFLOW_AS 는 prefix 만
 CMD="$1"; shift
 case "$CMD" in
   doctor|profiles) "cmd_$CMD" "$@" ;;   # 전 프로필 순회라 TOK 불필요
+  check|rehearse) [ $# -ge 1 ] || usage; "cmd_$CMD" "$@"; exit $? ;;   # 로컬 기록뿐이라 TOK 불필요
   *) TOK=$(pick_token "$AS" "$AS_EXACT") || exit 2
      case "$CMD" in
        me) cmd_me "$@" ;;

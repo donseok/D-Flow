@@ -126,6 +126,22 @@ describe('dflow.sh claim — spec.md 선행 작업 인수인계 주입(3B)', () 
     expect(spec).not.toContain('## 선행 작업 인수인계')
   })
 
+  // 웹에서 만든 WBS 항목은 external_ref 가 없다. 그래도 명세 캐시는 생겨야 한다 — 없으면 세션마다 폴더 이름과
+  // 형식을 지어내 PC 마다 달라진다(2026-12-22 실제 프로젝트: 한 PC 는 명세 파일 없이 개발했고 두 PC 의 손으로 만든 형식이 달랐다).
+  it('external_ref 가 없으면 주문 id8 폴더에 spec.md 를 쓰고 그 경로를 알린다', () => {
+    const res = setupRepo({
+      ok: true,
+      status: 'claimed',
+      item: { external_ref: null, name: '2.3 타격 판정', stage: 'ip', depends: null, spec: '충돌을 판정한다.', acceptance: [] },
+      depends_evidence: [],
+    })
+    expect(res.status, res.stderr).toBe(0)
+    expect(res.stdout).toContain('spec 캐시: docs/tasks/99999999/spec.md')
+    const spec = readFileSync(join(repo, 'docs/tasks/99999999/spec.md'), 'utf8')
+    expect(spec.split('\n')[0]).toBe('# 2.3 타격 판정')
+    expect(spec).toContain('충돌을 판정한다.')
+  })
+
   // 선행 보고의 글은 다른 에이전트가 쓴 자료다 — 다음 작업의 명세 구조(절 제목·수용 기준)를 바꾸면 안 된다.
   const item = {
     external_ref: 'lunch/TSK-02-01', name: '메인 화면 통합', stage: 'ip',

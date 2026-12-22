@@ -42,6 +42,29 @@ description 의 사용법에도 노출하지 않는다. 이 플래그가 있으�
      전부 후보**로 본다. 이유: tip 의 phase 는 `reported` 커밋이 실패하면 `verify` 에 머물 수 있으므로
      기대지 않는다. 판정은 서버 `show` 로만 하므로 넓게 잡아도 안전하다. 일치하는 state.json 이 없는
      브랜치는 후보가 아니다(아직 state.json 을 커밋하기 전이다).
+   - **state.json 없는 agent 브랜치(수동 경로)**: `/dflow-work` 로 claim 해 직접 개발하고 `done` 으로 보고한 작업에는
+     state.json 이 없다. 위 스캔에 잡히지 않으므로 따로 본다. `origin/agent/*` 가운데 위 스캔이 한 줄도 내지 않은
+     브랜치마다 이름의 id8 로 서버 상태를 읽는다.
+     ```bash
+     j=$(.claude/skills/dflow-work/scripts/dflow.sh show <id8>); echo "show=$?"
+     printf '%s' "$j" | jq -c '{order: .order.id, status: .order.status, name: .order.item.name, last: ([.reports[]? | select(.kind == "completion")] | last | {review_action, branch: .evidence.branch, head_sha: .evidence.head_sha})}'
+     ```
+     show 가 실패하면(이 PC 가 그 주문을 목록에서 본 적이 없으면 id8 이 풀리지 않아 exit 2 다) "건너뜀(조회 실패)" 로
+     보고한다. 사람이 전체 UUID 로 다시 지정할 수 있다.
+     - 인자 없는 스윕(자동 스윕 포함)은 이 브랜치를 **머지하지 않는다.** `status=approved` 면
+       "머지 가능(state.json 없음): `/dflow-merge <id8>` 로 지정" 으로 보고하고, 그 밖의 status 는 보고하지 않는다.
+       머지하지 않는 이유: `api_base` 가 없어 어느 D-Flow 의 승인인지 가릴 수 없다. 값이 없는 후보는 사람이 보는
+       수동 경로에만 남긴다는 아래 `api_base` 필터와 같은 규칙이다. 말없이 넘기지 않는 이유: 승인된 작업이 후보
+       0건으로 보고되면 사람은 왜 머지되지 않는지 알 수 없다(2026-12-22 실측: 승인된 작업이 후보 0건으로 나와,
+       세션이 사람에게 물은 뒤 이 문서에 없는 절차로 머지했다).
+     - 사람이 `/dflow-merge <id8>`(또는 전체 UUID)로 지정하면 후보다. 2번 판정은 같다(approved 만). 머지 대상은
+       증적의 `branch` 와 이름이 같은 브랜치다(로컬 `agent/<id8>-<slug>`, 없으면 `origin/agent/<id8>-<slug>`).
+       증적에 `branch` 나 `head_sha` 가 없거나, 브랜치 이름이 다르면 "건너뜀(증적 불일치)" 로 보고한다.
+       `git rev-parse <머지 대상>` 이 증적 `head_sha` 와 같아야 한다. 다르면 4번 2단계의 "건너뜀(승인 뒤 변경)" 이다.
+       이유: state.json 이 없는 브랜치에는 `reported` 커밋이 없으므로, 사람이 승인한 커밋이 곧 브랜치 끝이다.
+     - 머지는 4번 그대로 하되 4단계(state.json `merged` 커밋)는 하지 않는다. 머지 제목의 `<TSK>` 자리에는 id8 을 쓰고,
+       `DFlow-Order` 트레일러의 `<order>` 는 위 show 출력의 `order` 다. 스택 판정(3번)은 하지 않는다(`branch_base` 가
+       없다). `--on-report` 는 이 후보에 쓰지 않는다.
    - **로컬·원격 중복**: 같은 order 가 로컬과 원격에 모두 있으면 로컬 후보 하나로 합쳐 로컬 규칙으로
      판정한다. 합친 후보의 `api_base` 는 값이 있는 쪽을 쓰고(원격·로컬 스캔 출력 마지막 칸이 `none` 이 아닌 쪽), 둘 다
      값이 있는데 서로 다르면 "건너뜀(다른 D-Flow)" 로 보고한다. 머지 대상은 증적 head_sha 를 포함하는 쪽
@@ -171,6 +194,20 @@ description 의 사용법에도 노출하지 않는다. 이 플래그가 있으�
       손으로 풀어 `git merge --abort` 대신 직접 `git commit` 으로 머지를 완성하는 경로도 있다 — 이
       경로에도 아래 트레일러 규칙이 그대로 적용된다. "자동 스윕이 아니다" 는 트레일러를 빠뜨릴
       이유가 되지 않는다.
+      **머지 뒤 검사**: 3단계의 머지가 끝나면 4단계로 가기 전에, 머지한 자리에서 저장소의 검사 명령을 돌린다.
+      ```bash
+      dflow.sh check <id8> --name "머지 뒤 검사"
+      ```
+      - exit 0 이면 4단계로 간다.
+      - exit 1(검사 실패)이면 `git reset --keep <기록한 HEAD>`(임시 머지 워크트리에서는 `--hard`)로 머지를 되돌리고
+        "머지 보류(검사 실패)" 로 보고한 뒤, 그 작업과 그 후손(3번의 스택 관계)만 빼고 다음 후보로 간다. push 하지 않는다.
+      - exit 2(`.dflow/project.json` 에 `test` 가 없음)면 검사 없이 4단계로 가고 보고에 "머지 뒤 검사 없음" 을 붙인다.
+      - 임시 머지 워크트리에는 의존성이 없다. 검사 전에 `.claude/skills/dflow-dev/scripts/deps.sh` 를 `<W>` 에서 돌린다.
+        `DEPS_FAILED` 면 검사를 돌릴 수 없으므로 검사 없이 4단계로 가고 보고에 "머지 뒤 검사 불가(의존성)" 를 붙인다.
+      이유: 승인은 작업 브랜치 하나를 본 것이다. 승인된 브랜치를 차례로 머지하면 기본 브랜치에는 아무도 돌려 보지 않은
+      조합이 올라간다(2026-12-22 실측: 따로는 통과하는 브랜치 셋을 합치자 시험 1건이 깨졌다). 검사할 수 없는 경우에
+      머지를 막지 않는 이유는, 이 검사가 없던 때보다 흐름이 나빠지면 안 되기 때문이다. 돌리지 못한 사실은 보고에 남긴다.
+      6번 보고의 표에는 "머지 보류(검사 실패)" 를 id8 과 함께 따로 적는다.
    4. state.json 을 `phase=merged` 로 갱신해 기본 브랜치에 커밋한다(파일명 명시). 이 커밋을 **push 전에**
       만든다. 승인 전 머지면 같은 커밋에서 `unapproved: true` 를 함께 넣는다. `phase` 를 `merged` 가 아닌 새 값으로
       만들지 않는 이유: `/dflow-dev` 「--worker」 행 G 의 기본 브랜치 반영 확인이 `phase` 가 `merged` 인지를 보고,

@@ -21,6 +21,6 @@ describe('워커 판단 규칙: 골라서 진행하고 기록한다', () => {
   it('done 요약과 .result 사유에 결정 건수를 싣는다', () => {
     expect(prompt).toContain('`확인 필요 결정 N건: <질문 요약; …>`')
     expect(prompt).toContain('끝에 `(결정 N건)`')
-    expect(dev).toContain('Phase 06 `done` 요약 끝에 `확인 필요 결정 N건: …` 을 싣는다')
+    expect(dev).toContain('Phase 06 `done` 요약 첫머리에 `확인 필요 결정 N건: …` 을 싣는다(Phase 06 3번)')
   })
 })

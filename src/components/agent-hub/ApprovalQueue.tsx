@@ -6,7 +6,7 @@
 // 승인·반려는 카드가 보여 준 보고 id 를 싣는다 — 그 사이 재보고됐으면 서버가 stale 로 거부하고, 카드는 허브를
 // 다시 읽어 새 보고를 보여 준다(H1 Task 11).
 import { useEffect, useState } from 'react'
-import { officeEvidence } from '@/lib/domain/officeEvidence'
+import { checkFailed, officeEvidence } from '@/lib/domain/officeEvidence'
 import type { AgentHub, HubQueueEntry } from '@/lib/domain/agentHub'
 import { HUB_ROW_PEERS_MAX, type HubActivityKind, type HubPresencePeer } from '@/lib/domain/hubPresence'
 import { presenceStyle } from '@/lib/domain/sheetPresence'
@@ -134,8 +134,15 @@ function QueueCard({ q, projectId, isAdmin, onHub, onChanged, timeZone, showTime
         <strong>{t('agentStart.evidence')}</strong>
         {(evidence.branch || evidence.head) && <code className="ml-2">{[evidence.branch, evidence.head?.slice(0, 10)].filter(Boolean).join(' · ')}</code>}
         {evidence.checks.length ? <ul className="mt-1 flex flex-wrap gap-2">
-          {evidence.checks.map((c, i) => <li key={i} className="rounded border border-border bg-surface px-2 py-1">{c.name} · {c.status}</li>)}
+          {evidence.checks.map((c, i) => checkFailed(c.status)
+            ? <li key={i} data-check-failed className="rounded border border-danger bg-surface px-2 py-1 font-semibold text-danger">{c.name} · {c.status}</li>
+            : <li key={i} className="rounded border border-border bg-surface px-2 py-1">{c.name} · {c.status}</li>)}
         </ul> : <p className="mt-1">{t('agentStart.noChecks')}</p>}
+        {evidence.checks.some(c => checkFailed(c.status)) && (
+          <p data-checks-failed role="alert" className="mt-1 font-semibold text-danger">
+            {t('agentStart.failedChecks').replace('{n}', String(evidence.checks.filter(c => checkFailed(c.status)).length))}
+          </p>
+        )}
         {evidence.links.length > 0 && (
           <ul className="mt-1 flex min-w-0 flex-wrap gap-2 text-meta [overflow-wrap:anywhere]">
             {evidence.links.map((l, i) => <li key={i}><a href={l.url} target="_blank" rel="noreferrer" className="text-action underline-offset-2 hover:underline">{l.label ?? l.url}</a></li>)}

@@ -9,6 +9,9 @@ export type OfficeEvidence = { branch?: string; head?: string; links: Reference[
  */
 const oneLine = (s: string) => s.replace(/[\r\n\t]+/g, ' ').trim()
 
+/** 실패로 적힌 검사인가 — 킷은 "실패(exit 1)"·"실패(충돌: …)" 로 적는다. 옛 보고의 failed·fail 도 실패로 본다. */
+export const checkFailed = (status: string) => /^\s*(실패|fail)/i.test(status)
+
 /** 보고자가 제출한 값. 링크는 사용자가 고른 경우에만 연다. */
 export function officeEvidence(raw: unknown, links: unknown): OfficeEvidence {
   const e = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
