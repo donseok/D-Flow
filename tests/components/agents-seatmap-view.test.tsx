@@ -202,6 +202,20 @@ describe('SeatmapView — 좌석에서 바로 결재', () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull()
   })
 
+  // 2026-12-23 점검 4.2-① — 승인 단계가 둘 이상인 프로젝트는 단계 없는 승인이 늘 "단계가 바뀌었습니다" 로 거부됐다.
+  it('좌석이 대기 승인 단계를 알면 승인에 함께 싣는다', async () => {
+    const stepped = (): Seatmap => {
+      const m = waitSeat()
+      m.floors[0].zones[0].seats[0].approvalStep = 'qa'
+      return m
+    }
+    runOp.mockResolvedValue({ ok: true })
+    refresh.mockResolvedValue({ ok: true, seatmap: stepped() })
+    await act(async () => { root.render(<SeatmapView initial={stepped()} timeZone="Asia/Seoul" />) })
+    await act(async () => { opButton('approve').click() })
+    expect(runOp).toHaveBeenCalledWith('p1', { kind: 'approve', orderId: 'o9', expectedReportId: 'rep-o9', expectedStep: 'qa' })
+  })
+
   it('반려는 사유를 받아야 하므로 상세 팝업을 열고, 곧바로 서버를 부르지 않는다', async () => {
     await act(async () => { root.render(<SeatmapView initial={waitSeat()} timeZone="Asia/Seoul" />) })
     await act(async () => { opButton('reject').click() })

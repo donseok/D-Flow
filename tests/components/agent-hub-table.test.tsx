@@ -279,6 +279,13 @@ describe('DelegationTable — 개발 프로세스 조정·단계 직접 조정(�
     expect(op('d', 'rework').title).toContain('완료(xx)를 취소')
     expect(stageSel('ms')).toBeNull() // 마일스톤은 단계 없음
   })
+  // 2026-12-23 점검 4.2-① — 승인 단계가 둘 이상인 프로젝트는 단계 없는 승인이 늘 "단계가 바뀌었습니다" 로 거부됐다.
+  it('행이 대기 승인 단계를 알면 승인에 함께 싣는다', async () => {
+    runHubProcessOp.mockResolvedValue({ ok: true, hub: HUB })
+    render({ rows: NOTE_ROWS.map(r => (r.itemId === 'w' && r.order ? { ...r, order: { ...r.order, approvalStep: 'qa' } } : r)), isAdmin: true })
+    await click(op('w', 'approve'))
+    expect(runHubProcessOp).toHaveBeenCalledWith('p1', { kind: 'approve', orderId: 'ow', expectedReportId: 'rep-ow', expectedStep: 'qa' })
+  })
   it('승인 → runHubProcessOp(p1, {approve, orderId}) → onHub(hub); 중단·승인 취소도 같은 길', async () => {
     runHubProcessOp.mockResolvedValue({ ok: true, hub: HUB })
     const { onHub, onChanged } = render({ rows: NOTE_ROWS, isAdmin: true })

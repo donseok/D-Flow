@@ -931,9 +931,10 @@ export function DelegationTable({
                               if (!orderId) return
                               if (b.confirm && b.kind === 'stop') { setConfirmOp(confirmOpen ? null : { itemId: r.itemId, orderId, kind: b.kind }); setNoteOp(null); return }
                               if (b.note) { setNoteOp(noteOpen?.kind === b.note ? null : { itemId: r.itemId, orderId, kind: b.note }); setNoteDraft(''); setConfirmOp(null); return }
-                              // 승인은 이 행이 본 최신 완료 보고를 싣는다 — 그 사이 재보고됐으면 서버가 stale 로 거부한다.
+                              // 승인은 이 행이 본 최신 완료 보고와 대기 승인 단계를 싣는다 — 그 사이 재보고됐거나 단계가 넘어갔으면 서버가 stale 로 거부한다.
+                              // 단계를 빼면 승인 단계가 둘 이상인 프로젝트에서 이 버튼이 늘 "단계가 바뀌었습니다" 로 실패한다(2026-12-23 점검).
                               void runOp(r, b.kind === 'approve'
-                                ? { kind: 'approve', orderId, expectedReportId: r.order?.reportId ?? null }
+                                ? { kind: 'approve', orderId, expectedReportId: r.order?.reportId ?? null, ...(r.order?.approvalStep ? { expectedStep: r.order.approvalStep } : {}) }
                                 : { kind: b.kind, orderId } as HubProcessOp)
                             }}
                             className={`btn shrink-0 whitespace-nowrap px-2 text-meta ${dense ? 'h-6' : 'h-7'} ${b.kind === 'approve' ? 'btn-primary' : 'btn-ghost'}`}>{t(OP_LABEL_KEY[b.kind])}</button>

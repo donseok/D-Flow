@@ -53,7 +53,7 @@ export interface SeatmapRows {
   /** 프로젝트별 단계 이름(SP5b W2) — 선행 대기 문구의 단계 표기 */
   stageLabels?: Readonly<Record<string, Readonly<Partial<Record<string, string>>>>>
   /** 결재 대기(reported) 항목의 대기 승인 단계(SP5b S20 — 승인 가능 셈 재료). 없는 항목은 현행으로 센다 */
-  stepApprovals?: Readonly<Record<string, { approver: 'subtree_or_admin' | 'admin'; approvedBy: readonly string[]; distinct: boolean }>>
+  stepApprovals?: Readonly<Record<string, { step?: string; approver: 'subtree_or_admin' | 'admin'; approvedBy: readonly string[]; distinct: boolean }>>
 }
 
 export interface Seat {
@@ -64,6 +64,9 @@ export interface Seat {
   note: string | null; rejected: boolean; reviewNote: string | null
   /** 이 주문의 최신 completion 보고 id(없으면 null) — 좌석에서 승인·반려할 때 "본 보고"로 서버에 보낸다(H1 Task 11). */
   reportId: string | null
+  /** 결재 대기 주문의 대기 승인 단계(SP5b) — 좌석의 승인이 expectedStep 으로 싣는다. 판독 전·실패면 없다.
+   *  승인 단계가 둘 이상인 프로젝트는 이 값 없이 승인할 수 없다(RPC 의 단계 대조가 생략을 거부한다). */
+  approvalStep?: string
   /** 마지막 완료 보고 제출 시각. 승인 시각과 다르다. */
   completionReportedAt?: string | null
   /** 마지막 완료 보고 요약(팀장 브리핑용 — DONE 좌석의 말풍선은 lastReport:null 로 계속 비워 둔다). */
@@ -332,6 +335,8 @@ export function assembleSeatmap(rows: SeatmapRows, nowMs: number, opts: { mine?:
     }
     const seat = toSeat(o, item, reviewByOrder.get(o.id), nowMs, rights, reportByOrder.get(o.id),
       ownerOf(o.claimed_by_user_id, viewerId, ownerName(o.project_id)))
+    const pendingStep = o.status === 'reported' && o.wbs_item_id ? rows.stepApprovals?.[o.wbs_item_id]?.step : undefined
+    if (pendingStep) seat.approvalStep = pendingStep
     if (seat.state === 'READY' && item) {
       const m = item.assignee_member_id ? memberById.get(item.assignee_member_id) : undefined
       seat.waitReason = deriveWaitReason({

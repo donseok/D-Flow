@@ -158,7 +158,8 @@ export function SeatmapView({ initial, pollMs = 30_000, projectId, projectName, 
     setBusyOrderId(seat.orderId)
     setOpError(null)
     // 승인·반려는 좌석이 본 최신 완료 보고를 싣는다 — 그 사이 재보고됐으면 서버가 stale 로 거부한다(H1 Task 11).
-    const op: HubProcessOp = kind === 'approve' ? { kind, orderId: seat.orderId, expectedReportId: seat.reportId }
+    // 대기 승인 단계도 싣는다 — 승인 단계가 둘 이상이면 서버가 단계 없는 승인을 "단계가 바뀌었습니다" 로 거부한다(2026-12-23 점검).
+    const op: HubProcessOp = kind === 'approve' ? { kind, orderId: seat.orderId, expectedReportId: seat.reportId, ...(seat.approvalStep ? { expectedStep: seat.approvalStep } : {}) }
       : kind === 'reject' ? { kind, orderId: seat.orderId, note: text, expectedReportId: seat.reportId }
       : kind === 'rework' ? { kind, orderId: seat.orderId, note: text }
       : { kind, orderId: seat.orderId }

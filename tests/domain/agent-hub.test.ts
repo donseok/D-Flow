@@ -156,6 +156,18 @@ describe('assembleAgentHub — 카운터·큐·상태', () => {
     expect(hub.queue[1].assigneeMine).toBe(true)
     expect(hub.queue[0].assigneeMine).toBe(false)
   })
+  // 2026-12-23 점검 4.2-① — 승인 단계가 둘 이상이면 RPC 가 단계 없는 승인을 거부한다. 표의 승인 버튼도 대기 단계를 실어야 한다.
+  it('결재 대기 행의 주문은 대기 승인 단계(approvalStep)를 싣는다 — 재료가 없거나 결재 대기가 아니면 없다', () => {
+    const step = { step: 'qa', index: 1, total: 2, approver: 'admin' as const, label: 'QA', approvedBy: [], distinct: false }
+    const reported = rows({ orders: [order({ wbs_item_id: 'a1', status: 'reported' })], queueApprovals: { a1: step } })
+    const hub = assembleAgentHub(reported, NOW, VIEWER)
+    expect(hub.rows.find(r => r.code === 'TSK-A-01')!.order?.approvalStep).toBe('qa')
+    expect(hub.queue[0].approval?.step).toBe('qa') // 승인 대기 카드와 같은 단계
+    expect(assembleAgentHub(rows({ orders: [order({ wbs_item_id: 'a1', status: 'reported' })] }), NOW, VIEWER).rows.find(r => r.code === 'TSK-A-01')!.order)
+      .not.toHaveProperty('approvalStep')
+    expect(assembleAgentHub(rows({ queueApprovals: { a1: step } }), NOW, VIEWER).rows.find(r => r.code === 'TSK-A-01')!.order)
+      .not.toHaveProperty('approvalStep') // claimed 주문 — 승인 대상이 아니다
+  })
   it('registered·enabled·projectName·fetchedAt', () => {
     const on = assembleAgentHub(rows(), NOW, VIEWER)
     expect(on).toMatchObject({ registered: true, enabled: true, projectId: P1, projectName: 'proj-a', fetchedAt: new Date(NOW).toISOString() })

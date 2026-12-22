@@ -64,7 +64,12 @@ export interface HubRow {
   stageLocked: boolean
   /** reportId — 그 주문의 최신 completion 보고 id(없으면 null). 승인·반려가 "본 보고"로 서버에 보낸다(H1 Task 11).
    *  보고는 살아 있는 주문(ready·claimed·reported) 것만 읽으므로 승인된 주문은 null 이다 — 승인·반려 대상이 아니다. */
-  order: { id: string; status: OrderStatus; state: HubOrderState; agent: string | null; lastSignalAt: string | null; reportId: string | null } | null
+  order: {
+    id: string; status: OrderStatus; state: HubOrderState; agent: string | null; lastSignalAt: string | null; reportId: string | null
+    /** 결재 대기 주문의 대기 승인 단계(SP5b) — 행의 승인 버튼이 expectedStep 으로 싣는다. 판독 전·실패면 없다.
+     *  승인 단계가 둘 이상인 프로젝트는 이 값 없이 승인할 수 없다(RPC 의 단계 대조가 생략을 거부한다). */
+    approvalStep?: string
+  } | null
   prompt: string | null
   /** 리프 && 마일스톤 아님 && (관리자 || 담당자 본인) — 화면의 체크 활성 판정. 서버 가드(requireDelegationRight)와 같은 규칙. */
   canToggle: boolean
@@ -211,6 +216,8 @@ export function assembleAgentHub(rows: AgentHubRows, nowMs: number, viewer: HubV
         lastSignalAt: sig > 0 ? new Date(sig).toISOString() : null,
         reportId: latestReport.get(picked.id)?.id ?? null,
       }
+      const pendingStep = picked.status === 'reported' ? rows.queueApprovals?.[item.id]?.step : undefined
+      if (pendingStep) order.approvalStep = pendingStep
       if (state === 'READY') counters.ready++
       else if (state === 'WAIT') counters.waiting++
       else if (WORKING.includes(state)) counters.working++

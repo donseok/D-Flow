@@ -20,6 +20,19 @@ const rows = (over: Partial<SeatmapRows> = {}): SeatmapRows => ({
   ...over,
 })
 
+// 2026-12-23 점검 4.2-① — 승인 단계가 둘 이상이면 RPC 가 단계 없는 승인을 거부한다. 좌석의 승인도 대기 단계를 실어야 한다.
+describe('assembleSeatmap — 대기 승인 단계', () => {
+  const step = { step: 'qa', approver: 'admin' as const, approvedBy: [], distinct: false }
+  const seatOf = (r: SeatmapRows) => assembleSeatmap(r, NOW).floors[0].zones[0].seats[0]
+  it('결재 대기 좌석은 approvalStep 을 싣는다', () => {
+    expect(seatOf(rows({ orders: [order({ status: 'reported' })], stepApprovals: { i1: step } })).approvalStep).toBe('qa')
+  })
+  it('재료가 없거나 결재 대기가 아니면 없다', () => {
+    expect(seatOf(rows({ orders: [order({ status: 'reported' })] }))).not.toHaveProperty('approvalStep')
+    expect(seatOf(rows({ stepApprovals: { i1: step } }))).not.toHaveProperty('approvalStep')
+  })
+})
+
 describe('assembleSeatmap — 층·구역·책상', () => {
   it('주문 1건이 층(프로젝트)→구역(부모 항목)→책상으로 놓이고 상태·애니메이션·캐릭터가 붙는다', () => {
     const m = assembleSeatmap(rows(), NOW)
