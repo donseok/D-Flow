@@ -209,6 +209,16 @@ describe('assembleAgentHub — 착수 대기 사유(waitReason)', () => {
     const ok = assembleAgentHub(withDep({ items: [item({ id: 'a1', code: 'TSK-A-01', dev_workflow: true, tags: ['agent'], depends: ['M/T0'] }), item({ id: 'a0', code: 'TSK-A-00', external_ref: 'M/T0', stage: 'as' })], approvedItemIds: ['a0'] }), NOW, VIEWER)
     expect(rowOf(ok, 'TSK-A-01').waitReason!.kind).not.toBe('dependency')
   })
+  it('화면에서 그은 선의 선행이 남았으면(manualUnmet) depends 가 없어도 dependency — claim 게이트와 같은 말을 한다', () => {
+    const hub = assembleAgentHub(rows({
+      orders: [ready()],
+      manualUnmet: { a1: [{ ref: 'SUB-B', itemId: 'b', found: true, code: 'SUB-B', name: '둘째', stage: null }] },
+    }), NOW, VIEWER)
+    const wr = rowOf(hub, 'TSK-A-01').waitReason!
+    expect(wr.kind).toBe('dependency')
+    expect(wr.text).toContain('SUB-B 둘째')
+    expect(hub.counters.stuck).toBe(1)
+  })
   it('주문이 없어도(위임만 켬) 판정하고, 이미 claimed 면 null, 위임이 꺼져 있으면 null', () => {
     const noOrder = assembleAgentHub(withDep({ orders: [] }), NOW, VIEWER)
     expect(rowOf(noOrder, 'TSK-A-01').waitReason!.kind).toBe('dependency')

@@ -153,7 +153,9 @@ describe('POST report', () => {
     const res = await reportPOST(post({ ...BASE, kind: 'completion', percent: 100 }), ctx)
     expect(res.status).toBe(200)
     expect(mocks.recordProgressSnapshot).toHaveBeenCalledWith(PROJECT_ID, admin)
-    expect(admin.from.mock.calls.filter(c => c[0] === 'wbs_items')).toHaveLength(2)
+    // 항목 로드 + 도달 알림용 항목 + 화면 선의 후행을 찾으려는 조상 읽기(계약 v2.8 — external_ref 가 없어도 선으로 이어진 후행에 알린다)
+    expect(admin.from.mock.calls.filter(c => c[0] === 'wbs_items')).toHaveLength(3)
+    expect(admin.from.mock.calls.filter(c => c[0] === 'task_dependencies')).toHaveLength(1)
   })
   it('reported 상태에서 추가 보고 409 — 판정 전 원장 동결', async () => {
     useAdmin({ agent_work_orders: [{ data: { ...CLAIMED, status: 'reported' } }], ...member() })

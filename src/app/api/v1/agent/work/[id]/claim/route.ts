@@ -5,7 +5,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { apiBadRequest, apiFail, apiInternalError, apiNotFound } from '@/lib/agent/externalApi'
 import { loadGatedOrderForUser, resolveWriteActor } from '@/lib/agent/routeShared'
 import { myMemberIds } from '@/lib/agent/assignee'
-import { ITEM_DETAIL_COLUMNS, loadDependsInfo, type DependInfo } from '@/lib/agent/depends'
+import { ITEM_DETAIL_COLUMNS, loadDependsInfo, loadManualLinks, type DependInfo } from '@/lib/agent/depends'
 import { loadPredecessorGate } from '@/lib/agent/predecessorGate'
 import { dependencyNotMetMessage } from '@/lib/domain/agentWork'
 import { emitNotification } from '@/lib/notify/emit'
@@ -54,9 +54,11 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       }
 
       const depends = item?.depends ?? []
-      if (depends.length > 0) {
+      // 화면에서 그은 선후행 선도 막는다(계약 v2.8) — 판독 실패는 throw(아래 catch 의 500, fail-closed)
+      const manualLinks = item ? await loadManualLinks(admin, { projectId: loaded.order.project_id, itemId: loaded.order.wbs_item_id }) : []
+      if (depends.length > 0 || manualLinks.length > 0) {
         const gate = await loadPredecessorGate(admin, loaded.order.project_id)   // SP5b D21 — 판독 실패는 throw(아래 catch 의 500, fail-closed)
-        dependsInfo = await loadDependsInfo(admin, { projectId: loaded.order.project_id, depends, gate, includeHandoff: actor.principal.scopes.includes('work:read') })
+        dependsInfo = await loadDependsInfo(admin, { projectId: loaded.order.project_id, depends, gate, manualLinks, includeHandoff: actor.principal.scopes.includes('work:read') })
         // 충족 판정은 depends_evidence 의 reached 하나다(predecessorReachedFor — 프로젝트의 선행 기준, SP5b D21. 기본 reached 는 스펙 2026-09-15 §3.7):
         // stage ≥ im, **또는** 선행에 approved 주문이 있음(2026-08-25 — 승인이 반쪽으로 끝난 선행이 후속을
         // 영구히 막던 교착), **또는** 선행 실적 100(위임하지 않은 사람 Task). 응답에 실린 reached 와 같은
@@ -65,7 +67,10 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
         if (unmet.length > 0) {
           return NextResponse.json({
             error: dependencyNotMetMessage(gate), code: 'dependency_not_met',
-            unmet: unmet.map((d) => ({ external_ref: d.external_ref, stage: d.stage })),
+            unmet: unmet.map((d) => ({
+              external_ref: d.external_ref, stage: d.stage,
+              ...(d.origin ? { origin: d.origin } : {}), ...(d.name ? { name: d.name } : {}),
+            })),
           }, { status: 403 })
         }
       }

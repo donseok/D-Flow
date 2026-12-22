@@ -227,6 +227,16 @@ describe('assembleSeatmap — 착수 대기 사유(waitReason)', () => {
     expect(seatOf(pick).waitReason?.kind).toBe('pickup')
     expect(seatOf(pick).anim).toBe('empty')
   })
+  it('화면에서 그은 선의 선행이 남았으면(manualUnmet) depends 가 없어도 dependency — 실루엣으로 그린다', () => {
+    const m = assembleSeatmap(rows({
+      orders: [ready()], watchers: [w()],
+      items: [{ id: 'i1', project_id: P1, code: 'T', name: 'n', parent_id: 'z1', actual_pct: 0, assignee_member_id: null, tags: ['agent'] }],
+      manualUnmet: { i1: [{ ref: 'WP-2', itemId: 'p9', found: true, code: 'WP-2', name: '시스템 개발', stage: null }] },
+    }), NOW)
+    expect(seatOf(m).waitReason?.kind).toBe('dependency')
+    expect(seatOf(m).waitReason?.unmet).toMatchObject([{ itemId: 'p9' }])
+    expect(seatOf(m).anim).toBe('waiting')
+  })
   it('선행은 같은 프로젝트의 external_ref 로만 맞춘다 — 다른 프로젝트의 같은 ref 는 무시(미충족 = dependency)', () => {
     const base = { orders: [ready()], items: [{ id: 'i1', project_id: P1, code: 'T', name: 'n', parent_id: 'z1', actual_pct: 0, assignee_member_id: null, tags: ['agent'], depends: ['M/T1'] }], watchers: [w()] }
     const other = assembleSeatmap(rows({ ...base, predecessors: [{ id: 'x', project_id: P2, external_ref: 'M/T1', code: 'X', name: 'x', stage: 'xx', order_approved: true }] }), NOW)

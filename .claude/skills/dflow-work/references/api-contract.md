@@ -1,6 +1,24 @@
-# D-Flow Agent API 계약 v2.7
+# D-Flow Agent API 계약 v2.8
 
-`contract_version: "2.7"` — v1(전역 시크릿) 계약은 불변 유지, v2는 PAT 축 추가. v2.1은 stage 워크플로 재설계(0082) 반영, v2.2는 그 뒤 버전을 안 올린 채 넓혀온 세 필드를 뒤늦게 반영. v2.3은 단계 전이 원자화(0096)·실적 크레딧·선행 충족 세 축을 반영. v2.4는 `/me` 에 토큰 이름·prefix 를 더했다.
+`contract_version: "2.8"` — v1(전역 시크릿) 계약은 불변 유지, v2는 PAT 축 추가. v2.1은 stage 워크플로 재설계(0082) 반영, v2.2는 그 뒤 버전을 안 올린 채 넓혀온 세 필드를 뒤늦게 반영. v2.3은 단계 전이 원자화(0096)·실적 크레딧·선행 충족 세 축을 반영. v2.4는 `/me` 에 토큰 이름·prefix 를 더했다.
+
+## v2.8 변경점 (2026-12-22)
+
+전부 **additive** 다. 2.7 클라이언트는 그대로 동작한다(`reached` 만 읽으면 된다).
+
+- **화면에서 그은 선후행 선도 착수를 막는다.** claim 게이트가 `depends`(wbs.md 의 external_ref) 에 더해 WBS·간트 화면에서 그은 선
+  (`task_dependencies`)의 선행을 함께 본다. 웹에서 만든 항목은 `external_ref` 가 없어 `depends` 를 쓸 수 없고, 순서를 표현할 길이 이 선뿐이다.
+  미충족이면 지금과 같은 403 `dependency_not_met` 다.
+- `depends_evidence[]`(claim·`GET /work/{id}`)에 그 선행이 함께 실린다. 화면 선에서 온 원소에만 `origin: "manual"` 과 `name`(항목 이름)이 붙는다.
+  이 원소의 `external_ref` 는 식별자가 아니라 표시 이름이다(선행의 external_ref, 없으면 항목 이름, 행을 찾지 못하면 항목 id).
+  같은 선행이 `depends` 에도 있으면 `depends` 쪽 원소 하나만 실린다. 403 의 `unmet[]` 에도 같은 두 키가 붙는다.
+- 충족 판정(`reached`)은 출신과 무관하게 한 기준이다(프로젝트의 선행 기준 — v2.3 의 세 축). 달라지는 것은 둘이다.
+  - SS(같이 시작) 선은 선행이 시작만 했어도(`actual_pct` > 0) 충족이다.
+  - 선행이 묶음(하위가 있는 행)이면 그 아래 맨 끝 작업들이 모두 충족이어야 한다(SS 는 하나라도 시작). 묶음 행의 실적은 DB 에 없기 때문이다.
+    이 원소의 `branch`·`head_sha` 는 null, `order_approved` 는 false 다(증적은 맨 끝 작업마다 따로 있다).
+- 선이나 선행 행을 읽지 못하면 500 이다(선행 없음으로 위장하지 않는다). 선이 가리키는 행이 없으면 미충족이다.
+- `work.unblocked` 알림도 같은 선을 따라간다. 선행(또는 그 선행이 속한 묶음)이 끝나 후행의 선행이 모두 충족되면 후행 담당자에게 알린다.
+  종전에는 `external_ref` 가 있는 선행만 알림을 냈다.
 
 ## v2.7 변경점
 
@@ -202,6 +220,7 @@ stage 워크플로 재설계(마이그레이션 0082)를 계약에 반영. **엔
   `dflow.sh` 는 이 자료를 spec.md 「선행 작업 인수인계」 절에 참고로만 싣는다 — `summary` 는 줄마다 인용(`> `)으로 감싸, 선행 보고의 글이 이 작업의 절 구조·수용 기준과 섞이지 않게 한다.
 - **서버 선행 게이트(v2.3)**: claim 시 depends의 선행 항목 중 `reached`(= `stage` ∈ {`im`,`xx`} ∨ `order_approved` ∨ `actual_pct` ≥ 100 — 선행 기준 `final` 이면 위 SP5b 주석의 판정)가 false 인 것이 하나라도 있으면
   403 `dependency_not_met` + `unmet: [{external_ref, stage}]`. 선행 external_ref가 프로젝트에 없으면 미충족(fail-closed).
+  v2.8 부터 화면에서 그은 선의 선행도 같은 게이트가 막는다(위 「v2.8 변경점」).
   dflow.sh 는 이 403 을 바디 `code` 로 판독해 **exit 4**(선행·상태로 인한 진행 불가)로 낸다 — 권한 403(exit 5)과 처방이 다르기 때문이다(구조 필드 판독이므로 "산문 파싱 금지" 위반이 아니다).
 - **클라이언트 하드 차단**: ① claim 전 `show`의 depends_evidence로 `git cat-file -e <sha>` + `git merge-base --is-ancestor <sha> HEAD` 검사 — 미도달이면 메시지 출력 후 **실행 거부(exit 4)**. ② `done`은 `git ls-remote`로 현재 브랜치 tip이 원격에 도달했는지 확인 — 미도달이면 **보고 거부(exit 2)**. "완료 = push 완료"가 클라이언트 계약이다.
 

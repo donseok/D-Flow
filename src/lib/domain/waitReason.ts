@@ -58,6 +58,8 @@ export function deriveWaitReason(args: {
   watchers: WatcherLike[]
   /** 프로젝트의 선행 기준(SP5b D21) — claim 게이트와 같은 판정·문구. 생략은 reached(호환 규칙 S1), src 호출부는 늘 넘긴다 */
   gate?: PredecessorGate
+  /** 화면에서 그은 선후행 선의 미충족 선행(계약 v2.8 — claim 게이트가 이 선도 막는다). 로더(data/manualUnmet.ts)가 게이트와 같은 함수로 판정해 넘긴다 */
+  manualUnmet?: readonly UnmetDepend[]
   /** 프로젝트의 단계 이름(SP5b W2) — 선행 대기 문구의 단계 표기 */
   stageLabels?: Readonly<Partial<Record<string, string>>>
   /** 화면이 넘기는 번역 함수(라벨·전문의 언어) — 없으면 한국어(종전 출력 그대로) */
@@ -66,6 +68,9 @@ export function deriveWaitReason(args: {
   const t = args.t ?? koTranslate
   const gate = args.gate ?? 'reached'
   const unmet = unmetDepends(args.depends, args.predecessorByRef, gate)
+  // 같은 선행이 depends 에도 있으면 depends 쪽 한 줄만 둔다(게이트의 중복 제거와 같다)
+  const listed = new Set(unmet.map(u => u.itemId).filter((x): x is string => x !== undefined))
+  for (const m of args.manualUnmet ?? []) if (!m.itemId || !listed.has(m.itemId)) unmet.push(m)
   if (unmet.length > 0) {
     return {
       kind: 'dependency', unmet, label: t('wait.label.dependency'),

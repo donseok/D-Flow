@@ -2,6 +2,7 @@ import type { AdminClient } from '@/lib/minutes/externalApi'
 import { predecessorReachedFor, type PredecessorGate } from '@/lib/domain/agentWork'
 import { officeEvidence, type OfficeEvidence } from '@/lib/domain/officeEvidence'
 import { loadPredecessorGate } from '@/lib/agent/predecessorGate'
+import { childrenIndex, leafDescendants, manualLinkReached, type ManualLink } from '@/lib/domain/manualPredecessors'
 
 export type DependInfo = {
   external_ref: string; stage: string | null; branch: string | null; head_sha: string | null
@@ -22,6 +23,30 @@ export type DependInfo = {
   reached: boolean
   /** work:read 범위. 최신 주문이 승인된 경우만 제공하는 참고 자료다. */
   handoff?: { order_id: string; report_id: string; reported_at: string; summary: string; artifacts: OfficeEvidence }
+  /**
+   * 계약 v2.8 — 화면에서 그은 선(task_dependencies)에서 온 선행에만 실린다(`'manual'`). wbs.md depends 에서 온 선행은 이 키가 없다.
+   * 이 선행의 `external_ref` 는 식별자가 아니라 표시 이름이다(external_ref 가 없으면 항목 이름, 행을 못 찾으면 항목 id).
+   */
+  origin?: 'manual'
+  /** 계약 v2.8 — `origin: 'manual'` 인 선행의 항목 이름. 행을 못 찾았으면 없다. */
+  name?: string
+}
+
+/** 화면에서 그은 선 한 줄 — 이 항목이 후행인 것만 */
+export type { ManualLink }
+
+/**
+ * 이 항목의 선행을 가리키는 화면 선(task_dependencies). 계약 v2.8 부터 claim 게이트가 이 선도 막는다 —
+ * 웹에서 만든 항목은 external_ref 가 없어 depends 를 쓸 수 없고, 순서를 표현할 길이 이 선뿐이다.
+ * 조회 실패는 위장하지 않고 throw — "선 없음" 으로 삼키면 막아야 할 착수가 통과한다(호출부 500).
+ */
+export async function loadManualLinks(admin: AdminClient, args: { projectId: string; itemId: string }): Promise<ManualLink[]> {
+  const { data, error } = await admin
+    .from('task_dependencies').select('predecessor_id, dependency_type')
+    .eq('project_id', args.projectId).eq('successor_id', args.itemId)
+  if (error) throw new Error(`선행 연결 조회 실패: ${error.message}`)
+  return ((data ?? []) as Array<{ predecessor_id: string; dependency_type: string }>)
+    .map(r => ({ predecessorId: r.predecessor_id, type: r.dependency_type === 'SS' ? 'SS' as const : 'FS' as const }))
 }
 
 /**
@@ -38,25 +63,82 @@ export const ITEM_DETAIL_COLUMNS =
  */
 export async function loadDependsInfo(
   admin: AdminClient,
-  args: { projectId: string; depends: string[]; gate?: PredecessorGate; includeHandoff?: boolean },
+  args: { projectId: string; depends: string[]; gate?: PredecessorGate; includeHandoff?: boolean; manualLinks?: ManualLink[] },
 ): Promise<DependInfo[]> {
+  const manualLinks = args.manualLinks ?? []
+  if (args.depends.length === 0 && manualLinks.length === 0) return []
   // 선행 기준 — 호출부가 이미 읽었으면 그 값(claim 라우트는 거부 문구도 기준에 맞춘다). 판독 실패는 throw(게이트 재료 — 호출부 500)
   const gate = args.gate ?? await loadPredecessorGate(admin, args.projectId)
-  const { data: items, error } = await admin
-    .from('wbs_items').select('id, external_ref, stage, actual_pct, dev_workflow')
-    .eq('project_id', args.projectId).in('external_ref', args.depends)
-  if (error) throw new Error(`선행 항목 조회 실패: ${error.message}`) // 게이트 재료 — 위장 금지(호출부 500)
-  const byRef = new Map(
-    (items ?? []).map((i) => [(i as { external_ref: string }).external_ref, i]) as Array<
-      [string, { id: string; stage: string | null; actual_pct: number | string | null; dev_workflow: boolean | null }]
-    >,
-  )
+  type PredRow = { id: string; name?: string | null; external_ref?: string | null; stage: string | null; actual_pct: number | string | null; dev_workflow: boolean | null }
+  /** 판정할 선행 한 건 — item 이 null 이면 행을 찾지 못한 것(미충족, fail-closed) */
+  type Target = { label: string; item: PredRow | null; link: ManualLink | null }
+  const targets: Target[] = []
+  const specItemIds = new Set<string>()
+  const pct = (r: PredRow) => (r.actual_pct == null ? null : Number(r.actual_pct))
+  const finishedRow = (r: PredRow, orderApproved: boolean) =>
+    predecessorReachedFor({ stage: r.stage, orderApproved, actualPct: pct(r), devWorkflow: r.dev_workflow === true }, gate)
+  /** 묶음인 화면 선 선행 → 그 아래 맨 끝 작업들 */
+  const leavesByTarget = new Map<string, PredRow[]>()
+  let kids: Map<string, Array<PredRow & { parent_id: string | null }>> = new Map()
+  const approvedLeafIds = new Set<string>()
+  if (args.depends.length > 0) {
+    const { data: items, error } = await admin
+      .from('wbs_items').select('id, external_ref, stage, actual_pct, dev_workflow')
+      .eq('project_id', args.projectId).in('external_ref', args.depends)
+    if (error) throw new Error(`선행 항목 조회 실패: ${error.message}`) // 게이트 재료 — 위장 금지(호출부 500)
+    const byRef = new Map(((items ?? []) as unknown as PredRow[]).map((i) => [i.external_ref as string, i]))
+    for (const ref of args.depends) {
+      const item = byRef.get(ref) ?? null
+      if (item) specItemIds.add(item.id)
+      targets.push({ label: ref, item, link: null })
+    }
+  }
+  // 화면 선의 선행 — 같은 선행이 depends 에도 있으면 depends 쪽 한 건만 둔다(FS 로 더 엄격하고, 응답에 두 번 싣지 않는다)
+  const links = manualLinks.filter((l, i) => !specItemIds.has(l.predecessorId) && manualLinks.findIndex(o => o.predecessorId === l.predecessorId) === i)
+  if (links.length > 0) {
+    const { data: items, error } = await admin
+      .from('wbs_items').select('id, name, external_ref, stage, actual_pct, dev_workflow')
+      .eq('project_id', args.projectId).in('id', links.map(l => l.predecessorId))
+    if (error) throw new Error(`선행 항목 조회 실패: ${error.message}`)
+    const byId = new Map(((items ?? []) as unknown as PredRow[]).map((i) => [i.id, i]))
+    for (const link of links) {
+      const item = byId.get(link.predecessorId) ?? null
+      targets.push({ label: item?.external_ref || item?.name || link.predecessorId, item, link })
+    }
+    // 화면 선은 묶음(하위가 있는 행)에도 그을 수 있다. 묶음의 실적은 화면이 하위에서 계산할 뿐(rollup.ts) 행에는 없어서,
+    // 행의 값만 보면 하위가 다 끝나도 영원히 미충족이다. 묶음은 맨 아래 작업들로 판정한다 — 화면의 롤업 100 과 같은 뜻이다.
+    const { data: tree, error: treeErr } = await admin
+      .from('wbs_items').select('id, parent_id, stage, actual_pct, dev_workflow').eq('project_id', args.projectId)
+    if (treeErr) throw new Error(`선행 하위 항목 조회 실패: ${treeErr.message}`)
+    kids = childrenIndex((tree ?? []) as unknown as Array<PredRow & { parent_id: string | null }>)
+    for (const t of targets) {
+      if (!t.link || !t.item) continue
+      const leaves = leafDescendants(t.item.id, kids)
+      if (leaves) leavesByTarget.set(t.item.id, leaves)
+    }
+    const pendingLeafIds = [...leavesByTarget.values()].flat().filter(l => !finishedRow(l, false)).map(l => l.id)
+    if (pendingLeafIds.length > 0) {
+      const { data: approved, error: aErr } = await admin
+        .from('agent_work_orders').select('wbs_item_id').eq('project_id', args.projectId).in('wbs_item_id', pendingLeafIds).eq('status', 'approved')
+      if (aErr) throw new Error(`선행 하위 주문 조회 실패: ${aErr.message}`)
+      for (const a of (approved ?? []) as Array<{ wbs_item_id: string }>) approvedLeafIds.add(a.wbs_item_id)
+    }
+  }
   const out: DependInfo[] = []
   // 기존 선행 충족 규칙은 유지하되 재발행 후 예전 보고를 새 인수인계로 쓰지 않는다.
   const candidates = new Map<string, { result: DependInfo; handoff: NonNullable<DependInfo['handoff']> }>()
-  for (const ref of args.depends) {
-    const item = byRef.get(ref)
-    if (!item) { out.push({ external_ref: ref, stage: null, branch: null, head_sha: null, order_approved: false, actual_pct: null, reached: false }); continue }
+  for (const { label: ref, item, link } of targets) {
+    const manual = link ? { origin: 'manual' as const, ...(item?.name ? { name: item.name } : {}) } : {}
+    if (!item) { out.push({ external_ref: ref, stage: null, branch: null, head_sha: null, order_approved: false, actual_pct: null, reached: false, ...manual }); continue }
+    const leaves = leavesByTarget.get(item.id)
+    if (link && leaves) {
+      // 묶음 선행 — 승인 주문·증적은 맨 아래 작업마다 따로 있어 한 건으로 실을 것이 없다. 충족 여부만 낸다.
+      out.push({
+        external_ref: ref, stage: item.stage, branch: null, head_sha: null, order_approved: false, actual_pct: pct(item),
+        reached: manualLinkReached(link.type, item, kids, id => approvedLeafIds.has(id), gate), ...manual,
+      })
+      continue
+    }
     // 최근 approved 주문 → 최신 completion 보고의 evidence
     let branch: string | null = null
     let headSha: string | null = null
@@ -85,9 +167,12 @@ export async function loadDependsInfo(
       }
     }
     const actualPct = item.actual_pct == null ? null : Number(item.actual_pct)
+    // 끝남 판정은 출신과 무관하게 한 함수다(프로젝트의 선행 기준). SS 선만 "선행이 시작했으면" 으로 넓힌다 —
+    // 화면의 착수 판정(evaluateStartReadiness)·착수 대기 사유와 같은 규칙이다(manualPredecessors.ts).
     const result: DependInfo = {
       external_ref: ref, stage: item.stage, branch, head_sha: headSha, order_approved: order !== null, actual_pct: actualPct,
-      reached: predecessorReachedFor({ stage: item.stage, orderApproved: order !== null, actualPct, devWorkflow: item.dev_workflow === true }, gate),
+      reached: link ? manualLinkReached(link.type, item, kids, () => order !== null, gate) : finishedRow(item, order !== null),
+      ...manual,
     }
     out.push(result)
     if (handoff && result.reached) candidates.set(item.id, { result, handoff })

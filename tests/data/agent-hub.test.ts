@@ -77,7 +77,9 @@ describe('fetchAgentHubRows', () => {
       { id: 'm2', name: '빠진 행', user_id: 'u2', active: false },
       { id: 'm3', name: '빠진 인물', user_id: 'u3', active: false },
     ])
-    expect(calls.map(x => x.table).sort()).toEqual(['agent_watchers', 'agent_work_orders', 'agent_work_reports', 'project_members', 'projects', 'wbs_items'])
+    // task_dependencies — 위임된 항목에 화면에서 그은 선후행 선(계약 v2.8). 선이 없으면 이 한 번으로 끝난다
+    expect(calls.map(x => x.table).sort()).toEqual(['agent_watchers', 'agent_work_orders', 'agent_work_reports', 'project_members', 'projects', 'task_dependencies', 'wbs_items'])
+    expect(rows.manualUnmet).toEqual({})
   })
   it('살아 있는 주문이 없으면 보고 조회를 생략한다(2차 0건)', async () => {
     const { client, calls } = admin({ agent_work_orders: [{ data: [] }], projects: [{ data: [{ id: P1, name: 'x' }] }] })

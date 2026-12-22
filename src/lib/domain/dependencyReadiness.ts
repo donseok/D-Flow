@@ -40,14 +40,15 @@ export interface StartReadiness {
 /**
  * 선행 의존성만으로 "지금 시작할 수 있는가"를 판정한다.
  *
- * **축마다 규칙이 다르다. 뭉개지 않는다.**
+ * **끝남 판정은 두 축이 같다.** claim 게이트(src/lib/agent/depends.ts)가 두 축을 모두 막으므로(계약 v2.8, 2026-12-22),
+ * 게이트와 **같은 함수·같은 입력**(stage·승인 주문·실적·dev_workflow)이어야 화면과 서버가 갈리지 않는다.
  *
- * - origin 'spec'(wbs.md depends): `predecessorReachedFor(…, gate)` — 프로젝트의 선행 기준(SP5b D21). 이 축은 에이전트 claim 게이트가
- *   실제로 막는 축이므로 게이트와 **같은 함수·같은 입력**(stage·승인 주문·실적·dev_workflow)이어야 한다. 유형은 항상 FS 라 SS 분기가 없다.
- * - origin 'manual'(화면에서 그은 선): 이 축은 아무것도 막지 않아 실적이 유일한 완료 신호다.
- *   - FS: 선행 실적 100%. `statusOf` 의 done 판정과 같은 원시값 비교라 99.5% 가 완료로 뒤집히지 않는다.
- *   - SS: 선행이 시작만 했으면(실적 > 0) 충족. 상태 문자열(delayed 등)은 쓰지 않는다 —
- *     지연은 "계획 시작일이 지났다"는 뜻이지 착수했다는 뜻이 아니다.
+ * - FS(spec 은 항상 FS): `predecessorReachedFor(…, gate)` — 프로젝트의 선행 기준(SP5b D21).
+ *   실적 축은 원시값 비교라 99.5% 가 완료로 뒤집히지 않는다.
+ * - manual SS: 선행이 시작만 했으면(실적 > 0) 충족, 이미 끝났어도 충족. 상태 문자열(delayed 등)은 쓰지 않는다 —
+ *   지연은 "계획 시작일이 지났다"는 뜻이지 착수했다는 뜻이 아니다.
+ * - 선행이 묶음(하위가 있는 행)이면 여기서는 롤업 실적으로 본다. 게이트는 맨 아래 작업마다 같은 함수를 적용하므로,
+ *   하위가 검수 대기(im)인 동안에는 게이트가 먼저 열릴 수 있다(선행 기준이 reached 일 때).
  * - lagDays 는 실제 착수일 기록이 없어 충족 여부 판정에 쓰지 않는다(예상 일정은 computeDependencySchedule 의 몫).
  * - 선행 행을 찾지 못하면 unknown — 모르면 시작 가능으로 위장하지 않는다.
  * - unresolvedRefs(프로젝트에서 해석 안 되는 external_ref)도 unknown 으로 센다. claim 게이트가
@@ -72,14 +73,12 @@ export function evaluateStartReadiness(
       unknownCount++
       continue
     }
-    const satisfied = dep.origin === 'spec'
-      ? predecessorReachedFor({
-          stage: predecessor.stage ?? null, orderApproved: predecessor.orderApproved === true,
-          actualPct: predecessor.rolledActualPct, devWorkflow: predecessor.devWorkflow,
-        }, gate)
-      : dep.type === 'SS'
-        ? predecessor.rolledActualPct > 0
-        : predecessor.rolledActualPct >= 100
+    // 끝남 판정은 출신과 무관하게 한 함수다(계약 v2.8 — claim 게이트가 화면 선도 막는다. src/lib/agent/depends.ts 와 같은 규칙)
+    const finished = predecessorReachedFor({
+      stage: predecessor.stage ?? null, orderApproved: predecessor.orderApproved === true,
+      actualPct: predecessor.rolledActualPct, devWorkflow: predecessor.devWorkflow,
+    }, gate)
+    const satisfied = dep.origin !== 'spec' && dep.type === 'SS' ? finished || predecessor.rolledActualPct > 0 : finished
     byDependencyId.set(dep.id, satisfied ? 'satisfied' : 'waiting')
     if (!satisfied) waitingCount++
   }

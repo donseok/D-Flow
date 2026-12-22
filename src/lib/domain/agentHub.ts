@@ -3,7 +3,7 @@
 import { officeEvidence, type OfficeEvidence } from './officeEvidence'
 import { deriveSeatState, isWatcherAlive, lastSignalMs, type OrderStatus, type SeatState } from './seatState'
 import { AGENT_TAG, canApproveCompletion, isLaterReport, isSubtreeManagerOf, type OrderRow, type Watcher, type WatcherRow } from './seatmap'
-import { deriveWaitReason, type WaitReason } from './waitReason'
+import { deriveWaitReason, type UnmetDepend, type WaitReason } from './waitReason'
 import { koTranslate, type Translate } from '@/lib/i18n/translate'
 import { stageLockedForHuman, type PredecessorGate } from './agentWork'
 
@@ -25,6 +25,8 @@ export interface AgentHubRows {
   project: { id: string; name: string } | null
   agentProject: { enabled: boolean } | null
   items: HubItemRow[]; orders: OrderRow[]; reports: HubReportRow[]; watchers: WatcherRow[]; members: HubMemberRow[]
+  /** 항목별, 화면에서 그은 선후행 선의 미충족 선행(계약 v2.8) — 로더가 claim 게이트와 같은 함수로 판정해 싣는다. 없으면 선이 없는 것 */
+  manualUnmet?: Readonly<Record<string, readonly UnmetDepend[]>>
   /** 선행 항목 중 approved 주문이 있는 항목 id — orders 는 7일 창이라 오래전 승인을 따로 본다(착수 대기 사유 스펙 §3). */
   approvedItemIds: string[]
   /** 프로젝트의 선행 기준(SP5b D21) — 없으면 reached(현행). 로더가 싣는다 */
@@ -224,6 +226,7 @@ export function assembleAgentHub(rows: AgentHubRows, nowMs: number, viewer: HubV
           assignee: item.assignee_member_id ? { name: assigneeMember?.name ?? t('wait.notOnRoster'), user_id: assigneeMember?.user_id ?? null } : null,
           watchers: hubWatchers,
           gate: rows.gate ?? 'reached',
+          manualUnmet: rows.manualUnmet?.[item.id],
           stageLabels: rows.stageLabels,
           t,
         })

@@ -675,11 +675,12 @@ describe('setWbsStage', () => {
       expect(mocks.emitNotification).not.toHaveBeenCalled()
       errSpy.mockRestore()
     })
-    it('external_ref 가 없으면 후행 조회 자체를 하지 않는다', async () => {
+    it('external_ref 가 없으면 depends 후행은 찾지 않고, 화면에서 그은 선의 후행만 찾는다(계약 v2.8)', async () => {
       const { calls } = admin({ wbs_items: [{ data: { ...ITEM, external_ref: null } }] })
       expect((await setWbsStage(W1, 'im')).ok).toBe(true)
       expect(mocks.emitNotification).not.toHaveBeenCalled()
-      expect(calls.filter(t => t === 'wbs_items')).toHaveLength(1) // 도달 알림용 항목 조회뿐
+      expect(calls.filter(t => t === 'wbs_items')).toHaveLength(2) // 도달 알림용 항목 + 조상(묶음에 그은 선) 읽기
+      expect(calls.filter(t => t === 'task_dependencies')).toHaveLength(1) // 선이 없으면 여기서 끝난다
     })
   })
 })

@@ -6,7 +6,7 @@ import {
   apiBadRequest, apiInternalError, apiNotFound, isAgentProjectMember, patProjectAllowed,
   requireAgentProject, requireScope, resolveAgentPrincipal,
 } from '@/lib/agent/externalApi'
-import { ITEM_DETAIL_COLUMNS, loadDependsInfo, type DependInfo } from '@/lib/agent/depends'
+import { ITEM_DETAIL_COLUMNS, loadDependsInfo, loadManualLinks, type DependInfo } from '@/lib/agent/depends'
 
 /** GET /api/v1/agent/work/{id} — 상태 폴링. 에이전트는 여기서 승인/반려·반려 사유를 읽는다(스펙 §3.4-2). */
 export const dynamic = 'force-dynamic'
@@ -64,8 +64,10 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     let dependsInfo: DependInfo[] = []
     if (item) {
       const depends = (item as { depends?: string[] | null }).depends ?? []
-      if (depends.length > 0) {
-        dependsInfo = await loadDependsInfo(admin, { projectId: row.project_id, depends, includeHandoff: true })
+      // 화면에서 그은 선의 선행도 싣는다(계약 v2.8) — claim 게이트와 같은 재료라, 킷의 착수 전 판정이 서버와 갈리지 않는다
+      const manualLinks = row.wbs_item_id ? await loadManualLinks(admin, { projectId: row.project_id, itemId: row.wbs_item_id }) : []
+      if (depends.length > 0 || manualLinks.length > 0) {
+        dependsInfo = await loadDependsInfo(admin, { projectId: row.project_id, depends, manualLinks, includeHandoff: true })
       }
     }
     const full = order as {

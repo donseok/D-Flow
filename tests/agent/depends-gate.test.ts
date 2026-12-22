@@ -290,3 +290,129 @@ describe('선행 인수인계', () => {
     expect((await read(true, false, 'reject')).handoff).toBeUndefined()
   })
 })
+
+// 화면에서 그은 선후행 선(task_dependencies)도 착수를 막는다(2026-12-22 결정, 계약 v2.8).
+// 웹에서 만든 항목은 external_ref 가 없어 depends 를 쓸 수 없다 — 순서를 표현할 길이 그 선뿐인데 관문이 읽지 않으면
+// 선행이 끝나기 전에 후속이 ready 로 뜨고 에이전트가 입력 없이 착수한다.
+describe('claim 선행 게이트 — 화면에서 그은 선', () => {
+  const WEB_ITEM = { ...TARGET_ITEM, depends: null }
+  const link = (type: 'FS' | 'SS' = 'FS') => [{ data: [{ predecessor_id: DEP_ID, dependency_type: type }] }]
+  const pred = (over: Record<string, unknown> = {}) =>
+    ({ id: DEP_ID, name: '2.3 타격 판정', external_ref: null, stage: null, actual_pct: 0, dev_workflow: false, ...over })
+  const claim = () => claimPOST(post(`http://l/api/v1/agent/work/${O1}/claim`, { agent: 'a' }, PAT.token), ctx)
+  const base = (orders: Resp[], items: Resp[], links: Resp[]) => ({
+    integration_credentials: RUNNER.queue(),
+    agent_work_orders: [{ data: ORDER }, ...orders],
+    ...credAxes([P1]),
+    project_members: [roster(rosterRow(P1, 'member'))],
+    wbs_items: [{ data: WEB_ITEM }, ...items],
+    task_dependencies: links,
+  })
+
+  it('선행이 끝나지 않았으면 403 dependency_not_met — unmet 에 선행의 이름이 실린다', async () => {
+    const admin = mockAdmin(base([{ data: null }], [{ data: [pred({ actual_pct: 40 })] }], link()))
+    const res = await claim()
+    expect(res.status).toBe(403)
+    const body = await res.json()
+    expect(body.code).toBe('dependency_not_met')
+    expect(body.unmet).toEqual([{ external_ref: '2.3 타격 판정', stage: null, origin: 'manual', name: '2.3 타격 판정' }])
+    expect(admin.rpc).not.toHaveBeenCalled()
+  })
+
+  it('선행 실적이 100 이면 통과하고 depends_evidence 에 그 선행이 실린다', async () => {
+    mockAdmin(base([{ data: null }], [{ data: [pred({ actual_pct: 100 })] }], link()))
+    const res = await claim()
+    expect(res.status).toBe(200)
+    expect((await res.json()).depends_evidence).toEqual([{
+      external_ref: '2.3 타격 판정', stage: null, branch: null, head_sha: null, order_approved: false, actual_pct: 100,
+      reached: true, origin: 'manual', name: '2.3 타격 판정',
+    }])
+  })
+
+  it('선행에 승인된 주문이 있으면 통과한다 — wbs.md depends 와 같은 기준이다', async () => {
+    mockAdmin(base([{ data: { id: 'o-approved' } }], [{ data: [pred({ actual_pct: 40 })] }], link()))
+    const res = await claim()
+    expect(res.status).toBe(200)
+    expect((await res.json()).depends_evidence[0]).toMatchObject({ order_approved: true, reached: true })
+  })
+
+  it('SS(같이 시작) 선은 선행이 시작만 했으면 통과하고, 시작 전이면 막는다', async () => {
+    mockAdmin(base([{ data: null }], [{ data: [pred({ actual_pct: 5 })] }], link('SS')))
+    expect((await claim()).status).toBe(200)
+    mockAdmin(base([{ data: null }], [{ data: [pred({ actual_pct: 0 })] }], link('SS')))
+    expect((await claim()).status).toBe(403)
+  })
+
+  it('선을 읽지 못하면 착수시키지 않는다(500) — 선행 없음으로 위장하지 않는다', async () => {
+    const admin = mockAdmin(base([], [], [{ error: { message: 'boom' } }]))
+    const res = await claim()
+    expect(res.status).toBe(500)
+    expect(admin.rpc).not.toHaveBeenCalled()
+  })
+
+  it('선이 가리키는 선행 행을 찾지 못하면 미충족이다 — fail-closed', async () => {
+    mockAdmin(base([], [{ data: [] }], link()))
+    const res = await claim()
+    expect(res.status).toBe(403)
+    expect((await res.json()).unmet).toEqual([{ external_ref: DEP_ID, stage: null, origin: 'manual' }])
+  })
+
+  it('선이 없으면 지금처럼 선행 조회 없이 착수한다', async () => {
+    const admin = mockAdmin(base([], [], []))
+    const res = await claim()
+    expect(res.status).toBe(200)
+    expect((await res.json()).depends_evidence).toEqual([])
+    expect(admin.from.mock.calls.filter(c => c[0] === 'project_settings')).toHaveLength(0)
+  })
+
+  // 화면 선은 묶음(하위가 있는 행)에도 그을 수 있다. 묶음 행의 실적 칸은 화면이 하위에서 계산해 보여 줄 뿐 DB 에는 없다 —
+  // 행의 값만 보면 하위가 다 끝나도 영원히 미충족이라 후속이 풀리지 않는다.
+  describe('선행이 묶음(하위가 있는 행)일 때', () => {
+    const L1 = '55555555-5555-4555-8555-555555555551'
+    const L2 = '55555555-5555-4555-8555-555555555552'
+    const tree = (a: number, b: number) => ({ data: [
+      { id: DEP_ID, parent_id: null, stage: null, actual_pct: 0, dev_workflow: false },
+      { id: L1, parent_id: DEP_ID, stage: null, actual_pct: a, dev_workflow: false },
+      { id: L2, parent_id: DEP_ID, stage: null, actual_pct: b, dev_workflow: false },
+    ] })
+
+    it('하위 작업이 모두 끝났으면 통과한다', async () => {
+      mockAdmin(base([], [{ data: [pred()] }, tree(100, 100)], link()))
+      const res = await claim()
+      expect(res.status).toBe(200)
+      expect((await res.json()).depends_evidence[0]).toMatchObject({ origin: 'manual', reached: true })
+    })
+
+    it('하위 작업이 하나라도 남았으면 막는다', async () => {
+      mockAdmin(base([{ data: [] }], [{ data: [pred()] }, tree(100, 40)], link()))
+      expect((await claim()).status).toBe(403)
+    })
+
+    it('남은 하위 작업에 승인된 주문이 있으면 끝난 것으로 본다', async () => {
+      mockAdmin(base([{ data: [{ wbs_item_id: L2 }] }], [{ data: [pred()] }, tree(100, 40)], link()))
+      expect((await claim()).status).toBe(200)
+    })
+
+    it('SS 선은 하위 작업이 하나라도 시작했으면 통과한다', async () => {
+      mockAdmin(base([{ data: [] }], [{ data: [pred()] }, tree(0, 5)], link('SS')))
+      expect((await claim()).status).toBe(200)
+      mockAdmin(base([{ data: [] }], [{ data: [pred()] }, tree(0, 0)], link('SS')))
+      expect((await claim()).status).toBe(403)
+    })
+  })
+
+  it('같은 선행이 depends 와 선 양쪽에 있으면 한 번만 싣는다(depends 쪽)', async () => {
+    mockAdmin({
+      ...base([{ data: null }], [], link()),
+      wbs_items: [
+        { data: TARGET_ITEM },
+        { data: [{ id: DEP_ID, external_ref: DEP_REF, stage: 'im' }] },
+      ],
+    })
+    const res = await claim()
+    expect(res.status).toBe(200)
+    expect((await res.json()).depends_evidence).toEqual([
+      { external_ref: DEP_REF, stage: 'im', branch: null, head_sha: null, order_approved: false, actual_pct: null, reached: true },
+    ])
+  })
+})

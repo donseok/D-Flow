@@ -5,7 +5,7 @@ import {
   animFor, deriveSeatState, fnv1a32, inferPhase, isRejected, isWatcherAlive, lastSignalMs, pickCharacter,
   type AnimName, type CharacterName, type OrderStatus, type Phase, type SeatState,
 } from './seatState'
-import { deriveWaitReason, type PredecessorLike, type WaitReason } from './waitReason'
+import { deriveWaitReason, type PredecessorLike, type UnmetDepend, type WaitReason } from './waitReason'
 import { fill, koTranslate, type Translate } from '@/lib/i18n/translate'
 
 export interface OrderRow {
@@ -44,6 +44,8 @@ export interface PredecessorRow extends PredecessorLike { id: string; project_id
 export interface SeatmapRows {
   orders: OrderRow[]; items: ItemRow[]; parents: ItemRow[]; reviews: ReviewRow[]; watchers: WatcherRow[]; projects: ProjectRow[]
   members: MemberRow[]; predecessors: PredecessorRow[]
+  /** 항목별, 화면에서 그은 선후행 선의 미충족 선행(계약 v2.8) — 로더가 claim 게이트와 같은 함수로 판정해 싣는다. 없으면 선이 없는 것 */
+  manualUnmet?: Readonly<Record<string, readonly UnmetDepend[]>>
   /** 최근 보고(없으면 말풍선 없음). 옛 호출부·시험이 비워 둘 수 있게 선택 필드다. */
   reports?: ReportRow[]
   /** 프로젝트별 선행 기준(SP5b D21) — 없는 프로젝트는 reached(현행). 로더가 ready 좌석이 있는 프로젝트마다 싣는다 */
@@ -339,6 +341,7 @@ export function assembleSeatmap(rows: SeatmapRows, nowMs: number, opts: { mine?:
         assignee: item.assignee_member_id ? { name: m?.name ?? t('wait.notOnRoster'), user_id: m?.user_id ?? null } : null,
         watchers: watchersOf(o.project_id),
         gate: rows.gates?.[o.project_id] ?? 'reached',
+        manualUnmet: rows.manualUnmet?.[item.id],
         stageLabels: rows.stageLabels?.[o.project_id],
         t,
       })

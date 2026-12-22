@@ -2,6 +2,7 @@
 // 실패는 throw 한다(에러 3원칙: 조회 실패를 데이터 없음으로 위장하지 않는다).
 import { loadQueueApprovals } from '@/lib/agent/approvalState'
 import type { Translate } from '@/lib/i18n/translate'
+import { loadManualUnmet } from '@/lib/data/manualUnmet'
 import { loadPredecessorGate, loadStageLabelsMap } from '@/lib/agent/predecessorGate'
 import { adminFor } from '@/lib/supabase/adminFor'
 import type { AdminClient } from '@/lib/minutes/externalApi'
@@ -70,11 +71,15 @@ export async function fetchAgentHubRows(admin: AdminClient, projectId: string, n
     : []
   // 선행 기준(SP5b D21) — 착수 대기 사유가 claim 게이트와 같은 기준으로 말하게. 판독 실패는 throw(허브 오류 — 위장 금지)
   const [gate, labelsMap] = await Promise.all([loadPredecessorGate(admin, projectId), loadStageLabelsMap(admin, [projectId])])
+  // 화면에서 그은 선의 미충족 선행(계약 v2.8) — 위임된 항목만. claim 게이트가 이 선도 막으므로 사유가 같은 말을 해야 한다. 판독 실패는 throw
+  const manualUnmet = await loadManualUnmet(admin, {
+    itemIds: items.filter(i => (i.tags ?? []).includes('agent')).map(i => i.id), gates: { [projectId]: gate },
+  })
   // 결재 대기(reported) 항목의 대기 승인 단계(SP5b W1·S20) — 카드의 "n/m · 라벨"·expectedStep 과 승인 가능 셈 재료. 큐가 비면 읽지 않는다.
   // 판독 실패는 로그 + 빈 맵(단계 표시 없이 현행 셈 — 승인은 서버가 다시 판정한다)
   const reportedItemIds = [...new Set(orders.filter(o => o.status === 'reported' && o.wbs_item_id !== null).map(o => o.wbs_item_id as string))]
   const queueApprovals = Object.fromEntries(await loadQueueApprovals(admin, projectId, reportedItemIds))
-  return { project: project && { id: project.id, name: project.name }, agentProject, items, orders, reports, watchers, members, approvedItemIds, gate, queueApprovals, stageLabels: labelsMap.get(projectId) }
+  return { project: project && { id: project.id, name: project.name }, agentProject, items, orders, reports, watchers, members, approvedItemIds, gate, manualUnmet, queueApprovals, stageLabels: labelsMap.get(projectId) }
 }
 
 /** t — 착수 대기 사유의 사전 조회 함수(페이지·허브 액션이 넘긴다). 없으면 koTranslate */

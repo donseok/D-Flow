@@ -85,3 +85,22 @@ describe('deriveWaitReason — 첫 일치 하나, 순서 선행 → 에이전트
     expect(r.kind).toBe('pickup'); expect(r.text).toContain('(kim/pc)')
   })
 })
+
+// 계약 v2.8 — 화면에서 그은 선후행 선도 claim 게이트가 막는다. 사유가 그 선을 모르면 서버는 거부하는데 화면은 "곧 집어갑니다" 라고 말한다.
+describe('deriveWaitReason — 화면에서 그은 선의 선행(manualUnmet)', () => {
+  const manual = { ref: 'WP-2', itemId: 'p9', found: true, code: 'WP-2', name: '시스템 개발', stage: null }
+  it('depends 가 없어도 화면 선의 선행이 남았으면 dependency', () => {
+    const r = deriveWaitReason({ ...base, manualUnmet: [manual] })
+    expect(r.kind).toBe('dependency')
+    expect(r.unmet).toEqual([manual])
+    expect(r.text).toContain('WP-2 시스템 개발(현재 단계 없음)')
+  })
+  it('같은 선행이 depends 에도 있으면 한 번만 적는다', () => {
+    const r = deriveWaitReason({ ...base, depends: ['M/T1'], predecessorByRef: lookup([pred({ id: 'p9' })]), manualUnmet: [manual] })
+    expect(r.unmet).toHaveLength(1)
+    expect(r.unmet![0].ref).toBe('M/T1')
+  })
+  it('비어 있으면 종전과 같다', () => {
+    expect(deriveWaitReason({ ...base, manualUnmet: [] }).kind).toBe('pickup')
+  })
+})

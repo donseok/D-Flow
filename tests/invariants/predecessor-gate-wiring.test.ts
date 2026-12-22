@@ -34,7 +34,7 @@ describe('선행 기준 배선(D21)', () => {
     const at = calls('predecessorReachedFor').map((c) => c.at.split(':')[0]).sort()
     expect([...new Set(at)]).toEqual([
       'src/lib/agent/depends.ts', 'src/lib/agent/stageTransition.ts', 'src/lib/domain/agentWork.ts',
-      'src/lib/domain/dependencyReadiness.ts', 'src/lib/domain/pcLab.ts', 'src/lib/domain/waitReason.ts',
+      'src/lib/domain/dependencyReadiness.ts', 'src/lib/domain/manualPredecessors.ts', 'src/lib/domain/pcLab.ts', 'src/lib/domain/waitReason.ts',
     ])
   })
   it('deriveWaitReason 호출부(허브·좌석표)는 gate 를 넘긴다', () => {

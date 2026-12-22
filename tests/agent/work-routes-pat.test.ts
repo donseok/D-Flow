@@ -249,6 +249,32 @@ describe('GET /agent/work/[id] — PAT 멤버십 게이트', () => {
     expect(body.depends_evidence).toEqual([{ external_ref: DEP_REF, stage: 'im', branch: null, head_sha: null, order_approved: false, actual_pct: null, reached: true }])
   })
 
+  // 계약 v2.8 — 화면에서 그은 선의 선행도 상세에 실린다. 킷의 착수 전 판정(show 의 reached)이 서버 관문과 같은 것을 본다.
+  it('depends 가 없어도 화면에서 그은 선의 선행을 depends_evidence 에 싣는다', async () => {
+    const W1 = '33333333-3333-4333-8333-333333333333'
+    const DEP_ID = '44444444-4444-4444-8444-444444444444'
+    useAdmin({
+      integration_credentials: CRED.queue(),
+      agent_work_orders: [
+        { data: { id: O1, project_id: P1, status: 'ready', priority: 0, instructions: '', claimed_by: null, claimed_by_user_id: null, claimed_at: null, wbs_item_id: W1 } },
+        { data: null }, // 선행의 approved 주문 없음
+      ],
+      ...credAxes([P1]),
+      project_members: [roster(rosterRow(P1, 'member'))],
+      agent_work_reports: [{ data: [] }],
+      wbs_items: [
+        { data: [{ id: W1, name: '3.1 통합', depends: null }] },
+        { data: [{ id: DEP_ID, name: '2.3 타격 판정', external_ref: null, stage: null, actual_pct: 40, dev_workflow: false }] },
+      ],
+      task_dependencies: [{ data: [{ predecessor_id: DEP_ID, dependency_type: 'FS' }] }],
+    })
+    const body = await (await detail(PAT.token)).json()
+    expect(body.depends_evidence).toEqual([{
+      external_ref: '2.3 타격 판정', stage: null, branch: null, head_sha: null, order_approved: false, actual_pct: 40,
+      reached: false, origin: 'manual', name: '2.3 타격 판정',
+    }])
+  })
+
   // (삭제) '레거시 시크릿 + wbs_item_id 있음 → item 은 v1 컬럼 그대로, depends_evidence 없음(회귀 기준선)' — 레거시 전용 응답 셰이프
   // (LEGACY_ITEM_COLUMNS·depends_evidence 생략)가 시크릿 principal 과 함께 삭제됐다. 남은 응답은 위 ITEM_DETAIL_COLUMNS 케이스 하나다.
 })

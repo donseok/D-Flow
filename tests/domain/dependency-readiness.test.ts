@@ -105,10 +105,26 @@ describe('evaluateStartReadiness', () => {
       expect(r.byDependencyId.get('s1')).toBe('waiting')
     })
 
-    it('manual 링크는 종전대로 실적으로 판정한다 — stage 가 im 이어도 실적 미달이면 대기', () => {
+    // 2026-12-22(계약 v2.8): 화면에서 그은 선도 claim 게이트가 막는다. 두 축은 뜻이 같으므로("A 가 끝나야 B 를 한다")
+    // 끝남 판정도 한 함수다 — 화면이 "대기" 라고 한 선행을 서버가 통과시키거나 그 반대가 되지 않는다.
+    it('manual FS 링크도 게이트와 같은 함수로 판정한다 — stage 가 im 이면 실적 미달이어도 충족', () => {
       const index = new Map([['p', task('p', 40, 'im')]])
       const r = evaluateStartReadiness(task('t', 0), [link('d1', 'p')], index)
-      expect(r.byDependencyId.get('d1')).toBe('waiting')
+      expect(r.byDependencyId.get('d1')).toBe('satisfied')
+    })
+
+    it('manual FS 링크는 선행에 승인된 주문이 있으면 충족, 선행 기준이 final 이면 im 은 대기', () => {
+      const approved = new Map([['p', { ...task('p', 40, 'ip'), orderApproved: true }]])
+      expect(evaluateStartReadiness(task('t', 0), [link('d1', 'p')], approved).byDependencyId.get('d1')).toBe('satisfied')
+      const im = new Map([['p', task('p', 40, 'im')]])
+      expect(evaluateStartReadiness(task('t', 0), [link('d1', 'p')], im, [], 'final').byDependencyId.get('d1')).toBe('waiting')
+    })
+
+    it('manual SS 링크는 선행이 시작했거나 이미 끝났으면 충족', () => {
+      const started = new Map([['p', task('p', 5, null)]])
+      expect(evaluateStartReadiness(task('t', 0), [link('d1', 'p', 'SS')], started).byDependencyId.get('d1')).toBe('satisfied')
+      const done = new Map([['p', task('p', 0, 'xx')]])
+      expect(evaluateStartReadiness(task('t', 0), [link('d1', 'p', 'SS')], done).byDependencyId.get('d1')).toBe('satisfied')
     })
 
     it('두 축이 섞이면 각자의 규칙으로 따로 판정한다', () => {

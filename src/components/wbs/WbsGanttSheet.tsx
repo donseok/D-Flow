@@ -1195,7 +1195,7 @@ export function WbsGanttSheet({
       sheetUndoManager.confirmActive(sessionId)
       // D6-§5-motion: 셀 저장 성공 토스트는 제거하고 조용한 헤더 SyncStatus로 흡수
       editSessionStore.setSession(sessionId, 'wbs_cell', `${id}:${field}`, 'saved')
-      // 선행이 끝나지 않은 작업의 실적을 올렸다 — 막지는 않는다(화면에서 그은 의존성은 아무것도 막지 않는다). 저장됐다는 것과 함께 알리기만 한다(DF-005)
+      // 선행이 끝나지 않은 작업의 실적을 올렸다 — 막지는 않는다(화면에서 그은 의존성은 사람의 실적 입력을 막지 않는다 — 에이전트 착수만 claim 게이트가 막는다, 계약 v2.8). 저장됐다는 것과 함께 알리기만 한다(DF-005)
       if (field === 'actual' && Number(mine ?? 0) > Number(base ?? 0)) {
         const waiting = predecessorsWaiting(id)
         if (waiting > 0) setToast({ kind: 'warn', msg: t('wbs.toastPredecessorWaiting').replace('{n}', String(waiting)) })
