@@ -3,7 +3,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { homedir, release } from 'node:os'
-import { mkdirSync, writeFileSync, existsSync, readFileSync, lstatSync, realpathSync } from 'node:fs'
+import { mkdirSync, writeFileSync, existsSync, readFileSync, lstatSync, realpathSync, statSync } from 'node:fs'
 import { delimiter, resolve, win32 } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createInterface } from 'node:readline/promises'
@@ -24,7 +24,8 @@ export function osName(platform, kernelRelease, env) {
 export function findShell(platform, probe) {
   if (platform !== 'win32' || probe.shOnPath) return { sh: 'sh', prepend: [] }
   if (!probe.gitExecPath) return null
-  let dir = win32.normalize(probe.gitExecPath)
+  const exec = win32.normalize(probe.gitExecPath)
+  let dir = exec
   // 배치마다 깊이가 다르다(mingw64\libexec\git-core · clangarm64\… · scoop 의 current\…). 다섯 단계 안에서만 찾는다
   for (let depth = 0; depth < 5; depth++) {
     const parent = win32.dirname(dir)
@@ -32,8 +33,11 @@ export function findShell(platform, probe) {
     dir = parent
     const bin = win32.join(dir, 'usr', 'bin')
     if (!probe.exists(win32.join(bin, 'sh.exe'))) continue
-    // Git Bash 와 같은 도구를 쓰게 Git 의 curl 폴더도 앞에 둔다(curl 은 usr\bin 이 아니라 mingw64\bin · ARM64 는 clangarm64\bin 에 있다)
-    const tools = ['mingw64', 'clangarm64', 'mingw32'].map(name => win32.join(dir, name, 'bin')).filter(d => probe.exists(win32.join(d, 'curl.exe')))
+    // Git Bash 와 같은 도구를 쓰게 Git 의 curl 폴더도 앞에 둔다. curl 은 usr\bin 이 아니라 <환경>\bin 에 있고, 환경 이름은 판마다 다르다
+    // (mingw64 · 2.56 부터 ucrt64 · ARM64 는 clangarm64) — exec-path(<루트>\<환경>\libexec\git-core)가 알려 준 이름을 먼저 쓴다.
+    const named = win32.relative(dir, exec).split(win32.sep)[0]
+    const tools = [...new Set([named, 'ucrt64', 'mingw64', 'clangarm64', 'mingw32'])].filter(name => name && name !== '..')
+      .map(name => win32.join(dir, name, 'bin')).filter(d => probe.exists(win32.join(d, 'curl.exe')))
     return { sh: win32.join(bin, 'sh.exe'), prepend: [...tools.slice(0, 1), bin] }
   }
   return null
@@ -45,6 +49,18 @@ export function browserArgv(platform, link, hasWslview) {
   if (platform === 'win32') return ['rundll32', 'url.dll,FileProtocolHandler', link]
   return [hasWslview ? 'wslview' : 'xdg-open', link]
 }
+
+/**
+ * Git 의 sh 에 넘길 홈 — Git Bash 와 같은 규칙(HOME → HOMEDRIVE+HOMEPATH 가 폴더면 그것 → USERPROFILE).
+ * sh 를 직접 띄우면 HOME 이 없을 때 sh 가 HOMEPATH 를 그 PC 의 코드 페이지로 읽어, 그 코드 페이지에 없는 글자(영어 Windows 의 한글 이름 등)가 깨진다.
+ */
+export function windowsHome(env, isDir) {
+  if (env.HOME) return env.HOME
+  const network = env.HOMEDRIVE && env.HOMEPATH ? env.HOMEDRIVE + env.HOMEPATH : ''
+  if (network && isDir(network)) return network
+  return env.USERPROFILE || null
+}
+const isDir = path => { try { return statSync(path).isDirectory() } catch { return false } }
 
 let found
 function shell() {
@@ -63,7 +79,8 @@ function shell() {
 /** 자식 프로세스의 환경 — 찾은 셸과 Git 도구의 폴더를 PATH 앞에 더한다(tar·coreutils · curl). Windows 는 변수 이름이 Path 일 수 있어 실제 이름을 찾는다 */
 function childEnv(extra = {}) {
   const key = Object.keys(process.env).find(k => k.toUpperCase() === 'PATH') ?? 'PATH'
-  return { ...process.env, ...extra, [key]: [...shell().prepend, ...extraPath, process.env[key] ?? ''].join(delimiter) }
+  const home = process.platform === 'win32' ? windowsHome(process.env, isDir) : null
+  return { ...process.env, ...(home ? { HOME: home } : {}), ...extra, [key]: [...shell().prepend, ...extraPath, process.env[key] ?? ''].join(delimiter) }
 }
 // 이 실행에서만 자식 프로세스 PATH 에 더하는 폴더 — winget 이 깐 jq 는 새로 여는 터미널에서만 PATH 에 보인다
 const extraPath = []

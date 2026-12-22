@@ -1,6 +1,6 @@
 // 실행기의 플랫폼 층 — OS 판정·셸 찾기·브라우저 명령. 순수 함수라 Windows 가 없는 PC 에서도 Windows 갈래를 본다.
 import { expect, it } from 'vitest'
-import { browserArgv, findShell, osName, winQuote } from '../../kit/agent.mjs'
+import { browserArgv, findShell, osName, windowsHome, winQuote } from '../../kit/agent.mjs'
 
 it('OS 판정', () => {
   expect(osName('win32', '10.0.26100', {})).toBe('windows')
@@ -77,4 +77,28 @@ it('Windows — 큰따옴표와 그 앞의 역슬래시, 끝의 역슬래시는 
   expect(winQuote('C:\\Users\\홍 길동\\x.sh')).toBe('"C:\\Users\\홍 길동\\x.sh"')
   expect(winQuote('C:\\dir\\')).toBe('"C:\\dir\\\\"')
   expect(winQuote('a\\"b')).toBe('"a\\\\\\"b"')
+})
+
+// Windows 러너(2026-12-22): Git for Windows 2.56 은 도구를 mingw64 가 아니라 ucrt64 에 둔다 — 이름 목록에 없어 Git 의 curl·git 이 PATH 에 빠졌다.
+// 폴더 이름을 미리 아는 대신 git --exec-path 가 알려 준 자리(<루트>\\<환경>\\libexec\\git-core)에서 <환경>\\bin 을 쓴다.
+it('Windows — Git 의 도구 폴더는 exec-path 에서 읽는다(ucrt64 처럼 새 이름이어도)', () => {
+  const git = 'C:\\Program Files\\Git'
+  const tree = new Set([git + '\\usr\\bin\\sh.exe', git + '\\ucrt64\\bin\\curl.exe', git + '\\mingw64\\bin\\curl.exe'])
+  const probe = { shOnPath: false, gitExecPath: 'C:/Program Files/Git/ucrt64/libexec/git-core', exists: (p: string) => tree.has(p) }
+  expect(findShell('win32', probe)?.prepend).toEqual([git + '\\ucrt64\\bin', git + '\\usr\\bin'])
+  const future = new Set([git + '\\usr\\bin\\sh.exe', git + '\\newenv\\bin\\curl.exe'])
+  expect(findShell('win32', { shOnPath: false, gitExecPath: 'C:/Program Files/Git/newenv/libexec/git-core', exists: (p: string) => future.has(p) })?.prepend)
+    .toEqual([git + '\\newenv\\bin', git + '\\usr\\bin'])
+})
+
+// Windows 러너(2026-12-22): PowerShell 에서 띄운 Git 의 sh 는 HOME 이 없으면 HOMEPATH 를 그 PC 의 코드 페이지로 읽어 한글 홈이 "? ??" 가 됐고,
+// git 이 그 홈의 설정 파일을 열지 못해 저장소 판정부터 실패했다. 실행기가 Git Bash 와 같은 규칙으로 홈을 정해 넘긴다.
+it('Windows — sh 에 넘길 홈은 Git Bash 와 같은 규칙으로 정한다(HOME → HOMEDRIVE+HOMEPATH 폴더 → USERPROFILE)', () => {
+  const dirs = new Set(['H:\\홍 길동'])
+  const isDir = (p: string) => dirs.has(p)
+  expect(windowsHome({ HOME: 'D:\\home', HOMEDRIVE: 'H:', HOMEPATH: '\\홍 길동', USERPROFILE: 'C:\\Users\\홍 길동' }, isDir)).toBe('D:\\home')
+  expect(windowsHome({ HOMEDRIVE: 'H:', HOMEPATH: '\\홍 길동', USERPROFILE: 'C:\\Users\\홍 길동' }, isDir)).toBe('H:\\홍 길동')
+  expect(windowsHome({ HOMEDRIVE: 'Z:', HOMEPATH: '\\없는 폴더', USERPROFILE: 'C:\\Users\\홍 길동' }, isDir)).toBe('C:\\Users\\홍 길동')
+  expect(windowsHome({ USERPROFILE: 'C:\\Users\\홍 길동' }, isDir)).toBe('C:\\Users\\홍 길동')
+  expect(windowsHome({}, isDir)).toBeNull()
 })
