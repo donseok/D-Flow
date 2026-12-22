@@ -4,7 +4,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { homedir, release } from 'node:os'
 import { mkdirSync, writeFileSync, existsSync, readFileSync, lstatSync, realpathSync, statSync } from 'node:fs'
-import { delimiter, resolve, win32 } from 'node:path'
+import { basename, delimiter, resolve, win32 } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createInterface } from 'node:readline/promises'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -171,7 +171,13 @@ function adoptJq() {
 let jqNote = ''
 const noteJq = () => { if (jqNote) console.log(jqNote) }
 
-export function connection(origin, project, nonce) {
+// 승인 화면에 보여 줄 저장소 폴더 이름 — 제어 문자를 빼고 48자에서 자른다. 주소의 # 뒤에만 실려 서버로는 가지 않는다
+function repoLabel(name) {
+  const text = [...String(name ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, '')].slice(0, 48).join('').trim()
+  return text ? '.' + Buffer.from(text, 'utf8').toString('base64url') : ''
+}
+
+export function connection(origin, project, nonce, repo) {
   const url = new URL(origin)
   if (url.origin !== origin || !(url.protocol === 'https:' ||
     (url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)))
@@ -180,7 +186,7 @@ export function connection(origin, project, nonce) {
   const token = 'dflow_pat_' + prefix + '_' + randomBytes(32).toString('base64url')
   const hash = createHash('sha256').update(token).digest('hex')
   const receipt = createHash('sha256').update('dflow-pair:' + hash).digest('hex')
-  return { token, prefix, receipt, link: origin + '/p/' + project + '/agents#dflow-pair=' + [nonce, prefix, hash].join('.') }
+  return { token, prefix, receipt, link: origin + '/p/' + project + '/agents#dflow-pair=' + [nonce, prefix, hash].join('.') + repoLabel(repo) }
 }
 
 export function projectConfig(raw) {
@@ -286,7 +292,7 @@ function readConnection() {
 }
 
 async function register(origin, project, nonce, guided) {
-  const { token, prefix, receipt, link } = connection(origin, project, nonce)
+  const { token, prefix, receipt, link } = connection(origin, project, nonce, basename(process.cwd()))
   if (existsSync('.env') && (lstatSync('.env').isSymbolicLink() ||
     spawnSync('git', ['ls-files', '--error-unmatch', '.env'], { stdio: 'ignore' }).status === 0)) stop('.env가 링크이거나 Git 추적 중입니다. 먼저 저장소 설정을 확인하세요.')
   console.log('저장소', process.cwd(), '\n서버', origin, '\n프로젝트', project)

@@ -229,6 +229,17 @@ it('같은 브라우저의 PC 연결 요청만 명시적으로 등록하고 URL�
   expect(localStorage.getItem('dflow:pair:p-1')).toBeNull()
 })
 
+it('연결 요청에 저장소 폴더 이름이 있으면 허용 전에 보여 준다', async () => {
+  const nonce = 'a'.repeat(32), prefix = '123456789abc', hash = 'b'.repeat(64)
+  const repo = Buffer.from('iron-knuckle', 'utf8').toString('base64url')
+  localStorage.setItem('dflow:pair:p-1', nonce + '.' + Date.now())
+  history.replaceState(null, '', '#dflow-pair=' + [nonce, prefix, hash, repo].join('.'))
+  await act(async () => root.render(tree))
+  expect(q('[data-pair-repo]')?.textContent).toContain('iron-knuckle')
+  expect(q('[data-pair-repo]')?.textContent).toContain('이 프로젝트의 저장소가 맞는지 확인하세요')
+  expect(document.body.textContent).not.toMatch(/agentStart\.[a-zA-Z]+/)
+})
+
 it('첫 화면은 AI 설정 요청 한 번으로 시작하며 키는 발급하지 않는다', async () => {
   list.mockResolvedValue({ ok: true, tokens: [] })
   const writeText = vi.fn<(value: string) => Promise<void>>().mockResolvedValue(undefined)

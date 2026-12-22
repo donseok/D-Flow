@@ -11,10 +11,27 @@ it('PC에만 키를 남기고 브라우저와 서버의 기존 형식으로 호�
   expect(link).not.toContain(token)
   expect(receipt).toMatch(/^[a-f0-9]{64}$/)
   expect(parsePatPrefix(token)).toBe(prefix)
-  expect(parsePairing(fragment, nonce + '.0', 1)).toEqual({ prefix, hash: hashToken(token), nonce })
+  expect(parsePairing(fragment, nonce + '.0', 1)).toEqual({ prefix, hash: hashToken(token), nonce, repo: null })
   expect(parsePairing(fragment, nonce + '.0', PAIR_MS)).toBeNull()
   expect(parsePairing(fragment, 'old.0', 1)).toBeNull()
   expect(parsePairing(fragment, null, 1)).toBeNull()
+})
+// 연결 명령을 다른 저장소의 세션에 붙여 넣으면 그 폴더가 프로젝트에 묶인다(2026-12-22 실제로 일어났다).
+// 승인하는 사람이 어느 폴더인지 보고 멈출 수 있게, 실행기가 폴더 이름을 주소에 싣는다(서버로는 가지 않는다 — # 뒤다).
+it('연결 주소에 저장소 폴더 이름을 실어 승인 화면이 보여 줄 수 있게 한다', () => {
+  const { token, link, prefix } = connection('https://example.org', project, nonce, '아이언 너클 repo')
+  const fragment = new URL(link).hash
+  expect(fragment).toMatch(/^#dflow-pair=[0-9a-f]{32}\.[0-9a-f]{12}\.[0-9a-f]{64}\.[A-Za-z0-9_-]+$/)
+  expect(parsePairing(fragment, nonce + '.0', 1)).toEqual({ prefix, hash: hashToken(token), nonce, repo: '아이언 너클 repo' })
+})
+it('폴더 이름은 48자로 자르고 제어 문자를 뺀다 — 이름이 깨져도 연결 요청은 그대로 받는다', () => {
+  const long = connection('https://example.org', project, nonce, 'a'.repeat(200) + '\n')
+  expect(parsePairing(new URL(long.link).hash, nonce + '.0', 1)?.repo).toBe('a'.repeat(48))
+  const plain = connection('https://example.org', project, nonce, '\u0007')
+  expect(new URL(plain.link).hash.split('.')).toHaveLength(3)
+  const base = new URL(connection('https://example.org', project, nonce).link).hash
+  expect(parsePairing(base + '.__8', nonce + '.0', 1)).toMatchObject({ nonce, repo: null }) // UTF-8 이 아닌 바이트
+  expect(parsePairing(base + '.a b', nonce + '.0', 1)).toBeNull() // 형식 밖 글자는 요청 전체를 거부한다
 })
 it('원격 HTTP와 잘못된 인자를 거부한다', () => {
   expect(() => connection('http://example.org', project, nonce)).toThrow()

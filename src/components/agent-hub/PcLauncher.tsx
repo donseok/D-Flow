@@ -105,6 +105,9 @@ export function PairPc({ projectId, workspaceId }: { projectId: string; workspac
       <div className="space-y-4 text-sm">
         {done ? <p role="status">{t('agentStart.paired')}</p> : !request ? <p role="alert">{t('agentStart.expired')}</p> : <>
           <p>{t('agentStart.confirm')}</p>
+          {request.repo && <p data-pair-repo className="rounded-lg border border-border p-3">
+            {t('agentStart.repo')} <strong className="font-mono">{request.repo}</strong><br />{t('agentStart.repoCheck')}
+          </p>}
           <p className="text-xs text-fg-secondary">{t('pcLab.privacy')}</p>
           <label className="block">{t('pcLab.name')}
             <input value={name} onChange={e => setName(e.target.value)} className="app-input mt-1 w-full" maxLength={51}

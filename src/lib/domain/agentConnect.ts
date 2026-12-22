@@ -81,11 +81,26 @@ export function pairingCommand(origin: string, project: string, nonce: string): 
   return `node -e "${PAIR_SCRIPT}" ${origin} ${project} ${nonce}`
 }
 
+/** 폴더 이름으로 쓸 수 있는 글자만 남긴다 — 제어 문자를 빼고 48자에서 자른다(주소는 믿을 수 없는 입력이다). */
+export const PAIR_REPO_MAX = 48
+function pairRepo(encoded: string | undefined): string | null {
+  if (!encoded) return null
+  try {
+    const raw = atob(encoded.replace(/-/g, '+').replace(/_/g, '/'))
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(raw, c => c.charCodeAt(0)))
+    return [...text.replace(/[\u0000-\u001f\u007f-\u009f]/g, '')].slice(0, PAIR_REPO_MAX).join('').trim() || null
+  } catch { return null }
+}
+
+/**
+ * 네 번째 조각은 실행기가 실은 저장소 폴더 이름(base64url)이다. 서버로는 보내지 않고 승인 화면에만 보여 준다 —
+ * 연결 명령을 다른 저장소에 붙여 넣은 것을 허용 전에 알아챌 수 있게 한다. 옛 실행기의 주소에는 없다(repo: null).
+ */
 export function parsePairing(fragment: string, stored: string | null, now: number) {
-  const match = /^#dflow-pair=([0-9a-f]{32})\.([0-9a-f]{12})\.([0-9a-f]{64})$/.exec(fragment)
+  const match = /^#dflow-pair=([0-9a-f]{32})\.([0-9a-f]{12})\.([0-9a-f]{64})(?:\.([A-Za-z0-9_-]{1,256}))?$/.exec(fragment)
   if (!match || !stored) return null
   const [nonce, stamp] = stored.split('.')
   const age = now - Number(stamp)
   if (match[1] !== nonce || !(age >= 0 && age < PAIR_MS)) return null
-  return { prefix: match[2], hash: match[3], nonce }
+  return { prefix: match[2], hash: match[3], nonce, repo: pairRepo(match[4]) }
 }
