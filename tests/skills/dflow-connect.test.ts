@@ -861,6 +861,8 @@ it('AI 설정 요청은 별도 키 입력 없이 허용된 프로젝트 한 곳�
       if (url === 'https://x.test/api/kit/connect.sh') return new Response(readFileSync(process.env.INSTALLER))
       if (url === 'https://x.test/api/kit/pairing' && !init.body.includes('dflow_pat_') && JSON.parse(init.body).receipt) return Response.json({ approved: true })
       if (url === 'https://x.test/api/v1/agent/diagnostics') {
+        // 죽은 키(만료·폐기 401, 다른 PC 의 키 409) 흉내 — DEAD_PREFIX 의 키로 온 점검만 거절한다
+        if (process.env.DEAD_PREFIX && init.headers.Authorization.includes('dflow_pat_' + process.env.DEAD_PREFIX + '_')) return new Response('{}', { status: Number(process.env.DEAD_STATUS) })
         const report = JSON.parse(init.body)
         if (report.checks.kit && report.checks.repo && !init.body.includes('dflow_pat_')) return Response.json({ ok: true, can_claim: true })
       }
@@ -869,9 +871,9 @@ it('AI 설정 요청은 별도 키 입력 없이 허용된 프로젝트 한 곳�
       return Response.json({ ...JSON.parse(process.env.FAKE_BODY), token_prefix })
     }
   `)
-  const launch = () => spawnSync(process.execPath, ['--import', stub, join(dist, 'agent.mjs'), 'https://x.test', P, 'b'.repeat(32), '--guided'], {
+  const launch = (extra: Record<string, string> = {}) => spawnSync(process.execPath, ['--import', stub, join(dist, 'agent.mjs'), 'https://x.test', P, 'b'.repeat(32), '--guided'], {
     cwd: repo, encoding: 'utf8', timeout: 15000, env: {
-      ...baseEnv(), PATH: withPath(bin), HOME: home, INSTALLER: CONNECT, FAKE_BODY: ME(),
+      ...baseEnv(), PATH: withPath(bin), HOME: home, INSTALLER: CONNECT, FAKE_BODY: ME(), ...extra,
     },
   })
   const result = launch()
@@ -895,4 +897,26 @@ it('AI 설정 요청은 별도 키 입력 없이 허용된 프로젝트 한 곳�
   expect(again.stdout).toContain('이미 연결된 저장소')
   expect(again.stdout).not.toContain('/agents#dflow-pair=')
   expect(readEnv(repo)).toBe(env)
-}, 30000)
+  // 기존 키가 죽었으면(만료·폐기 401, 다른 PC 에서 복사한 키 409) 점검에서 멈추지 않고 이 PC 의 키를 새로 만든다 —
+  // 멈추면 안내("내 PC 연결에서 새로 만드세요")대로 다시 붙여 넣어도 같은 자리에서 되풀이된다
+  let live = token!
+  for (const status of ['401', '409']) {
+    const renewed = launch({ DEAD_PREFIX: live.split('_')[2], DEAD_STATUS: status })
+    expect(renewed.status, status + '\n' + renewed.stdout + renewed.stderr).toBe(0)
+    expect(renewed.stdout).toContain('키를 새로 만듭니다')
+    expect(renewed.stdout).toContain('/agents#dflow-pair=')
+    expect(renewed.stdout).toContain('내 작업')
+    const next = readEnv(repo).match(/^DFLOW_PATS=(.+)$/m)?.[1]
+    expect(next).toMatch(/^dflow_pat_[a-f0-9]{12}_/)
+    expect(next).not.toBe(live)
+    expect(readEnv(repo)).not.toContain(live)
+    expect(renewed.stdout + renewed.stderr).not.toContain(next)
+    live = next!
+  }
+  // 그 밖의 거절(권한 없음 등)은 키를 바꿔도 낫지 않는다 — 연결을 건드리지 않고 멈춘다
+  const before = readEnv(repo)
+  const denied = launch({ DEAD_PREFIX: live.split('_')[2], DEAD_STATUS: '403' })
+  expect(denied.status).toBe(1)
+  expect(denied.stdout).not.toContain('/agents#dflow-pair=')
+  expect(readEnv(repo)).toBe(before)
+}, 60000)

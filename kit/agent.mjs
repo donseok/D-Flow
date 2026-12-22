@@ -212,7 +212,8 @@ export function localKey(raw, selected) {
   return { origin, project, token: tokens[0] }
 }
 
-async function diagnose({ origin, project, token }) {
+/** 점검을 보낸다. renew 면 죽은 키(만료·폐기 401, 다른 PC 의 키 409)에서 멈추지 않고 'dead' 를 돌려준다 — 부른 쪽이 키를 새로 만든다 */
+async function diagnose({ origin, project, token }, { renew = false } = {}) {
   const os = osName(process.platform, release(), process.env)
   const checks = {
     git: has('git'), repo: spawnSync('git', ['rev-parse', '--show-toplevel'], { stdio: 'ignore' }).status === 0,
@@ -226,6 +227,7 @@ async function diagnose({ origin, project, token }) {
     method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     redirect: 'error', signal: AbortSignal.timeout(10000), body: JSON.stringify(body),
   }).catch(() => stop('점검 전송 실패. 네트워크와 서버 주소를 확인하세요.'))
+  if (renew && (res.status === 401 || res.status === 409)) return 'dead'
   if (res.status === 409) stop('다른 PC에서 등록한 키입니다. 이 PC에서 내 PC 연결로 새 키를 만드세요.')
   if (!res.ok) stop('점검 전송 실패 (' + res.status + '). 연결 키와 프로젝트 권한, 서버 버전을 확인하세요.')
   const result = await res.json()
@@ -367,11 +369,13 @@ export async function main(args) {
       if (current.origin !== args[0] || current.project !== args[1]) stop(kept)
       if (!existsSync(script)) stop(kept)
       console.log('이미 연결된 저장소입니다. 연결은 바꾸지 않고 점검만 합니다.')
-      await diagnose(current)
-      myWork()
-      return noteJq()
-    }
-    if (await ask('기존 연결 키가 있습니다. 교체하려면 replace를 입력하세요. 그 외에는 취소합니다.') !== 'replace') return
+      if (await diagnose(current, { renew: true }) !== 'dead') {
+        myWork()
+        return noteJq()
+      }
+      // 같은 서버·프로젝트의 키가 죽은 경우만 여기로 온다. 점검에서 멈추면 "새로 연결하세요"를 따라도 같은 자리로 돌아온다
+      console.log('기존 연결 키를 쓸 수 없습니다(만료·폐기됐거나 다른 PC 의 키). 이 PC 의 키를 새로 만듭니다.')
+    } else if (await ask('기존 연결 키가 있습니다. 교체하려면 replace를 입력하세요. 그 외에는 취소합니다.') !== 'replace') return
   }
   if (args.length) {
     if (!await register(...args, guided)) return
