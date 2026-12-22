@@ -40,25 +40,32 @@
 
 > 작업이 끝날 때마다 이 절을 고친다. 다른 PC 로 옮겨도 이 절만 읽으면 이어갈 수 있어야 한다.
 
-**2026-12-22 10:20 KST 기준 — Task 1~9 완료, Task 10·11 은 로컬 부분만 완료.** 남은 것은 전부 사람 확인이 필요한 단계다(브랜치 push → 러너 결과 → 운영 적용·배포).
+**2026-12-22 13:00 KST 기준 — Task 1~10 완료, Task 11 은 운영 적용·배포(Step 5)와 Windows 실기(Step 6)만 남았다.** 둘 다 사람 확인이 필요하다.
 
 | 항목 | 상태 |
 |---|---|
-| 브랜치 | `kit/windows-connect` — 로컬에 구현 커밋이 쌓여 있고 **아직 push 하지 않았다**(원격은 문서 커밋 `dc17d4a3` 그대로) |
-| 운영 | `main` = `origin/main` = `4612f6b4` 배포됨. 운영 DB 는 0068 까지(0069 미적용). 지금 운영의 실행기는 Windows 에서 멈춘다 |
+| 브랜치 | `kit/windows-connect` — **push 했다**(사용자 허용 2026-12-22). 워크플로 `pc-connect` 가 Windows 3개 셸 · jq 없는 PC · 킷 테스트까지 초록 |
+| 운영 | 운영 DB 는 0069 미적용. `origin/main` 은 그 사이 다른 작업(0070 `force_complete_project`)으로 앞서 갔다 — 이 브랜치와 충돌은 없지만 ff 가 아니라 머지가 필요하다. 지금 운영의 실행기는 Windows 에서 멈춘다 |
 | Task 1~8 | 완료 — 명령 한 줄(Node) · 실행기의 Windows 지원 · 통과 명령·재실행 점검 · jq 설치 · 임시 키 표시 · OS 값 windows(계약 2.7) · 0069(전용 스택 리허설) · 화면 한 길·ZIP 삭제 |
-| Task 9 | Step 1~4 완료(`scripts/connect-e2e.mjs` — 이 Mac 의 zsh·bash 통과, `pc-connect` 워크플로). **Step 5(브랜치 push) 대기** |
-| Task 10 | Step 1·2 완료(하네스 `withPath`, `skills-windows` 잡). **Step 3~5 는 러너 결과가 있어야 한다** — Windows 러너는 한 번도 돌지 않았다 |
-| Task 11 | Step 1~4 완료 — 전체 검사(lint · typecheck · test 1285 파일 · build · 전용 스택 test:rls 1205건), 이 Mac 의 실제 연결(next dev :3100 + 전용 스택: 연결 → PC 점검 `macos` → 내 작업 → 재실행은 점검만), Windows 실기 점검표(`kit/README.md`). **Step 5(운영 0069 적용 → main 머지·push)·Step 6 대기** |
+| Task 9 | 완료 — `scripts/connect-e2e.mjs` + `pc-connect` 워크플로, 브랜치 push |
+| Task 10 | 완료 — 러너 세 번 만에 초록. 아래 「러너가 드러낸 것」 |
+| Task 11 | Step 1~4 완료(전체 검사 · 이 Mac 의 실제 연결 · Windows 실기 점검표). **Step 5(운영 0069 적용 → main 머지·push)·Step 6(실기) 대기** |
 
-**브랜치 전체 리뷰(2026-12-22, 새 리뷰어 1회)** — Critical 0 · Important 4. 셋을 고쳤다: 죽은 키(401·409)로 재실행하면 새 키를 만든다 · 킷 묶기의 Windows 대비(`scripts/*.sh` 줄끝 LF, tar 상대 경로) · 검증 스크립트를 기본 설치한 Windows PC 의 PATH·홈에 맞춤(+ 실행기가 Git 의 curl 폴더도 앞에 둔다). **남긴 하나**: winget 으로 깐 네이티브 `jq.exe` 의 출력이 CRLF 면 `dflow.sh`·`poll.sh` 의 값 캡처가 깨질 수 있다 — 추정이라 러너(`connect` 의 "작업 보기" 단계, `skills-windows`)가 드러내면 Task 10 Step 3 에서 고친다. 머지 기준에 `skills-windows` 초록을 반드시 넣는다. 수정 뒤 전체 검사 통과(test 1284 파일 17667건 · lint · typecheck · build).
+**러너가 드러낸 것(2026-12-22, 세 번 실행)** — 이 Mac 에서는 볼 수 없던 것들이고 모두 고쳤다.
 
-**이어갈 때 먼저 묻는다**
+1. 네이티브 `jq.exe` 는 줄끝을 CRLF 로 낸다 — `$(jq -r …)` 값 끝에 CR 이 붙고 `spec.md` 가 통째로 CRLF 였다(리뷰가 남긴 추정이 사실). 킷 스크립트 6개가 Windows 에서만 `jq -b` 를 쓴다.
+2. Git 의 sh 는 받은 명령줄을 스스로 다시 나눈다 — 통과 명령의 `it's` 가 `its` 로 도착했다(`*`·`@이름` 도 해석한다). 실행기가 인자를 모두 큰따옴표로 감싼 명령줄을 직접 만든다(`winQuote`).
+3. Git for Windows 2.56 은 도구를 `ucrt64` 에 둔다 — 이름 목록에 없어 Git 의 curl·git 이 빠졌다. `git --exec-path` 가 알려 준 자리에서 읽는다.
+4. sh 를 직접 띄우면 `HOME` 이 없을 때 홈의 한글이 `? ??` 가 된다(그 PC 의 코드 페이지에 없는 글자) — git 이 홈의 설정을 못 열어 "저장소 안이 아닙니다". 실행기가 Git Bash 와 같은 규칙으로 정한 `HOME` 을 넘긴다(`windowsHome`). `connect.sh` 는 git 이 거부한 이유를 한 줄 보여 준다.
+5. Windows 의 curl 은 그런 글자가 든 경로에 쓰지 못한다(`-o` → 23) — 연결 끝의 점검이 "서버에 닿지 않습니다". 폴더로 옮겨 간 뒤 파일 이름만 넘긴다(`dflow.sh` · `connect.sh`).
+6. winget 은 `LOCALAPPDATA` 환경변수가 아니라 사용자 프로필에서 설치 폴더를 정한다 — 프로필 쪽과 기기 전체 설치도 찾는다.
+7. 테스트 하네스의 Unix 전제(권한 비트 · chmod 로 만든 쓰기 불가 폴더 · stty 만 뺀 PATH · 5초 제한 · 경로 구분자)는 사유를 적어 Windows 에서 건너뛰거나 맞췄다. 검증 스크립트는 Windows 에서 실패하면 같은 셸의 상태(홈 · 도구 위치 · git · jq 줄끝 · curl 쓰기)를 찍는다.
 
-1. `kit/windows-connect` 브랜치 push 허용 여부(러너를 보며 여러 번 push 하게 된다). push 하면 `pc-connect` 워크플로가 돈다 — Windows 잡의 첫 실행이라 실패가 나오는 것이 정상이고, Task 10 Step 3 의 분류 규칙으로 고친다.
-2. 러너가 초록이 된 뒤: 운영 DB 0069 적용 → `main` 머지·push(운영 배포). 단계마다 따로 확인받는다.
+4·5 는 러너가 영어 Windows 라서 드러났다 — 한국어 Windows(코드 페이지 949)의 한글 이름에서는 나타나지 않았을 수 있고, 영어 Windows 를 쓰는 개발자의 한글 사용자 이름에서 나타난다.
 
-**러너에서 처음 확인되는 가정(이 Mac 에서는 볼 수 없었다)** — winget 이 jq 를 두는 폴더·파일 이름(`jq.exe`), winget 을 sh 를 거치지 않고 직접 부르는 것, `MSYS_NO_PATHCONV=1`, PowerShell 5.1·7 에서 명령 한 줄의 따옴표, Node 22 의 타입 지우기로 `agentConnect.ts` 를 읽는 것, macOS 러너의 `brew install jq` 길.
+**브랜치 전체 리뷰(2026-12-22, 새 리뷰어 1회)** — Critical 0 · Important 4. 셋은 그때 고쳤고(죽은 키 재실행 · 킷 묶기의 Windows 대비 · 검증 스크립트의 PATH·홈), 남긴 하나(jq CRLF)는 위 1번으로 닫았다.
+
+**이어갈 때 먼저 묻는다** — 운영 DB 0069 적용 → `main` 머지·push(운영 배포). 단계마다 따로 확인받는다. 그 뒤 Windows 실기 점검표(`kit/README.md`)를 Windows PC 를 쓰는 한 사람에게 넘긴다.
 
 **다른 PC 에서 이어가기**
 

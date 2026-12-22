@@ -133,7 +133,16 @@ PATH 에 넣으라고 경고하므로 그대로 따른다. `/dflow-team` 은 `po
 
 ### Windows 실기 점검표 (확인 중)
 
-Windows 직접 설치(Git for Windows — WSL 없음)는 GitHub 러너에서만 돌려 봤다. 실제 PC 한 대에서 아래 다섯 가지를 확인하기 전까지 화면·매뉴얼은 Windows 를 "확인 중"으로 적는다.
+Windows 직접 설치(Git for Windows — WSL 없음)는 GitHub 러너에서만 돌려 봤다. 실제 PC 한 대에서 아래 여섯 가지를 확인하기 전까지 화면·매뉴얼은 Windows 를 "확인 중"으로 적는다.
+
+러너에서 확인한 범위(2026-12-22 · windows-latest · Git for Windows 2.56 · Node 22 · 워크플로 `pc-connect`):
+
+- **연결 전 과정** — Git Bash · PowerShell 7 · Windows PowerShell 5.1 에서 각각: 화면의 명령 한 줄 → 실행기 내려받기 → Git 의 sh 찾기 → 킷 설치 · `.env` · 훅 등록 → 점검 → PC 점검(OS `windows`) → 내 작업 → 같은 명령 재실행(점검만) → CRLF `.env` 로 통과 명령 → 작업 보기 → `poll.sh` 1회. 홈과 저장소 경로에 공백·한글을 넣었고, 서버만 가짜다.
+- **jq 없는 PC** — 실행기가 winget 으로 jq 를 설치하고 같은 실행 안에서 연결을 끝낸다.
+- **킷 스크립트** — `connect.sh` · `dflow.sh`(doctor 포함) · 훅을 Git Bash 로 실제 실행하는 테스트 286건(권한 비트·stty 처럼 Windows 에 없는 것을 보는 8건은 건너뛴다).
+
+러너가 보지 못한 것: 브라우저의 실제 허용 · Claude Code·Codex 안에서의 실행(명령 제한 시간 포함) · 훅이 Claude Code 에서 실제로 도는지 · 착수와 보고 · 한국어 Windows(러너는 영어 Windows 다) · 회사 PC 의 네트워크 홈 · 프록시 · 백신. 아래 점검표가 이것을 본다.
+
 준비: Node.js 20 이상 · Git for Windows · Claude Code(⑤는 Codex). jq 는 없어도 된다(실행기가 winget 으로 설치한다).
 
 1. **연결** — 프로젝트의 에이전트 → 위임·승인 → 내 PC 연결 → 「AI에게 보낼 설정 요청 복사」 → 저장소를 연 Claude Code 에 붙여 넣기 → 같은 브라우저에서 번호를 확인하고 허용. 다시 묻는 것 없이 "내 작업"까지 나오고 끝나는가. jq 를 새로 깔았다면 "IDE 를 한 번 다시 열면…" 안내가 나오는가.
