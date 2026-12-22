@@ -3,6 +3,8 @@
 # ready 발견 시 stdout 에 "순번<TAB>id8<TAB>이름" 을 줄 단위로 내고 종료한다.
 # 승인 감지 시 stdout 에 "TSK<TAB>order-id" 를 줄 단위로 내고 exit 9 — 세션이 머지 스윕을 돌린다.
 # 반려 감지 시 stdout 에 "TSK<TAB>order-id<TAB>review_note" 를 내고 exit 10 — 세션이 재작업에 들어간다.
+#   (이 연결 키가 점유한 주문만 — 남의 작업의 반려는 그 작업을 한 PC 가 받는다)
+# --exclude·--exclude-temp 의 id8 은 승인·반려 감지에서도 빠진다 — 병합하지 못한 승인 건이 ready 스캔을 막지 않게.
 # exit: 0 ready 발견 / 2 사용법·설정 / 3 인증 / 5 권한 / 7 기능꺼짐 (dflow.sh 코드 전파)
 #       8 종료시각 / 9 승인 감지 / 10 반려 감지
 #       / 6 네트워크·일시 오류 연속 한도 초과 / 8 종료 시각 도달 / 9 승인 감지(머지 대상)
@@ -22,6 +24,7 @@ UNTIL_RAW="18:00" # --until 원문. 세 형식을 받는다:
                   #   none               종료 시각 없음. 호출자가 멈출 때까지 돈다(팀장의 "종료 요청 전까지")
 UNTIL_LABEL=""    # watch 신호에 실을 종료시각 표시 문자열(서버가 16자까지 저장)
 EXCLUDE=""        # 쉼표 구분 id8 — 영구성 제외(사용자 결정 대기 등). 사람이 풀기 전까지 유지.
+                  # 두 제외 목록은 ready 스캔뿐 아니라 승인·반려 감지에도 적용된다(주문 UUID 앞 8자로 견준다).
 EXCLUDE_TEMP=""   # 쉼표 구분 id8 — 일시성 제외(spec 부재·선행 대기). RECHECK_CYCLES 뒤 자동 해제
                   # → 재발견(exit 0)으로 세션이 착수 판정을 다시 하게 만든다(자율 재검사).
 RECHECK_CYCLES=6  # 일시성 제외를 유지할 주기 수. 기본 6주기(interval 300s면 30분).
@@ -184,6 +187,10 @@ while :; do
       case "$_phase" in reported|merged) ;; *) continue ;; esac
       _ord=$(jq -r '.order // empty' "$_sf" 2>/dev/null)
       [ -n "$_ord" ] || continue
+      # 제외 목록은 이 단계에도 적용한다(2026-12-23). 병합하지 못하는 승인 건(충돌·병합 뒤 검사 실패)은 상태 파일이
+      # reported 로 남아 매 기동마다 여기서 exit 9 로 끝났고, 그 PC 는 ready 스캔에 한 번도 닿지 못했다.
+      # 세션이 그 주문의 id8 을 제외로 넘기면 이 주문은 건너뛰고 나머지 감지와 ready 스캔이 이어진다.
+      case ",$EXCLUDE,$EXCLUDE_TEMP," in *",$(printf '%s' "$_ord" | cut -c1-8),"*) continue ;; esac
       _tsk=$(jq -r '.tsk // empty' "$_sf" 2>/dev/null)
       # show 를 한 번만 부르고 status 와 마지막 완료리포트를 같은 응답에서 뽑는다(추가 호출 0회).
       _json=$("$DFLOW" show "$_ord" 2>/dev/null) || _json=''
@@ -191,11 +198,16 @@ while :; do
       # 반려 신호는 order 에 없다 — status 는 claimed 로 롤백될 뿐이라 일반 claimed 와 구분 불가.
       # 최상위 .reports 의 마지막 completion 리포트 review_action 이 유일한 판정 근거(2026-08-25 실측).
       _rv=$(printf '%s' "$_json" | jq -r '[.reports[]? | select(.kind == "completion")] | last | .review_action // empty' 2>/dev/null) || _rv=''
+      # 반려·재작업은 그 작업을 한 PC 만 받는다(2026-12-23). 병합된 작업의 상태 파일(merged)은 기본 브랜치를 타고 모든 PC 에
+      # 내려가므로, "내 작업인가"를 보지 않으면 재작업 요청 하나에 감시 중인 PC 전부가 exit 10 으로 깨어나고 — 보고 단계에서야
+      # 403 not_claim_owner 로 거부된다 — 그동안 새 작업도 받지 못한다. 서버가 주는 order.mine(이 연결 키가 점유자인가)을 본다.
+      # 값이 false 일 때만 남의 작업이다. 키가 없으면(옛 서버) 종전대로 감지한다.
+      _mine=$(printf '%s' "$_json" | jq -r '.order.mine | tostring' 2>/dev/null) || _mine=''
       # merged + approved 는 이미 처리를 마친 주문이다 — 여기서 다시 잡으면 머지가 무한 재발한다.
       if [ "$_st" = "approved" ] && [ "$_phase" = "reported" ]; then
         merge_hits="${merge_hits}${_tsk}	${_ord}
 "
-      elif [ "$_rv" = "reject" ]; then
+      elif [ "$_rv" = "reject" ] && [ "$_mine" != "false" ]; then
         # 사유는 한 줄로 눌러 담는다 — 출력 계약이 TAB 구분 한 줄이라 개행·탭이 섞이면 깨진다.
         _note=$(printf '%s' "$_json" | jq -r '[.reports[]? | select(.kind == "completion")] | last | .review_note // ""' 2>/dev/null | tr '\n\t' '  ' | sed 's/ *$//')
         reject_hits="${reject_hits}${_tsk}	${_ord}	${_note}
