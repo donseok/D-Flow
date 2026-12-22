@@ -70,6 +70,17 @@ describe('heartbeat.sh — 스펙 §4-2', () => {
     expect(sent()[1]).toContain('"model":"haiku"')
     expect(sent()[1]).toContain('"phase":"verify"')
   })
+  // 2026-12-23 점검 4.5-⑤ — 작업 폴더 목록을 공백으로 쪼개 읽어서, 경로에 공백이 있으면 신호가 한 번도 나가지 않았다
+  // (Windows 사용자 폴더에 흔하다). 화면에는 꺼진 PC 로 보인다.
+  it('저장소 경로에 공백이 있어도 보낸다', () => {
+    const spaced = join(tmp, 'my repo dir')
+    execFileSync('git', ['clone', '-q', repo, spaced], { stdio: 'ignore' })
+    writeFileSync(join(spaced, '.dflow-agent'), 'hong/mbp/w2\n')
+    writeFileSync(join(spaced, '.env'), 'DFLOW_API_BASE=https://x.test\nDFLOW_PATS=dfl_u_abc_secret\n')
+    run(spaced)
+    expect(sent()).toHaveLength(1)
+    expect(sent()[0]).toContain('/api/v1/agent/work/22222222-2222-4222-8222-222222222222/heartbeat')
+  })
   it('.dflow-agent 가 없고 브랜치가 agent/ 로 시작하면 claude-<host> 로 보낸다', () => {
     git('switch', '-q', '-c', 'agent/abcd1234-slug')
     run()

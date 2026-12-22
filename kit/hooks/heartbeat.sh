@@ -34,7 +34,10 @@ fi
 # 3) 대상 작업: 진행 중 phase 의 state.json 중 최신. 브랜치 이름에서 TSK 를 뽑지 않는다.
 #    중단 표식 검사(_mark)는 cancelled 도 포함한 최신 state.json 으로 한다 — 이미 cancelled 로 바꾼 작업도
 #    표식이 남아 있으면 부모 세션이 다음 도구를 부르는 즉시 다시 세워야 하기 때문이다.
+#    목록은 줄 단위로만 쪼갠다 — 공백으로 쪼개면 경로에 공백이 있는 저장소(Windows 사용자 폴더에 흔하다)에서 파일을 하나도 찾지 못해 신호가 나가지 않는다.
 _state=''; _mark=''
+_oifs=$IFS; IFS='
+'
 for _f in $(ls -t "$_top"/docs/tasks/*/state.json 2>/dev/null); do
   _ph=$("$JQ" $JQB -r '.phase // empty' "$_f" 2>/dev/null || :)
   case "$_ph" in
@@ -42,6 +45,7 @@ for _f in $(ls -t "$_top"/docs/tasks/*/state.json 2>/dev/null); do
     cancelled) [ -n "$_mark" ] || _mark="$_f" ;;
   esac
 done
+IFS=$_oifs
 _hbdir="${HOME:-/tmp}/.dflow/hb"
 
 # 중단: state.json 을 phase=cancelled 로 바꾸고(이미면 그대로) 세우는 JSON 을 쓴 뒤 끝낸다. $1=state.json $2=order
