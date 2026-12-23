@@ -16,8 +16,8 @@ export interface PortraitProfile {
 export const EMPTY_PORTRAIT = '/agent-portraits/empty.webp'
 
 /**
- * 20대 남녀 스튜디오 실사 인물 풀(340x310 3.3x 레티나 WebP, 장당 ~15KB).
- * 앞 5개는 seed 가 없는 구형 호출부·단위 테스트의 CharacterName(5종) 폴백 기준선과 1:1 대응한다.
+ * 20대 여성 스튜디오 실사 인물 풀(340x310 3.3x 레티나 WebP, 장당 ~15KB).
+ * seed 가 없는 구형 호출부·단위 테스트는 CharacterName(5종)마다 정해 둔 인물(LEGACY_ID)로 폴백한다.
  * 인원을 24~36명 이상으로 늘릴 때는 이 배열 끝에 항목만 추가하면 된다.
  */
 export const PORTRAIT_POOL: readonly PortraitProfile[] = [
@@ -34,16 +34,6 @@ export const PORTRAIT_POOL: readonly PortraitProfile[] = [
     stale: '/agent-portraits/cat-stale.webp',
   },
   {
-    id: 'p03', // dog — 준호 (코발트 니트 스웨터 · 손 들기 포즈)
-    work: '/agent-portraits/dog-work.webp',
-    blocked: '/agent-portraits/dog-blocked.webp',
-  },
-  {
-    id: 'p04', // human_m — 도윤 (네이비 오버셔츠 · 슬림 안경)
-    work: '/agent-portraits/human_m-work.webp',
-    relax: '/agent-portraits/human_m-relax.webp',
-  },
-  {
     id: 'p05', // human_f — 서연 (하이 포니테일 · 아이보리 블레이저 시크룩)
     work: '/agent-portraits/human_f-work.webp',
     relax: '/agent-portraits/human_f-relax.webp',
@@ -55,13 +45,6 @@ export const PORTRAIT_POOL: readonly PortraitProfile[] = [
     relax: '/agent-portraits/p06-relax.webp',
   },
   {
-    id: 'p07', // 민재 (다운펌 숏컷 · 올리브 그린 하프집 · 4종 포즈)
-    work: '/agent-portraits/p07-work.webp',
-    relax: '/agent-portraits/p07-relax.webp',
-    blocked: '/agent-portraits/p07-blocked.webp',
-    stale: '/agent-portraits/p07-stale.webp',
-  },
-  {
     id: 'p08', // 지민 (블랙 칼단발 · 더스티 라벤더 셔츠 · 4종 포즈)
     work: '/agent-portraits/p08-work.webp',
     relax: '/agent-portraits/p08-relax.webp',
@@ -69,20 +52,10 @@ export const PORTRAIT_POOL: readonly PortraitProfile[] = [
     stale: '/agent-portraits/p08-stale.webp',
   },
   {
-    id: 'p09', // 태현 (웨이브 리프컷 · 차콜 니트 · 실버 반무테 안경)
-    work: '/agent-portraits/p09-work.webp',
-    relax: '/agent-portraits/p09-relax.webp',
-    blocked: '/agent-portraits/p09-blocked.webp',
-  },
-  {
     id: 'p10', // 유진 (로우 번 · 테라코타 니트)
     work: '/agent-portraits/p10-work.webp',
     relax: '/agent-portraits/p10-relax.webp',
     blocked: '/agent-portraits/p10-blocked.webp',
-  },
-  {
-    id: 'p11', // 시우 (아이비리그 숏컷 · 라이트 그레이 후드 · 블랙 헤드폰)
-    work: '/agent-portraits/p11-work.webp',
   },
   {
     id: 'p12', // 예린 (애쉬 브라운 하이 번 · 버건디 리브드 터틀넥)
@@ -222,13 +195,8 @@ export const PORTRAIT_POOL: readonly PortraitProfile[] = [
   },
 ]
 
-const LEGACY_INDEX: Record<CharacterName, number> = {
-  bot: 0,
-  cat: 1,
-  dog: 2,
-  human_m: 3,
-  human_f: 4,
-}
+/** CharacterName(5종) → 인물. 남성 인물을 뺀 뒤(2026-12-23) dog·human_m 은 자세 사진이 많은 다른 인물이 맡는다. */
+const LEGACY_ID: Record<CharacterName, string> = { bot: 'p01', cat: 'p02', dog: 'p08', human_m: 'p10', human_f: 'p05' }
 
 /** 해시 뒤섞기(murmur3 fmix32) — w1·w2·w3 처럼 끝 글자만 다른 시드도 100인 풀에 고르게 흩어지게. */
 function mixHash(s: string): number {
@@ -246,7 +214,7 @@ function mixHash(s: string): number {
 export function pickPortrait(character: CharacterName, seed?: string | null): PortraitProfile {
   const key = seed?.trim()
   if (key) return PORTRAIT_POOL[mixHash(key) % PORTRAIT_POOL.length]
-  return PORTRAIT_POOL[LEGACY_INDEX[character] % PORTRAIT_POOL.length]
+  return PORTRAIT_POOL.find(p => p.id === LEGACY_ID[character]) ?? PORTRAIT_POOL[0]
 }
 
 /** 인물의 현재 동작에 가장 어울리는 실사 포트레이트 경로를 고른다. */

@@ -160,7 +160,7 @@ function HostCard({ host, nowMs, timeZone, selectedKey, onSelect }: {
         <span className="text-xs text-fg-muted">{sub}</span>
         {host.slots !== null && <span className="ml-auto text-xs font-semibold tabular-nums text-fg-secondary">{fill(t('agents.roster.seats'), { busy, slots: host.slots })}</span>}
       </header>
-      <ul className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(min(172px,100%),1fr))]">
+      <ul className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(min(208px,100%),1fr))]">
         {host.desks.map(d => <Desk key={d.key} desk={d} host={host} nowMs={nowMs} timeZone={timeZone} selected={d.key === selectedKey} onSelect={onSelect} />)}
       </ul>
     </section>
@@ -186,9 +186,9 @@ function Desk({ desk, host, nowMs, timeZone, selected, onSelect }: {
         className={`flex w-full flex-col overflow-hidden rounded-2xl border text-left transition ${edge} ${desk.kind === 'empty' ? 'border-dashed' : ''}`}>
         {/* 위에서부터 단계 말풍선 · 캐릭터 · 모델 명찰(2026-09-18 사용자 선택) — 말풍선 자리는 비어도 높이를 지켜 책상 줄이 맞는다. */}
         <span className="relative flex flex-col items-center pb-2.5 pt-2"
-          style={{ background: `linear-gradient(180deg, color-mix(in srgb, ${tone.color} 16%, var(--color-surface)), var(--color-surface))`, '--sm-cell-w': '102px', '--sm-cell-h': '93px' } as React.CSSProperties}>
+          style={{ background: `linear-gradient(180deg, color-mix(in srgb, ${tone.color} 16%, var(--color-surface)), var(--color-surface))` }}>
           <span className="flex h-[58px] w-full items-end justify-center px-2">{topBubble(desk, host, nowMs, chatter, timeZone)}</span>
-          <span className={desk.kind === 'empty' ? 'opacity-60' : ''}><Sprite character={look.character} anim={look.anim} seed={desk.raw ?? desk.key} /></span>
+          <span className={`w-full px-2.5 ${desk.kind === 'empty' ? 'opacity-60' : ''}`}><Sprite live character={look.character} anim={look.anim} seed={desk.raw ?? desk.key} /></span>
           {/* w-full px-2 — 가운데 맞춤 세로 줄(items-center) 안이라 폭을 주지 않으면 이 칸이 명찰 폭으로 줄어, 명찰의 max-w-full 이 책상 폭을
               잡지 못하고 긴 모델 이름 명찰이 책상 양옆에서 잘렸다(2026-12-17 반응형 점검) */}
           <span className="flex h-[26px] w-full items-end justify-center px-2"><Nameplate desk={desk} /></span>
@@ -348,11 +348,9 @@ function Profile({ desk, host, nowMs, timeZone, onBrief, onPin, asideRef }: { on
   return (
     // css.rosterProfile — 보드 폭이 좁으면 줄 전체·붙박이 해제, 넓으면 보이는 높이로 자르고 안에서 스크롤(seatmap.module.css)
     <aside ref={asideRef} data-roster-profile onClickCapture={onPin} className={`${css.rosterProfile} sticky top-(--frame-sticky-top) flex min-w-0 flex-[0_1_340px] flex-col gap-4 rounded-3xl border border-border bg-surface p-5 shadow-sm`}>
-      <div className="flex items-center gap-4">
-        <span className="grid shrink-0 place-items-center rounded-2xl"
-          style={{ background: `color-mix(in srgb, ${tone.color} 16%, var(--color-surface))`, '--sm-cell-w': '102px', '--sm-cell-h': '93px' } as React.CSSProperties}>
-          <Sprite character={look.character} anim={look.anim} seed={desk.raw ?? desk.key} />
-        </span>
+      <div className="flex flex-col gap-3">
+        {/* 넓은 화면의 프로필은 폭 300px 안쪽, 목록 아래로 내려간 좁은 보드에서도 사진(680px)보다 커지지 않게 막는다 */}
+        <span className="block w-full max-w-[340px]"><Sprite live character={look.character} anim={look.anim} seed={desk.raw ?? desk.key} /></span>
         <div className="min-w-0">
           <p className="font-mono text-meta text-fg-muted">{host.label}</p>
           <h2 className="text-xl font-extrabold text-fg">{title}</h2>

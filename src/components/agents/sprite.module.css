@@ -36,6 +36,31 @@
   pointer-events: none;
 }
 
+/* 입체 인물 — 사진 위에 겹치고, 첫 장면을 그린 뒤에만 보인다(그 전·실패하면 밑의 사진) */
+.live {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+.live[data-ready="1"] { opacity: 1; }
+.photo:has(+ .live[data-ready="1"]) { animation: none; }
+.animStale .live { filter: saturate(0.74) brightness(0.93) contrast(0.96); }
+
+/* 칸의 폭을 채우는 큰 인물 — 표지는 키우지 않고 모서리에 붙인다. 크기는 seatmap.module.css 의 .sprite 도 정하므로 두 클래스로 이긴다 */
+.wrap.fill {
+  display: flex;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 340 / 310;
+}
+.fill .frame { border-radius: 14px; }
+.fill .photo { object-position: center; }
+.fill .fx { inset: auto -2px -2px auto; width: 118px; height: 108px; }
+.fill.fxTop .fx { inset: -2px -2px auto auto; }
+
 /* 상단 자연광 미세 반사 베벨 */
 .glass {
   position: absolute;

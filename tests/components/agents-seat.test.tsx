@@ -7,6 +7,8 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Sprite } from '@/components/agents/Sprite'
 import { PORTRAIT_POOL, pickPortrait } from '@/components/agents/portraitPool'
+import { liveMotion, liveName } from '@/components/agents/LivePortrait'
+import { LIVE_PORTRAITS } from '@/components/agents/portraitLive'
 import { SeatCard, seatMetaLine, STATE_LABEL } from '@/components/agents/Seat'
 import { ZoneBlock } from '@/components/agents/ZoneBlock'
 import { FloorCard } from '@/components/agents/FloorCard'
@@ -76,7 +78,7 @@ describe('Sprite', () => {
     expect(w.dataset.character).toBe('dog')
     expect(w.dataset.ghost).toBe('1')
     expect(w.dataset.still).toBeUndefined()
-    expect(w.querySelector('img')?.getAttribute('src')).toBe('/agent-portraits/dog-work.webp')
+    expect(w.querySelector('img')?.getAttribute('src')).toBe('/agent-portraits/p08-work.webp')
   })
   it('reduceMotion 이면 정지 표식', () => {
     act(() => root.render(<Sprite character="cat" anim="typing" reduceMotion />))
@@ -112,6 +114,44 @@ describe('Sprite', () => {
         expect(existsSync(join(process.cwd(), 'public', rel.replace(/^\/+/, '')))).toBe(true)
       }
     }
+  })
+})
+
+describe('입체 인물', () => {
+  const photos = PORTRAIT_POOL.flatMap(p => [p.work, p.relax, p.blocked, p.stale].filter((v): v is string => Boolean(v)))
+  it('풀의 모든 사진에 좌표와 자료 파일 셋이 있고, 쓰지 않는 자료는 남아 있지 않다', () => {
+    const names = photos.map(p => liveName(p))
+    expect(names).not.toContain(null)
+    expect(Object.keys(LIVE_PORTRAITS).sort()).toEqual([...new Set(names)].sort())
+    for (const n of names) for (const f of ['', '-map', '-bg']) expect(existsSync(join(process.cwd(), 'public/agent-portraits/live', `${n}${f}.webp`))).toBe(true)
+  })
+  it('손을 흔드는 사진에는 손목과 거리값이 있다 — 없으면 화면 구석을 축으로 팔이 일그러진다', () => {
+    for (const [n, s] of Object.entries(LIVE_PORTRAITS)) {
+      expect(s.hands.length).toBeGreaterThan(0)
+      if (n.endsWith('-blocked')) { expect(s.wrist).toBeDefined(); expect(s.handZ).toBeGreaterThan(0) }
+    }
+  })
+  it('사진에 없는 동작은 시키지 않는다', () => {
+    expect(liveMotion('blocked', 'cat-blocked')).toBe('wave')
+    expect(liveMotion('blocked', 'p12-work')).toBe('calm')
+    expect(liveMotion('idle_coffee', 'cat-relax')).toBe('sip')
+    expect(liveMotion('idle_coffee', 'p12-work')).toBe('calm')
+    expect(liveMotion('typing', 'p12-work')).toBe('type')
+    expect(liveMotion('stale', 'p12-work')).toBe('sleep')
+  })
+  it('live 일 때만 캔버스를 겹치고, 멈춘 동작·빈자리·선행 대기에는 겹치지 않는다', () => {
+    act(() => root.render(<Sprite character="cat" anim="typing" />))
+    expect(host.querySelector('canvas')).toBeNull()
+    act(() => root.render(<Sprite live character="cat" anim="typing" />))
+    expect(host.querySelector('canvas')?.dataset.live).toBe('cat-work')
+    expect(host.querySelector('canvas')?.dataset.ready).toBeUndefined()
+    expect(host.querySelector('img')).not.toBeNull()
+    for (const a of ['done', 'empty', 'waiting'] as const) {
+      act(() => root.render(<Sprite live character="cat" anim={a} />))
+      expect(host.querySelector('canvas')).toBeNull()
+    }
+    act(() => root.render(<Sprite live character="cat" anim="typing" reduceMotion />))
+    expect(host.querySelector('canvas')).toBeNull()
   })
 })
 
