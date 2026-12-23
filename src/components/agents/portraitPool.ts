@@ -60,58 +60,72 @@ export const PORTRAIT_POOL: readonly PortraitProfile[] = [
   {
     id: 'p12', // 예린 (애쉬 브라운 하이 번 · 버건디 리브드 터틀넥)
     work: '/agent-portraits/p12-work.webp',
+    blocked: '/agent-portraits/p12-blocked.webp',
   },
   {
     id: 'p13', // 채원 (허니 브라운 롱 웨이브 · 네이비 스트라이프 니트)
     work: '/agent-portraits/p13-work.webp',
+    blocked: '/agent-portraits/p13-blocked.webp',
   },
   {
     id: 'p14', // 소윤 (다크 브라운 숏컷 픽시 · 머스타드 니트 베스트 · 화이트 셔츠)
     work: '/agent-portraits/p14-work.webp',
+    blocked: '/agent-portraits/p14-blocked.webp',
   },
   {
     id: 'p15', // 나연 (블랙 반묶음 집게핀 · 클리어 뿔테 안경 · 민트 블루 블라우스)
     work: '/agent-portraits/p15-work.webp',
+    blocked: '/agent-portraits/p15-blocked.webp',
   },
   {
     id: 'p16', // 다은 (초코 브라운 사이드 브레이드 · 라이트 데님 재킷)
     work: '/agent-portraits/p16-work.webp',
+    blocked: '/agent-portraits/p16-blocked.webp',
   },
   {
     id: 'p17', // 혜진 (블루블랙 허쉬컷 · 차콜 스웨트셔츠 · 베이지 헤드폰)
     work: '/agent-portraits/p17-work.webp',
+    blocked: '/agent-portraits/p17-blocked.webp',
   },
   {
     id: 'p18', // 시은 (블랙 롱 스트레이트 · 실버 헤어핀 · 코랄 핑크 가디건)
     work: '/agent-portraits/p18-work.webp',
+    blocked: '/agent-portraits/p18-blocked.webp',
   },
   {
     id: 'p19', // 보라 (딥 와인 브라운 레이어드 · 로열 블루 옥스포드 셔츠)
     work: '/agent-portraits/p19-work.webp',
+    blocked: '/agent-portraits/p19-blocked.webp',
   },
   {
     id: 'p20', // 지안 (블랙 풀뱅 칼단발 · 크림 케이블 니트)
     work: '/agent-portraits/p20-work.webp',
+    blocked: '/agent-portraits/p20-blocked.webp',
   },
   {
     id: 'p21', // 가은 (체스트넛 C컬 중단발 · 포레스트 그린 피케 니트)
     work: '/agent-portraits/p21-work.webp',
+    blocked: '/agent-portraits/p21-blocked.webp',
   },
   {
     id: 'p22', // 연서 (밀크티 브라운 웨이브 단발 · 톨토이즈 안경 · 네이비 트위드 재킷)
     work: '/agent-portraits/p22-work.webp',
+    blocked: '/agent-portraits/p22-blocked.webp',
   },
   {
     id: 'p23', // 아린 (에스프레소 로우 포니테일 · 오트밀 하프집 스웨트셔츠)
     work: '/agent-portraits/p23-work.webp',
+    blocked: '/agent-portraits/p23-blocked.webp',
   },
   {
     id: 'p24', // 세아 (카라멜 브라운 반묶음 리본 · 버터 옐로우 가디건)
     work: '/agent-portraits/p24-work.webp',
+    blocked: '/agent-portraits/p24-blocked.webp',
   },
   {
     id: 'p25', // 유나 (애쉬 블랙 롱 레이어드 · 골드 육각 안경 · 블랙 블레이저)
     work: '/agent-portraits/p25-work.webp',
+    blocked: '/agent-portraits/p25-blocked.webp',
   },
   {
     id: 'p26', // 수빈 (다크 브라운 히피펌 · 세이지 그린 후드집업 · 이어버드)
