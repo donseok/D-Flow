@@ -56,6 +56,8 @@
 **409 conflict 원인들**:
 - 다른 사람이 같은 작업을 동시에 claim/release
 - 작업 상태가 예기치 않게 변경됨
+- 이미 끝난 작업(바디 `code=item_finished`) 또는 지워진 작업(`code=wbs_item_missing`)의 주문 — 다시 시도해도 풀리지 않는다.
+  다른 작업으로 넘어간다. 다시 시켜야 하는 작업이면 사람이 D-Flow 화면에서 재작업을 요청하거나 단계·실적을 되돌린다
 
 **서버 선행 거부** (403 바디 `code=dependency_not_met`, `unmet[]` 동반):
 - 선행 항목 미충족(v2.3 `reached:false` — 검수 대기 이상도, 승인도, 실적 100% 도 아님) — stderr 로 흘러나온 바디의 `unmet[]` 로 어느 선행인지 확인

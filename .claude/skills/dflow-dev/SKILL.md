@@ -218,7 +218,8 @@ Phase 서브에이전트의 `PHASE_RESULT` 자기 신고는 **참고 신호일 �
    - claim 이 exit 4(선행·상태로 인한 진행 불가. 서버 403 `dependency_not_met` 재매핑 포함)면
      `git fetch origin` 뒤 기점을 다시 정해(다시 옮겨) 1회 재시도하고, 그래도 4 면 중단·보고한다. 우회
      금지. 이유: fetch 로 바뀌는 것은 기점이며, merge 는 기본 브랜치를 사용자의 현재 브랜치나 detached
-     HEAD 에 섞는다.
+     HEAD 에 섞는다. 단 서버 본문의 `code` 가 `item_finished`(이미 끝난 작업)나 `wbs_item_missing`(지워진 작업)이면
+     재시도하지 않고 바로 중단·보고한다 — 기점을 바꿔도 풀리지 않는다.
    - detach 부터 3번의 `git switch -c` 성공까지의 **모든 실패**(claim 실패, 브랜치 생성 실패 포함)에서
      기록한 원래 위치로 돌아간다. 브랜치면 `git switch <기록한 브랜치>`, 아니면
      `git switch --detach <기록한 sha>` 다. `git switch -` 는 쓰지 않는다. 이유: `-` 는 "직전 위치" 라서

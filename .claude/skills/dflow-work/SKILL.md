@@ -99,6 +99,7 @@ dflow.sh claim <순번>
 
 선행·상태로 인한 진행 불가는 **exit 4 로 차단**된다 — 로컬 선행 차단이든 서버 거부(403
 `code=dependency_not_met`)든 같은 코드다. 이 경우 fetch/merge 후 재시도한다. 우회 금지.
+서버 거부가 409 `item_finished`(이미 끝난 작업)·`wbs_item_missing`(지워진 작업)이면 재시도하지 않고 다른 작업으로 넘어간다.
 
 성공 시:
 - `docs/tasks/<TSK>/spec.md` 캐시가 생성된다 — **구현 전 반드시 읽는다**

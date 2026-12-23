@@ -20,6 +20,20 @@
   **실행을 거부한다(exit 4)**. 통과하는 길은 둘이다 — 승인·병합된 뒤 기본 브랜치에서 시작하거나, 선행 브랜치 위에서(스택) 시작하거나.
   `branch`·`head_sha` 는 보고한 에이전트가 제출한 값이다(서버가 검증하지 않는다). 승인 대기 주문·보고를 읽지 못하면 500 이다.
 
+**끝난 작업 주석(2026-12-23 — `contract_version` 유지, 응답 키·URL·주문 상태 불변)**: 끝난 작업(`stage` = `xx` ∨ `actual_pct` ≥ 100)에는
+에이전트를 새로 붙이지 않는다. 착수 사건은 이전 단계를 보지 않고 단계를 `ip`, 실적을 그 단계의 크레딧으로 쓰므로, 끝난 작업에 남은 `ready`
+주문을 집으면 그 작업이 다시 열리고 실적이 깎였다.
+
+- 주문을 발행하지 않는다(아래 「주문 존재 조건」).
+- `GET /work/mine` 의 `assigned`·`available` 은 끝난 작업의 `ready` 주문을 싣지 않는다. `available` 은 작업이 지워진 주문도 싣지 않는다.
+  `GET /work?project_id=` 는 거르지 않는 목록이다(상태만 거른다 — 여기서 본 `ready` 가 착수 가능하다는 뜻은 아니다).
+- `claim` 은 409 `item_finished`(끝난 작업)·409 `wbs_item_missing`(작업이 지워진 주문)으로 거부한다. `dflow.sh` 는 다른 409 와 같이 exit 4 로
+  내고 이유를 그대로 찍는다. 다시 시도해도 풀리지 않는다 — 다른 작업으로 넘어간다.
+- 실적으로 끝났던 위임 작업의 실적을 사람이 100 아래로 낮추면 그 자리에서 주문이 다시 생긴다. 마지막 하위가 지워져 다시 리프가 된 위임 작업도 같다
+  (위임하지 않은 작업에는 이 두 경우 모두 만들지 않는다).
+- 예외: `dev_workflow` 가 꺼져 있고 담당자가 있으며 `stage` 가 비어 있는 작업은 위임하는 순간 `stage` 가 `as`, 실적이 `as` 크레딧(기본 0)이
+  된다. 사람이 실적만 100 으로 넣어 끝낸 작업도 그 순간 끝난 작업이 아니게 되어 주문이 나간다(전부터 있던 동작).
+
 ## v2.8 변경점 (2026-12-22)
 
 전부 **additive** 다. 2.7 클라이언트는 그대로 동작한다(`reached` 만 읽으면 된다).
@@ -217,9 +231,10 @@ v2.9 부터 `assigned` 구획은 착수 대기와 진행 중·승인 대기를 �
 1. 프로젝트의 에이전트 모듈이 켜져 있다(프로젝트 설정 › 모듈·메뉴) — 꺼져 있으면 발행하지 않는다. 꺼 둔 동안 쌓인 dev_workflow 리프는 모듈을 다시 켤 때 **백필**로 주문이 보장된다
 2. `dev_workflow = true`(항목 게이트)
 3. 리프(자식 없음) — 아니면 발행하지 않음
-4. 활성 주문(ready·claimed·reported) 존재 여부로 멱등 판정 — 이미 있으면 재발행하지 않음(DB 부분 유니크 인덱스가 2차 방어, 23505 경합은 no-op으로 수렴)
+4. 끝난 작업이 아니다(`stage` = `xx` ∨ `actual_pct` ≥ 100 이면 발행하지 않음 — 2026-12-23)
+5. 활성 주문(ready·claimed·reported) 존재 여부로 멱등 판정 — 이미 있으면 재발행하지 않음(DB 부분 유니크 인덱스가 2차 방어, 23505 경합은 no-op으로 수렴)
 
-미배정 task도 이 조건만 충족하면 주문이 발행되고, `GET /agent/work/mine?scope=available`은 assignee 유무와 무관하게 `ready` 주문 전체를 노출한다.
+미배정 task도 이 조건만 충족하면 주문이 발행되고, `GET /agent/work/mine?scope=available`은 assignee 유무와 무관하게 끝나지 않은 작업의 `ready` 주문을 노출한다.
 
 수동 발행 화면은 없다(2026-08-24 제거). **발행 = WBS 명세 패널의 "에이전트 위임"(tags: agent) 체크** — 체크하면 서버가 프로젝트 활성 → dev_workflow ON → 주문 보장을 한 번에 한다. 체크 해제 = 그 항목의 ready 주문 취소(claimed/reported 는 사람이 승인·반려로 정리).
 
@@ -234,7 +249,7 @@ v2.9 부터 `assigned` 구획은 착수 대기와 진행 중·승인 대기를 �
   포함 — 각 선행 항목의 **approved 주문의 completion 보고 evidence**에서 추출(없으면 null).
   `order_approved`(v2.2)는 그 선행에 `status='approved'` 주문이 하나라도 있는지다. 최신 주문이
   아니라 "아무 approved 주문" 이라 재발행을 겪은 선행에서도 승인 사실이 살아남는다.
-  `work:read` 범위에서는 선행이 `reached:true`이고 **최신 주문이 `approved`**이며 검토 승인(`review_action='approve'`)된 완료 보고 요약이 있을 때 선택 필드 `handoff: { order_id, report_id, reported_at, summary, artifacts }` 가 추가된다(재발행·취소·미검토 등은 생략, 기존 필드 계약 불변).
+  `work:read` 범위에서는 선행이 `reached:true`이고 **최신 주문이 `approved`**이며 검토 승인(`review_action='approve'`)된 완료 보고 요약이 있을 때 선택 필드 `handoff: { order_id, report_id, reported_at, summary, artifacts }` 가 추가된다(재발행·취소·미검토 등은 생략, 기존 필드 계약 불변). 끝난 선행(`stage` = `xx` ∨ `actual_pct` ≥ 100)에 남은 `ready`·`cancelled` 주문은 에이전트가 손댄 흔적(신호·보고)이 없으면 최신 주문을 고를 때 지나친다(보고 없이 반납됐거나 첫 신호·보고 전에 중단된 주문은 흔적이 없어 함께 지나친다).
   `artifacts`(branch·head·links·checks)는 보고한 에이전트가 **제출한 값**이고 서버가 검증한 결과가 아니다. 한 줄짜리 칸(`branch`·`checks[].name/status`·`links[].label`)은 줄바꿈·탭을 공백으로 접어 싣는다.
   `dflow.sh` 는 이 자료를 spec.md 「선행 작업 인수인계」 절에 참고로만 싣는다 — `summary` 는 줄마다 인용(`> `)으로 감싸, 선행 보고의 글이 이 작업의 절 구조·수용 기준과 섞이지 않게 한다.
 - **서버 선행 게이트(v2.3)**: claim 시 depends의 선행 항목 중 `reached`(= `stage` ∈ {`im`,`xx`} ∨ `order_approved` ∨ `actual_pct` ≥ 100 — 선행 기준 `final` 이면 위 SP5b 주석의 판정)가 false 인 것이 하나라도 있으면
@@ -298,7 +313,8 @@ UI 라벨 정본(`src/lib/domain/stageLabels.ts`): `as`=할당됨 · `ip`=작업
 | 409 | `conflict` | CAS 충돌·상태 불일치 |
 | 409 | `cancelled` | 사람이 중단한 주문(heartbeat·progress·completion). 워커는 재시도하지 말고 멈춘다 — 2026-09-19 |
 | 409 | `apply_failed` | WBS 반영 실패 |
-| 409 | `wbs_item_missing` | 항목 삭제된 주문 |
+| 409 | `wbs_item_missing` | 항목이 삭제된 주문의 claim. 재시도하지 않는다 |
+| 409 | `item_finished` | 끝난 작업(`stage` = `xx` ∨ `actual_pct` ≥ 100)의 claim — 2026-12-23. 재시도하지 않는다(다시 시키려면 사람이 재작업을 요청하거나 단계·실적을 되돌린다) |
 | 422 | `config_invalid` | 단계 이름 설정 손상(`GET /wbs/structure`) — 관리자가 설정을 다시 저장 |
 
 ## 로컬 클라이언트 계약
