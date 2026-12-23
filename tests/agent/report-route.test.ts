@@ -119,6 +119,24 @@ describe('POST report', () => {
     ]))
     expect(admin.chains.map(c => c.table)).not.toContain('project_roles')
   })
+  // 2026-12-23 점검 4.2-② — 보고의 행위자는 에이전트다. 그 계정의 사람이 직접 누른 것이 아니므로 그 사람도 알림을 받아야 한다.
+  // 빼면 관리자가 한 명이고 그 사람 PC 가 작업한 프로젝트에서 완료 보고가 아무에게도 알려지지 않는다(승인은 그 관리자만 할 수 있다).
+  it('completion 알림 — 보고한 계정이 유일한 관리자여도 그 계정이 받는다(행위자를 수신자에서 빼지 않는다)', async () => {
+    useAdmin({
+      agent_work_orders: [{ data: CLAIMED }],
+      agent_work_reports: [{ data: [{ id: 'r1' }] }],
+      ...credAxes([PROJECT_ID]),
+      project_members: [
+        roster(rosterRow(PROJECT_ID, 'admin')),
+        { data: [{ people: { user_id: CRED_OWNER, active: true } }] },
+      ],
+    })
+    const res = await reportPOST(post({ ...BASE, kind: 'completion', percent: 100 }), ctx)
+    expect(res.status).toBe(200)
+    expect(mocks.emitNotification).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'work.reported', actorUserId: CRED_OWNER, includeActor: true, recipientUserIds: [CRED_OWNER],
+    }))
+  })
   it('progress 100 은 400 — 완료는 승인 경로로', async () => {
     const admin = useAdmin({ agent_work_orders: [{ data: CLAIMED }], ...member() })
     const res = await reportPOST(post({ ...BASE, kind: 'progress', percent: 100 }), ctx)

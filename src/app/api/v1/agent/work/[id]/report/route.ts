@@ -118,6 +118,8 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       }
       // 알림 발행 — completion→reported 전이 성공 직후. progress 보고에는 발행하지 않는다(fire-and-forget).
       // 수신자 = 이 프로젝트 활성 명단의 admin 권한 · 활성 인물 중 계정이 연결된 사람(people.user_id).
+      // 보고한 계정도 받는다(includeActor, 2026-12-23) — 보고의 행위자는 에이전트라 그 계정의 사람은 완료를 모른다. 빼면 관리자가
+      // 한 명이고 그 사람 PC 가 작업한 프로젝트에서 완료 보고가 아무에게도 알려지지 않는다(승인은 관리자가 한다).
       // people 임베드는 !inner — 아니면 people.active 필터가 임베드만 거르고 비활성 인물 행도 돌아온다.
       const { data: admins, error: adminsErr } = await admin
         .from('project_members').select('people!inner(user_id, active)')
@@ -135,7 +137,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
         else if (itemRow) itemName = (itemRow as { name: string }).name
       }
       emitNotification({
-        type: 'work.reported', projectId: order.project_id, actorUserId: loaded.userId ?? null,
+        type: 'work.reported', projectId: order.project_id, actorUserId: loaded.userId ?? null, includeActor: true,
         entityType: 'agent_order', entityId: id,
         payload: { title: itemName, detail: '완료 보고 — 승인 대기', href: `/p/${order.project_id}/wbs` },
         recipientUserIds: adminUserIds,

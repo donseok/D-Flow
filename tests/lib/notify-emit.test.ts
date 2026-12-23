@@ -66,6 +66,46 @@ describe('emitNotification', () => {
     })
     expect(r).toEqual({ ok: true, recipients: 0 })
   })
+  // 에이전트의 완료 보고처럼 그 계정의 사람이 직접 한 행동이 아닌 알림(2026-12-23 점검 4.2-②) — 행위자를 수신자에서 빼면
+  // 관리자가 한 명이고 그 사람 PC 가 작업한 프로젝트에서는 받는 사람이 없다.
+  it('includeActor — 행위자 본인도 받는다(계정 수신자), 이벤트의 행위자 칸은 그대로 남는다', async () => {
+    const { inserted } = admin({
+      notification_events: [{ data: { id: 'ev1' } }],
+      notification_recipients: [{ data: null }],
+    })
+    const r = await emitNotification({
+      type: 'work.reported', projectId: 'p1', actorUserId: 'actor', includeActor: true,
+      payload: { title: 'T' }, recipientUserIds: ['actor', 'u2'],
+    })
+    expect(r).toEqual({ ok: true, recipients: 2 })
+    expect((inserted.notification_recipients[0] as { user_id: string }[]).map(x => x.user_id)).toEqual(['actor', 'u2'])
+    expect(inserted.notification_events[0]).toMatchObject({ actor_user_id: 'actor' })
+  })
+  it('includeActor — 명단 수신자(member)로 온 행위자 본인도 받는다', async () => {
+    const { inserted } = admin({
+      project_members: [{ data: [{ id: 'm1', people: { user_id: 'actor' } }] }],
+      notification_events: [{ data: { id: 'ev1' } }],
+      notification_recipients: [{ data: null }],
+    })
+    const r = await emitNotification({
+      type: 'work.reported', projectId: 'p1', actorUserId: 'actor', includeActor: true,
+      payload: { title: 'T' }, recipientMemberIds: ['m1'],
+    })
+    expect(r).toEqual({ ok: true, recipients: 1 })
+    expect(inserted.notification_recipients[0]).toEqual([{ event_id: 'ev1', member_id: 'm1', user_id: 'actor', project_id: 'p1' }])
+  })
+  it('includeActor 가 없으면 종전대로 행위자 본인은 계정 수신자에서도 빠진다', async () => {
+    const { inserted } = admin({
+      notification_events: [{ data: { id: 'ev1' } }],
+      notification_recipients: [{ data: null }],
+    })
+    const r = await emitNotification({
+      type: 'work.approved', projectId: 'p1', actorUserId: 'actor',
+      payload: { title: 'T' }, recipientUserIds: ['actor', 'u2'],
+    })
+    expect(r).toEqual({ ok: true, recipients: 1 })
+    expect((inserted.notification_recipients[0] as { user_id: string }[]).map(x => x.user_id)).toEqual(['u2'])
+  })
   it('dedupe_key 충돌(23505)은 성공으로 삼킨다', async () => {
     admin({
       project_members: [{ data: [{ id: 'm1', people: { user_id: 'u1' } }] }],

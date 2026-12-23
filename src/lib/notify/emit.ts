@@ -10,6 +10,10 @@ export type EmitInput = {
   /** projectId 가 null 일 때 필수(0006 not null) — 없으면 { ok: false } + 로그. 프로젝트가 있으면 트리거가 채운다. */
   workspaceId?: string
   actorUserId?: string | null
+  /** 행위자 본인도 받는다(기본은 뺀다 — 자기가 한 일을 자기에게 알리지 않는다). 그 계정의 사람이 직접 한 행동이 아닐 때만 켠다:
+   *  에이전트의 완료 보고는 그 계정의 PC 가 한 일이라 사람은 모른다 — 빼면 관리자가 한 명이고 그 사람 PC 가 작업한 프로젝트에서
+   *  받는 사람이 없다(2026-12-23 점검 4.2-②). 이벤트의 행위자 칸(actor_user_id)은 그대로 남는다. */
+  includeActor?: boolean
   entityType?: string
   entityId?: string
   payload: { title: string; detail?: string; href?: string }
@@ -24,6 +28,8 @@ export async function emitNotification(input: EmitInput): Promise<EmitResult> {
   try {
     const admin = createAdminClient()
     const actor = input.actorUserId ?? null
+    /** 수신자에서 뺄 계정 — 행위자 본인(includeActor 면 아무도 빼지 않는다) */
+    const skip = input.includeActor ? null : actor
 
     // 0) 워크스페이스 알림 정책(notify.policy, 개정 §4.10) — 끈 유형은 이벤트·수신자 행을 하나도 쓰지 않는다. 필수 유형은 늘 지난다.
     //    정책을 못 읽으면 발행한다(로그는 policy.ts) — 알림 유실보다 과발행이 낫다.
@@ -44,11 +50,11 @@ export async function emitNotification(input: EmitInput): Promise<EmitResult> {
       }
       for (const m of (data ?? []) as Array<Record<string, unknown>>) {
         const uid = personOf(m)?.user_id ?? null
-        if (actor === null || uid !== actor) rows.push({ member_id: m.id as string, user_id: uid })
+        if (skip === null || uid !== skip) rows.push({ member_id: m.id as string, user_id: uid })
       }
     }
     for (const uid of new Set(input.recipientUserIds ?? [])) {
-      if (uid !== actor) rows.push({ member_id: null, user_id: uid })
+      if (uid !== skip) rows.push({ member_id: null, user_id: uid })
     }
     if (rows.length === 0) return { ok: true, recipients: 0 }
 
