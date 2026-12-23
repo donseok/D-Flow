@@ -3,6 +3,8 @@
 // 실측 항목:
 //   ① 세션 클라이언트 upload(upsert: false) ② 세션이 만든 서명 업로드 URL + uploadToSignedUrl ③ service_role 이 만든 서명 업로드 URL + 익명 업로드
 //   ④ 조회 전용(프로젝트 명단 없음)·다른 워크스페이스 관리자는 ①·② 실패, 프로젝트 멤버는 성공 ⑤ 연결 안 된 객체는 멤버도 올린 관리자도 못 읽고, 연결되면 구성원만 읽고, 세션은 지우지 못한다.
+//      프로젝트는 "워크스페이스 공개"로 만든다 — memberA(명단 없는 워크스페이스 멤버)가 조회 전용 열람자인 경우다. 비공개로 돌리면 memberA 는
+//      연결된 객체도 읽지 못한다(*_project_read_scope — 명단 = 읽기 범위. ⑤가 그 전환을 실측한다).
 //   ⑥ PostgREST 경유 버전 충돌이 곧바로 돌아온다(재시도 코드가 아니다) ⑦ info 의 크기·Content-Type 과 크기 안의 Range.
 //   ⑧ 액션이 붙이는 download=(withChangeDownload)로 받은 Content-Disposition 의 filename* 가 원래 한글 이름으로 풀린다(이중 인코딩 회귀).
 // 대상 API: 환경변수 CHANGE_STORAGE_API_URL·CHANGE_STORAGE_ANON_KEY·CHANGE_STORAGE_SERVICE_KEY 가 있으면 그것, 없으면 이 체크아웃의 .env.local.
@@ -110,7 +112,7 @@ describe.skipIf(!target || !up)('change-files — 실제 Storage API', () => {
       { workspace_id: wsB, user_id: users.adminB.id, role: 'admin' },
     ])
     if (mErr) throw mErr
-    const { error: prErr } = await svc.from('projects').insert({ id: projA, workspace_id: wsA, name: '변화관리 실측 P' })
+    const { error: prErr } = await svc.from('projects').insert({ id: projA, workspace_id: wsA, name: '변화관리 실측 P', is_private: false })
     if (prErr) throw prErr
     const personId = uuid()
     const { error: peErr } = await svc.from('people').insert({
@@ -213,6 +215,21 @@ describe.skipIf(!target || !up)('change-files — 실제 Storage API', () => {
     expect(await canRead('memberA'), '연결 뒤 memberA').toEqual({ download: true, signedUrl: true })
     expect(await canRead('adminA'), '연결 뒤 adminA').toEqual({ download: true, signedUrl: true })
     expect(await canRead('adminB'), '연결 뒤 adminB').toEqual({ download: false, signedUrl: false })
+
+    // 비공개로 돌리면 명단 없는 워크스페이스 멤버는 연결된 객체도 읽지 못한다 — 명단 멤버와 워크스페이스 관리자는 그대로 읽는다
+    const setPrivate = async (v: boolean) => {
+      const { error: e } = await svc.from('projects').update({ is_private: v }).eq('id', projA)
+      if (e) throw e
+    }
+    await setPrivate(true)
+    try {
+      expect(await canRead('memberA'), '비공개 뒤 memberA').toEqual({ download: false, signedUrl: false })
+      expect(await canRead('projMemberA'), '비공개 뒤 projMemberA').toEqual({ download: true, signedUrl: true })
+      expect(await canRead('adminA'), '비공개 뒤 adminA').toEqual({ download: true, signedUrl: true })
+    } finally {
+      await setPrivate(false)
+    }
+    expect(await canRead('memberA'), '다시 공개한 뒤 memberA').toEqual({ download: true, signedUrl: true })
 
     // 세션 삭제(삭제 정책 없음) — 관리자·멤버 모두 객체가 남는다(remove 는 오류 없이 0건을 돌려줄 수 있어 존재로 판정한다)
     for (const role of ['memberA', 'adminA'] as const) {

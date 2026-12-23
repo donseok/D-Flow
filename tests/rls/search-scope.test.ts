@@ -34,6 +34,7 @@ const DOC = {
   bGlobal: '00000000-0000-0000-7e57-00000042b101', bProject: '00000000-0000-0000-7e57-00000042b102',
 } as const
 const WORD = '범위검색어'
+const B_NULL_MINUTE = '00000000-0000-0000-7e57-00000042b1ff'
 
 /** 두 워크스페이스에 프로젝트 문서 하나·전역(project_id null) 문서 하나씩. B 쪽 벡터가 질의에 더 가깝다 — 범위가 새면 B 가 먼저 나온다 */
 async function seed(c: PoolClient) {
@@ -41,17 +42,23 @@ async function seed(c: PoolClient) {
   await c.query('reset role')
   await c.query('set local session_replication_role = replica')
   await c.query('delete from public.ai_documents')
-  const rows: Array<[string, string, string | null, string, string]> = [
-    [DOC.aProject, F.ws, F.projects.a, 'a-project', vec(0.7, 0.3)],
-    [DOC.aGlobal, F.ws, null, 'a-global', vec(0.6, 0.4)],
-    [DOC.bProject, F.wsB, F.projects.bWs, 'b-project', vec(0.99, 0.01)],
-    [DOC.bGlobal, F.wsB, null, 'b-global', vec(0.98, 0.02)],
+  // 전역(프로젝트 없는) 회의록 문서는 그 회의록을 읽을 수 있을 때만 세션에 보인다(*_project_read_scope 의 ai_documents_read) —
+  // 가짜 entity_id 가 아니라 실제 프로젝트 없는 회의록을 가리키게 한다. B 워크스페이스에는 픽스처에 그런 회의록이 없어 여기서 만든다.
+  await c.query(
+    `insert into public.minutes (id, project_id, workspace_id, minute_date, team_code, title, body_md, created_by)
+     values ($1::uuid, null, $2::uuid, '2026-09-02', 'QA', 'RLS B 전역 회의록', '# RLS', $3::uuid) on conflict do nothing`,
+    [B_NULL_MINUTE, F.wsB, F.users.bMember])
+  const rows: Array<[string, string, string | null, string, string, string]> = [
+    [DOC.aProject, F.ws, F.projects.a, 'a-project', vec(0.7, 0.3), 'a-project'],
+    [DOC.aGlobal, F.ws, null, 'a-global', vec(0.6, 0.4), F.rows.nullMinute],
+    [DOC.bProject, F.wsB, F.projects.bWs, 'b-project', vec(0.99, 0.01), 'b-project'],
+    [DOC.bGlobal, F.wsB, null, 'b-global', vec(0.98, 0.02), B_NULL_MINUTE],
   ]
-  for (const [id, ws, project, entity, embedding] of rows) {
+  for (const [id, ws, project, label, embedding, entityId] of rows) {
     await c.query(`insert into public.ai_documents (id, workspace_id, project_id, domain, entity_type, entity_id, chunk_no,
         title, content, content_hash, href, embedding_model, chunker_version, embedding)
-      values ($1::uuid, $2::uuid, $3::uuid, 'minutes', 'minute', $4, 0, $4, $5, 'hash-' || $4, '/m/' || $4, 'model-1', 'v1', $6::public.vector)`,
-    [id, ws, project, entity, `${entity} ${WORD}`, embedding])
+      values ($1::uuid, $2::uuid, $3::uuid, 'minutes', 'minute', $7, 0, $4, $5, 'hash-' || $4, '/m/' || $4, 'model-1', 'v1', $6::public.vector)`,
+    [id, ws, project, label, `${label} ${WORD}`, embedding, entityId])
   }
   await c.query('set local session_replication_role = origin')
   if (role !== 'postgres') await c.query(`set local role ${role}`)

@@ -26,7 +26,7 @@ describe('0012 ⑧-2 create_project_with_settings', () => {
       expect(r).toEqual({ status: 'applied', project_id: expect.stringMatching(/^[0-9a-f-]{36}$/), revision: 1 })
       expect((await c.query('select name, start_date::text, end_date::text, description, workspace_id, is_private from public.projects where id = $1',
         [r.project_id])).rows).toEqual([{ name: 'Acme 새 프로젝트', start_date: '2026-10-01', end_date: '2026-12-31', description: '설명',
-        workspace_id: F.ws, is_private: false }])
+        workspace_id: F.ws, is_private: true }])   // 새 프로젝트는 비공개로 시작한다(*_project_read_scope — 명단에 올린 사람만 읽는다)
       expect((await c.query('select "values" as v, revision::text, schema_version, updated_by from public.project_settings where project_id = $1',
         [r.project_id])).rows).toEqual([{ v: VALUES, revision: '1', schema_version: 1, updated_by: F.users.wsAdmin }])
       const { rows } = await c.query(

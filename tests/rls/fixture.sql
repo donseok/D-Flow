@@ -55,10 +55,15 @@ insert into public.people (id, workspace_id, display_name, email, user_id) value
   ('00000000-0000-0000-7e57-0000000000b4', '00000000-0000-0000-7e57-00000000aa01', 'bob', null, null)
 on conflict do nothing;
 
-insert into public.projects (id, name, workspace_id) values
-  ('00000000-0000-0000-7e57-0000000000c1', 'RLS A', '00000000-0000-0000-7e57-00000000aa01'),
-  ('00000000-0000-0000-7e57-0000000000c2', 'RLS B', '00000000-0000-0000-7e57-00000000aa01')
+-- 두 프로젝트는 "워크스페이스 공개"(is_private = false)다 — 명단 밖 워크스페이스 멤버(cy)가 조회 전용으로 읽는 기존 스위트의 전제다.
+-- 기본값은 비공개(true)라(*_project_read_scope) 명시한다. 비공개 쪽 규칙은 project-read-scope.test.ts 가 트랜잭션 안에서 돌려 놓고 본다.
+-- 픽스처는 커밋되어 남으므로 이미 있는 행도 같은 값이 되게 update 한다.
+insert into public.projects (id, name, workspace_id, is_private) values
+  ('00000000-0000-0000-7e57-0000000000c1', 'RLS A', '00000000-0000-0000-7e57-00000000aa01', false),
+  ('00000000-0000-0000-7e57-0000000000c2', 'RLS B', '00000000-0000-0000-7e57-00000000aa01', false)
 on conflict do nothing;
+update public.projects set is_private = false
+ where id in ('00000000-0000-0000-7e57-0000000000c1', '00000000-0000-0000-7e57-0000000000c2') and is_private;
 
 -- 설정 행(0012) — 값은 values 문서에 있다. 픽스처는 커밋되어 DB 에 남으므로 두 번 적재해도 같은 값이어야 한다(update).
 update public.project_settings

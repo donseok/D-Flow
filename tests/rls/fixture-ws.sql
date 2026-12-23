@@ -49,6 +49,9 @@ insert into public.projects (id, name, workspace_id, is_private) values
   ('00000000-0000-0000-7e57-0000000000c3', 'RLS A private', '00000000-0000-0000-7e57-00000000aa01', true),
   ('00000000-0000-0000-7e57-0000000000c4', 'RLS Other P',   '00000000-0000-0000-7e57-00000000aa02', false)
 on conflict do nothing;
+-- 픽스처는 커밋되어 남는다 — 이미 있는 행도 같은 공개 범위가 되게 맞춘다(다른 워크스페이스의 공개 프로젝트: 워크스페이스 경계가 공개보다 먼저다)
+update public.projects set is_private = false where id = '00000000-0000-0000-7e57-0000000000c4' and is_private;
+update public.projects set is_private = true  where id = '00000000-0000-0000-7e57-0000000000c3' and not is_private;
 update public.project_settings
    set "values" = '{"core.level_labels": ["Phase", "Task", "Activity"], "core.milestone_keywords": [],
                     "modules.enabled": ["kanban", "meetings", "weekly", "issues", "announcements", "attendance", "wiki", "chatbot"]}'::jsonb,
