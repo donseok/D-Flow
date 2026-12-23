@@ -6,7 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const h = vi.hoisted(() => ({
   getInboxFeed: vi.fn(), getNotifications: vi.fn(), getUnreadAnnouncementSummary: vi.fn(), getPendingApprovalCount: vi.fn(),
   countMyReview: vi.fn(), getActorViewState: vi.fn(), getHiddenProjectIds: vi.fn(),
+  after: vi.fn(), sweep: vi.fn(),
 }))
+// after 는 요청 범위 밖(테스트)에서 던진다 — 맡긴 일을 모아 두기만 하고, 돌리는 것은 검사가 정한다(응답이 그 일을 기다리지 않음을 보려고)
+vi.mock('next/server', async (orig) => ({ ...(await orig() as Record<string, unknown>), after: h.after }))
+vi.mock('@/lib/agent/offlineAlert', () => ({ sweepOfflineAlerts: h.sweep }))
 vi.mock('@/lib/authz/visibility', () => ({ getHiddenProjectIds: h.getHiddenProjectIds }))
 vi.mock('@/app/actions/inbox', () => ({ getInboxFeed: h.getInboxFeed }))
 vi.mock('@/app/actions/notifications', () => ({ getNotifications: h.getNotifications }))
@@ -36,6 +40,7 @@ beforeEach(() => {
   h.getPendingApprovalCount.mockResolvedValue(1)
   h.countMyReview.mockResolvedValue(4)
   h.getHiddenProjectIds.mockResolvedValue(new Set())
+  h.sweep.mockResolvedValue({ offline: 0, emitted: 0 })
 })
 afterEach(() => errSpy.mockRestore())
 // 관문 mock 값을 바꾸는 파일 — 전역 통과 구현으로 되돌린다(공통 규칙)
@@ -134,6 +139,51 @@ describe('/api/shell — 적대적(E10, fail-closed)', () => {
     expect(body.badges).toEqual({ myWorkReview: null, projectApprovals: null, projectUnreadAnnouncements: 2, projectAnnouncementNewest: NEWEST })
     expect(body.inbox).toEqual({ items: [], unseen: 0 })
     expect(errSpy).toHaveBeenCalledWith(expect.stringContaining('[shell] 결재 대기 수'), expect.stringContaining('끝까지 읽지 못했습니다'))
+  })
+})
+
+// 2026-12-23 끊김 알림 — 누군가 화면을 열 때 그 사람의 명단 프로젝트를 훑는다(크론은 하루 한 번이라 30분 끊김을 알릴 수 없다)
+describe('/api/shell — 끊김 알림 훑기', () => {
+  const P3 = '00000000-0000-0000-7e57-000000001745'
+  // P·PB 는 명단에 있고, P3 은 같은 워크스페이스라 보이기만 한다(명단 밖)
+  const rosterActor = () => makeActor({
+    workspaceRoles: new Map([[WA, 'member']]), projectWorkspace: new Map([[P, WA], [PB, WA], [P3, WA]]),
+    projectRoles: new Map([[P, 'member'], [PB, 'admin']]), memberIds: new Map([[P, 'm-1'], [PB, 'm-2']]),
+  })
+  const runAfter = async () => { for (const [task] of h.after.mock.calls) await (task as () => unknown)() }
+
+  it('응답 뒤에 내 명단 프로젝트를 훑는다 — 보고 있는 프로젝트만이 아니고, 명단 밖 프로젝트는 아니다', async () => {
+    h.getActorViewState.mockResolvedValue({ actor: rosterActor(), degraded: false })
+    const res = await get(`ws=${WA}&project=${P}`)
+    expect(res.status).toBe(200)
+    expect(h.sweep).not.toHaveBeenCalled() // 응답은 훑기를 기다리지 않는다 — 맡겼을 뿐이다
+    await runAfter()
+    expect(h.sweep).toHaveBeenCalledTimes(1)
+    expect([...h.sweep.mock.calls[0][0]].sort()).toEqual([P, PB])
+  })
+  it('범위 없이 연 화면(첫 화면)에서도 훑는다', async () => {
+    h.getActorViewState.mockResolvedValue({ actor: rosterActor(), degraded: false })
+    await get('')
+    await runAfter()
+    expect([...h.sweep.mock.calls[0][0]].sort()).toEqual([P, PB])
+  })
+  it('훑기가 실패하면 로그를 남긴다 — 던지지 않는다', async () => {
+    h.getActorViewState.mockResolvedValue({ actor: rosterActor(), degraded: false })
+    h.sweep.mockRejectedValue(new Error('끊긴 주문 조회 실패: down'))
+    expect((await get(`ws=${WA}`)).status).toBe(200)
+    await expect(runAfter()).resolves.toBeUndefined()
+    expect(errSpy).toHaveBeenCalledWith(expect.stringContaining('[shell] 끊김 알림'), '끊긴 주문 조회 실패: down')
+  })
+  it('명단에 든 프로젝트가 없으면 훑지 않는다', async () => {
+    await get(`ws=${WA}&project=${P}`) // 기본 행위자: P 가 보이지만 명단 행은 없다
+    await runAfter()
+    expect(h.sweep).not.toHaveBeenCalled()
+  })
+  it('권한 조회가 실패했으면(열화) 훑지 않는다 — 누구의 프로젝트인지 모른다', async () => {
+    h.getActorViewState.mockResolvedValue({ actor: null, degraded: true })
+    await get(`ws=${WA}&project=${P}`)
+    await runAfter()
+    expect(h.sweep).not.toHaveBeenCalled()
   })
 })
 

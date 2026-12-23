@@ -293,6 +293,7 @@ export const settingsKo = {
   'settings.notify.policy.type.work.revoked': '작업 위임 회수',
   'settings.notify.policy.type.work.unblocked': '선행 작업 완료 — 시작 가능',
   'settings.notify.policy.type.work.human_gate': '사람의 확인 요청',
+  'settings.notify.policy.type.work.offline': '작업 중인 에이전트 끊김',
   'settings.notify.policy.type.issue.assigned': '이슈 배정',
   'settings.notify.policy.type.issue.status': '이슈 상태 변경',
   'settings.notify.policy.type.issue.update': '이슈 조치 경과 추가',

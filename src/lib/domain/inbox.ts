@@ -19,6 +19,9 @@ export const NOTIFICATION_CATALOG = {
   'work.revoked':        { category: 'work',   defaultOn: true,  required: false },
   'work.unblocked':      { category: 'work',   defaultOn: true,  required: false },
   'work.human_gate':     { category: 'work',   defaultOn: true,  required: false },
+  // 2026-12-23: 작업을 쥔 에이전트의 신호가 30분 넘게 없음(화면의 "끊김") — 담당자·점유자·프로젝트 관리자에게 끊김마다 한 번.
+  // 발행은 src/lib/agent/offlineAlert.ts(화면을 열 때 훑는다). 회수는 사람이 한다 — 알림만이다.
+  'work.offline':        { category: 'work',   defaultOn: true,  required: false },
   // B. 협업 — issue.assigned 가 v1 첫 발행 지점(Task 5)
   'issue.assigned':      { category: 'issue',  defaultOn: true,  required: false },
   'issue.status':        { category: 'issue',  defaultOn: true,  required: false },

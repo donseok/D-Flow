@@ -36,6 +36,7 @@ export const accountKo = {
   'account.notif.type.work.revoked': '작업 위임이 회수됨',
   'account.notif.type.work.unblocked': '선행 작업이 끝나 시작할 수 있음',
   'account.notif.type.work.human_gate': '사람의 확인이 필요함',
+  'account.notif.type.work.offline': '작업 중인 에이전트의 신호가 끊김',
   'account.notif.type.issue.assigned': '이슈가 나에게 배정됨',
   'account.notif.type.issue.status': '이슈 상태가 바뀜',
   'account.notif.type.issue.update': '이슈에 조치 경과가 추가됨',

@@ -442,7 +442,7 @@ export const CORE_ROUTE_ALLOW: Readonly<Record<string, string>> = {
   '/api/kit/[file]': '운영 — 에이전트 킷 내려받기(무인증, 정적 파일)',
   '/api/csp-report': '운영 — CSP 위반 보고 수집(무인증, 로그만 — 저장소 없음)',
   '/api/prefs': '셸 — 개인 UI 설정',
-  '/api/shell': '셸 — 알림함·파생 알림·범위 배지 셋(검토 대기·결재 대기·공지 안읽음과 최신 1건) 통합 조회',
+  '/api/shell': '셸 — 알림함·파생 알림·범위 배지 셋(검토 대기·결재 대기·공지 안읽음과 최신 1건) 통합 조회. 응답 뒤 끊김 알림 훑기(명단 프로젝트 — agents 판정은 훑기 안에서)',
   '/api/nav/switch-target': '셸 — 프로젝트 전환의 같은 모듈 유지 판정(D41)',
   '/api/nav/module-off': '셸 — 404 화면의 꺼진 모듈 안내 판정(모듈을 여는 문이 아니라 꺼졌음을 알리는 자리)',
   '/api/cron/inbox-retention': '크론 — 알림함 보존 정리',

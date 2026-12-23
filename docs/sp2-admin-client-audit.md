@@ -74,6 +74,7 @@
 | src/app/api/wiki/summarize/route.ts | 세션 가드 뒤 id 스코프 | getActorViewState 뒤 accessScope 판정(decideSearchAccess)을 통과한 projectId 로만 조회한다 |
 | src/app/share/minutes/[token]/page.tsx | 외부 API·서비스 | 공유 토큰 경로다. share_enabled·미보관 행 1건의 workspace_id 로 minutes 모듈 관문(admin 으로 workspace_settings 1행)을 지난 뒤, 같은 행에서 화이트리스트 컬럼만 읽는다 |
 | src/lib/agent/delegation.ts | 세션 가드 뒤 id 스코프 | requireProjectMember 또는 Admin(항목의 pid) 뒤에 그 항목 id 로 위임 여부를 읽고 쓴다 |
+| src/lib/agent/offlineAlert.ts | 세션 가드 뒤 id 스코프 | 셸 조회(/api/shell)가 getActorViewState 로 확정한 행위자의 명단 프로젝트(actor.memberIds — 보관된 워크스페이스의 프로젝트는 빠져 있다) id 로만 in(project_id) 를 걸어 끊긴 주문을 읽는다. 행을 돌려주지 않는다 — agents 모듈이 켜진 프로젝트의 끊김을 그 프로젝트 명단의 담당자·점유자·관리자에게 알림으로 발행할 뿐이다(emitNotification) |
 | src/lib/agent/subtreeManager.ts | 세션 가드 뒤 id 스코프 | requireProjectMember(pid) 뒤에 myMemberIds·isSubtreeManager 를 pid·itemId 로 판정한다 |
 | src/lib/ai/brief.ts | 세션 가드 뒤 id 스코프 | 호출부(프로젝트 화면·가드된 액션)의 projectId 로 project_ai_briefs 를 읽고 쓴다. RLS 쓰기 정책이 없어 가드가 유일한 관문이다 |
 | src/lib/ai/ensure-index.ts | 세션 가드 뒤 id 스코프 | 호출부(레거시 챗 /api/chat·/api/chat/stream — legacyChatProjectGate 가 볼 수 있는 프로젝트만 통과시킨다, 최종 리뷰 F7)가 가드한 projectId 로 wbs_embeddings 수를 세고 색인한다. 색인 자체는 ingestProject 의 RLS 관문 뒤에만 쓴다 |

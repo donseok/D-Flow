@@ -6,11 +6,15 @@
 // ws 를 같이 보냈으면 그 워크스페이스의 프로젝트일 때만 조회한다. 비공개 판정이 실패하면 프로젝트 배지·파생 알림은 null(로그) — 숨길 것을 못 숨기느니 세지 않는다.
 // 비공개 판정은 권한 조회와 병렬이다(요청 캐시 — 직렬 왕복을 늘리지 않는다, project 가 있을 때만).
 // 권한 조회가 실패하면(열화) 범위 배지는 모두 null 이고 인박스만 낸다. 안의 조회 함수들도 각자 세션·관문을 다시 지난다.
-import { type NextRequest, NextResponse } from 'next/server'
+// 끊김 알림(2026-12-23): 응답 뒤(after)에 내 명단 프로젝트에서 신호가 30분 넘게 끊긴 에이전트 작업을 찾아 알림을 만든다 — 응답을 늦추지 않는다.
+// 알림은 화면 안으로만 전달되므로 받을 사람이 화면을 열 때 만들면 된다(크론은 하루 한 번이다). 이번에 생긴 알림은 실시간 채널이 벨을 갱신하고,
+// 채널이 없으면 다음 이동의 조회에 실린다. 범위는 명단(actor.memberIds)이다 — 받는 사람(담당자·점유자·프로젝트 관리자)이 모두 그 프로젝트 명단에 있다.
+import { after, type NextRequest, NextResponse } from 'next/server'
 import { getInboxFeed } from '@/app/actions/inbox'
 import { getNotifications } from '@/app/actions/notifications'
 import { getUnreadAnnouncementSummary } from '@/lib/announcements/unread'
 import { getPendingApprovalCount } from '@/lib/data/agentApprovals'
+import { sweepOfflineAlerts } from '@/lib/agent/offlineAlert'
 import { projectsWithModule } from '@/lib/modules/gate'
 import { countMyReview } from '@/lib/data/portal'
 import { getActorViewState } from '@/lib/authz'
@@ -55,6 +59,12 @@ async function loadShellState(req: NextRequest) {
     // 그 밖의 예외는 nullOnFail 이 null 로. 수를 모르면 최신 건도 싣지 않는다(둘은 한 판정이다)
     project ? nullOnFail('공지 안읽음', getUnreadAnnouncementSummary(project)) : Promise.resolve(null),
   ])
+  const rosterProjects = actor ? [...actor.memberIds.keys()] : []
+  if (rosterProjects.length > 0) {
+    after(() => sweepOfflineAlerts(rosterProjects).then(() => undefined, (e: unknown) => {
+      console.error('[shell] 끊김 알림 훑기 실패:', e instanceof Error ? e.message : e)
+    }))
+  }
   const projectUnreadAnnouncements = announcementSummary ? announcementSummary.count : null
   const projectAnnouncementNewest = announcementSummary ? announcementSummary.newest : null
   return NextResponse.json(

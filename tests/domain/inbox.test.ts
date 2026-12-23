@@ -30,6 +30,12 @@ describe('isTypeEnabled — 조회 시점 필터', () => {
   it('REQUIRED 는 끌 수 없다', () => {
     expect(isTypeEnabled({ 'work.reported': false }, 'work.reported')).toBe(true)
   })
+  // 2026-12-23 끊김 알림 — 카탈로그에 없으면 알림함이 fail-closed 로 숨긴다(만들어도 보이지 않는다)
+  it('끊김 알림(work.offline)은 기본으로 보이고 각자 끌 수 있다', () => {
+    const type = 'work.offline' as import('@/lib/domain/inbox').NotificationType
+    expect(isTypeEnabled(undefined, type)).toBe(true)
+    expect(isTypeEnabled({ 'work.offline': false }, type)).toBe(false)
+  })
   it('카탈로그 밖 타입은 false — throw 없이 fail-closed', () => {
     const unknown = 'meeting.unknown' as unknown as import('@/lib/domain/inbox').NotificationType
     expect(() => isTypeEnabled(undefined, unknown)).not.toThrow()
