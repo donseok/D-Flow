@@ -25,6 +25,7 @@ import { CORE, moduleDef } from '@/lib/modules/registry'
 import { PROJECT_TOGGLABLE, type ModuleId } from '@/lib/modules/defaults'
 import { planProjectFormCopy, copyProjectFormFiles, discardProjectFormCopy, type FormCopyPlan } from '@/lib/report/forms/copyProjectTemplates'
 import { configText, CONFIG_MESSAGES, ConfigKeyError, ConfigUnavailableError, kindOfCode, mapDbError } from '@/lib/settings/errors'
+import { cancelHiddenOrders } from '@/lib/agent/hiddenOrders'
 import { serverTranslator } from '@/lib/i18n/server'
 import type { ServerTranslate } from '@/lib/i18n/serverDict'
 import { fill } from '@/lib/i18n/translate'
@@ -438,7 +439,18 @@ export async function forceCompleteProject(projectId: string, typedName: string)
   const t = await serverTranslator()
   if (typeof typedName !== 'string' || !typedName.trim()) return { ok: false, error: t('srv.complete.name') } as const
   const sb = await createServerClient()
-  const { data, error } = await sb.rpc('force_complete_project', { p_project_id: projectId, p_expected_name: typedName.trim() })
+  const complete = () => sb.rpc('force_complete_project', { p_project_id: projectId, p_expected_name: typedName.trim() })
+  let res = await complete()
+  // RPC 는 살아 있는 에이전트 주문이 하나라도 있으면 거부한다. 그 가운데 끝난 작업에 남은 착수 대기 주문과 작업이 지워진 주문은 어느 화면에도
+  // 나오지 않아, "위임을 정리하세요" 라고 답해도 사람이 정리할 길이 없다(2026-12-23 점검) — 그 둘만 치우고 한 번 더 시도한다. 이름 확인은 RPC 가
+  // 주문보다 먼저 하므로 여기 왔으면 이름은 맞다. 치운 것이 없으면 막은 것은 화면에 보이는 주문·위임이다(다시 부르지 않는다).
+  if (res.error?.message === 'WORKFLOW_ACTUAL_LOCKED') {
+    const { admin } = adminFor({ projectId })
+    const cleared = await cancelHiddenOrders(admin, projectId)
+    if (!cleared.ok) return { ok: false, error: failWith('forceCompleteProject', cleared.error, t('srv.complete.hiddenOrders')) } as const
+    if (cleared.count > 0) res = await complete()
+  }
+  const { data, error } = res
   if (error || typeof data !== 'number') {
     const key = error?.message === 'PROJECT_NAME_MISMATCH' ? 'srv.complete.name'
       : ['WORKFLOW_ACTUAL_LOCKED', 'WORKFLOW_APPROVAL_REQUIRED'].includes(error?.message ?? '') ? 'srv.complete.locked'

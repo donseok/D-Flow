@@ -6,6 +6,7 @@ export const serverUiKo = {
   'srv.complete.name': '프로젝트 이름을 확인하세요. 이름이 변경됐다면 새로고침하세요.',
   'srv.complete.locked': '승인이 필요하거나 에이전트에 위임된 작업이 있습니다. 승인 또는 위임을 정리한 뒤 다시 시도하세요. 변경된 작업은 없습니다.',
   'srv.complete.failed': '프로젝트 완료 결과를 확인할 수 없습니다. 새로고침 후 작업 실적을 확인하세요.',
+  'srv.complete.hiddenOrders': '끝났거나 지워진 작업에 남은 에이전트 주문을 정리하지 못해 완료하지 않았습니다. 변경된 작업은 없습니다. 잠시 뒤 다시 시도하세요.',
   // 공용 — 두 파일 이상이 같은 문구를 돌려준다
   'err.assignee': '담당자',
   'err.authenticationRequired': '인증이 필요합니다.',
