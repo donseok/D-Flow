@@ -134,6 +134,7 @@ export const PORTRAIT_POOL: readonly PortraitProfile[] = [
   {
     id: 'p27', // 효진 (다크 브라운 단발 C컬 · 베이지 헤어밴드 · 더스티 블루 니트)
     work: '/agent-portraits/p27-work.webp',
+    blocked: '/agent-portraits/p27-blocked.webp',
   },
   {
     id: 'p28', // 민서 (블랙 롱 웨이브 · 네이비 체크 플란넬 오버셔츠)
@@ -150,6 +151,7 @@ export const PORTRAIT_POOL: readonly PortraitProfile[] = [
   {
     id: 'p31', // 소라 (애쉬 브라운 숏단발 · 파우더 블루 맨투맨)
     work: '/agent-portraits/p31-work.webp',
+    blocked: '/agent-portraits/p31-blocked.webp',
   },
   {
     id: 'p32', // 하은 (딥 브라운 롱 스트레이트 · 에메랄드 틸 니트 · 실버 헤드폰)
@@ -158,14 +160,17 @@ export const PORTRAIT_POOL: readonly PortraitProfile[] = [
   {
     id: 'p33', // 서현 (블랙 로우 번 · 사각 반무테 안경 · 올리브 카키 유틸리티 셔츠)
     work: '/agent-portraits/p33-work.webp',
+    blocked: '/agent-portraits/p33-blocked.webp',
   },
   {
     id: 'p34', // 미소 (초코 브라운 풀뱅 롱 스트레이트 · 페리윙클 라일락 브이넥 니트)
     work: '/agent-portraits/p34-work.webp',
+    blocked: '/agent-portraits/p34-blocked.webp',
   },
   {
     id: 'p35', // 채린 (코퍼 브라운 반묶음 번 · 모브 플럼 가디건 · 아이보리 티)
     work: '/agent-portraits/p35-work.webp',
+    blocked: '/agent-portraits/p35-blocked.webp',
   },
   {
     id: 'p36', // 다현 (다크 브라운 레이어드 단발 · 헤더 그레이 하프집 카라 니트 · 화이트 이어버드)
@@ -186,26 +191,32 @@ export const PORTRAIT_POOL: readonly PortraitProfile[] = [
   {
     id: 'p40', // 현아 (제트블랙 하이 번 · 실버 헤드폰 · 차콜 플리스 집업 · 세이지 민트 티)
     work: '/agent-portraits/p40-work.webp',
+    blocked: '/agent-portraits/p40-blocked.webp',
   },
   {
     id: 'p41', // 정원 (제트블랙 숏 픽시보브 · 블랙 반무테 안경 · 포레스트 올리브 맨투맨)
     work: '/agent-portraits/p41-work.webp',
+    blocked: '/agent-portraits/p41-blocked.webp',
   },
   {
     id: 'p42', // 소민 (버건디 에스프레소 로우 포니테일 · 실버 이어커프 · 웜 카멜 카라 니트)
     work: '/agent-portraits/p42-work.webp',
+    blocked: '/agent-portraits/p42-blocked.webp',
   },
   {
     id: 'p43', // 은서 (체리 브라운 레이어드 · 골드 원형 안경 · 버터크림 케이블 가디건 · 화이트 티)
     work: '/agent-portraits/p43-work.webp',
+    blocked: '/agent-portraits/p43-blocked.webp',
   },
   {
     id: 'p44', // 지유 (다크 애쉬 C컬 중단발 · 진주 이어링 · 딥 틸 보트넥 니트)
     work: '/agent-portraits/p44-work.webp',
+    blocked: '/agent-portraits/p44-blocked.webp',
   },
   {
     id: 'p45', // 하영 (체스트넛 시스루뱅 단발 · 실버 메탈 안경 · 파스텔 피치 옥스포드 셔츠)
     work: '/agent-portraits/p45-work.webp',
+    blocked: '/agent-portraits/p45-blocked.webp',
   },
 ]
 
