@@ -957,8 +957,8 @@ export function agentHubScreenAdapter(input: {
 }
 
 export function agentOfficeScreenAdapter(input: {
-  view: 'agent' | 'floor' | 'lane'
-  setView: (v: 'agent' | 'floor' | 'lane') => void
+  view: 'agent' | 'floor' | 'space' | 'lane'
+  setView: (v: 'agent' | 'floor' | 'space' | 'lane') => void
   withDone: boolean
   setWithDone: (v: boolean) => void
   seats: readonly {
@@ -986,6 +986,7 @@ export function agentOfficeScreenAdapter(input: {
         options: [
           { value: 'agent', label: '에이전트' },
           { value: 'floor', label: '평면도' },
+          { value: 'space', label: '3D' },
           { value: 'lane', label: '상태 레인' },
         ],
         settable: true,
@@ -994,7 +995,7 @@ export function agentOfficeScreenAdapter(input: {
     ],
     setFilter(patch) {
       const changes: ScreenChange[] = []
-      if (patch.view === 'agent' || patch.view === 'floor' || patch.view === 'lane') {
+      if (patch.view === 'agent' || patch.view === 'floor' || patch.view === 'space' || patch.view === 'lane') {
         const before = input.view
         input.setView(patch.view)
         changes.push({ label: '오피스 보기', before, after: patch.view, undo: () => input.setView(before) })

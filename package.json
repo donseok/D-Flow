@@ -62,6 +62,7 @@
     "remark-gfm": "^4.0.1",
     "remark-parse": "^11.0.0",
     "server-only": "^0.0.1",
+    "three": "0.188.0",
     "unified": "^11.0.5",
     "xlsx": "^0.18.5"
   },
@@ -74,6 +75,7 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/three": "0.188.0",
     "@vitest/coverage-v8": "^4.1.9",
     "eslint": "^9",
     "eslint-config-next": "15.5.19",

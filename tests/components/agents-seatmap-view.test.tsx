@@ -55,14 +55,14 @@ describe('SeatmapView', () => {
     // 상세는 팝업이다 — 페이지를 열자마자 뜨면 안 된다.
     expect(document.querySelector('[data-panel]')).toBeNull()
   })
-  it('기억한 보기가 없으면 에이전트 보기로 열리고, 보기 버튼은 에이전트·평면도·상태 레인 순이다(2026-09-19)', () => {
+  it('기억한 보기가 없으면 에이전트 보기로 열리고, 보기 버튼은 에이전트·평면도·3D·상태 레인 순이다(2026-12-23)', () => {
     window.localStorage.clear()
     act(() => root.render(<SeatmapView initial={map()} timeZone="Asia/Seoul" />))
-    expect([...host.querySelectorAll('button[data-view]')].map(b => b.getAttribute('data-view'))).toEqual(['agent', 'floor', 'lane'])
+    expect([...host.querySelectorAll('button[data-view]')].map(b => b.getAttribute('data-view'))).toEqual(['agent', 'floor', 'space', 'lane'])
     expect(host.querySelector('button[data-view="agent"]')?.getAttribute('aria-pressed')).toBe('true')
     expect(host.querySelector('[data-roster-board]')).not.toBeNull()
   })
-  it('보기는 에이전트·평면도·상태 레인 셋이고, 에이전트는 작업 PC 로 묶은 자리와 프로필을 그린다(2026-09-18)', () => {
+  it('에이전트 보기는 작업 PC 로 묶은 자리와 프로필을 그린다(2026-09-18)', () => {
     act(() => root.render(<SeatmapView initial={map()} timeZone="Asia/Seoul" />))
     act(() => (host.querySelector('button[data-view="agent"]') as HTMLButtonElement).click())
     expect(host.querySelector('[data-roster-board]')).not.toBeNull()
@@ -352,9 +352,9 @@ describe('SeatmapView — 잡담 켬/끔(2026-09-18)', () => {
     return seen
   }
 
-  it('세 보기 모두에 토글이 있고 기본은 켬이다', () => {
+  it('모든 보기에 토글이 있고 기본은 켬이다', () => {
     act(() => root.render(<SeatmapView initial={working()} timeZone="Asia/Seoul" />))
-    for (const v of ['floor', 'lane', 'agent']) {
+    for (const v of ['floor', 'space', 'lane', 'agent']) {
       act(() => (host.querySelector(`button[data-view="${v}"]`) as HTMLButtonElement).click())
       expect(toggle()?.getAttribute('aria-pressed')).toBe('true')
     }

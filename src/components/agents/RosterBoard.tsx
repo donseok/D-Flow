@@ -34,20 +34,23 @@ const TONE: Record<string, Tone> = {
   RESTING: { label: 'agents.roster.resting', color: '#8A8F99' },
 }
 
-function deskTone(d: RosterDesk): Tone {
+export function deskTone(d: RosterDesk): Tone {
   if (d.kind === 'lead') return TONE.LEAD
   if (d.kind === 'empty' || !d.seat) return TONE.EMPTY
   if (d.kind === 'resting') return TONE.RESTING
   return TONE[d.seat.state] ?? TONE.EMPTY
 }
-function deskLook(d: RosterDesk): { character: CharacterName; anim: AnimName } {
+export function deskLook(d: RosterDesk): { character: CharacterName; anim: AnimName } {
   if (d.kind === 'resting' && d.seat) return { character: d.seat.character, anim: 'idle_coffee' }
   if (d.kind === 'lead') return { character: pickCharacter(d.raw ?? d.key), anim: 'idle_look' }
   if (d.seat) return { character: d.seat.character, anim: d.seat.anim }
   return { character: 'cat', anim: 'empty' }
 }
+export function deskTitle(d: RosterDesk, t: Translate): string {
+  return d.kind === 'lead' ? t(d.slot === 'poll' ? 'agents.roster.solo' : 'agents.roster.lead') : d.label
+}
 /** 책상 한 줄 설명 — 무엇을 하고 있는지. */
-function deskLine(d: RosterDesk, host: RosterHost, nowMs: number, chatter: boolean, timeZone: string, t: Translate): string {
+export function deskLine(d: RosterDesk, host: RosterHost, nowMs: number, chatter: boolean, timeZone: string, t: Translate): string {
   if (d.kind === 'lead') {
     const w = d.watcher
     const seats = w?.slots != null ? fill(t('agents.roster.leadSlots'), { n: w.slots }) : t('agents.roster.watch')
@@ -208,7 +211,7 @@ function Desk({ desk, host, nowMs, timeZone, selected, onSelect }: {
         </span>
         <span className={`flex flex-col gap-1 px-3 pb-3 pt-2 ${mine ? 'bg-action-soft' : ''}`}>
           <span className="flex items-center gap-2">
-            <b className="text-sm text-fg">{desk.kind === 'lead' ? (desk.slot === 'poll' ? t('agents.roster.solo') : t('agents.roster.lead')) : desk.label}</b>
+            <b className="text-sm text-fg">{deskTitle(desk, t)}</b>
             <span className="ml-auto inline-flex items-center gap-1 text-meta font-semibold" style={{ color: tone.color === '#b7bfba' ? 'var(--color-fg-muted)' : tone.color }}>
               <i className="inline-block h-[7px] w-[7px] rounded-full" style={{ background: tone.color }} />{t(tone.label)}
             </span>
@@ -229,7 +232,7 @@ function Desk({ desk, host, nowMs, timeZone, selected, onSelect }: {
  * 작업 중인 팀원은 단계 말풍선 사이사이 한마디씩 한다(세 칸에 한 칸).
  * 대사 고르기는 officeChatter(순수)가 한다. 보고가 식으면(10분) 단계 말풍선으로 돌아간다.
  */
-function topBubble(desk: RosterDesk, host: RosterHost, nowMs: number, chatter: boolean, timeZone: string, t: Translate): React.ReactNode {
+export function topBubble(desk: RosterDesk, host: RosterHost, nowMs: number, chatter: boolean, timeZone: string, t: Translate): React.ReactNode {
   if (desk.kind === 'lead') {
     // 팀장 대사(잔소리·칭찬·한탄·혼잣말)는 전부 잡담이다 — 끄면 팀장 머리 위는 비운다.
     if (!chatter) return null

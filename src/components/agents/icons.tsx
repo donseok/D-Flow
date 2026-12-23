@@ -38,6 +38,10 @@ export const IconFolded = () => (
 export const IconFloorView = () => (
   <Line><rect x="3" y="3.5" width="18" height="17" rx="2" /><path d="M12 3.5v17" /><path d="M3 9h6M15 9h6M3 15h6M15 15h6" /></Line>
 )
+/** 3D — 모서리가 보이는 상자. */
+export const IconSpaceView = () => (
+  <Line><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" /><path d="M4 7.5l8 4.5 8-4.5M12 12v9" /></Line>
+)
 /** 상태 레인 — 길이가 다른 세 칼럼. */
 export const IconLaneView = () => (
   <Line><rect x="3" y="3.5" width="5" height="17" rx="1.6" /><rect x="9.5" y="3.5" width="5" height="12" rx="1.6" /><rect x="16" y="3.5" width="5" height="8" rx="1.6" /></Line>

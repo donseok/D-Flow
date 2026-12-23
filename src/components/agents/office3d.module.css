@@ -1,0 +1,36 @@
+/* src/components/agents/office3d.module.css — 3D 보기. 장면은 캔버스, 글자는 그 위의 보통 요소다. */
+.root { display: flex; flex-direction: column; gap: 8px; }
+.stage {
+  position: relative; overflow: hidden; height: clamp(420px, calc(100dvh - 300px), 820px);
+  border: 1px solid var(--color-border); border-radius: 20px; background: var(--color-surface-subtle);
+}
+.loading { position: absolute; inset: 0; display: grid; place-items: center; font-size: 13px; color: var(--color-fg-muted); }
+.tags { position: absolute; inset: 0; margin: 0; padding: 0; list-style: none; pointer-events: none; opacity: 0; transition: opacity .4s ease; }
+.tags[data-ready="1"] { opacity: 1; }
+/* 이름표는 책상 앞판에, 말풍선은 머리 위에 — 머리 위에 이름표를 두면 뒷줄 얼굴을 가린다 */
+.tags li { position: absolute; left: 0; top: 0; visibility: hidden; will-change: transform; }
+.bubble { position: absolute; left: 0; top: 0; display: flex; justify-content: center; width: max-content; max-width: 168px; }
+.tags button {
+  position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); pointer-events: auto; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  padding: 5px 10px; font: inherit; font-size: 12px; line-height: 1.2; color: var(--color-fg);
+  border: 1px solid var(--color-border); border-radius: 999px; background: color-mix(in srgb, var(--color-surface) 94%, transparent); box-shadow: var(--shadow-sm);
+}
+.tags button i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.tags button b { font-weight: 700; }
+.tags button span { color: var(--color-fg-secondary); }
+.tags button:hover, .tags button[data-near="1"] { border-color: var(--color-action); }
+.tags button:focus-visible, .tools button:focus-visible, .note button:focus-visible { outline: 2px solid var(--color-border-focus); outline-offset: 1px; }
+/* 자리가 촘촘하면 말풍선과 상태 글자를 접고 이름만 남긴다 — 점 색이 상태다(전문은 title 과 상세 카드) */
+.stage[data-dense="1"] .bubble { opacity: 0; }
+.stage[data-dense="1"] .tags button { padding: 3px 7px; gap: 4px; font-size: 11px; }
+.stage[data-dense="1"] .tags button:not([data-near="1"]) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.tools { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 6px; }
+.tools button {
+  min-width: 34px; height: 34px; padding: 0 10px; cursor: pointer; font: inherit; font-size: 13px; font-weight: 600; color: var(--color-fg);
+  border: 1px solid var(--color-border-input); border-radius: 10px; background: var(--color-surface); box-shadow: var(--shadow-sm);
+}
+.tools button:hover { border-color: var(--color-action); }
+.help { font-size: 12px; color: var(--color-fg-muted); }
+.note { padding: 32px 20px; text-align: center; font-size: 14px; color: var(--color-fg-secondary); border: 1px dashed var(--color-border); border-radius: 16px; background: var(--color-surface); }
+.note button { cursor: pointer; font-weight: 600; color: var(--color-action); text-decoration: underline; }
+@media (max-width: 640px) { .stage { height: 440px; } }

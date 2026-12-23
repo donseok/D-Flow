@@ -18,8 +18,9 @@ import { DetailPanel, type NoteDraft } from './DetailPanel'
 import { opSpec, type SeatOpKind } from './seatOps'
 import { fill } from './labelKeys'
 import { SeatmapRealtime } from './SeatmapRealtime'
-import { IconAgentView, IconApprove, IconChat, IconFloorView, IconLaneView } from './icons'
+import { IconAgentView, IconApprove, IconChat, IconFloorView, IconSpaceView, IconLaneView } from './icons'
 import { OfficeChatterContext } from './SeatSpeech'
+import { Office3D } from './Office3D'
 import { RosterBoard, rosterHero, useRoster } from './RosterBoard'
 import { AgentFrame, type HeroTile } from '@/components/agent-hub/AgentFrame'
 import { agentOfficeScreenAdapter, useScreenOps } from '@/lib/screen-ops'
@@ -36,7 +37,7 @@ function findSeat(map: Seatmap, orderId: string | null): { seat: Seat; floorName
 const hhmmss = (iso: string, timeZone: string) => formatTimeIn(iso, timeZone)
 
 /** 평면도(지켜보는 화면) · 상태 레인(처리하는 화면) · 에이전트(누가 어느 PC 어느 자리에서 일하는가, 2026-09-18). */
-type OfficeView = 'floor' | 'lane' | 'agent'
+type OfficeView = 'floor' | 'space' | 'lane' | 'agent'
 const VIEW_KEY = 'dflow.office.view'
 /** '완료 포함' — 평면도에 승인 완료(최근 7일) 좌석까지 그릴지. 보기와 같이 이 브라우저에만 기억한다. */
 const DONE_KEY = 'dflow.office.done'
@@ -74,7 +75,7 @@ export function SeatmapView({ initial, pollMs = 30_000, projectId, projectName, 
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem(VIEW_KEY)
-      if (saved === 'lane' || saved === 'floor' || saved === 'agent') setView(saved)
+      if (saved === 'lane' || saved === 'floor' || saved === 'space' || saved === 'agent') setView(saved)
       if (window.localStorage.getItem(DONE_KEY) === '1') setWithDone(true)
       if (window.localStorage.getItem(CHATTER_KEY) === '0') setChatter(false)
     } catch { /* 값이 없거나 접근이 막혀도 기본 보기로 그린다 */ }
@@ -246,6 +247,7 @@ export function SeatmapView({ initial, pollMs = 30_000, projectId, projectName, 
       <div className={css.viewSeg} role="group" aria-label={t('agents.view.aria')}>
         <button type="button" data-view="agent" aria-pressed={view === 'agent'} onClick={() => pickView('agent')}><IconAgentView />{t('agents.view.agent')}</button>
         <button type="button" data-view="floor" aria-pressed={view === 'floor'} onClick={() => pickView('floor')}><IconFloorView />{t('agents.view.floor')}</button>
+        <button type="button" data-view="space" aria-pressed={view === 'space'} onClick={() => pickView('space')}><IconSpaceView />{t('agents.view.space')}</button>
         <button type="button" data-view="lane" aria-pressed={view === 'lane'} onClick={() => pickView('lane')}><IconLaneView />{t('agents.view.lane')}</button>
       </div>
       {/* 완료 포함은 평면도에서만 뜻이 있다 — 상태 레인은 "빈자리 · 완료" 레인이 늘 안고 있고, 에이전트 보기는 좌석이 아니다.
@@ -257,7 +259,7 @@ export function SeatmapView({ initial, pollMs = 30_000, projectId, projectName, 
           <IconApprove />{t('agents.done.toggle')}{doneTotal > 0 ? ` ${doneTotal}` : ''}
         </button>
       )}
-      {/* 잡담은 세 보기 모두에 말풍선이 있어 늘 보인다. 꺼도 팀원 보고·단계 말풍선(업무)은 남는다. */}
+      {/* 잡담은 모든 보기에 말풍선이 있어 늘 보인다. 꺼도 팀원 보고·단계 말풍선(업무)은 남는다. */}
       <button type="button" className={css.doneToggle} data-chatter-toggle aria-pressed={chatter}
         title={chatter
           ? t('agents.chatter.onTitle')
@@ -279,7 +281,9 @@ export function SeatmapView({ initial, pollMs = 30_000, projectId, projectName, 
       <OfficeBrief projectId={projectId} map={map} timeZone={timeZone} panelRef={briefRef} onSelect={setSelected} />
       <AttentionBand items={map.attention} onSelect={setSelected} />
       <main className={css.stage}>
-        {view === 'agent' ? <RosterBoard onBrief={showBrief} roster={roster} nowMs={nowMs} timeZone={timeZone} /> : (
+        {view === 'agent' ? <RosterBoard onBrief={showBrief} roster={roster} nowMs={nowMs} timeZone={timeZone} /> : view === 'space' ? (
+          <Office3D roster={roster} nowMs={nowMs} timeZone={timeZone} onSelect={setSelected} onLeave={() => pickView('agent')} />
+        ) : (
         <section className={css.floors} data-view={view} aria-label={view === 'floor' ? t('agents.floors.aria') : t('agents.lanes.aria')}>
           {map.floors.length === 0 && (projectId !== undefined
             ? <p className={css.doneNote}>
@@ -327,8 +331,8 @@ export function SeatmapView({ initial, pollMs = 30_000, projectId, projectName, 
           </div>
         </div>
       )}
-      {/* 범례는 좌석 색 설명이라 평면도·상태 레인에서만 — 에이전트 보기는 책상마다 상태 이름을 적는다. */}
-      {view !== 'agent' && <footer className={css.legend}>
+      {/* 범례는 좌석 색 설명이라 평면도·상태 레인에서만 — 에이전트·3D 보기는 책상마다 상태 이름을 적는다. */}
+      {(view === 'floor' || view === 'lane') && <footer className={css.legend}>
         <ul>
           <li><i className={css.sw} style={{ background: 'var(--sm-active)' }} />{t('agents.legend.active')}</li>
           <li><i className={css.sw} style={{ background: 'var(--sm-active)', borderColor: 'var(--sm-warn)' }} />{t('agents.legend.stale')}</li>
@@ -359,7 +363,7 @@ export function SeatmapView({ initial, pollMs = 30_000, projectId, projectName, 
     ? <>{t('agents.lede.before')}<b>{fill(t('agents.lede.count'), { n: c.active })}</b>{t('agents.lede.afterFloor')}{attention}</>
     : <>{t('agents.lede.before')}<b>{fill(t('agents.lede.count'), { n: c.active })}</b>{t('agents.lede.mid')}<b>{fill(t('agents.lede.floors'), { n: map.floors.length })}</b>{t('agents.lede.afterAll')}{attention}</>
   // 에이전트 보기는 헤더도 자리 기준 숫자로 바꾼다(작업 PC · 결정 대기 · 무응답 · 끊김 · 빈자리).
-  const hero = view === 'agent' ? rosterHero(roster, t) : { tiles: officeTiles, lede: officeLede }
+  const hero = view === 'agent' || view === 'space' ? rosterHero(roster, t) : { tiles: officeTiles, lede: officeLede }
   const floorsNav = map.floors.map(f => ({ id: f.id, name: f.name }))
   return (
     <AgentFrame
