@@ -35,8 +35,11 @@ export interface AccountRow {
   /** 조회 대상 프로젝트가 속한 워크스페이스에서의 등급. null = 그 워크스페이스 소속 아님. */
   workspaceRole: WorkspaceRole | null
   isPlatformAdmin: boolean
-  /** 조회 대상 프로젝트의 권한(활성 명단 행의 access_role). null = 조회 전용. */
+  /** 조회 대상 프로젝트의 권한(활성 명단 행의 access_role). null = 권한 없음 — 명단에 있으면(onRoster) 조회 전용이고, 없으면 그 프로젝트를
+   *  읽지 못한다(워크스페이스 관리자·워크스페이스 공개 프로젝트는 예외 — 프로젝트 읽기 범위, *_project_read_scope). */
   accessRole: AccessRole | null
+  /** 조회 대상 프로젝트의 명단에 활성 행이 있는가(인물도 활성) — 권한 칸이 비어도 참이다. 프로젝트를 고르지 않은 목록에서는 거짓. */
+  onRoster: boolean
   createdAt: string
   /** 이 행의 비밀번호를 보는 사람이 재설정할 수 있는가 — 'ok' 밖은 사유(화면이 버튼을 잠그고 툴팁으로 보인다). 서버 액션이 다시 판정한다. */
   passwordReset: PasswordResetVerdict
@@ -204,7 +207,10 @@ async function createOne(
   if (!person.ok) return fail(person.error)
   if (person.created) createdPersonId = person.personId
 
-  if (input.projectId && accessRole) {
+  // 프로젝트를 골랐으면 그 명단에 올린다 — 권한을 주지 않은 계정(조회)도 권한 칸이 빈 행으로 올린다. 명단에 없는 워크스페이스 멤버는
+  // 그 프로젝트를 읽지 못한다(*_project_read_scope — 예전에는 워크스페이스 소속만으로 모든 프로젝트를 읽어 "조회 = 명단 없음"이었다).
+  // 워크스페이스 관리자는 명단 없이 모든 프로젝트를 읽으므로 권한을 주지 않았으면 행을 만들지 않는다(명단에 이름만 늘어난다).
+  if (input.projectId && (accessRole || input.workspaceRole !== WORKSPACE_ROLE.admin)) {
     // 이은 기존 인물에 그 프로젝트의 비활성 명단 행이 있으면 RPC 는 권한 칸만 쓰고 active=false 를 유지한다(active 키를 보내지
     // 않는다) — 무효인 권한을 '생성 성공' 으로 보고하게 된다. 되살리지도 않는다(0008 INVITE_INACTIVE 와 같은 규칙).
     // 새로 만든 인물은 명단 행이 있을 수 없어 조회하지 않는다. 선행 조회 실패는 중단(3원칙 ②).
@@ -222,7 +228,8 @@ async function createOne(
     // 권한 없는 계정을 '만들어졌다'고 보고하면 관리자는 권한이 있다고 믿는다 — 실패하면 전체를 되돌린다.
     const { error: rpcErr } = await admin.rpc('upsert_project_member_cmd', {
       p_command_id: newAuthzCommandId(), p_actor: grantedBy, p_project_id: input.projectId, p_person: { id: person.personId },
-      p_member: { access_role: accessRole }, p_team_ids: null,
+      // 조회(권한 없음)는 access_role 키를 보내지 않는다 — 이은 기존 인물에 이미 권한이 있는 행이면 그 권한을 지우지 않는다(키가 있으면 null 로 덮는다)
+      p_member: accessRole ? { access_role: accessRole } : {}, p_team_ids: null,
     })
     if (rpcErr) return fail(rosterWriteError(rpcErr))
   }
@@ -259,7 +266,7 @@ export async function createAccount(input: AccountInput & { workspaceId: string 
 }
 
 /**
- * 한 줄 = 계정 하나. 워크스페이스 등급은 member, 행의 권한은 projectId 프로젝트의 권한('viewer' = 명단 없이 조회 전용).
+ * 한 줄 = 계정 하나. 워크스페이스 등급은 member, 행의 권한은 projectId 프로젝트의 권한('viewer' = 그 프로젝트 명단에 권한 없이 올린다 — 조회 전용).
  * projectId 는 선택 — null 이면(프로젝트 없는 워크스페이스) 권한이 적힌 줄은 줄 오류('viewer' 만 계정이 만들어진다).
  */
 export async function bulkCreateAccounts(
@@ -612,12 +619,15 @@ export async function listAccounts(
   const wsRoleBy = new Map((wsMembers.data as Array<{ user_id: string; role: WorkspaceRole }>).map(r => [r.user_id, r.role]))
   // 권한은 buildActor 와 같은 기준 — 명단 행·인물 둘 다 활성일 때만 유효하다.
   const accessBy = new Map<string, AccessRole>()
+  const rosterIds = new Set<string>()   // 권한 칸이 빈 활성 명단 행도 센다 — 읽기 범위의 근거(명단 행)
   for (const r of roster.data as unknown as Array<{
     access_role: AccessRole | null; active: boolean
     people: { user_id: string | null; active: boolean } | Array<{ user_id: string | null; active: boolean }>
   }>) {
     const pe = Array.isArray(r.people) ? r.people[0] : r.people
-    if (pe?.user_id && r.access_role && r.active && pe.active) accessBy.set(pe.user_id, r.access_role)
+    if (!pe?.user_id || !r.active || !pe.active) continue
+    rosterIds.add(pe.user_id)
+    if (r.access_role) accessBy.set(pe.user_id, r.access_role)
   }
 
   // profiles 는 플랫폼 전체다. 그 워크스페이스 소속·이 프로젝트 명단 계정만 보인다 — 다른 워크스페이스 사람의 이메일이 새지 않게(SP2 격리).
@@ -639,6 +649,7 @@ export async function listAccounts(
       // 플랫폼 관리자 여부는 플랫폼 관리자에게만 낸다 — 워크스페이스 관리자가 이 액션을 직접 불러도 행별 플래그를 받지 않는다(U2a-5 S4)
       isPlatformAdmin: g.actor.isSuperuser && platformIds.has(p.userId),
       accessRole: accessBy.get(p.userId) ?? null,
+      onRoster: rosterIds.has(p.userId),
       createdAt: p.createdAt,
       passwordReset: passwordResetVerdict(g.actor, workspaceId, targets.get(p.userId)!),
       removal: memberRemovalVerdict(g.actor, workspaceId, { userId: p.userId, workspaceRole: wsRoleBy.get(p.userId) ?? null }),

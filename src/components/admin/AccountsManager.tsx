@@ -32,9 +32,13 @@ const ROLE_LABEL_KEY: Record<AccountRole, DictKey> = { admin: 'wsAccounts.role.a
 type WorkspaceRole = 'admin' | 'member'
 const WS_ROLE_LABEL_KEY: Record<WorkspaceRole, DictKey> = { admin: 'wsAccounts.role.admin', member: 'wsAccounts.role.member' }
 
-/** 이 프로젝트 권한 — 명단 행 access_role, 없으면 조회 전용. */
+/** 이 프로젝트 권한 — 명단 행 access_role, 권한 칸이 비었으면 조회 전용. */
 function accountRole(a: AccountRow): AccountRole {
   return a.accessRole ?? 'viewer'
+}
+/** 명단에 없는 계정 — 권한 칸이 빈 명단 행(조회)과 다르다: 명단에 없으면 그 프로젝트를 읽지 못한다(워크스페이스 관리자·공개 프로젝트 제외). */
+function offRoster(a: AccountRow): boolean {
+  return a.accessRole === null && !a.onRoster
 }
 
 /** 브라우저 crypto 로 임시 비밀번호(12자) 생성 — 리셋/추가 시 [생성] 버튼용. */
@@ -147,13 +151,15 @@ export function AccountsManager({ accounts, projectId, workspaceId, projects, ca
                       <td className="py-2.5 pr-3">
                         {/* 프로젝트 권한은 명단 행의 권한이다(0003) — 팀·역할과 한 행이라 명단 화면에서만 바꾼다.
                             알약 자체가 조작 요소라 누르는 자리를 44px 로 넓힌다(TOUCH_TARGET — 보이는 높이는 16px, 줄은 44px 이상이라 이웃과 겹치지 않는다. 2026-12-17 반응형 점검) */}
-                        <Link href={`/p/${projectId}/members`} title={t('wsAccounts.changeOnRoster')} data-access-role className={`chip ${TOUCH_TARGET} ${
+                        <Link href={`/p/${projectId}/members`} title={t(offRoster(a) ? 'wsAccounts.role.noneHint' : 'wsAccounts.changeOnRoster')} data-access-role
+                          data-off-roster={offRoster(a) ? '' : undefined} className={`chip ${TOUCH_TARGET} ${
                           accountRole(a) === 'admin' ? 'bg-action-soft text-action'
                             : accountRole(a) === 'member' ? 'bg-progress-weak text-progress'
-                              : 'bg-surface-subtle text-fg-muted'
+                              : offRoster(a) ? 'border border-dashed border-border bg-transparent text-fg-muted'
+                                : 'bg-surface-subtle text-fg-muted'
                         }`}>
-                          {accountRole(a) === 'admin' ? <UserCog className="h-3 w-3" /> : accountRole(a) === 'member' ? <UserRound className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
-                          {t(ROLE_LABEL_KEY[accountRole(a)])}
+                          {accountRole(a) === 'admin' ? <UserCog className="h-3 w-3" /> : accountRole(a) === 'member' ? <UserRound className="h-3 w-3" /> : offRoster(a) ? null : <Eye className="h-3 w-3" />}
+                          {t(offRoster(a) ? 'wsAccounts.role.none' : ROLE_LABEL_KEY[accountRole(a)])}
                         </Link>
                       </td>
                     )}

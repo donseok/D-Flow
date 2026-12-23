@@ -294,9 +294,31 @@ describe('createAccount — 계정·프로필·워크스페이스·인물·명�
     expect(c.q.profiles.insert).toHaveBeenCalledWith(expect.objectContaining({ display_name: 'mina.park' }))
   })
 
-  it('권한 없이 만들면(조회 전용 시작) 명단 RPC 를 부르지 않는다', async () => {
+  // 프로젝트 읽기 범위(2026-12-23) — 명단에 없는 워크스페이스 멤버는 그 프로젝트를 읽지 못한다. 예전의 "조회 = 명단 없이 만든다"는
+  // 새 규칙에서 "아무 프로젝트도 못 보는 계정"이 된다. 고른 프로젝트의 명단에 권한 칸이 빈 행으로 올려야 조회 전용이다.
+  it('권한 없이 만들면(조회 전용) 고른 프로젝트 명단에 권한 칸이 빈 행으로 올린다 — access_role 키를 보내지 않는다', async () => {
     const c = accountClient()
     expect(await createAccount({ ...INPUT, accessRole: null })).toEqual({ ok: true })
+    expect(c.rpc).toHaveBeenCalledTimes(1)
+    expect(c.rpc).toHaveBeenCalledWith('upsert_project_member_cmd', {
+      p_command_id: expect.any(String), p_actor: 'u-su', p_project_id: P1, p_person: { id: 'pe-new' }, p_member: {}, p_team_ids: null,
+    })
+  })
+  it('조회 전용으로 이은 기존 인물의 권한을 지우지 않는다 — access_role 키가 없으면 RPC 는 그 칸을 그대로 둔다', async () => {
+    const c = accountClient({ existingPerson: { id: 'pe-old', user_id: null, active: true }, rosterRow: { data: { active: true }, error: null } })
+    expect(await createAccount({ ...INPUT, accessRole: null })).toEqual({ ok: true })
+    const args = (c.rpc.mock.calls[0] as unknown as [string, { p_member: Record<string, unknown> }])[1]
+    expect(args.p_member).toEqual({})
+    expect('access_role' in args.p_member).toBe(false)
+  })
+  it('워크스페이스 관리자는 권한을 주지 않으면 명단에 올리지 않는다 — 명단 없이도 모든 프로젝트를 읽는다', async () => {
+    const c = accountClient()
+    expect(await createAccount({ ...INPUT, workspaceRole: 'admin', accessRole: null })).toEqual({ ok: true })
+    expect(c.rpc).not.toHaveBeenCalled()
+  })
+  it('프로젝트를 고르지 않으면(null) 명단 RPC 를 부르지 않는다 — 워크스페이스 소속만 생긴다', async () => {
+    const c = accountClient()
+    expect(await createAccount({ ...INPUT, projectId: null, accessRole: null })).toEqual({ ok: true })
     expect(c.rpc).not.toHaveBeenCalled()
   })
 
@@ -422,7 +444,7 @@ describe('createAccount — 계정·프로필·워크스페이스·인물·명�
 })
 
 describe('bulkCreateAccounts — 이메일, 권한, 초기비번[, 이름]', () => {
-  it('행마다 만들고, viewer 는 명단 권한 없이 만든다(워크스페이스 멤버)', async () => {
+  it('행마다 만들고, viewer 는 그 프로젝트 명단에 권한 없이 올린다(워크스페이스 멤버 · 조회 전용)', async () => {
     signedInAs(SU)
     const c = accountClient()
     const res = await bulkCreateAccounts(WS, 'a@example.com, viewer, password1\nbroken, member, password1', P1)
@@ -432,7 +454,8 @@ describe('bulkCreateAccounts — 이메일, 권한, 초기비번[, 이름]', () 
       { lineNo: 2, email: 'broken', ok: false, error: '이메일 형식 오류' },
     ])
     expect(c.q.workspace_members.insert).toHaveBeenCalledWith(expect.objectContaining({ role: 'member' }))
-    expect(c.rpc).not.toHaveBeenCalled()
+    expect(c.rpc).toHaveBeenCalledTimes(1)
+    expect(c.rpc).toHaveBeenCalledWith('upsert_project_member_cmd', expect.objectContaining({ p_project_id: P1, p_member: {} }))
   })
 
   it('프로젝트 없이(null) 일괄 추가 — 권한이 적힌 줄은 줄 오류, 명단 재검증(/p/…/members)을 부르지 않는다', async () => {
@@ -599,9 +622,34 @@ describe('listAccounts — profiles + platform_admins + workspace_members + 그 
       workspaceId: WS,
       rows: [
         // 행별 조작 판정(SU = u-su): 플랫폼 관리자는 본인 말고 누구든 재설정·제거할 수 있다
-        { id: 'u1', email: 'kim@example.com', name: '김관리', workspaceRole: 'admin', isPlatformAdmin: true, accessRole: null, createdAt: '2026-09-01T00:00:00Z', passwordReset: 'ok', removal: 'ok' },
-        { id: 'u2', email: 'lee@example.com', name: '이멤버', workspaceRole: 'member', isPlatformAdmin: false, accessRole: 'member', createdAt: '2026-09-02T00:00:00Z', passwordReset: 'ok', removal: 'ok' },
+        { id: 'u1', email: 'kim@example.com', name: '김관리', workspaceRole: 'admin', isPlatformAdmin: true, accessRole: null, onRoster: false, createdAt: '2026-09-01T00:00:00Z', passwordReset: 'ok', removal: 'ok' },
+        { id: 'u2', email: 'lee@example.com', name: '이멤버', workspaceRole: 'member', isPlatformAdmin: false, accessRole: 'member', onRoster: true, createdAt: '2026-09-02T00:00:00Z', passwordReset: 'ok', removal: 'ok' },
       ],
+    })
+  })
+
+  // 읽기 범위의 근거는 명단 행이다 — 권한 칸이 빈 활성 행(조회 전용)과 명단에 없는 계정(그 프로젝트를 읽지 못한다)을 목록이 가른다
+  it('onRoster — 권한 칸이 빈 활성 명단 행은 참, 비활성 행·비활성 인물·명단 없음은 거짓', async () => {
+    signedInAs(SU)
+    const ids = ['u-view', 'u-off-row', 'u-off-person', 'u-none']
+    createAdminClient.mockReturnValue({
+      from: vi.fn((t: string) => {
+        if (t === 'profiles') return chain({ data: ids.map((id) => ({ user_id: id, email: `${id}@example.com`, display_name: id, created_at: '2026-09-01T00:00:00Z' })), count: ids.length, error: null })
+        if (t === 'platform_admins') return chain({ data: [], error: null })
+        if (t === 'workspace_members') return chain({ data: ids.map((id) => ({ user_id: id, workspace_id: WS, role: 'member' })), count: ids.length, error: null })
+        if (t === 'project_members') {
+          return chain({ data: [
+            { access_role: null, active: true, people: { user_id: 'u-view', active: true } },
+            { access_role: 'member', active: false, people: { user_id: 'u-off-row', active: true } },
+            { access_role: 'member', active: true, people: { user_id: 'u-off-person', active: false } },
+          ], error: null })
+        }
+        throw new Error('예상치 못한 테이블 접근: ' + t)
+      }),
+    } as never)
+    const res = await listAccounts({ workspaceId: WS, projectId: P1 })
+    expect(res.ok && Object.fromEntries(res.rows.map((r) => [r.id, [r.accessRole, r.onRoster]]))).toEqual({
+      'u-view': [null, true], 'u-off-row': [null, false], 'u-off-person': [null, false], 'u-none': [null, false],
     })
   })
 

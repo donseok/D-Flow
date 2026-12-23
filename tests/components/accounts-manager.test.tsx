@@ -48,10 +48,13 @@ import { AccountsManager } from '@/components/admin/AccountsManager'
 function account(over: Partial<AccountRow> = {}): AccountRow {
   return {
     id: 'u-alice', email: 'alice@example.com', name: 'alice', workspaceRole: 'member',
-    isPlatformAdmin: false, accessRole: 'member', createdAt: '2026-09-01T00:00:00Z', passwordReset: 'ok', removal: 'ok', ...over,
+    isPlatformAdmin: false, accessRole: 'member', onRoster: true, createdAt: '2026-09-01T00:00:00Z', passwordReset: 'ok', removal: 'ok', ...over,
   }
 }
+/** 권한 칸이 빈 명단 행 — 조회 전용(그 프로젝트를 읽는다) */
 const BOB = account({ id: 'u-bob', email: 'bob@example.com', name: 'bob', workspaceRole: 'admin', isPlatformAdmin: true, accessRole: null })
+/** 명단에 없는 워크스페이스 멤버 — 그 프로젝트를 읽지 못한다(워크스페이스 공개가 아니면) */
+const ERIN = account({ id: 'u-erin', email: 'erin@example.com', name: 'erin', accessRole: null, onRoster: false })
 const DAVE = account({ id: 'u-dave', email: 'dave@example.com', name: 'dave', isPlatformAdmin: true })
 const CAROL = account({ id: 'u-carol', email: 'carol@example.com', name: 'carol', workspaceRole: null, accessRole: 'admin' })
 
@@ -255,6 +258,20 @@ describe('AccountsManager', () => {
     expect(cell.closest('a')?.getAttribute('href')).toBe('/p/p-1/members')
     expect(row('u-bob').querySelector('[data-access-role]')!.textContent).toContain('조회')
     expect(row('u-carol').querySelector('select')).toBeNull()
+  })
+
+  // 프로젝트 읽기 범위 — "조회"(권한 칸이 빈 명단 행)와 "명단 없음"은 다르다: 명단에 없으면 그 프로젝트가 보이지 않는다
+  it('명단에 없는 계정은 "조회"가 아니라 "명단 없음"으로 표시하고, 명단 화면으로 보낸다', () => {
+    render([account(), BOB, ERIN])
+    const off = row('u-erin').querySelector('[data-access-role]')!
+    expect(off.textContent).toContain('명단 없음')
+    expect(off.textContent).not.toContain('조회')
+    expect(off.hasAttribute('data-off-roster')).toBe(true)
+    expect(off.getAttribute('title')).toContain('명단에 없습니다')
+    expect(off.closest('a')?.getAttribute('href')).toBe('/p/p-1/members')
+    // 명단에 있는 계정에는 표식이 없다
+    expect(row('u-bob').querySelector('[data-access-role]')!.hasAttribute('data-off-roster')).toBe(false)
+    expect(row('u-alice').querySelector('[data-access-role]')!.hasAttribute('data-off-roster')).toBe(false)
   })
 
   it('프로젝트가 없으면 — 프로젝트 권한 열이 없고 안내 한 줄, 계정 추가 모달에 권한 선택이 없다', async () => {
