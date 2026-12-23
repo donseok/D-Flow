@@ -413,7 +413,7 @@ export const settingsUiKo = {
   'settings.invite.copyFailed': '링크를 복사하지 못했습니다. 위 칸에서 직접 선택해 복사해 주세요.',
   'settings.invite.revoked': '초대를 취소했습니다.',
   'settings.invite.linkTitle': '초대 링크',
-  'settings.invite.trustNote': '합류한 사람은 이 프로젝트뿐 아니라 전체 회의록·WBS·이슈·근태를 조회할 수 있습니다. 신뢰할 수 있는 인원에게만 발급하세요.',
+  'settings.invite.trustNote': '합류한 사람은 이 프로젝트의 회의록·WBS·이슈·근태를 조회할 수 있습니다. 워크스페이스 공개로 정해 둔 다른 프로젝트와 프로젝트에 연결하지 않은 회의록도 볼 수 있습니다. 신뢰할 수 있는 인원에게만 발급하세요.',
   'settings.invite.access': '권한',
   'settings.invite.accessAria': '초대 권한',
   'settings.invite.viewOnlyOption': '없음(조회 전용)',

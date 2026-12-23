@@ -35,6 +35,17 @@ describe('C5 — 공개 범위 카드 문구는 비공개의 실제 동작(직�
     expect(text).toContain('404')
     expect(text).toContain('워크스페이스 관리자')
   })
+  // 프로젝트 읽기 범위(2026-12-23) — 경계는 팀 구성(명단) 행이고, 화면 숨김이 아니라 읽기 권한 자체다. 공개는 "전체"가 아니라 그 워크스페이스 안이다
+  it('경계를 "팀 구성에 올라 있는 사람"으로 말하고, 화면 숨김일 뿐이라는 낡은 문구가 없다', () => {
+    const text = t('settings.privacyDesc1') + t('settings.privacyDescStrong') + t('settings.privacyDesc2')
+    expect(text).toContain('팀 구성에 올라 있는 사람')
+    expect(text).not.toContain('접근 권한을 바꾸지는 않습니다')
+    expect(text).toContain('조회 전용')
+    for (const key of ['settings.privacyPublicChip', 'settings.privacyToPublic'] as const) {
+      expect(t(key)).toContain('워크스페이스 공개')
+      expect(t(key)).not.toContain('전체 공개')
+    }
+  })
 })
 
 describe('C7 — 팀 코드 바꾸기 경고는 저장해 둔 엑셀 양식을 서버가 맞춘다는 사실과 어긋나지 않는다', () => {

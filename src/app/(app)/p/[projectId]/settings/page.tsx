@@ -400,10 +400,11 @@ export default async function SettingsPage({ params }: { params: Promise<{ proje
           </SectionCard>
         )}
       {/* ── 공개 범위 — 프로젝트 관리자(서버 setProjectPrivacy = requireProjectAdmin 과 같은 기준). 2026-10-16 결정으로 SP3a §9 #9 기본값(플랫폼 관리자만)을 고쳤다:
-            비공개는 명단 밖 멤버에게 숨기는 것이라 명단을 정하는 프로젝트 관리자의 몫이고, 워크스페이스·플랫폼 관리자는 여전히 본다(canSeeProject) ── */}
+            비공개는 명단 밖 멤버에게 닫는 것이라 명단을 정하는 프로젝트 관리자의 몫이고, 워크스페이스·플랫폼 관리자는 여전히 본다(canSeeProject).
+            기본값은 비공개이고 읽기 범위는 RLS 경계다(*_project_read_scope) — 워크스페이스 공개로 바꾸면 그 워크스페이스 멤버가 조회 전용으로 읽는다 ── */}
         {isAdmin && (
           <SectionCard
-            searchText="프로젝트 공개 범위 비공개"
+            searchText="프로젝트 공개 범위 비공개 워크스페이스 공개"
             title={t('settings.privacyTitle')} help="project.privacy"
             icon={Lock}
             actions={<ProjectPrivacyToggle projectId={projectId} isPrivate={Boolean(project?.is_private)} />}

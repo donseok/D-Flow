@@ -122,7 +122,25 @@ unlayered 규칙은 특이성과 무관하게 모든 named layer 를 이긴다. 
 등급은 **플랫폼 관리자**(`platform_admins`, 코드의 `isSuperuser`·SQL `is_superuser()`) · **워크스페이스 관리자**
 (`workspace_members.role='admin'` — 그 워크스페이스 모든 프로젝트의 관리자를 승계) · 프로젝트 **관리자/멤버**다.
 **명단 = 권한**: 프로젝트 역할은 명단 행의 `project_members.access_role`('admin'|'member') 한 칸뿐이고,
-null 이거나 명단에 없으면 조회 전용이다. 계정 없는 외부 인력(people)은 권한을 받을 수 없다.
+null 이면 조회 전용이다. 계정 없는 외부 인력(people)은 권한을 받을 수 없다.
+
+**명단 = 읽기 범위**(2026-12-23, `*_project_read_scope` 마이그레이션): 프로젝트를 읽는 사람은 ① 플랫폼 관리자 ② 그 워크스페이스의 관리자
+③ 그 프로젝트 명단에 활성 행이 있는 계정(권한 칸이 비어도 — 조회 전용) ④ 프로젝트가 **워크스페이스 공개**(`projects.is_private = false`)일 때의
+그 워크스페이스 멤버(조회 전용)다. **기본값은 비공개**이고, 워크스페이스 소속만으로는 그 워크스페이스의 다른 프로젝트를 읽지 못한다
+(그 전에는 워크스페이스 멤버가 모든 프로젝트를 읽었고 `is_private` 는 화면 숨김일 뿐이었다).
+
+- 판정식은 하나다 — TS `canReadProjectBy`(`src/lib/domain/authz.ts`) ↔ SQL `can_read_project`·`accessible_project_ids`. 규칙을 바꾸면 둘을 같이
+  바꾼다(`tests/rls/project-read-scope.test.ts` 가 계정×프로젝트로 대조하고, `tests/rls/h2-actor.ts` 가 `buildActor` 의 SQL 거울이다).
+- `buildActor` 는 `Actor.projectWorkspace` 에 **읽을 수 있는 프로젝트만** 싣는다 — 명단 밖 프로젝트는 `roleIn` 이 null 이라 가드 넷이
+  `ERR_MISSING`(없는 프로젝트와 같은 답)을 낸다. service_role 로 프로젝트 행을 읽는 새 경로는 `actor.projectWorkspace`·`canSeeProject` 로 거른다 —
+  `is_private` 값만 보고 열지 않는다. 가드 앞의 service_role 선행 조회는 "없음"과 "읽지 못함"을 같은 답(`ERR_MISSING`)으로 돌린다.
+- 숨김 집합(`getHiddenProjectIds`)은 소속 워크스페이스의 프로젝트 가운데 읽지 못하는 것이다. 세션 RLS 가 그 id 를 돌려주지 않으므로 service_role 로
+  id 만 읽는다 — 서버 안의 판정·거르기에만 쓰고 화면·응답에 싣지 않는다.
+- 워크스페이스 공용으로 남는 것: 인물 명부(`people`), 공용 팀, 프로젝트에도 회의에도 묶이지 않은 회의록·폴더. 회의록의 귀속 프로젝트는
+  `project_id`, 없으면 연결된 회의의 프로젝트다(정책·화면·외부 API 가 같은 식으로 판정한다). `minutes` 버킷의 객체는 경로가 아니라
+  그것을 가리키는 행(`minute_object_visible`)으로 읽기를 판정한다 — 회의록을 옮겨도 옛 경로가 열리지 않는다.
+- 계정 화면에서 "조회"로 만든 계정은 고른 프로젝트 명단에 권한 칸이 빈 행으로 오른다(`access_role` 키를 보내지 않는다 — 기존 권한을 지우지 않는다).
+  명단에 없는 워크스페이스 멤버는 공개 프로젝트 말고는 아무 프로젝트도 보지 못한다.
 
 - 판정은 `src/lib/domain/authz.ts`(순수) + `src/lib/authz/**`(가드·`*Access.ts`) 두 곳에서만 한다.
   액션에 `role === '...'` 을 직접 적지 않는다.

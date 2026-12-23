@@ -111,7 +111,7 @@ wbs-web 을 포크해 **어떤 고객사·프로젝트든 쓰는 범용 프로�
 
 3안 점수(실현성/적합성/치명): 점진 포크 6/7/0 · 코어 재설계 5/6/2 · 모듈러 5/6/2.
 
-**재제안 금지**: 10번 전부(타임존·근무일은 승격 항목이므로 해당 없음), 12~18번 전부, 타입 프리셋, 비공개 프로젝트 RLS 잠금(화면 숨김 유지), 도형 페이지 자리표시 규약(Q1 종결).
+**재제안 금지**: 10번 전부(타임존·근무일은 승격 항목이므로 해당 없음), 12~18번 전부, 타입 프리셋, ~~비공개 프로젝트 RLS 잠금(화면 숨김 유지)~~(2026-12-23 개정으로 해제 — → 2절 머리의 개정 문단), 도형 페이지 자리표시 규약(Q1 종결).
 
 ### 1.6 접근 뼈대
 
@@ -180,6 +180,20 @@ export function roleIn(actor: Actor | null, projectId: string | null): Effective
 
 ## 2. 조직·권한 모델
 
+> **개정(2026-12-23) — 프로젝트 읽기 범위.** 사용자 요청("프로젝트 멤버가 같은 워크스페이스의 다른 프로젝트를 다 본다 — 본인 프로젝트만 보여야 한다")으로
+> 이 절의 읽기 범위를 바꿨다. 구현은 `*_project_read_scope` 마이그레이션과 `src/lib/domain/authz.ts` 의 `canReadProjectBy` 다.
+>
+> - **프로젝트를 읽는 사람**: ① 플랫폼 관리자 ② 그 워크스페이스의 관리자 ③ 그 프로젝트 명단에 활성 행이 있는 계정(권한 칸이 비어도 — 조회 전용)
+>   ④ 프로젝트가 **워크스페이스 공개**(`is_private = false`)일 때의 그 워크스페이스 멤버(조회 전용).
+> - **기본값은 비공개**다(`is_private` 기본 true, 기존 프로젝트도 전환). 워크스페이스 소속만으로는 그 워크스페이스의 다른 프로젝트를 읽지 못한다.
+> - `is_private` 는 **RLS 경계**다 — `can_read_project`·`accessible_project_ids` 가 이 칸과 명단을 본다. 2026-08-10 결정("비공개 = 화면 숨김, RLS 잠금 없음")과
+>   1절의 재제안 금지 항목은 이 개정으로 대체한다.
+> - 경계는 권한 칸(`access_role`)이 아니라 **명단 행**이다(UI-2b HH5 를 뒤집음 — 권한 칸이 빈 명단 행만으로 꾸린 프로젝트가 운영에 있다).
+> - 워크스페이스 공용으로 남는 것: 인물 명부(`people`), 공용 팀, 프로젝트에도 회의에도 묶이지 않은 회의록·폴더.
+>
+> 아래 본문에서 "워크스페이스 소속 = 그 워크스페이스 프로젝트를 읽는 자격"(2.1), "`is_private` 는 화면 숨김"(2.3), "조회 전용 = 명단 행 없음"(2.1 표),
+> `can_read_project`·`canSeeProject` 의 옛 본문(2.4)은 이 개정 전의 기록이다.
+
 이 절은 결정 3(멀티 워크스페이스)·4(조직 유연성 4가지)·8(권한 판정 두 곳 규칙)과 확정 답 Q2(워크스페이스 관리자의 자동 승계, 비공개 포함)·Q3(명단과 권한을 한 행으로)를 스키마·판정식·가드·RLS 로 옮긴다. 설정 항목과 모듈 토글은 → 3절, 양식 저장 테이블(`form_templates`)은 → 4절, 또박또박·에이전트 계약 본문은 → 5절, 서브프로젝트 순서(SP1 조직 코어 → SP2 격리)와 검증 기준은 → 6절 참조.
 
 현 리포와 대비할 때 인용하는 파일은 `src/lib/domain/authz.ts`·`src/lib/authz/index.ts`·`src/lib/authz/errors.ts`·`src/lib/domain/permissions.ts`·`src/lib/authz/accessScope.ts`·`src/lib/agent/externalApi.ts`·`src/lib/minutes/externalApi.ts`·`src/lib/supabase/admin.ts`·`supabase/migrations/0002·0003·0013·0032·0039·0041·0042·0045·0052·0053·0054·0065·0070·0071·0074·0077·0078·0094·0098` 이며, 수치는 2026-09-23 `staging` 브랜치(HEAD `77cf6785`)에서 grep 으로 잰 값이다.
@@ -208,7 +222,7 @@ export function roleIn(actor: Actor | null, projectId: string | null): Effective
 | 조회 전용 (`viewer`) | 행 부재 / `access_role` null | 프로젝트 | 그 워크스페이스 프로젝트 읽기만 |
 | 외부 인력 | `people.user_id` null | — | 로그인 없음 → `Actor` 없음. 담당자·참석자·근태 대상으로만 존재 |
 
-워크스페이스 멤버(`workspace_members.role='member'`)는 별도 단이 아니다. 워크스페이스 소속은 "그 워크스페이스 프로젝트를 읽을 수 있다"는 자격이고, 쓰기 권한은 전부 프로젝트 명단 행이 준다.
+워크스페이스 멤버(`workspace_members.role='member'`)는 별도 단이 아니다. 워크스페이스 소속은 "그 워크스페이스 프로젝트를 읽을 수 있다"는 자격이고, 쓰기 권한은 전부 프로젝트 명단 행이 준다. *(2026-12-23 개정: 워크스페이스 소속은 **워크스페이스 공개** 프로젝트를 읽는 자격일 뿐이다 — 비공개(기본) 프로젝트는 읽기도 명단 행이 준다. → 이 절 머리)*
 
 ### 2.2 현재 상태 대비
 
@@ -328,7 +342,7 @@ RLS: 읽기 `is_ws_member(workspace_id)` / 쓰기 `is_ws_admin(workspace_id) or 
 | 컬럼 | 타입 | 제약 |
 |---|---|---|
 | `workspace_id` | uuid | not null, → `workspaces(id)` on delete restrict(프로젝트가 남은 워크스페이스는 지울 수 없다) |
-| `is_private` | boolean | 유지(0070). 의미는 현행대로 "화면 숨김"이며 RLS 경계가 아니다(사용자 결정 2026-08-10, → 2.4.3 `canSeeProject`) |
+| `is_private` | boolean | 유지(0070). 의미는 현행대로 "화면 숨김"이며 RLS 경계가 아니다(사용자 결정 2026-08-10, → 2.4.3 `canSeeProject`). *(2026-12-23 개정: 기본값 true, RLS 경계 — → 이 절 머리)* |
 | 유니크 | | `projects_id_ws_uidx unique (id, workspace_id)` |
 | 인덱스 | | `projects_ws_idx (workspace_id)` |
 
