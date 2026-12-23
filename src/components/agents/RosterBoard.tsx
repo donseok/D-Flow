@@ -10,7 +10,7 @@ import { CopyText, OfficeHandoffs, OfficeJournal } from './OfficeJournal'
 import type { Seatmap } from '@/lib/domain/seatmap'
 import { ageLabel } from '@/lib/domain/seatmap'
 import { pickCharacter, STALE_MS, OFFLINE_MS, type AnimName, type CharacterName } from '@/lib/domain/seatState'
-import { assembleRoster, modelBadge, TIER_NAME_KEY, type ModelTier, type Roster, type RosterDesk, type RosterHost } from '@/lib/domain/agentRoster'
+import { assembleRoster, finishedAt, isResting, modelBadge, TIER_NAME_KEY, type ModelTier, type Roster, type RosterDesk, type RosterHost } from '@/lib/domain/agentRoster'
 import type { HeroTile } from '@/components/agent-hub/AgentFrame'
 import type { DictKey } from '@/lib/i18n/dict'
 import { useLocale } from '@/components/providers/LocaleProvider'
@@ -31,14 +31,17 @@ const TONE: Record<string, Tone> = {
   OFFLINE: { label: 'agents.state.offline', color: '#6b7580' },
   LEAD: { label: 'agents.tile.standby', color: '#3F8F58' },
   EMPTY: { label: 'agents.state.ready', color: '#b7bfba' },
+  RESTING: { label: 'agents.roster.resting', color: '#8A8F99' },
 }
 
 function deskTone(d: RosterDesk): Tone {
   if (d.kind === 'lead') return TONE.LEAD
   if (d.kind === 'empty' || !d.seat) return TONE.EMPTY
+  if (d.kind === 'resting') return TONE.RESTING
   return TONE[d.seat.state] ?? TONE.EMPTY
 }
 function deskLook(d: RosterDesk): { character: CharacterName; anim: AnimName } {
+  if (d.kind === 'resting' && d.seat) return { character: d.seat.character, anim: 'idle_coffee' }
   if (d.kind === 'lead') return { character: pickCharacter(d.raw ?? d.key), anim: 'idle_look' }
   if (d.seat) return { character: d.seat.character, anim: d.seat.anim }
   return { character: 'cat', anim: 'empty' }
@@ -59,6 +62,12 @@ function deskOwner(d: RosterDesk, t: Translate): OwnerLabel | null {
   if (d.kind === 'lead') return d.watcher ? watcherOwnerLabel(d.watcher, t) : null
   return d.seat ? ownerLabel(d.seat, t) : null
 }
+/** 쉬는 에이전트의 마지막 줄 — 승인이 남았는지와 언제 마쳤는지. */
+function restingLine(d: RosterDesk, nowMs: number, t: Translate): string {
+  const at = d.seat ? finishedAt(d.seat) : null
+  const state = t(d.seat?.state === 'WAIT' ? 'agents.state.wait' : 'agents.state.done')
+  return at ? fill(t('agents.roster.finished'), { state, age: ageLabel(at, nowMs, t) }) : state
+}
 function signalAt(d: RosterDesk): string | null {
   return d.kind === 'lead' ? d.watcher?.lastSeenAt ?? null : d.seat?.lastSignalAt ?? null
 }
@@ -73,13 +82,15 @@ export function rosterHero(roster: Roster, t: Translate): { tiles: HeroTile[]; l
     { key: 'offline', label: t('agents.state.offline'), value: c.offline, color: 'var(--color-fg-muted)' },
     { key: 'empty', label: t('agents.state.ready'), value: c.empty, color: 'var(--color-border-input)', valueColor: 'var(--color-fg)' },
   ]
-  const pcs = roster.hosts.filter(h => h.conforming).length
-  const lede = roster.hosts.length === 0
-    ? <>{t('agents.roster.ledeNone')}</>
+  const pcs = roster.hosts.filter(h => h.conforming && !isResting(h)).length
+  const resting = roster.restingCount > 0 ? <> {fill(t('agents.roster.ledeResting'), { n: roster.restingCount })}</> : null
+  const lede = roster.hosts.every(isResting)
+    ? <>{t('agents.roster.ledeNone')}{resting}</>
     : (
       <>
         {pcs > 0 ? <>{t('agents.roster.ledePcBefore')}<b>{fill(t('agents.roster.ledePcCount'), { n: pcs })}</b>{t('agents.roster.ledePcAfter')}</> : null}<b>{fill(t('agents.lede.count'), { n: roster.agentCount })}</b>{t('agents.roster.ledeAfter')}
         {c.blocked > 0 && <> <em>{fill(t('agents.roster.ledeBlocked'), { n: c.blocked })}</em></>}
+        {resting}
       </>
     )
   return { tiles, lede }
@@ -138,7 +149,9 @@ function HostCard({ host, nowMs, timeZone, selectedKey, onSelect }: {
   const { t } = useLocale()
   const busy = host.desks.filter(d => d.kind === 'member').length
   const w = host.watcher
-  const sub = !host.conforming
+  const sub = isResting(host)
+    ? t('agents.roster.hostResting')
+    : !host.conforming
     ? t('agents.roster.hostUnknown')
     : w
       ? (w.untilLabel
@@ -187,7 +200,7 @@ function Desk({ desk, host, nowMs, timeZone, selected, onSelect }: {
         {/* 위에서부터 단계 말풍선 · 캐릭터 · 모델 명찰(2026-09-18 사용자 선택) — 말풍선 자리는 비어도 높이를 지켜 책상 줄이 맞는다. */}
         <span className="relative flex flex-col items-center pb-2.5 pt-2"
           style={{ background: `linear-gradient(180deg, color-mix(in srgb, ${tone.color} 16%, var(--color-surface)), var(--color-surface))` }}>
-          <span className="flex h-[58px] w-full items-end justify-center px-2">{topBubble(desk, host, nowMs, chatter, timeZone)}</span>
+          <span className="flex h-[58px] w-full items-end justify-center px-2">{topBubble(desk, host, nowMs, chatter, timeZone, t)}</span>
           <span className={`w-full px-2.5 ${desk.kind === 'empty' ? 'opacity-60' : ''}`}><Sprite live character={look.character} anim={look.anim} seed={desk.raw ?? desk.key} /></span>
           {/* w-full px-2 — 가운데 맞춤 세로 줄(items-center) 안이라 폭을 주지 않으면 이 칸이 명찰 폭으로 줄어, 명찰의 max-w-full 이 책상 폭을
               잡지 못하고 긴 모델 이름 명찰이 책상 양옆에서 잘렸다(2026-12-17 반응형 점검) */}
@@ -203,8 +216,8 @@ function Desk({ desk, host, nowMs, timeZone, selected, onSelect }: {
           {/* 계정 명찰 줄 — 빈자리도 높이를 지켜 책상 줄이 맞는다. 모델 명찰(캐릭터 발밑)과는 다른 칸이다. */}
           <span className="flex h-4 min-w-0 items-center">{owner && <OwnerTag owner={owner} />}</span>
           <span className="line-clamp-2 min-h-[2.5em] text-xs text-fg-secondary">{deskLine(desk, host, nowMs, chatter, timeZone, t)}</span>
-          {desk.seat && <Progress pct={desk.seat.progress} color={tone.color} />}
-          <span className="text-meta tabular-nums text-fg-muted">{sig ? fill(t('agents.roster.signal'), { age: ageLabel(sig, nowMs, t) }) : ' '}</span>
+          {desk.seat && desk.kind !== 'resting' && <Progress pct={desk.seat.progress} color={tone.color} />}
+          <span className="text-meta tabular-nums text-fg-muted">{desk.kind === 'resting' ? restingLine(desk, nowMs, t) : sig ? fill(t('agents.roster.signal'), { age: ageLabel(sig, nowMs, t) }) : ' '}</span>
         </span>
       </button>
     </li>
@@ -216,7 +229,7 @@ function Desk({ desk, host, nowMs, timeZone, selected, onSelect }: {
  * 작업 중인 팀원은 단계 말풍선 사이사이 한마디씩 한다(세 칸에 한 칸).
  * 대사 고르기는 officeChatter(순수)가 한다. 보고가 식으면(10분) 단계 말풍선으로 돌아간다.
  */
-function topBubble(desk: RosterDesk, host: RosterHost, nowMs: number, chatter: boolean, timeZone: string): React.ReactNode {
+function topBubble(desk: RosterDesk, host: RosterHost, nowMs: number, chatter: boolean, timeZone: string, t: Translate): React.ReactNode {
   if (desk.kind === 'lead') {
     // 팀장 대사(잔소리·칭찬·한탄·혼잣말)는 전부 잡담이다 — 끄면 팀장 머리 위는 비운다.
     if (!chatter) return null
@@ -229,6 +242,7 @@ function topBubble(desk: RosterDesk, host: RosterHost, nowMs: number, chatter: b
     return away && <ChatBubble key={away} kind="empty" text={away} className="max-w-full" />
   }
   if (!desk.seat) return null
+  if (desk.kind === 'resting') return <ChatBubble kind="empty" text={t('agents.roster.restingBubble')} className="max-w-full" />
   const say = seatSpeech(desk.seat, nowMs, chatter)
   if (say) return <ChatBubble key={say.text} {...say} className="max-w-full" />
   return <span className="self-center"><PhaseBadge seat={desk.seat} /></span>
@@ -375,10 +389,10 @@ function Profile({ desk, host, nowMs, timeZone, onBrief, onPin, asideRef }: { on
 
       {seat && (
         <section className="flex flex-col gap-1.5">
-          <h3 className="text-meta font-bold text-fg-muted">{t('agents.roster.nowDoing')}</h3>
+          <h3 className="text-meta font-bold text-fg-muted">{t(desk.kind === 'resting' ? 'agents.roster.lastDone' : 'agents.roster.nowDoing')}</h3>
           <p className="text-sm font-semibold text-fg"><span className="font-mono text-fg-secondary">{seat.code}</span> {seat.name}</p>
-          <Progress pct={seat.progress} color={tone.color} />
-          <p className="text-meta text-fg-muted">{seat.heartbeatPhase
+          {desk.kind !== 'resting' && <Progress pct={seat.progress} color={tone.color} />}
+          <p className="text-meta text-fg-muted">{desk.kind === 'resting' ? restingLine(desk, nowMs, t) : seat.heartbeatPhase
             ? fill(t('agents.roster.progressStep'), { pct: seat.progress, step: phaseLabel(seat.heartbeatPhase, t) })
             : fill(t('agents.roster.progress'), { pct: seat.progress })}</p>
           <Link className="self-start text-xs font-semibold text-action hover:underline pointer-coarse:py-1" href={wbsHref(seat.projectId, seat.itemId)}>{t('agents.detail.openWbs')} →</Link>
@@ -409,10 +423,10 @@ function Profile({ desk, host, nowMs, timeZone, onBrief, onPin, asideRef }: { on
         </p>
       )}
 
-      <section className="flex flex-col gap-1.5">
+      {desk.kind !== 'resting' && <section className="flex flex-col gap-1.5">
         <h3 className="text-meta font-bold text-fg-muted">{fill(t('agents.roster.lastSignal'), { age: signalAt(desk) ? ageLabel(signalAt(desk), nowMs, t) : '—' })}</h3>
         <SignalGauge at={signalAt(desk)} nowMs={nowMs} lead={desk.kind === 'lead'} />
-      </section>
+      </section>}
 
       {seat && <OfficeHandoffs key={`h:${seat.orderId}`} seat={seat} timeZone={timeZone} />}
       {seat && <OfficeJournal key={seat.orderId} seat={seat} timeZone={timeZone} />}

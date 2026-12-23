@@ -149,3 +149,23 @@ describe('에이전트 보기(RosterBoard)', () => {
     expect(desk.querySelector('[class*="opacity"]')).toBeNull()
   })
 })
+
+describe('쉬는 에이전트(에이전트 보기)', () => {
+  it('완료한 작업·마친 시각과 함께 쉬는 중으로 보이고, 진행 막대·신호 계기는 없다', () => {
+    const s = seat({ state: 'DONE', anim: 'done', agent: 'claude-pc', progress: 100, completionReportedAt: new Date(NOW - 2 * 3600_000).toISOString() })
+    act(() => root.render(<RosterBoard roster={assembleRoster(map([s]))} nowMs={NOW} timeZone="Asia/Seoul" />))
+    const desk = host.querySelector('[data-roster-desk]')!
+    expect(desk.textContent).toContain('업무 완료 · 휴식 중')
+    expect(desk.textContent).toContain('승인 완료 · 2시간 0분 전에 마침')
+    expect(desk.querySelector('[data-anim="idle_coffee"]')).not.toBeNull()
+    expect(desk.querySelector('canvas')).not.toBeNull()
+    const profile = host.querySelector('[data-roster-profile]')!
+    expect(profile.textContent).toContain('마지막으로 한 일')
+    expect(profile.textContent).not.toContain('마지막 신호')
+  })
+  it('일하는 에이전트가 있으면 프로필은 쉬는 쪽보다 일하는 쪽을 먼저 연다', () => {
+    const r = assembleRoster(map([seat({ orderId: 'z', state: 'DONE', agent: 'aaa' }), seat({ orderId: 'w', code: 'TSK-NOW' })]))
+    act(() => root.render(<RosterBoard roster={r} nowMs={NOW} timeZone="Asia/Seoul" />))
+    expect(host.querySelector('[data-roster-profile]')?.textContent).toContain('TSK-NOW')
+  })
+})

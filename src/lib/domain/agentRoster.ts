@@ -10,7 +10,11 @@ import type { SeatState } from './seatState'
 /** 에이전트가 자리를 차지한 상태 — 보고를 올리고 떠난 WAIT·빈 주문 READY·승인 DONE 은 자리가 아니다. */
 const OCCUPIED: readonly SeatState[] = ['ACTIVE', 'REJECTED', 'BLOCKED', 'STALE', 'OFFLINE']
 
-export type DeskKind = 'lead' | 'member' | 'empty' | 'external'
+/** 일을 마치고 떠난 상태 — 자리를 차지하지는 않지만 "쉬는 중"으로 남겨 보인다(2026-12-23 사용자 결정).
+ *  좌석표가 승인 완료는 최근 7일치만 싣는다. */
+const FINISHED: readonly SeatState[] = ['DONE', 'WAIT']
+
+export type DeskKind = 'lead' | 'member' | 'empty' | 'external' | 'resting'
 export interface RosterDesk {
   key: string
   /** 원래 자리 토큰(lead · poll · w2 …) 또는 규칙 밖 신원 전체. */
@@ -34,7 +38,17 @@ export interface RosterHost {
   desks: RosterDesk[]
 }
 export interface RosterTiles { working: number; blocked: number; stale: number; offline: number; empty: number }
-export interface Roster { hosts: RosterHost[]; tiles: RosterTiles; agentCount: number }
+export interface Roster {
+  hosts: RosterHost[]; tiles: RosterTiles
+  /** 지금 일하는 에이전트 수 — 쉬는 에이전트는 세지 않는다. */
+  agentCount: number
+  restingCount: number
+}
+
+/** 쉬는 에이전트가 일을 마친 시각 — 완료 보고, 없으면 마지막 신호. */
+export function finishedAt(s: Pick<Seat, 'completionReportedAt' | 'heartbeatAt'>): string | null {
+  return s.completionReportedAt ?? s.heartbeatAt ?? null
+}
 
 export function parseAgentId(raw: string): { owner: string; host: string; slot: string } | null {
   const p = raw.split('/')
@@ -96,16 +110,36 @@ export function assembleRoster(map: Pick<Seatmap, 'floors'>): Roster {
     }
   }
 
+  // 쉬는 에이전트 — 일하는 자리도 감시도 없는 신원마다 마지막으로 마친 주문 하나만 앉힌다.
+  const present = new Set([...hosts.values()].flatMap(h => h.desks.map(d => d.raw)))
+  const rested = new Map<string, Seat>()
+  const ms = (s: Seat) => Date.parse(finishedAt(s) ?? '') || 0
+  for (const f of map.floors) for (const z of f.zones) for (const s of z.seats) {
+    if (!s.agent || !FINISHED.includes(s.state) || present.has(s.agent)) continue
+    const cur = rested.get(s.agent)
+    if (!cur || ms(s) > ms(cur) || (ms(s) === ms(cur) && s.orderId > cur.orderId)) rested.set(s.agent, s)
+  }
+  for (const [agent, s] of rested) {
+    const id = parseAgentId(agent)
+    const h = id ? ensure(`${id.owner}/${id.host}`, `${id.owner} / ${id.host}`, true) : ensure(agent, agent, false)
+    h.desks.push({
+      key: `rest:${agent}`, slot: id?.slot ?? agent, kind: 'resting', seat: s, watcher: null, raw: agent,
+      label: id ? slotLabel(id.slot) : agent.startsWith('pat-') ? '외부 에이전트' : '에이전트',
+    })
+  }
+
   // 빈자리 — 감시자가 밝힌 좌석 수(slots)만큼 팀원 자리를 채우고, 아무도 앉지 않은 번호를 빈 책상으로 둔다.
   let empty = 0
   for (const h of hosts.values()) {
     if (h.slots === null || h.slots <= 0) continue
     const taken = new Set(h.desks.filter(d => d.kind === 'member').map(d => d.slot))
+    const resting = new Set(h.desks.filter(d => d.kind === 'resting').map(d => d.slot))
     for (let i = 1; i <= h.slots; i++) {
       const slot = `w${i}`
       if (taken.has(slot)) continue
+      empty++ // 쉬는 에이전트가 앉아 있어도 다음 위임을 받을 수 있는 자리다
+      if (resting.has(slot)) continue
       h.desks.push({ key: `empty:${h.key}:${slot}`, slot, label: slotLabel(slot), kind: 'empty', seat: null, watcher: null, raw: null })
-      empty++
     }
     h.desks.sort((a, b) => slotRank(a) - slotRank(b) || a.key.localeCompare(b.key))
   }
@@ -121,10 +155,15 @@ export function assembleRoster(map: Pick<Seatmap, 'floors'>): Roster {
 
   for (const h of hosts.values()) h.mine = h.desks.some(d => d.watcher?.mine === true || d.seat?.agentMine === true)
 
-  // 내 팀 먼저, 그다음 규칙을 따르는 작업 PC(감시 중인 곳 먼저), 규칙 밖 한 줄짜리는 뒤로.
+  // 내 팀 먼저, 그다음 쉬는 에이전트뿐인 행을 뒤로, 그다음 규칙을 따르는 작업 PC(감시 중인 곳 먼저), 규칙 밖 한 줄짜리는 뒤로.
   const list = [...hosts.values()].sort((a, b) =>
-    Number(b.mine) - Number(a.mine) || Number(b.conforming) - Number(a.conforming) || Number(b.watcher !== null) - Number(a.watcher !== null) || a.label.localeCompare(b.label))
-  return { hosts: list, tiles, agentCount: seats.length }
+    Number(b.mine) - Number(a.mine) || Number(isResting(a)) - Number(isResting(b)) || Number(b.conforming) - Number(a.conforming) || Number(b.watcher !== null) - Number(a.watcher !== null) || a.label.localeCompare(b.label))
+  return { hosts: list, tiles, agentCount: seats.length, restingCount: rested.size }
+}
+
+/** 쉬는 에이전트만 있는 행 — 일하는 사람도 감시자도 없다. */
+export function isResting(h: RosterHost): boolean {
+  return h.desks.length > 0 && h.desks.every(d => d.kind === 'resting')
 }
 
 /** 명찰에 쓰는 모델 표기 — 제조사 표식·색과 짧은 이름. 모르는 값은 원문을 그대로 둔다(추측해 바꾸지 않는다). */

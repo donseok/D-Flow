@@ -35,9 +35,19 @@ describe('assembleRoster', () => {
     expect(r.hosts).toHaveLength(1)
     const h = r.hosts[0]
     expect(h.label).toBe('alice / macbook')
-    expect(h.desks.map(d => `${d.kind}:${d.label}`)).toEqual(['lead:팀장', 'member:팀원 1', 'member:팀원 2', 'empty:팀원 3'])
+    expect(h.desks.map(d => `${d.kind}:${d.label}`)).toEqual(['lead:팀장', 'member:팀원 1', 'member:팀원 2', 'resting:팀원 3'])
     expect(r.tiles).toEqual({ working: 1, blocked: 1, stale: 0, offline: 0, empty: 1 })
     expect(r.agentCount).toBe(2)
+  })
+  it('일을 마친 에이전트는 신원마다 마지막 주문 하나로 쉬고, 일하는 수에는 들지 않는다', () => {
+    const done = (id: string, agent: string, state: Seat['state'], at: string): Seat => ({ ...seat(id, agent, state), completionReportedAt: at } as Seat)
+    const r = assembleRoster({ floors: [floor([
+      done('old', 'claude-a', 'DONE', '2026-09-17T00:00:00Z'), done('new', 'claude-a', 'WAIT', '2026-09-18T00:00:00Z'),
+      done('past', 'alice/mac/w1', 'DONE', '2026-09-18T00:00:00Z'), seat('now', 'alice/mac/w1', 'ACTIVE'),
+      done('lead', 'alice/mac/lead', 'DONE', '2026-09-18T00:00:00Z'), seat('free', 'claude-b', 'READY'),
+    ], [watcher('alice/mac/lead', 1)])] })
+    expect(r.hosts.map(h => h.desks.map(d => `${d.kind}:${d.seat?.orderId ?? '-'}`))).toEqual([['lead:-', 'member:now'], ['resting:new']])
+    expect(r).toMatchObject({ agentCount: 1, restingCount: 1, tiles: { working: 1, blocked: 0, stale: 0, offline: 0, empty: 0 } })
   })
   it('규칙 밖 신원은 자기 이름 한 줄로 뒤에 둔다', () => {
     const r = assembleRoster({ floors: [floor([seat('o1', 'pat-8f3a21bc', 'STALE'), seat('o2', 'alice/win/w1', 'OFFLINE')], [])] })
