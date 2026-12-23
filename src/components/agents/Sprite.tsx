@@ -22,15 +22,15 @@ export function Sprite({
   anim,
   seed,
   reduceMotion = false,
-  live = false,
+  fill = false,
 }: {
   character: CharacterName
   anim: AnimName
   /** 에이전트 고유 신원(예: seat.agent · desk.raw) — 있으면 전체 PORTRAIT_POOL 에서 결정적 배정. */
   seed?: string | null
   reduceMotion?: boolean
-  /** 칸의 폭을 채우는 큰 입체 인물로 그린다(에이전트 보기). 평면도·상태 레인은 칸이 작아 사진 그대로 쓴다. */
-  live?: boolean
+  /** 칸의 폭을 채우는 큰 인물로 그린다(에이전트 보기). 평면도·상태 레인은 정해진 작은 칸에 그린다. */
+  fill?: boolean
 }) {
   const isStill = reduceMotion || STILL_ANIM.has(anim)
   const isEmpty = anim === 'empty'
@@ -46,13 +46,13 @@ export function Sprite({
       data-still={isStill ? '1' : undefined}
       data-glyph={HAS_GLYPH.has(anim) ? '1' : undefined}
       data-ghost={anim === 'waiting' ? '1' : undefined}
-      className={`${css.sprite} ${s.wrap} ${ANIM_CLASS[anim]} ${live ? `${s.fill} ${FX_TOP.has(anim) ? s.fxTop : ''}` : ''}`}
+      className={`${css.sprite} ${s.wrap} ${ANIM_CLASS[anim]} ${fill ? `${s.fill} ${FX_TOP.has(anim) ? s.fxTop : ''}` : ''}`}
       aria-hidden="true"
     >
       <span className={s.frame}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={src} alt="" className={s.photo} decoding="async" draggable={false} />
-        {live && !isStill && anim !== 'waiting' && <LivePortrait src={src} anim={anim} seed={seed?.trim() || character} />}
+        {!isStill && anim !== 'waiting' && <LivePortrait src={src} anim={anim} seed={seed?.trim() || character} />}
         <span className={s.sheen} />
         <span className={s.glass} />
       </span>

@@ -139,18 +139,18 @@ describe('입체 인물', () => {
     expect(liveMotion('typing', 'p12-work')).toBe('type')
     expect(liveMotion('stale', 'p12-work')).toBe('sleep')
   })
-  it('live 일 때만 캔버스를 겹치고, 멈춘 동작·빈자리·선행 대기에는 겹치지 않는다', () => {
+  it('크기와 상관없이 캔버스를 겹치고, 멈춘 동작·빈자리·선행 대기에는 겹치지 않는다', () => {
+    act(() => root.render(<Sprite fill character="cat" anim="typing" />))
+    expect(host.querySelector('canvas')?.dataset.live).toBe('cat-work')
     act(() => root.render(<Sprite character="cat" anim="typing" />))
-    expect(host.querySelector('canvas')).toBeNull()
-    act(() => root.render(<Sprite live character="cat" anim="typing" />))
     expect(host.querySelector('canvas')?.dataset.live).toBe('cat-work')
     expect(host.querySelector('canvas')?.dataset.ready).toBeUndefined()
     expect(host.querySelector('img')).not.toBeNull()
     for (const a of ['done', 'empty', 'waiting'] as const) {
-      act(() => root.render(<Sprite live character="cat" anim={a} />))
+      act(() => root.render(<Sprite character="cat" anim={a} />))
       expect(host.querySelector('canvas')).toBeNull()
     }
-    act(() => root.render(<Sprite live character="cat" anim="typing" reduceMotion />))
+    act(() => root.render(<Sprite character="cat" anim="typing" reduceMotion />))
     expect(host.querySelector('canvas')).toBeNull()
   })
 })

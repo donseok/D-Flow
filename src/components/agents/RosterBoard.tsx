@@ -201,7 +201,7 @@ function Desk({ desk, host, nowMs, timeZone, selected, onSelect }: {
         <span className="relative flex flex-col items-center pb-2.5 pt-2"
           style={{ background: `linear-gradient(180deg, color-mix(in srgb, ${tone.color} 16%, var(--color-surface)), var(--color-surface))` }}>
           <span className="flex h-[58px] w-full items-end justify-center px-2">{topBubble(desk, host, nowMs, chatter, timeZone, t)}</span>
-          <span className={`w-full px-2.5 ${desk.kind === 'empty' ? 'opacity-60' : ''}`}><Sprite live character={look.character} anim={look.anim} seed={desk.raw ?? desk.key} /></span>
+          <span className={`w-full px-2.5 ${desk.kind === 'empty' ? 'opacity-60' : ''}`}><Sprite fill character={look.character} anim={look.anim} seed={desk.raw ?? desk.key} /></span>
           {/* w-full px-2 — 가운데 맞춤 세로 줄(items-center) 안이라 폭을 주지 않으면 이 칸이 명찰 폭으로 줄어, 명찰의 max-w-full 이 책상 폭을
               잡지 못하고 긴 모델 이름 명찰이 책상 양옆에서 잘렸다(2026-12-17 반응형 점검) */}
           <span className="flex h-[26px] w-full items-end justify-center px-2"><Nameplate desk={desk} /></span>
@@ -364,7 +364,7 @@ function Profile({ desk, host, nowMs, timeZone, onBrief, onPin, asideRef }: { on
     <aside ref={asideRef} data-roster-profile onClickCapture={onPin} className={`${css.rosterProfile} sticky top-(--frame-sticky-top) flex min-w-0 flex-[0_1_340px] flex-col gap-4 rounded-3xl border border-border bg-surface p-5 shadow-sm`}>
       <div className="flex flex-col gap-3">
         {/* 넓은 화면의 프로필은 폭 300px 안쪽, 목록 아래로 내려간 좁은 보드에서도 사진(680px)보다 커지지 않게 막는다 */}
-        <span className="block w-full max-w-[340px]"><Sprite live character={look.character} anim={look.anim} seed={desk.raw ?? desk.key} /></span>
+        <span className="block w-full max-w-[340px]"><Sprite fill character={look.character} anim={look.anim} seed={desk.raw ?? desk.key} /></span>
         <div className="min-w-0">
           <p className="font-mono text-meta text-fg-muted">{host.label}</p>
           <h2 className="text-xl font-extrabold text-fg">{title}</h2>
