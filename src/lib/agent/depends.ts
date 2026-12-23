@@ -3,7 +3,7 @@ import { predecessorReachedFor, type PredecessorGate } from '@/lib/domain/agentW
 import { officeEvidence, type OfficeEvidence } from '@/lib/domain/officeEvidence'
 import { loadPredecessorGate } from '@/lib/agent/predecessorGate'
 import { childrenIndex, leafDescendants, manualLinkReached, type ManualLink } from '@/lib/domain/manualPredecessors'
-import { fetchAllByKeyset, type PageResult } from '@/lib/data/paging'
+import { fetchAllByKeyset, fetchInChunks, type PageResult } from '@/lib/data/paging'
 
 export type DependInfo = {
   external_ref: string; stage: string | null; branch: string | null; head_sha: string | null
@@ -127,12 +127,14 @@ export async function loadDependsInfo(
       if (leaves) leavesByTarget.set(t.item.id, leaves)
     }
     const pendingLeafIds = [...leavesByTarget.values()].flat().filter(l => !finishedRow(l, false)).map(l => l.id)
-    if (pendingLeafIds.length > 0) {
-      const { data: approved, error: aErr } = await admin
-        .from('agent_work_orders').select('wbs_item_id').eq('project_id', args.projectId).in('wbs_item_id', pendingLeafIds).eq('status', 'approved')
+    // 나눠 조회한다 — 큰 묶음(단계 전체 등)의 하위 id 를 한 주소에 다 실으면 게이트웨이가 거부해(로컬 414·운영 400) 착수 판정이 500 으로 죽는다
+    const approved = await fetchInChunks(pendingLeafIds, async (ids) => {
+      const { data, error: aErr } = await admin
+        .from('agent_work_orders').select('wbs_item_id').eq('project_id', args.projectId).in('wbs_item_id', ids).eq('status', 'approved')
       if (aErr) throw new Error(`선행 하위 주문 조회 실패: ${aErr.message}`)
-      for (const a of (approved ?? []) as Array<{ wbs_item_id: string }>) approvedLeafIds.add(a.wbs_item_id)
-    }
+      return (data ?? []) as Array<{ wbs_item_id: string }>
+    })
+    for (const a of approved) approvedLeafIds.add(a.wbs_item_id)
   }
   const out: DependInfo[] = []
   // 기존 선행 충족 규칙은 유지하되 재발행 후 예전 보고를 새 인수인계로 쓰지 않는다.

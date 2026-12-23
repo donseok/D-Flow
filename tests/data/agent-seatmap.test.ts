@@ -13,7 +13,7 @@ function admin(queues: Record<string, Resp[]>, calls: Record<string, unknown[][]
       for (const k of ['select', 'in', 'eq', 'or', 'gte', 'gt', 'order', 'limit']) {
         b[k] = (...a: unknown[]) => { (calls[`${table}.${k}`] ??= []).push(a); return b }
       }
-      b.then = (r: (v: unknown) => unknown) => Promise.resolve({ data: resp.data ?? null, error: resp.error ?? null }).then(r)
+      b.then = (r: (v: unknown) => unknown) => Promise.resolve({ data: resp.data ?? null, error: resp.error ?? null, count: Array.isArray(resp.data) ? resp.data.length : 0 }).then(r)
       return b
     }),
   } as never

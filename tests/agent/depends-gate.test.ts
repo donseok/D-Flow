@@ -285,6 +285,38 @@ describe('loadDependsInfo — 1,000행을 넘는 나무', () => {
   })
 })
 
+// 로컬 게이트웨이(Supabase CLI 의 Kong)는 경로+질의가 8,177자를 넘으면 414 로 거부한다 — UUID 로 200개 남짓(2026-12-23 실측). 큰 묶음(단계 전체 등)을
+// 선행으로 건 작업은 끝나지 않은 하위 id 를 한 주소에 다 실어 조회하다가 착수 판정이 500 으로 죽었다(실제 로컬 DB: "URI too long").
+describe('loadDependsInfo — 하위가 많은 묶음 선행', () => {
+  it('끝나지 않은 하위의 승인 주문은 100개씩 나눠 조회하고, 묶음마다 받은 결과를 합친다', async () => {
+    const G = 'g0000000-0000-4000-8000-000000000000'
+    const bundle = { id: G, parent_id: null, name: '묶음', external_ref: null, stage: null, actual_pct: null, dev_workflow: false }
+    const leaves = Array.from({ length: 450 }, (_, i) => ({ id: `leaf-${String(i).padStart(3, '0')}`, parent_id: G, stage: 'ip', actual_pct: 40, dev_workflow: true }))
+    const approvedIn = (from: number, to: number) => ({ data: leaves.slice(from, to).map(l => ({ wbs_item_id: l.id })) })
+    const queues: Record<string, Resp[]> = {
+      wbs_items: [{ data: [bundle] }, { data: [bundle, ...leaves] }],
+      agent_work_orders: [approvedIn(0, 100), approvedIn(100, 200), approvedIn(200, 300), approvedIn(300, 400), approvedIn(400, 450)],
+    }
+    const inSizes: number[] = []
+    const admin = {
+      from: vi.fn((table: string) => {
+        const resp: Resp = (queues[table] ?? []).shift() ?? { data: null, error: null }
+        const b: Record<string, unknown> = {}
+        for (const k of ['select', 'eq', 'limit', 'order', 'gt']) b[k] = () => b
+        b.in = (col: string, list: unknown[]) => { if (table === 'agent_work_orders' && col === 'wbs_item_id') inSizes.push(list.length); return b }
+        b.maybeSingle = async () => ({ data: resp.data ?? null, error: resp.error ?? null })
+        b.then = (r: (v: unknown) => unknown) =>
+          Promise.resolve({ data: resp.data ?? null, error: resp.error ?? null, count: resp.count ?? (Array.isArray(resp.data) ? resp.data.length : 0) }).then(r)
+        return b
+      }),
+    }
+    const info = await loadDependsInfo(admin as never, { projectId: P1, depends: [], gate: 'reached', manualLinks: [{ predecessorId: G, type: 'FS' }] })
+    expect(inSizes).toEqual([100, 100, 100, 100, 50])
+    // 하위 450개가 모두 승인됐다 — 다섯 묶음의 결과를 다 합쳐야 묶음이 끝난 것으로 판정된다
+    expect(info[0]).toMatchObject({ origin: 'manual', reached: true })
+  })
+})
+
 // 계약 v2.9 — 선행이 승인을 기다리는 동안(검수 대기)에도 기본 선행 기준은 후속의 착수를 허용한다. 그때 선행의 코드는 기본 브랜치에 없어서,
 // 킷이 "이 커밋이 현재 브랜치에 들어 있는가"를 확인할 재료를 싣는다(2026-12-23 점검 4.3-③ — 파일럿의 3.1 이 선행 승인 전에 시작했다).
 describe('승인 대기 중인 선행의 증적(pending)', () => {

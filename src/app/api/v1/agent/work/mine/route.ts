@@ -5,7 +5,7 @@ import {
   requireScope, resolveAgentPrincipal,
 } from '@/lib/agent/externalApi'
 import { accessibleProjectIds, myMemberIdsAcrossProjects } from '@/lib/agent/mineShared'
-import { fetchAllByKeyset, type PageResult } from '@/lib/data/paging'
+import { fetchAllByKeyset, IN_CHUNK, type PageResult } from '@/lib/data/paging'
 import { chunked } from '@/lib/ai/util'
 
 /** GET /api/v1/agent/work/mine — 크로스 프로젝트 "내 작업"(계약 v2.0). */
@@ -15,8 +15,6 @@ const SUPPORTED_SCOPES = ['available', 'claimed', 'all', 'assigned'] as const
 
 type Row = { wbs_item_id: string | null } & Record<string, unknown>
 
-/** .in() 에 한 번에 싣는 id 수 — 주소 길이 한도 안쪽(저장소 관례: wbsImport·projectConfig 와 같은 값) */
-const IN_CHUNK = 200
 /**
  * 구획 안 정렬 계약 — priority desc, created_at asc. 시각은 값으로 견준다: 문자열 정렬(localeCompare)로 견주면 소수 초가 없는 값
  * ("…03+00:00")이 같은 초의 소수 초 값("…03.5+00:00")보다 뒤로 가서, 먼저 만든 주문이 limit 밖으로 밀릴 수 있다.

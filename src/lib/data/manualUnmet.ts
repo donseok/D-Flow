@@ -5,9 +5,9 @@ import type { AdminClient } from '@/lib/minutes/externalApi'
 import type { PredecessorGate } from '@/lib/domain/agentWork'
 import type { UnmetDepend } from '@/lib/domain/waitReason'
 import { approvalCandidates, unmetManualPredecessors, type ManualLink, type ManualPredRow } from '@/lib/domain/manualPredecessors'
-import { fetchAllByKeyset, type PageResult } from '@/lib/data/paging'
+import { fetchAllByKeyset, fetchInChunks, type PageResult } from '@/lib/data/paging'
 
-type LinkRow = { project_id: string; successor_id: string; predecessor_id: string; dependency_type: string }
+type LinkRow = { id: string; project_id: string; successor_id: string; predecessor_id: string; dependency_type: string }
 type TreeRow = ManualPredRow & { project_id: string }
 
 /**
@@ -19,10 +19,13 @@ export async function loadManualUnmet(
   args: { itemIds: readonly string[]; gates: Readonly<Record<string, PredecessorGate>> },
 ): Promise<Record<string, UnmetDepend[]>> {
   if (args.itemIds.length === 0) return {}
-  const linkRes = await admin.from('task_dependencies')
-    .select('project_id, successor_id, predecessor_id, dependency_type').in('successor_id', [...args.itemIds])
-  if (linkRes.error) throw new Error(`선후행 선 조회 실패: ${linkRes.error.message}`)
-  const linkRows = (linkRes.data ?? []) as unknown as LinkRow[]
+  // 항목 id 는 나눠 싣는다 — 위임된 항목이 많은 프로젝트에서 한 주소에 다 실으면 게이트웨이가 거부한다(로컬 414·운영 400 — 위임 화면 전체가 오류가 된다).
+  // 묶음마다 끝까지 읽는다 — 응답 상한(1,000행)에서 잘린 선 목록은 "선행 없음" 으로 읽힌다.
+  const linkRows = await fetchInChunks(args.itemIds, ids => fetchAllByKeyset<LinkRow>('선후행 선', r => r.id, (after, limit) => {
+    const q = admin.from('task_dependencies')
+      .select('id, project_id, successor_id, predecessor_id, dependency_type', { count: 'exact' }).in('successor_id', ids)
+    return (after ? q.gt('id', after.id) : q).order('id').limit(limit) as unknown as PromiseLike<PageResult<LinkRow>>
+  }))
   if (linkRows.length === 0) return {}
   // 묶음에 그은 선은 그 아래 맨 끝 작업으로 판정하므로 프로젝트의 나무 전체가 필요하다
   const projectIds = [...new Set(linkRows.map(l => l.project_id))]
@@ -39,12 +42,12 @@ export async function loadManualUnmet(
     bySuccessor.set(l.successor_id, cur)
   }
   const candidates = approvalCandidates([...bySuccessor.values()].flatMap(v => v.links), tree)
-  const approved = new Set<string>()
-  if (candidates.length > 0) {
-    const res = await admin.from('agent_work_orders').select('wbs_item_id').in('wbs_item_id', candidates).eq('status', 'approved')
+  // 묶음 선행의 하위가 수백 개일 수 있다 — 나눠 싣는다(위와 같은 주소 길이 한도)
+  const approved = new Set((await fetchInChunks(candidates, async (ids) => {
+    const res = await admin.from('agent_work_orders').select('wbs_item_id').in('wbs_item_id', ids).eq('status', 'approved')
     if (res.error) throw new Error(`선행 승인 주문 조회 실패: ${res.error.message}`)
-    for (const r of (res.data ?? []) as unknown as Array<{ wbs_item_id: string }>) approved.add(r.wbs_item_id)
-  }
+    return (res.data ?? []) as unknown as Array<{ wbs_item_id: string }>
+  })).map(r => r.wbs_item_id))
   const treeByProject = new Map<string, TreeRow[]>()
   for (const r of tree) treeByProject.set(r.project_id, [...(treeByProject.get(r.project_id) ?? []), r])
   const out: Record<string, UnmetDepend[]> = {}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { fetchAllByKeyset, fetchAllPages } from '@/lib/data/paging'
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { fetchAllByKeyset, fetchAllPages, fetchInChunks, IN_CHUNK } from '@/lib/data/paging'
 
 // PostgREST 흉내 — 한 응답은 maxRows 에서 잘리고, count 는 총합이다(count: 'exact').
 function table(rows: number[], opts: { maxRows?: number; count?: number | null; failAt?: number } = {}) {
@@ -108,5 +109,91 @@ describe('fetchAllByKeyset — 바뀌지 않는 키 다음부터 읽는다(쪽 �
       .rejects.toThrow('t 조회 실패: down')
     await expect(fetchAllByKeyset('t', (k: string) => k, async () => ({ data: ['a'], error: null, count: null })))
       .rejects.toThrow('t 행 수(count)를 받지 못해')
+  })
+})
+
+// 2026-12-23 실측 — 로컬 게이트웨이(Supabase CLI 의 Kong)는 경로+질의 8,177자까지 받고 8,178자부터 414 로 거부한다.
+// 200개 묶음은 id 만으로 7.8천 자라, 프로젝트 목록을 같이 싣는 작업 목록 조회가 프로젝트 4개부터 한도를 넘었다.
+describe('IN_CHUNK — 주소 길이 예산', () => {
+  const GATEWAY_LIMIT = 8177
+  const uuids = (n: number) => Array.from({ length: n }, () => crypto.randomUUID())
+  /** 실제 클라이언트가 만드는 주소의 경로+질의 길이 — 전송하지 않고 가로챈다 */
+  async function urlLength(run: (db: SupabaseClient) => PromiseLike<unknown>): Promise<number> {
+    let length = 0
+    const db: SupabaseClient = createClient('http://127.0.0.1:1', 'k', {
+      auth: { persistSession: false },
+      global: { fetch: async (input) => { const u = new URL(String(input)); length = (u.pathname + u.search).length; return new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } }) } },
+    })
+    await run(db)
+    return length
+  }
+
+  it('id 목록 한 묶음은 예산의 절반을 넘지 않는다 — 나머지 절반은 열 목록·다른 조건·다른 목록의 몫이다', async () => {
+    const length = await urlLength(db => db.from('agent_work_orders').select('wbs_item_id').in('wbs_item_id', uuids(IN_CHUNK)))
+    expect(length).toBeGreaterThan(IN_CHUNK * 36) // 가로채기가 실제 주소를 쟀다
+    expect(length).toBeLessThanOrEqual(GATEWAY_LIMIT / 2)
+  })
+  it('가장 긴 조회(작업 목록의 배정 주문 — 프로젝트 50개를 같이 싣는다)도 한도 안이다', async () => {
+    const length = await urlLength(db => db.from('agent_work_orders')
+      .select('id, project_id, status, priority, instructions, claimed_at, wbs_item_id, created_at')
+      .in('project_id', uuids(50)).in('wbs_item_id', uuids(IN_CHUNK)).in('status', ['claimed', 'reported'])
+      .order('priority', { ascending: false }).order('created_at', { ascending: true }).limit(100))
+    expect(length).toBeLessThanOrEqual(GATEWAY_LIMIT)
+  })
+})
+
+describe('fetchInChunks — id 목록을 나눠 조회해 합친다', () => {
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => `id-${String(i).padStart(4, '0')}`)
+  it('묶음은 순서를 지키고 빠짐·겹침이 없다 — 받은 행을 묶음 순서대로 이어 붙인다', async () => {
+    const all = ids(IN_CHUNK * 2 + 7)
+    const seen: string[][] = []
+    const rows = await fetchInChunks(all, async (part) => { seen.push(part); return part.map(id => ({ id })) })
+    expect(seen.map(p => p.length)).toEqual([IN_CHUNK, IN_CHUNK, 7])
+    expect(seen.flat()).toEqual(all)
+    expect(rows.map(r => r.id)).toEqual(all)
+  })
+  it('빈 목록은 조회하지 않는다', async () => {
+    let called = 0
+    expect(await fetchInChunks([], async () => { called++; return [] })).toEqual([])
+    expect(called).toBe(0)
+  })
+  // ref 는 사람이 정하는 문자열이다 — 한글은 인코딩하면 글자당 9자(%XX 셋)라, 개수로만 끊으면 100개도 한도를 넘는다
+  it('값이 길면 개수가 차기 전에 끊는다 — 한글 ref 100개도 묶음마다 실제 주소가 한도 안이다', async () => {
+    const refs = Array.from({ length: 100 }, (_, i) => `생산관리/작업지시-화면-개발-${String(i).padStart(3, '0')}`)
+    const parts: string[][] = []
+    await fetchInChunks(refs, async (part) => { parts.push(part); return [] })
+    expect(parts.flat()).toEqual(refs)
+    expect(parts.length).toBeGreaterThan(1)
+    const db: SupabaseClient = createClient('http://127.0.0.1:1', 'k', { auth: { persistSession: false }, global: { fetch: async () => new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } }) } })
+    for (const part of parts) {
+      // 주소는 실제 클라이언트가 만든 것으로 잰다(전송은 가로챈다)
+      const url = (db.from('wbs_items').select('id').in('external_ref', part) as unknown as { url: URL }).url
+      expect((url.pathname + url.search).length).toBeLessThanOrEqual(8177 / 2)
+    }
+  })
+  // 쉼표·괄호가 든 값은 클라이언트가 따옴표로 감싸고, 괄호·느낌표·작은따옴표·물결표는 주소 질의 규칙에서 3자가 된다 —
+  // encodeURIComponent 로 재면 이 글자들을 1자로 세어 실제보다 짧게 본다
+  it('괄호·쉼표·느낌표가 든 ref 도 실제 주소 길이로 끊는다', async () => {
+    const refs = Array.from({ length: 100 }, (_, i) => `(((((검토!!!), ~~~''(${String(i).padStart(3, '0')})))))`)
+    const parts: string[][] = []
+    await fetchInChunks(refs, async (part) => { parts.push(part); return [] })
+    expect(parts.flat()).toEqual(refs)
+    const db: SupabaseClient = createClient('http://127.0.0.1:1', 'k', { auth: { persistSession: false }, global: { fetch: async () => new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } }) } })
+    for (const part of parts) {
+      const url = (db.from('wbs_items').select('id').in('external_ref', part) as unknown as { url: URL }).url
+      expect((url.pathname + url.search).length).toBeLessThanOrEqual(8177 / 2)
+    }
+  })
+  it('값 하나가 예산보다 길어도 그 값만으로 한 묶음을 만든다 — 빠뜨리지 않는다', async () => {
+    const long = '가'.repeat(600) // 인코딩하면 5,400자
+    const parts: string[][] = []
+    await fetchInChunks(['a', long, 'b'], async (part) => { parts.push(part); return [] })
+    expect(parts).toEqual([['a'], [long], ['b']])
+  })
+  it('한 묶음이 던지면 그대로 던진다 — 앞 묶음까지의 결과로 대신하지 않고, 뒤 묶음은 묻지 않는다', async () => {
+    const seen: number[] = []
+    const run = async (part: string[]) => { seen.push(part.length); if (seen.length === 2) throw new Error('down'); return part }
+    await expect(fetchInChunks(ids(IN_CHUNK * 3), run)).rejects.toThrow('down')
+    expect(seen).toHaveLength(2)
   })
 })
