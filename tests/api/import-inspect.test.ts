@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { LEGACY_EXCEL_PROFILE_V1 } from '../fixtures/excel/legacy-3row-profile'
+import { tinyXlsxBlob } from '../fixtures/excel/tinyXlsx'
+import { rawZip } from '../fixtures/excel/rawZip'
+import { XLSX_LIMITS } from '@/lib/excel/xlsxPackage'
 import type { DetectionResult } from '@/lib/excel/detect'
 
 // 라우트 mock 관례(tests/agent/work-routes.test.ts, tests/actions/authz-gate-wbs.test.ts 참고) —
@@ -27,7 +30,7 @@ import { ERR_MISSING } from '@/lib/authz/errors'
 // UUID 형식 픽스처(agent-loop 교훈 — 'p1' 같은 비-UUID 를 쓰지 않는다).
 const PROJECT_ID = '11111111-1111-4111-8111-111111111111'
 const ACTOR = makeActor()
-const FILE = new Blob([new Uint8Array([0x50, 0x4b, 0x03, 0x04])], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+const FILE = tinyXlsxBlob()
 
 function req(fields: Record<string, string | Blob>): Parameters<typeof POST>[0] {
   const form = new FormData()
@@ -115,6 +118,21 @@ describe('POST /api/import/inspect', () => {
     expect((await res.json()).error).toContain('유효한 엑셀(.xlsx) 파일이 아닙니다')
     expect(mocks.detectWorkbook).not.toHaveBeenCalled()
     expect(mocks.getProjectConfig).not.toHaveBeenCalled()
+  })
+
+  it('깨진 압축 → 400 — SheetJS 는 깨진 압축에서 끝없이 돌 수 있어 읽기 전에 거른다', async () => {
+    const bytes = new Uint8Array(await tinyXlsxBlob().arrayBuffer())
+    const res = await POST(req({ file: new Blob([bytes.slice(0, bytes.length >> 1)]), projectId: PROJECT_ID }))
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toContain('깨져 있어')
+    expect(mocks.detectWorkbook).not.toHaveBeenCalled()
+  })
+
+  it('작은 파일이 한도보다 크게 풀리면 → 400, 줄여서 올리라고 말한다', async () => {
+    const res = await POST(req({ file: new Blob([rawZip({ 'xl/worksheets/sheet1.xml': new Uint8Array(XLSX_LIMITS.bytes + 1) })]), projectId: PROJECT_ID }))
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toContain('너무 커서')
+    expect(mocks.detectWorkbook).not.toHaveBeenCalled()
   })
 
   it('감지에 프로젝트의 단계 이름(core.level_labels)과 추가 축 이름을 넘긴다 — 계층 열 후보로 쓴다(BUG-07)', async () => {

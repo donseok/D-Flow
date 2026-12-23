@@ -20,6 +20,7 @@ import { reservedTeamNames, validateNewTeamCodes, type Team } from '@/lib/domain
 import { firstNewCodeClash, resolveOwnerTeams, resolveTeamRef, teamCodeClashError } from '@/lib/domain/teamName'
 import { detectWorkbook } from '@/lib/excel/detect'
 import { isXlsxBuffer } from '@/lib/excel/sheetRows'
+import { repackXlsx } from '@/lib/excel/xlsxPackage'
 import { failWith, rpcFailure, type OwnTokenTable } from '@/lib/errors/dbFail'
 import {
   CONFIG_MESSAGES, configText, ConfigKeyError, ConfigUnavailableError, ERR_COMMAND_REUSED, ERR_CONFIG_UNAVAILABLE, configStatus, type ConfigCode,
@@ -193,9 +194,13 @@ async function runImport(req: NextRequest, tr: ServerTranslate): Promise<NextRes
     ...validated.profile,
     teamColumns: validated.profile.teamColumns.map(([col, name]) => [col, name.trim()] as [number, string]),
   }
-  const buf = await file.arrayBuffer()
+  const uploaded = await file.arrayBuffer()
   // 엑셀이 아닌 파일은 대조·파싱 앞에서 끝낸다(BUG-04) — SheetJS 가 평문을 CSV 로 읽어 주므로 읽기 실패로는 걸러지지 않는다
-  if (!isXlsxBuffer(buf)) return fail(400, 'NOT_XLSX', tr(ERR_NOT_XLSX))
+  if (!isXlsxBuffer(uploaded)) return fail(400, 'NOT_XLSX', tr(ERR_NOT_XLSX))
+  // 깨졌거나 크게 풀리는 파일도 여기서 끝낸다(inspect 와 같은 검사)
+  const pkg = repackXlsx(uploaded)
+  if (!pkg.ok) return fail(400, 'NOT_XLSX', tr(pkg.reason === 'too-large' ? 'err.excelFileTooLarge' : 'err.excelFileBroken'))
+  const buf = pkg.buf
 
   // 감지 선택지 — inspect 와 같아야 같은 감지 양식이 나온다: 추가 축 이름(그 열의 머리 별칭)·단계 이름(계층 열 후보, BUG-07)
   const detectOpts = (c: ProjectConfig) => {

@@ -8,6 +8,7 @@ import type { ExcelProfile } from '@/lib/excel/profile'
 import { LOGICAL_ALIASES, TEAM_DIRECT_MARK, TEAM_HEADER_ALIASES, isHeaderWordMatch } from '@/lib/excel/headerWords'
 export { LOGICAL_ALIASES } from '@/lib/excel/headerWords'
 import { NOT_XLSX_ERROR, isDateCell, isXlsxBuffer, readSheetRows } from '@/lib/excel/sheetRows'
+import { LEVEL_LABELS_MAX } from '@/lib/domain/levelSettings'
 
 export interface DetectionResult {
   sheetNames: string[]
@@ -54,6 +55,22 @@ function cellText(v: unknown): string {
   return String(v ?? '').trim()
 }
 
+/** 열마다 값이 있는 칸([줄 순번, 값])을 왼쪽 열부터 준다. 줄마다 열을 끝까지 돌지 않는다 — 먼 칸에 글자가 하나만 있어도 열이 16,384개가 되어,
+ *  줄이 많은 계획에서는 그 헛걸음에 서버가 멈춘다 */
+function filledByColumn(rows: unknown[][]): [number, [number, unknown][]][] {
+  const byColumn = new Map<number, [number, unknown][]>()
+  rows.forEach((row, r) => {
+    for (const [key, v] of Object.entries(row)) {
+      if (isBlankCell(v)) continue
+      const c = Number(key)
+      const cells = byColumn.get(c)
+      if (cells) cells.push([r, v])
+      else byColumn.set(c, [[r, v]])
+    }
+  })
+  return [...byColumn].sort((a, b) => a[0] - b[0])
+}
+
 /* ── 규칙 1: 시트 선택 — 'WBS' 우선, 없으면 첫 시트. Holiday 는 이름 일치 시만. 시트 0개 → null. ── */
 export function pickSheets(sheetNames: string[]): { workSheetName: string; holidaySheetName: string | null } | null {
   if (sheetNames.length === 0) return null
@@ -88,58 +105,57 @@ export function detectHeaderRow(
 
 /* ── 규칙 3: 열=계층 — 텍스트 열의 연속 구간 중 "행마다 비공백 정확히 1개" 비율 90%+ 인 최장 구간.
  *  후보 없으면 null(호출부가 아웃라인으로 넘어간다). 길이 1 구간은 "항상 채워진 단일 필드"(예: 산출물)와
- *  구별할 수 없으므로 제외한다 — 계층은 최소 2열 이상이어야 의미가 있다. ── */
+ *  구별할 수 없으므로 제외한다 — 계층은 최소 2열 이상이어야 의미가 있다. 최대는 단계 수의 한도(LEVEL_LABELS_MAX)다 —
+ *  그보다 넓게 보면 날짜마다 열을 둔 간트의 표시 칸이 계층으로 잡히고, 구간의 모든 폭을 재느라 열 수백 개에서 서버가 멈춘다. ── */
 export function detectColumnHierarchy(dataRows: unknown[][], excluded: ReadonlySet<number> = new Set()): { columns: number[]; ratio: number } | null {
-  if (dataRows.length === 0) return null
-  const maxCol = dataRows.reduce((m, r) => Math.max(m, r.length), 0)
-  const isTextColumn: boolean[] = []
   // excluded = 날짜로 읽히는 열 등 계층일 수 없는 열 — 글자로 적은 날짜('2026-10-20')도 글자 열이라 구간에 섞였다
-  for (let c = 0; c < maxCol; c++) isTextColumn[c] = !excluded.has(c) && dataRows.some(r => isTextCell(r[c]))
-
-  const runs: [number, number][] = []
-  let runStart: number | null = null
-  for (let c = 0; c <= maxCol; c++) {
-    const t = c < maxCol && isTextColumn[c]
-    if (t && runStart === null) runStart = c
-    if (!t && runStart !== null) { runs.push([runStart, c - 1]); runStart = null }
+  const textColumns = filledByColumn(dataRows).filter(([c, cells]) => !excluded.has(c) && cells.some(([, v]) => isTextCell(v)))
+  const runs: (typeof textColumns)[] = []
+  for (const column of textColumns) {
+    const run = runs.at(-1)
+    if (run && run[run.length - 1][0] === column[0] - 1) run.push(column)
+    else runs.push([column])
   }
 
   let best: { columns: number[]; ratio: number } | null = null
-  for (const [s, e] of runs) {
-    for (let len = e - s + 1; len >= 2; len--) {
-      for (let start = s; start + len - 1 <= e; start++) {
-        const cols = Array.from({ length: len }, (_, i) => start + i)
-        const ratio = exactlyOneRatio(dataRows, cols)
-        if (ratio >= 0.9 && (!best || len > best.columns.length || (len === best.columns.length && start < best.columns[0]))) {
-          best = { columns: cols, ratio }
-        }
-      }
+  for (const run of runs) {
+    // 넓은 폭부터 — 이미 찾은 것보다 넓을 때만 바꾼다(같은 폭이면 왼쪽이 이긴다)
+    for (let width = Math.min(run.length, LEVEL_LABELS_MAX); width > (best?.columns.length ?? 1); width--) {
+      const found = firstExactlyOneWindow(run, width, dataRows.length)
+      if (found) best = found
     }
   }
   return best
 }
 
-function exactlyOneRatio(dataRows: unknown[][], cols: number[]): number {
-  if (dataRows.length === 0) return 0
-  let hit = 0
-  for (const r of dataRows) {
-    const filled = cols.filter(c => !isBlankCell(r[c])).length
-    if (filled === 1) hit++
+/** 폭이 width 인 창을 왼쪽부터 밀며, 칸이 정확히 하나 찬 줄이 90% 이상인 첫 자리를 찾는다. 창에 드나드는 열의 칸만 다시 센다 */
+function firstExactlyOneWindow(run: [number, [number, unknown][]][], width: number, rowCount: number): { columns: number[]; ratio: number } | null {
+  const filled = new Uint8Array(rowCount)
+  let exactlyOne = 0
+  const count = (cells: [number, unknown][], by: 1 | -1) => {
+    for (const [r] of cells) {
+      if (filled[r] === 1) exactlyOne--
+      filled[r] += by
+      if (filled[r] === 1) exactlyOne++
+    }
   }
-  return hit / dataRows.length
+  for (let i = 0; i < run.length; i++) {
+    count(run[i][1], 1)
+    if (i >= width) count(run[i - width][1], -1)
+    if (i >= width - 1 && exactlyOne / rowCount >= 0.9) {
+      return { columns: run.slice(i - width + 1, i + 1).map(([c]) => c), ratio: exactlyOne / rowCount }
+    }
+  }
+  return null
 }
 
 /* ── 규칙 4: 아웃라인 — ^\d+([.\-]\d+)*$ 매치 비율 80%+ 인 첫 열(왼쪽부터). ── */
 export function detectOutlineHierarchy(dataRows: unknown[][], excluded: ReadonlySet<number> = new Set()): { column: number; ratio: number } | null {
-  if (dataRows.length === 0) return null
-  const maxCol = dataRows.reduce((m, r) => Math.max(m, r.length), 0)
-  for (let c = 0; c < maxCol; c++) {
+  for (const [c, cells] of filledByColumn(dataRows)) {
     // excluded = 날짜로 읽히는 열·머리가 다른 논리 열(시작·종료·가중치·실적%)인 열(BUG-07). 아웃라인 패턴은 숫자와 '.'·'-' 뿐이라
     // 글자 날짜('2026-10-20')와 정수 열(가중치 50)이 그대로 걸린다
     if (excluded.has(c)) continue
-    let hit = 0
-    for (const r of dataRows) if (OUTLINE_RE.test(cellText(r[c]))) hit++
-    const ratio = hit / dataRows.length
+    const ratio = cells.filter(([, v]) => OUTLINE_RE.test(cellText(v))).length / dataRows.length
     if (ratio >= 0.8) return { column: c, ratio }
   }
   return null
@@ -221,21 +237,11 @@ export function detectTeamColumns(
 ): { teamColumns: [number, string][]; warnings: string[] } {
   const isTeamHeader = (label: string) => TEAM_HEADER_ALIASES.some((a) => isHeaderWordMatch(a, label))
   const isMark = (v: string) => Object.prototype.hasOwnProperty.call(DEFAULT_OWNER_MARKS, v)
-  const maxCol = Math.max(headerLabels.length, dataRows.reduce((m, r) => Math.max(m, r.length), 0))
   const markCols: [number, string][] = []
-  for (let c = 0; c < maxCol; c++) {
-    if (excluded.has(c)) continue
+  for (const [c, cells] of filledByColumn(dataRows)) {
     const label = headerLabels[c] ?? ''
-    if (!label || isTeamHeader(label)) continue
-    let sawMark = false
-    let allMarkOrBlank = true
-    for (const r of dataRows) {
-      const v = cellText(r[c])
-      if (v === '') continue
-      if (isMark(v)) sawMark = true
-      else { allMarkOrBlank = false; break }
-    }
-    if (sawMark && allMarkOrBlank) markCols.push([c, label])
+    if (excluded.has(c) || !label || isTeamHeader(label)) continue
+    if (cells.every(([, v]) => isMark(cellText(v)))) markCols.push([c, label])
   }
   if (markCols.length > 0) return { teamColumns: markCols, warnings: [] }
 
@@ -267,17 +273,9 @@ const DATE_TEXT_RE = /^\d{4}[-./]\d{1,2}[-./]\d{1,2}$/
 /** 날짜로 읽히는 열 — 값이 있는 칸의 절반 이상이 날짜 서식의 수이거나 날짜 글자인 열 */
 function dateLikeColumns(ws: XLSX.WorkSheet | undefined, dataRows: unknown[][], dataExcelRows: number[]): Set<number> {
   const out = new Set<number>()
-  const maxCol = dataRows.reduce((m, r) => Math.max(m, r.length), 0)
-  for (let c = 0; c < maxCol; c++) {
-    let filled = 0
-    let dates = 0
-    dataRows.forEach((r, i) => {
-      const v = r[c]
-      if (isBlankCell(v)) return
-      filled++
-      if ((typeof v === 'string' && DATE_TEXT_RE.test(v.trim())) || (ws && isDateCell(ws, dataExcelRows[i], c))) dates++
-    })
-    if (filled > 0 && dates / filled >= 0.5) out.add(c)
+  for (const [c, cells] of filledByColumn(dataRows)) {
+    const dates = cells.filter(([r, v]) => (typeof v === 'string' && DATE_TEXT_RE.test(v.trim())) || (ws && isDateCell(ws, dataExcelRows[r], c)))
+    if (dates.length / cells.length >= 0.5) out.add(c)
   }
   return out
 }
@@ -326,7 +324,8 @@ export function detectWorkbook(
   if (headerUnclear) warnings.push('헤더 행을 확실히 찾지 못했습니다 — 0행으로 가정합니다')
   const confidenceHeader = headerUnclear ? 0.15 : Math.min(1, headerRes.score / 4)
 
-  const headerLabels = ((aoa[headerRow] ?? []) as unknown[]).map(cellText)
+  // 빈 칸은 배열의 구멍으로 온다 — map 은 구멍을 건너뛰어 아래의 글자 비교가 던진다(칸을 합친 머리글이 이 꼴이다). 빈 글자로 채운다
+  const headerLabels = Array.from(aoa[headerRow] ?? [], cellText)
   const dataRows = aoa.slice(headerRow + 1)
   const dateLike = dateLikeColumns(ws, dataRows, excelRows.slice(headerRow + 1))
 

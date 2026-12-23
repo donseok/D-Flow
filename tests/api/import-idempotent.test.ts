@@ -35,6 +35,7 @@ import type { ExcelProfile } from '@/lib/excel/profile'
 import type { ConfigTeam } from '@/lib/settings/projectConfig'
 import { makeProjectConfig } from '../helpers/projectConfigFixture'
 import { makeActor, makeSuperuser, WS } from '../fixtures/actor'
+import { tinyXlsxBlob } from '../fixtures/excel/tinyXlsx'
 
 const P = '00000000-0000-0000-7e57-0000000018b1'   // 단위 테스트 픽스처 id(GC — 18b0~18bf 는 이 파일)
 const CMD = '00000000-0000-0000-7e57-0000000018b2'
@@ -131,7 +132,7 @@ function admin(opts: { import?: Resp; convert?: Resp; sweep?: { count: number | 
 }
 function req(fields: Record<string, string> = {}): Parameters<typeof POST>[0] {
   const form = new FormData()
-  form.append('file', new Blob([new Uint8Array([0x50, 0x4b, 0x03, 0x04])]))
+  form.append('file', tinyXlsxBlob())
   for (const [k, v] of Object.entries({
     projectId: P, profile: JSON.stringify(PROFILE), mode: 'append', saveProfile: 'false', registerTeams: 'false', commandId: CMD, ...fields,
   })) form.append(k, v)

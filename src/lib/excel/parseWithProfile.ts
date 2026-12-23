@@ -8,7 +8,7 @@ import * as XLSX from 'xlsx'
 import type { ExcelProfile } from '@/lib/excel/profile'
 import type { ImportItem, ImportError } from '@/lib/excel/validate'
 import { TEAM_DIRECT_MARK } from '@/lib/excel/headerWords'
-import { NOT_XLSX_ERROR, isPercentCell, isXlsxBuffer, readSheetRows } from '@/lib/excel/sheetRows'
+import { NOT_XLSX_ERROR, isDate1904, isDateCell, isPercentCell, isXlsxBuffer, readSheetRows } from '@/lib/excel/sheetRows'
 import {
   actualPctViolation, importedWeightScale, importedWeightToFraction, weightViolation, type ImportedWeightCell, WBS_NAME_MAX, wbsNameViolation,
 } from '@/lib/domain/wbsValueRules'
@@ -30,9 +30,9 @@ export interface ParsedRowN {
  *  (cellDates 로컬 변환에 의존하면 Asia/Seoul 1899 LMT 오프셋 때문에 -1일 밀린다). */
 const ISO_DATE_TEXT = /^(\d{4})-(\d{2})-(\d{2})$/
 
-function toIso(v: unknown): string | null {
+function toIso(v: unknown, date1904: boolean): string | null {
   if (typeof v === 'number' && Number.isFinite(v)) {
-    const d = XLSX.SSF.parse_date_code(v)
+    const d = XLSX.SSF.parse_date_code(v, { date1904 })
     if (!d) return null
     const p = (n: number) => String(n).padStart(2, '0')
     return `${d.y}-${p(d.m)}-${p(d.d)}`
@@ -138,6 +138,7 @@ export function parseWithProfile(
   if (!ws) return { ok: false, error: `시트를 찾을 수 없습니다: ${profile.sheetName}` }
   // 행 순번(headerRow 의 기준)은 빈 행을 뺀 것이고, 오류에 싣는 행 번호는 엑셀의 실제 번호다(readSheetRows)
   const { aoa, excelRows } = readSheetRows(ws)
+  const date1904 = isDate1904(wb)
 
   const rows: ParsedRowN[] = []
   const rowErrors: ImportError[] = []
@@ -200,17 +201,15 @@ export function parseWithProfile(
       for (const [col, key] of profile.customColumns) {
         const raw = r[col]
         if (!isBlankCell(raw)) {
-          const cellObj = ws[XLSX.utils.encode_cell({ r: excelRow - 1, c: col })]
-          const isDateCell = cellObj && (cellObj.t === 'd' || (typeof cellObj.z === 'string' && XLSX.SSF.is_date(cellObj.z)))
-          if (isDateCell || raw instanceof Date) {
-            const iso = toIso(raw)
+          if (isDateCell(ws, excelRow, col) || raw instanceof Date) {
+            const iso = toIso(raw, date1904)
             if (iso) cMap[key] = iso
           } else if (typeof raw === 'number' || typeof raw === 'boolean') {
             cMap[key] = raw
           } else {
             const s = String(raw).trim()
             if (ISO_DATE_TEXT.test(s)) {
-              const iso = toIso(s)
+              const iso = toIso(s, date1904)
               cMap[key] = iso ?? s
             } else {
               cMap[key] = s
@@ -229,8 +228,8 @@ export function parseWithProfile(
       name,
       extraAxis: profile.logical.extraAxis !== null ? cellStr(r[profile.logical.extraAxis]) : null,
       deliverable: profile.logical.deliverable !== null ? cellStr(r[profile.logical.deliverable]) : null,
-      plannedStart: profile.logical.start !== null ? toIso(r[profile.logical.start]) : null,
-      plannedEnd: profile.logical.end !== null ? toIso(r[profile.logical.end]) : null,
+      plannedStart: profile.logical.start !== null ? toIso(r[profile.logical.start], date1904) : null,
+      plannedEnd: profile.logical.end !== null ? toIso(r[profile.logical.end], date1904) : null,
       weight: null,   // 아래에서 파일의 배율로 채운다
       actualPct: profile.logical.actualPct !== null ? toNum(r[profile.logical.actualPct]) : null,
       owners: parseOwners(r, profile),
@@ -259,8 +258,9 @@ export function readHolidaySheet(wb: XLSX.WorkBook, sheetName: string | null): {
   if (!sheetName) return holidays
   const hs = wb.Sheets[sheetName]
   if (!hs) return holidays
-  for (const r of XLSX.utils.sheet_to_json<unknown[]>(hs, { header: 1, blankrows: false })) {
-    const iso = toIso(r[0])
+  const date1904 = isDate1904(wb)
+  for (const r of readSheetRows(hs).aoa) {
+    const iso = toIso(r[0], date1904)
     if (iso) holidays.push({ date: iso, name: String(r[1] ?? '').trim() })
   }
   return holidays

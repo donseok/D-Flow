@@ -44,6 +44,8 @@ export const serverUiKo = {
   'err.enterTitle': '제목을 입력하세요.',
   'err.errorOccurredWhileGeneratingAnswer': '답변 생성 중 오류가 발생했습니다.',
   'err.errorOccurredWhileSendingMail': '메일 발송 중 오류가 발생했습니다.',
+  'err.excelFileBroken': '엑셀 파일이 깨져 있어 읽지 못했습니다. 엑셀에서 열어 다시 저장한 뒤 올리세요.',
+  'err.excelFileTooLarge': '엑셀 파일이 너무 커서 읽지 못했습니다. 계획이 든 시트만 새 파일로 저장해 올리세요.',
   'err.indexingFailed': '색인에 실패했습니다.',
   'err.invalidCategory': '잘못된 카테고리입니다.',
   'err.invalidDate': '잘못된 날짜입니다.',

@@ -47,6 +47,7 @@ import type { ConfigTeam } from '@/lib/settings/projectConfig'
 import { makeProjectConfig } from '../helpers/projectConfigFixture'
 import { ConfigUnavailableError } from '@/lib/settings/errors'
 import { makeActor, WS } from '../fixtures/actor'
+import { tinyXlsxBlob } from '../fixtures/excel/tinyXlsx'
 import { ERR_MISSING } from '@/lib/authz/errors'
 
 // UUID 형식 픽스처(agent-loop 교훈 — 'p1' 같은 비-UUID 를 쓰지 않는다).
@@ -54,7 +55,7 @@ const PROJECT_ID = '11111111-1111-4111-8111-111111111111'
 const COMMAND_ID = '44444444-4444-4444-8444-444444444444'
 // 라우트 진입 가드(requireProjectAdmin)를 통과한 액터 — 이 프로젝트는 워크스페이스 WS 소속이다.
 const ACTOR = makeActor({ projectWorkspace: new Map([[PROJECT_ID, WS]]) })
-const FILE = new Blob([new Uint8Array([0x50, 0x4b, 0x03, 0x04])], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+const FILE = tinyXlsxBlob()
 /** 합성 양식(3행 머리) — 계층 3열 + 팀 열 둘(RES·OPS). 옛 5팀 양식 상수는 쓰지 않는다(A2 가 fixture 로 옮긴다) */
 const PROFILE: ExcelProfile = {
   version: 1, sheetName: 'WBS', holidaySheetName: 'Holiday', headerRow: 2,
@@ -353,6 +354,17 @@ describe('POST /api/import/execute — 버그 리포트 회귀(BUG-01·04·09·1
     expect(mocks.parseWithProfile).not.toHaveBeenCalled()
     expect(mocks.createAdminClient).not.toHaveBeenCalled()
     expect(mocks.writeProjectSettingsInternal).not.toHaveBeenCalled()
+  })
+
+  it('깨진 압축 → 400 NOT_XLSX — SheetJS 는 깨진 압축에서 끝없이 돌 수 있어 읽기 전에 거른다', async () => {
+    const bytes = new Uint8Array(await tinyXlsxBlob().arrayBuffer())
+    const res = await POST(req(baseFields({ file: new Blob([bytes.slice(0, bytes.length >> 1)]) })))
+    expect(res.status).toBe(400)
+    const body = await res.json()
+    expect(body).toMatchObject({ ok: false, code: 'NOT_XLSX' })
+    expect(body.error).toContain('깨져 있어')
+    expect(mocks.getProjectConfig).not.toHaveBeenCalled()
+    expect(mocks.parseWithProfile).not.toHaveBeenCalled()
   })
 
   it('[BUG-01·09·33] 파서의 행 오류(이름 없는 행)와 링크·값 오류(실적% 범위·음수 가중치)는 한 표에 행 순으로 — 400 LINK_ERRORS, 쓰기 없음', async () => {

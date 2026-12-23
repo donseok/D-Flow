@@ -36,11 +36,12 @@ import type { ExcelProfile } from '@/lib/excel/profile'
 import type { ConfigTeam } from '@/lib/settings/projectConfig'
 import { makeProjectConfig } from '../helpers/projectConfigFixture'
 import { makeActor, WS } from '../fixtures/actor'
+import { tinyXlsxBlob } from '../fixtures/excel/tinyXlsx'
 
 const PROJECT_ID = '11111111-1111-4111-8111-111111111111'
 const COMMAND_ID = '44444444-4444-4444-8444-444444444444'
 const ACTOR = makeActor({ projectWorkspace: new Map([[PROJECT_ID, WS]]) })
-const FILE = new Blob([new Uint8Array([0x50, 0x4b, 0x03, 0x04])], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+const FILE = tinyXlsxBlob()
 const BASE_PROFILE: ExcelProfile = {
   version: 1, sheetName: 'WBS', holidaySheetName: null, headerRow: 0,
   hierarchy: { kind: 'columns', columns: [0, 1] },

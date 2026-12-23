@@ -10,6 +10,7 @@ import { compareProfiles } from '@/lib/domain/importWizard'
 import { skippedHolidaysOf } from '@/lib/domain/holidayImport'
 import { parseWithProfile, readHolidaysFromBuffer } from '@/lib/excel/parseWithProfile'
 import { isXlsxBuffer } from '@/lib/excel/sheetRows'
+import { repackXlsx } from '@/lib/excel/xlsxPackage'
 import { resolveTeamRef } from '@/lib/domain/teamName'
 import { TeamsUnavailableError, projectTeams } from '@/lib/teams/source'
 import { withSuggestedCustomColumns } from '@/lib/excel/customColumns'
@@ -36,10 +37,14 @@ export async function POST(req: NextRequest) {
   // 가드 실패 → 401·403·404(타 워크스페이스·미존재 — 존재 은닉), 그 밖(권한 조회 실패)은 서버 사정이라 500(재시도 가능).
   if (!g.ok) return NextResponse.json({ error: g.error }, { status: denyStatus(g) })
 
-  const buf = await file.arrayBuffer()
+  const uploaded = await file.arrayBuffer()
   // 엑셀이 아닌 파일은 1단계에서 끝낸다(BUG-04) — 확장자만 .xlsx 인 글자 파일을 SheetJS 가 CSV 로 읽어 주어, 본문 글자가 열 이름인
   // "양식"으로 2단계까지 갔다. 설정 조회보다 먼저 본다(읽을 수 없는 파일에 DB 를 쓰지 않는다)
-  if (!isXlsxBuffer(buf)) return NextResponse.json({ error: t('srv.api.importInspect.notXlsxFile') }, { status: 400 })
+  if (!isXlsxBuffer(uploaded)) return NextResponse.json({ error: t('srv.api.importInspect.notXlsxFile') }, { status: 400 })
+  // 압축은 SheetJS 에 맡기지 않는다 — 깨졌거나 크게 풀리는 파일에 서버가 멈춘다. 여기서 풀어 확인한 묶음만 읽는다
+  const pkg = repackXlsx(uploaded)
+  if (!pkg.ok) return NextResponse.json({ error: t(pkg.reason === 'too-large' ? 'err.excelFileTooLarge' : 'err.excelFileBroken') }, { status: 400 })
+  const buf = pkg.buf
 
   let cfg: ProjectConfig
   try { cfg = await getProjectConfig(projectId) } catch (e) {

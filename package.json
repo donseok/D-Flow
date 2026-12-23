@@ -64,7 +64,7 @@
     "server-only": "^0.0.1",
     "three": "0.188.0",
     "unified": "^11.0.5",
-    "xlsx": "^0.18.5"
+    "xlsx": "file:scripts/vendor/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",

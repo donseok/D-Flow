@@ -38,6 +38,7 @@ import type { Team } from '@/lib/domain/teams'
 import { makeProjectConfig } from '../helpers/projectConfigFixture'
 import { ConfigUnavailableError } from '@/lib/settings/errors'
 import { makeActor, WS } from '../fixtures/actor'
+import { tinyXlsxBlob } from '../fixtures/excel/tinyXlsx'
 
 type Call = { method: string; args: unknown[] }
 type Row = Record<string, unknown>
@@ -107,7 +108,7 @@ const RES: Team = { id: 'own-res', code: 'RES', name: 'RES', color: '#6b7280', s
 function replaceRequest(): Parameters<typeof POST>[0] {
   const form = new FormData()
   for (const [k, v] of Object.entries({
-    file: new Blob([new Uint8Array([0x50, 0x4b, 0x03, 0x04])]), projectId: PROJECT_ID, profile: JSON.stringify(PROFILE), mode: 'replace', saveProfile: 'false', registerTeams: 'false',
+    file: tinyXlsxBlob(), projectId: PROJECT_ID, profile: JSON.stringify(PROFILE), mode: 'replace', saveProfile: 'false', registerTeams: 'false',
     commandId: COMMAND_ID,
   })) form.append(k, v)
   return { formData: async () => form } as unknown as Parameters<typeof POST>[0]
