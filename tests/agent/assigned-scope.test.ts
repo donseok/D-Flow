@@ -162,6 +162,38 @@ describe('scope=assigned', () => {
     for (const f of filters) expect(f).toContainEqual(['limit', [7]])
   })
 
+  // DB 는 시각의 끝자리 0 을 떼고 준다("…03+00:00", "…03.5+00:00"). 문자열 정렬로 견주면 정각 초가 같은 초의 소수 초보다 뒤로 간다(2026-12-23 검토).
+  it('합친 뒤의 created_at 정렬은 시각 값으로 한다 — 소수 초가 없는 값이 뒤로 밀리지 않는다', async () => {
+    const order = (id: string, status: string, created_at: string) =>
+      ({ id, project_id: P1, status, priority: 0, instructions: '', claimed_at: null, wbs_item_id: W1, created_at })
+    const queues: Record<string, Resp[]> = {
+      integration_credentials: RUNNER.queue(),
+      ...credAxes([P1]),
+      project_members: [roster(rosterRow(P1, 'member')), { data: [{ id: 'm1' }] }],
+      wbs_items: [{ data: [{ id: W1 }] }, { data: [{ id: W1, code: 'C1', name: '항목1', planned_start: null, planned_end: null }] }],
+      agent_work_orders: [
+        { data: [order('t-1234', 'ready', '2026-08-01T00:00:03.1234+00:00'), order('t-5', 'ready', '2026-08-01T00:00:03.5+00:00')] },
+        { data: [order('t-whole', 'claimed', '2026-08-01T00:00:03+00:00'), order('t-123456', 'reported', '2026-08-01T00:00:03.123456+00:00')] },
+      ],
+    }
+    mocks.createAdminClient.mockReturnValue({
+      from: vi.fn((table: string) => {
+        const resp: Resp = (queues[table] ?? []).shift() ?? { data: null, error: null }
+        const b: Record<string, unknown> = {}
+        for (const k of ['select', 'eq', 'in', 'limit', 'order', 'range', 'gt']) b[k] = () => b
+        b.maybeSingle = async () => ({ data: resp.data ?? null, error: resp.error ?? null })
+        b.then = (r: (v: unknown) => unknown) =>
+          Promise.resolve({ data: resp.data ?? null, error: resp.error ?? null, count: resp.count ?? (Array.isArray(resp.data) ? resp.data.length : 0) }).then(r)
+        return b
+      }),
+      auth: { admin: { getUserById: vi.fn(ownerLookup()) } },
+    })
+    const res = await mineGET(get('http://l/api/v1/agent/work/mine?scope=assigned&limit=10', PAT.token))
+    expect(res.status).toBe(200)
+    // 정각 초 → .1234 → .123456(밀리초까지 같다 — 원문 순서로 가른다) → .5
+    expect((await res.json()).assigned.map((o: { id: string }) => o.id)).toEqual(['t-whole', 't-1234', 't-123456', 't-5'])
+  })
+
   // 배정 항목이 수백 개인 사람 — 항목 id 를 한 번에 주소에 실으면 길이 한도에 걸린다(운영에 183개 배정된 사람이 있다, 2026-12-23).
   it('배정 항목 id 는 200개씩 나눠 조회하고, 묶음을 합쳐 앞 limit 건만 남긴다', async () => {
     const ids = Array.from({ length: 250 }, (_, i) => `w-${String(i).padStart(3, '0')}`)

@@ -17,9 +17,19 @@ type Row = { wbs_item_id: string | null } & Record<string, unknown>
 
 /** .in() 에 한 번에 싣는 id 수 — 주소 길이 한도 안쪽(저장소 관례: wbsImport·projectConfig 와 같은 값) */
 const IN_CHUNK = 200
-/** 구획 안 정렬 계약 — priority desc, created_at asc */
-const byPriorityThenCreated = (x: Row, y: Row) =>
-  (Number(y.priority) - Number(x.priority)) || String(x.created_at).localeCompare(String(y.created_at))
+/**
+ * 구획 안 정렬 계약 — priority desc, created_at asc. 시각은 값으로 견준다: 문자열 정렬(localeCompare)로 견주면 소수 초가 없는 값
+ * ("…03+00:00")이 같은 초의 소수 초 값("…03.5+00:00")보다 뒤로 가서, 먼저 만든 주문이 limit 밖으로 밀릴 수 있다.
+ * 밀리초까지 같으면 원문의 글자 코드 순서로 가른다 — 같은 형식·같은 오프셋에서는 마이크로초 순서와 같다.
+ */
+const byPriorityThenCreated = (x: Row, y: Row) => {
+  const byPriority = Number(y.priority) - Number(x.priority)
+  if (byPriority) return byPriority
+  const a = String(x.created_at), b = String(y.created_at)
+  const byTime = Date.parse(a) - Date.parse(b) // 읽지 못한 값(NaN)은 아래 원문 비교로 넘어간다
+  if (byTime) return byTime
+  return a < b ? -1 : a > b ? 1 : 0
+}
 
 export async function GET(req: NextRequest) {
   const scope = req.nextUrl.searchParams.get('scope') ?? 'available'
