@@ -19,7 +19,7 @@ const P1 = '11111111-1111-4111-8111-111111111111'
 const O1 = '22222222-2222-4222-8222-222222222222'
 const W1 = '33333333-3333-4333-8333-333333333333'
 type Resp = { data?: unknown; error?: { message: string } | null; count?: number | null }
-const RPC_OK = { ok: true, order_status: 'claimed', stage: null, actual_pct: null, stage_changed: false, actual_changed: false, reached_first: false, skipped: 'no_item' }
+const RPC_OK = { ok: true, order_status: 'claimed', stage: 'ip', actual_pct: 0, stage_changed: true, actual_changed: false, reached_first: false, skipped: null }
 
 function useAdmin(queues: Record<string, Resp[]>) {
   queues = { integration_credentials: CRED.queue(), ...queues }
@@ -51,7 +51,12 @@ beforeEach(() => {
 describe('에이전트 응답 키 동결(SP5b P0)', () => {
   it('claim 200 — { ok, status, item, depends_evidence }', async () => {
     useAdmin({
-      agent_work_orders: [{ data: { id: O1, project_id: P1, status: 'ready', claimed_by: null } }],
+      agent_work_orders: [{ data: { id: O1, project_id: P1, status: 'ready', claimed_by: null, wbs_item_id: W1 } }],
+      // 라우트가 select 하는 열을 모두 싣는다(ITEM_DETAIL_COLUMNS + 끝남 판정에만 쓰는 actual_pct)
+      wbs_items: [{ data: {
+        id: W1, code: '1', name: 'n', external_ref: null, stage: 'as', category: null, domain: null, priority: null, model: null, tags: ['agent'], depends: [],
+        prd_ref: null, entry_point: null, acceptance: [], spec: null, agent_prompt: null, assignee_member_id: null, planned_start: null, planned_end: null, actual_pct: 0,
+      } }],
       ...member(),
     })
     const req = new NextRequest(`http://l/api/v1/agent/work/${O1}/claim`, {
@@ -61,7 +66,13 @@ describe('에이전트 응답 키 동결(SP5b P0)', () => {
     })
     const res = await claimPOST(req, { params: Promise.resolve({ id: O1 }) })
     expect(res.status).toBe(200)
-    expect(Object.keys(await res.json())).toEqual(['ok', 'status', 'item', 'depends_evidence'])
+    const body = await res.json()
+    expect(Object.keys(body)).toEqual(['ok', 'status', 'item', 'depends_evidence'])
+    // item 은 항목 상세 그대로다 — 끝남 판정에 읽은 실적(actual_pct)은 싣지 않는다
+    expect(Object.keys(body.item)).toEqual([
+      'id', 'code', 'name', 'external_ref', 'stage', 'category', 'domain', 'priority', 'model', 'tags', 'depends',
+      'prd_ref', 'entry_point', 'acceptance', 'spec', 'agent_prompt', 'assignee_member_id', 'planned_start', 'planned_end',
+    ])
   })
 
   // 옛 케이스는 레거시(시크릿) 응답의 키 집합 { ok, order, reports } 를 고정했다 — 그 셰이프는 시크릿 principal 과 함께 삭제됐다(§5.1.4).

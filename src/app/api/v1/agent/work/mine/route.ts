@@ -7,6 +7,7 @@ import {
 import { accessibleProjectIds, myMemberIdsAcrossProjects } from '@/lib/agent/mineShared'
 import { fetchAllByKeyset, IN_CHUNK, type PageResult } from '@/lib/data/paging'
 import { chunked } from '@/lib/ai/util'
+import { isFinishedWork, OPEN_WORK_FILTERS } from '@/lib/domain/agentWork'
 
 /** GET /api/v1/agent/work/mine — 크로스 프로젝트 "내 작업"(계약 v2.0). */
 export const dynamic = 'force-dynamic'
@@ -14,6 +15,10 @@ export const dynamic = 'force-dynamic'
 const SUPPORTED_SCOPES = ['available', 'claimed', 'all', 'assigned'] as const
 
 type Row = { wbs_item_id: string | null } & Record<string, unknown>
+/** 끝남 판정의 두 축 — 응답에는 싣지 않는다(목록 응답의 키는 종전 그대로) */
+type ItemState = { stage: string | null; actual_pct: number | string | null }
+
+const ORDER_COLS = 'id, project_id, status, priority, instructions, claimed_at, wbs_item_id, created_at'
 
 /**
  * 구획 안 정렬 계약 — priority desc, created_at asc. 시각은 값으로 견준다: 문자열 정렬(localeCompare)로 견주면 소수 초가 없는 값
@@ -65,7 +70,7 @@ export async function GET(req: NextRequest) {
     if (wantClaimed) {
       const { data: claimed, error: claimedErr } = await admin
         .from('agent_work_orders')
-        .select('id, project_id, status, priority, instructions, claimed_at, wbs_item_id, created_at')
+        .select(ORDER_COLS)
         .in('project_id', projectIds).eq('claimed_by_user_id', principal.userId)
         .or(`claimed_by_credential_id.is.null,claimed_by_credential_id.eq.${principal.runnerId}`).in('status', ['claimed', 'reported'])
         .order('priority', { ascending: false }).order('created_at', { ascending: true })
@@ -81,13 +86,20 @@ export async function GET(req: NextRequest) {
         userId: principal.userId, projectIds,
       })
       if (memberIds.length > 0) {
-        // 내 배정 항목은 끝까지 읽는다 — 한 번에 읽으면 응답 상한(1,000행)에서 조용히 잘려, 잘린 항목의 주문이 목록에서 빠진다
+        // 내 배정 항목은 끝까지 읽는다 — 한 번에 읽으면 응답 상한(1,000행)에서 조용히 잘려, 잘린 항목의 주문이 목록에서 빠진다.
+        // 단계·실적을 같이 읽어 끝난 작업을 가른다(2026-12-23): 끝난 작업에 남은 착수 대기 주문(승인 뒤 다시 생긴 주문·사람이 끝낸 작업의
+        // 상주 주문)을 실으면 감시 중인 PC 가 집으러 가고, 착수는 서버가 거부한다(409 item_finished) — 주기마다 헛걸음을 되풀이한다.
+        // 읽고 나서 버리지 않고 조회에서부터 뺀다 — 버리면 limit 을 그 주문들이 먼저 채워 진짜 착수 대기가 밀려난다.
         let assignedItemIds: string[]
+        const finishedItemIds = new Set<string>()
         try {
-          assignedItemIds = (await fetchAllByKeyset<{ id: string }>('배정 항목', r => r.id, (after, lim) => {
-            const q = admin.from('wbs_items').select('id', { count: 'exact' }).in('project_id', projectIds).in('assignee_member_id', memberIds)
-            return (after ? q.gt('id', after.id) : q).order('id').limit(lim) as unknown as PromiseLike<PageResult<{ id: string }>>
-          })).map(i => i.id)
+          type AssignedItem = { id: string } & Partial<ItemState>
+          const assignedItems = await fetchAllByKeyset<AssignedItem>('배정 항목', r => r.id, (after, lim) => {
+            const q = admin.from('wbs_items').select('id, stage, actual_pct', { count: 'exact' }).in('project_id', projectIds).in('assignee_member_id', memberIds)
+            return (after ? q.gt('id', after.id) : q).order('id').limit(lim) as unknown as PromiseLike<PageResult<AssignedItem>>
+          })
+          assignedItemIds = assignedItems.map(i => i.id)
+          for (const it of assignedItems) if (isFinishedWork(it)) finishedItemIds.add(it.id)
         } catch (e) {
           console.error('[agent-api] mine', e instanceof Error ? e.message : e)
           return apiInternalError()
@@ -95,7 +107,7 @@ export async function GET(req: NextRequest) {
         if (assignedItemIds.length > 0) {
           const assignedOrders = (ids: string[]) => admin
             .from('agent_work_orders')
-            .select('id, project_id, status, priority, instructions, claimed_at, wbs_item_id, created_at')
+            .select(ORDER_COLS)
             // project_id 방어 — wbs_item_id→project_id 를 잇는 DB 제약이 없다(0057, 복합 FK 아님).
             // 항목이 접근 가능해도 주문 project_id 는 별도로 다시 좁힌다(claimed·available 과 동일 관례).
             .in('project_id', projectIds).in('wbs_item_id', ids)
@@ -105,8 +117,10 @@ export async function GET(req: NextRequest) {
           const ready: Row[] = []
           const live: Row[] = []
           for (const ids of chunked(assignedItemIds, IN_CHUNK)) {
+            // 착수 대기는 끝나지 않은 작업의 것만 묻는다. 쥐고 있는 주문(작업 중·승인 대기)은 작업 상태와 무관하게 읽는다 — 정리할 수 있어야 한다
+            const openIds = ids.filter(id => !finishedItemIds.has(id))
             const [readyRes, liveRes] = await Promise.all([
-              assignedOrders(ids).eq('status', 'ready')
+              openIds.length === 0 ? { data: [], error: null } : assignedOrders(openIds).eq('status', 'ready')
                 .order('priority', { ascending: false }).order('created_at', { ascending: true }).limit(limit),
               assignedOrders(ids).in('status', ['claimed', 'reported'])
                 .order('priority', { ascending: false }).order('created_at', { ascending: true }).limit(limit),
@@ -126,17 +140,22 @@ export async function GET(req: NextRequest) {
       }
     }
     if (wantAvailable) {
+      // 끝난 작업의 착수 대기 주문은 싣지 않는다(위 assigned 와 같은 이유). 작업이 지워진 주문(항목 칸이 빈 주문)도 같다 — 착수가 거부된다
+      // (409 wbs_item_missing). 여기는 항목 목록이 없어 주문에 작업을 붙여(`!inner` — 붙지 않는 주문은 빠진다) DB 가 거르게 한다.
       const { data: orders, error } = await admin
         .from('agent_work_orders')
-        .select('id, project_id, status, priority, instructions, claimed_at, wbs_item_id, created_at')
+        .select(`${ORDER_COLS}, wbs_items!inner(id)`)
         .in('project_id', projectIds).eq('status', 'ready')
+        .or(OPEN_WORK_FILTERS[0], { referencedTable: 'wbs_items' }).or(OPEN_WORK_FILTERS[1], { referencedTable: 'wbs_items' })
         .order('priority', { ascending: false }).order('created_at', { ascending: true })
         .limit(limit)
       if (error) {
         console.error('[agent-api] mine 목록 조회 실패:', error.message)
         return apiInternalError()
       }
-      availableRows = (orders ?? []) as Row[]
+      // 거르는 데 쓴 작업은 응답에서 뺀다 — 목록 응답의 키는 종전 그대로다
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars -- 빼려고 이름만 받는다
+      availableRows = ((orders ?? []) as unknown as Array<Row & { wbs_items?: unknown }>).map(({ wbs_items: _joined, ...row }) => row)
     }
 
     const allRows = [...claimedRows, ...assignedRows, ...availableRows]

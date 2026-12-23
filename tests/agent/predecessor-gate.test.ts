@@ -89,7 +89,7 @@ describe('notifySuccessorsOnReached — final 이면 im 선행으로 work.unbloc
 describe('대기 사유·상세 패널 — claim 게이트와 같은 판정', () => {
   const pred = { external_ref: 'R1', code: 'P-1', name: '선행', stage: 'im', order_approved: false, actual_pct: 80, dev_workflow: true }
   it('deriveWaitReason: final 이면 im 선행이 선행 대기, 문구가 기준을 말한다', () => {
-    const base = { depends: ['R1'], predecessorByRef: () => pred, assignee: null, watchers: [] }
+    const base = { depends: ['R1'], predecessorByRef: () => pred, assignee: { name: '홍길동', user_id: 'u1' }, watchers: [] }
     expect(deriveWaitReason({ ...base, gate: 'reached' }).kind).toBe('agent_off')
     const w = deriveWaitReason({ ...base, gate: 'final' })
     expect(w.kind).toBe('dependency')

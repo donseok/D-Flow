@@ -16,7 +16,9 @@ import { workingDaysBetween, type WorkCalendar } from '@/lib/domain/calendar'
 import { requireCalendar } from '@/lib/calendar/load'
 import { getProjectConfig } from '@/lib/settings/projectConfig'
 import { AGENT_TAG } from '@/lib/domain/seatmap'
-import { AGENT_HELD_ORDER_STATUSES, stageLockedForHuman } from '@/lib/domain/agentWork'
+import { AGENT_HELD_ORDER_STATUSES, isFinishedWork, stageLockedForHuman } from '@/lib/domain/agentWork'
+import { ensureOrderForWorkflowLeaf } from '@/lib/agent/ensureOrder'
+import { adminFor } from '@/lib/supabase/adminFor'
 import { DEFAULT_APPROVAL_STEPS, actualHundredBlocked } from '@/lib/domain/approvalSteps'
 import { failWith } from '@/lib/errors/dbFail'
 import { actualPctViolation, weightViolation, wbsNameViolation } from '@/lib/domain/wbsValueRules'
@@ -242,6 +244,20 @@ export async function updateActual(
     old_value: old == null ? null : String(old), new_value: String(newPct),
   })
   if (logInsErr) console.error('[updateActual] 변경 이력 기록 실패:', logInsErr.message)
+  // 끝난 작업을 다시 열었다(2026-12-23) — 끝난 작업에는 주문을 만들지 않으므로(ensureOrderForWorkflowLeaf 의 finished) 끝난 채로 위임된 작업은
+  // 주문이 없다. 실적을 낮추면 화면은 "대기(미착수)" 가 되는데 집어갈 주문이 없어 아무도 시작하지 않는다 — 다시 여는 이 저장이 주문을 보장한다.
+  // 위임된 작업만 본다(위임 전이면 위임을 켤 때 나간다). 본 저장은 끝났으므로 실패는 로그로만 남긴다.
+  const reopened = isFinishedWork({ stage: flags.stage, actual_pct: old }) && !isFinishedWork({ stage: flags.stage, actual_pct: newPct })
+  if (reopened && flags.dev_workflow === true && (flags.tags ?? []).includes(AGENT_TAG)) {
+    try {
+      const projectId = item.project_id as string
+      const { admin } = adminFor({ projectId })
+      const order = await ensureOrderForWorkflowLeaf(admin, { projectId, wbsItemId: itemId, actorUserId: g.actor.userId })
+      if (!order.ok) console.error('[updateActual] 다시 연 작업의 주문 보장 실패:', order.error)
+    } catch (e) {
+      console.error('[updateActual] 다시 연 작업의 주문 보장 예외:', e instanceof Error ? e.message : e)
+    }
+  }
   await enqueueIndexChange({ domain: 'wbs', projectId: item.project_id, entityId: itemId })
   revalidatePath('/(app)/p/[projectId]', 'layout')
   after(() => recordProgressSnapshot(item.project_id))

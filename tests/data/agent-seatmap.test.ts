@@ -43,6 +43,8 @@ describe('fetchSeatmapRows', () => {
     expect(String(calls['wbs_items.select']?.[0]?.[0] ?? '')).toContain('assignee_member_id')
     expect(String(calls['wbs_items.select']?.[0]?.[0] ?? '')).toContain('tags')
     expect(String(calls['wbs_items.select']?.[0]?.[0] ?? '')).toContain('depends')
+    // 끝난 작업의 착수 대기 주문을 좌석으로 놓지 않는 판정(isFinishedWork)의 두 축
+    expect(String(calls['wbs_items.select']?.[0]?.[0] ?? '').split(',').map(c => c.trim())).toEqual(expect.arrayContaining(['stage', 'actual_pct']))
     // 로스터는 층 프로젝트 범위로. 선행은 ready 주문이 없으면 조회하지 않는다.
     expect(calls['project_members.in']?.[0]).toEqual(['project_id', ['p1']])
     // 이름·계정은 people 임베드로 읽고 층 조립기에는 평평한 행으로 넘긴다.

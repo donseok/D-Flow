@@ -213,6 +213,23 @@ describe('setAgentDelegation — 멤버 경로', () => {
     expect(bodyGateCalls()).toHaveLength(1)
     expect(mocks.ensureOrderForWorkflowLeaf).toHaveBeenCalledWith(expect.anything(), { projectId: P1, wbsItemId: W1, actorUserId: 'admin-1', agentsOn: true })
   })
+  // 끝난 작업을 위임하면(2026-12-23) 태그는 붙지만 주문은 나가지 않는다(ensureOrderForWorkflowLeaf 의 'finished') —
+  // 아무 말 없이 성공으로 끝나면 사용자는 에이전트가 곧 집어 갈 것으로 안다. 하위가 있는 항목의 안내와 같은 자리에서 알린다.
+  it('끝난 작업을 위임하면 태그는 붙이되 "집어가지 않는다"를 경고로 알린다', async () => {
+    mocks.requireProjectAdmin.mockResolvedValue({ ok: true, actor: { userId: 'admin-1' } })
+    mocks.ensureOrderForWorkflowLeaf.mockResolvedValue({ ok: true, created: false, reason: 'finished' })
+    const { captured } = admin({ wbs_items: [{ data: { tags: [], dev_workflow: true } }, { data: [{ id: W1 }] }] })
+    const r = await setAgentDelegation(W1, true)
+    expect(r.ok).toBe(true)
+    expect(r.warning).toBe('이미 끝난 작업이라 에이전트가 집어가지 않습니다 — 다시 시키려면 재작업을 요청하거나 단계·실적을 되돌린 뒤 위임하세요.')
+    expect(captured.wbs_items?.[0]).toMatchObject({ tags: ['agent'] })
+  })
+  it('주문이 이미 있거나 새로 만들어졌으면 경고가 없다 — 끝난 작업 안내는 그 사유에만 붙는다', async () => {
+    mocks.requireProjectAdmin.mockResolvedValue({ ok: true, actor: { userId: 'admin-1' } })
+    mocks.ensureOrderForWorkflowLeaf.mockResolvedValue({ ok: true, created: false, reason: 'active_exists' })
+    admin({ wbs_items: [{ data: { tags: [], dev_workflow: true } }, { data: [{ id: W1 }] }] })
+    expect(await setAgentDelegation(W1, true)).toEqual({ ok: true })
+  })
   it('dev_workflow 가 꺼져 있던 리프는 켜면서 이력 1건 + 담당자 있고 단계 없으면 as 전이', async () => {
     mocks.requireProjectAdmin.mockResolvedValue({ ok: true, actor: { userId: 'admin-1' } })
     const { captured } = admin({

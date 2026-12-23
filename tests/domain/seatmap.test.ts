@@ -33,6 +33,29 @@ describe('assembleSeatmap — 대기 승인 단계', () => {
   })
 })
 
+// 끝난 작업에 남은 착수 대기 주문은 좌석이 아니다(2026-12-23) — ready 주문은 dev_workflow 리프마다 상주하므로 끝난 작업에도 남을 수 있다
+// (승인 뒤 다시 생긴 주문 — 운영 5건). 그대로 좌석으로 놓으면 끝난 작업이 "착수를 기다리는 자리"로 보인다. 위임 표·PC 목록·착수 관문과 같은 판정이다.
+describe('assembleSeatmap — 끝난 작업의 착수 대기 주문', () => {
+  const READY = '22222222-aaaa-4aaa-8aaa-000000000001', APPROVED = '33333333-aaaa-4aaa-8aaa-000000000001'
+  const ready = () => order({ id: READY, status: 'ready', claimed_by: null, claimed_by_user_id: null, claimed_at: null, last_heartbeat_at: null, heartbeat_phase: null, heartbeat_agent: null })
+  const it1 = (over: Record<string, unknown>) => ({ id: 'i1', project_id: P1, code: 'TSK-04-02', name: '주문 상세', parent_id: 'z1', actual_pct: 0, assignee_member_id: 'm1', tags: ['agent'], ...over })
+  const seats = (r: SeatmapRows) => assembleSeatmap(r, NOW).floors.flatMap(f => f.zones.flatMap(z => z.seats))
+
+  it('단계가 끝남(xx)인 작업의 착수 대기 주문은 좌석을 만들지 않는다', () => {
+    expect(seats(rows({ orders: [ready()], items: [it1({ stage: 'xx', actual_pct: 100 })] }))).toEqual([])
+  })
+  it('실적 100% 인 작업도 같다', () => {
+    expect(seats(rows({ orders: [ready()], items: [it1({ stage: 'as', actual_pct: 100 })] }))).toEqual([])
+  })
+  it('승인된 주문의 좌석은 남고, 뒤에 생긴 착수 대기 주문만 빠진다', () => {
+    const got = seats(rows({ orders: [ready(), order({ id: APPROVED, status: 'approved' })], items: [it1({ stage: 'xx', actual_pct: 100 })] }))
+    expect(got.map(s => [s.orderId, s.state])).toEqual([[APPROVED, 'DONE']])
+  })
+  it('끝나지 않은 작업의 착수 대기 주문은 종전대로 좌석이다', () => {
+    expect(seats(rows({ orders: [ready()], items: [it1({ stage: 'as', actual_pct: 0 })] })).map(s => s.orderId)).toEqual([READY])
+  })
+})
+
 describe('assembleSeatmap — 층·구역·책상', () => {
   it('주문 1건이 층(프로젝트)→구역(부모 항목)→책상으로 놓이고 상태·애니메이션·캐릭터가 붙는다', () => {
     const m = assembleSeatmap(rows(), NOW)
@@ -218,20 +241,23 @@ describe('assembleSeatmap — 착수 대기 사유(waitReason)', () => {
   const ready = () => order({ status: 'ready', claimed_by: null, claimed_by_user_id: null, claimed_at: null, last_heartbeat_at: null, heartbeat_phase: null, heartbeat_agent: null })
   const w = (over: Partial<WatcherRow> = {}): WatcherRow => ({ id: 'w1', user_id: 'u1', project_id: null, agent: 'hong/mbp', host: null, slots: 2, busy: 0, until_label: null, last_seen_at: ago(60_000), ...over })
   const seatOf = (m: ReturnType<typeof assembleSeatmap>) => m.floors[0].zones[0].seats[0]
+  /** 담당자(m1 = 계정 u1 — 감시자 w() 의 주인)가 지정된 위임 작업. 담당자가 없으면 사유가 '담당자 없음'으로 갈린다(아래 마지막 검사) */
+  const ASSIGNED = { id: 'i1', project_id: P1, code: 'T', name: 'n', parent_id: 'z1', actual_pct: 0, assignee_member_id: 'm1', tags: ['agent'] }
+  const MEMBERS = [{ id: 'm1', project_id: P1, user_id: 'u1', name: '홍길동' }]
   it('READY 가 아니면 null', () => {
     expect(seatOf(assembleSeatmap(rows(), NOW)).waitReason).toBeNull()
   })
   it('READY + 이 층을 보는 살아 있는 감시자 없음 → agent_off. TTL 지난 감시자와 다른 층만 보는 감시자는 세지 않는다', () => {
-    const m = assembleSeatmap(rows({ orders: [ready()], items: [{ id: 'i1', project_id: P1, code: 'T', name: 'n', parent_id: 'z1', actual_pct: 0, assignee_member_id: null, tags: ['agent'] }],
+    const m = assembleSeatmap(rows({ orders: [ready()], items: [ASSIGNED], members: MEMBERS,
       watchers: [w({ last_seen_at: ago(71 * 60_000) }), w({ id: 'w2', project_id: P2 })] }), NOW)
     expect(seatOf(m).waitReason?.kind).toBe('agent_off')
   })
   it('READY + 감시자(project_id null) 있음 → pickup', () => {
-    const m = assembleSeatmap(rows({ orders: [ready()], items: [{ id: 'i1', project_id: P1, code: 'T', name: 'n', parent_id: 'z1', actual_pct: 0, assignee_member_id: null, tags: ['agent'] }], watchers: [w()] }), NOW)
+    const m = assembleSeatmap(rows({ orders: [ready()], items: [ASSIGNED], members: MEMBERS, watchers: [w()] }), NOW)
     expect(seatOf(m).waitReason?.kind).toBe('pickup')
   })
   it('선행 대기(dependency)만 실루엣(waiting)으로 그리고, 다른 사유의 READY 는 빈 의자(empty)로 둔다', () => {
-    const base = { orders: [ready()], items: [{ id: 'i1', project_id: P1, code: 'T', name: 'n', parent_id: 'z1', actual_pct: 0, assignee_member_id: null, tags: ['agent'], depends: ['M/T1'] }], watchers: [w()] }
+    const base = { orders: [ready()], items: [{ ...ASSIGNED, depends: ['M/T1'] }], members: MEMBERS, watchers: [w()] }
     const dep = assembleSeatmap(rows({ ...base, predecessors: [{ id: 'x', project_id: P1, external_ref: 'M/T1', code: 'X', name: 'x', stage: 'ip', order_approved: false }] }), NOW)
     expect(seatOf(dep).waitReason?.kind).toBe('dependency')
     expect(seatOf(dep).waitReason?.unmet).toMatchObject([{ itemId: 'x', ref: 'M/T1' }])
@@ -243,7 +269,7 @@ describe('assembleSeatmap — 착수 대기 사유(waitReason)', () => {
   it('화면에서 그은 선의 선행이 남았으면(manualUnmet) depends 가 없어도 dependency — 실루엣으로 그린다', () => {
     const m = assembleSeatmap(rows({
       orders: [ready()], watchers: [w()],
-      items: [{ id: 'i1', project_id: P1, code: 'T', name: 'n', parent_id: 'z1', actual_pct: 0, assignee_member_id: null, tags: ['agent'] }],
+      items: [ASSIGNED], members: MEMBERS,
       manualUnmet: { i1: [{ ref: 'WP-2', itemId: 'p9', found: true, code: 'WP-2', name: '시스템 개발', stage: null }] },
     }), NOW)
     expect(seatOf(m).waitReason?.kind).toBe('dependency')
@@ -251,13 +277,22 @@ describe('assembleSeatmap — 착수 대기 사유(waitReason)', () => {
     expect(seatOf(m).anim).toBe('waiting')
   })
   it('선행은 같은 프로젝트의 external_ref 로만 맞춘다 — 다른 프로젝트의 같은 ref 는 무시(미충족 = dependency)', () => {
-    const base = { orders: [ready()], items: [{ id: 'i1', project_id: P1, code: 'T', name: 'n', parent_id: 'z1', actual_pct: 0, assignee_member_id: null, tags: ['agent'], depends: ['M/T1'] }], watchers: [w()] }
+    const base = { orders: [ready()], items: [{ ...ASSIGNED, depends: ['M/T1'] }], members: MEMBERS, watchers: [w()] }
     const other = assembleSeatmap(rows({ ...base, predecessors: [{ id: 'x', project_id: P2, external_ref: 'M/T1', code: 'X', name: 'x', stage: 'xx', order_approved: true }] }), NOW)
     expect(seatOf(other).waitReason?.kind).toBe('dependency')
     expect(seatOf(other).waitReason?.unmet).toEqual([{ ref: 'M/T1', found: false }])
     expect(seatOf(other).waitReason?.text).toContain('M/T1(프로젝트에 없는 항목)')
     const same = assembleSeatmap(rows({ ...base, predecessors: [{ id: 'x', project_id: P1, external_ref: 'M/T1', code: 'X', name: 'x', stage: 'xx', order_approved: false }] }), NOW)
     expect(seatOf(same).waitReason?.kind).toBe('pickup')
+  })
+  // 감시 루프는 자기 담당 작업만 조회한다 — 담당자 없는 위임 작업은 켜진 에이전트가 있어도 아무도 집지 않는다(점검 보고 4.1-①)
+  it('담당자 없는 위임 좌석은 감시자가 있어도 없어도 담당자 없음 — "곧 집어갑니다" 라고 말하지 않는다', () => {
+    const items = [{ id: 'i1', project_id: P1, code: 'T', name: 'n', parent_id: 'z1', actual_pct: 0, assignee_member_id: null, tags: ['agent'] }]
+    const on = assembleSeatmap(rows({ orders: [ready()], items, watchers: [w()] }), NOW)
+    expect(seatOf(on).waitReason).toMatchObject({ kind: 'unassigned', label: '담당자 없음' })
+    expect(seatOf(on).anim).toBe('empty')
+    const off = assembleSeatmap(rows({ orders: [ready()], items, watchers: [] }), NOW)
+    expect(seatOf(off).waitReason?.kind).toBe('unassigned')
   })
   it('담당자 항목은 담당자 로스터 행의 user_id 감시자만 자격 — 없으면 agent_off 에 담당자 이름, 로스터 행이 없으면 계정 미연결 취급', () => {
     const items = [{ id: 'i1', project_id: P1, code: 'T', name: 'n', parent_id: 'z1', actual_pct: 0, assignee_member_id: 'm1', tags: ['agent'] }]

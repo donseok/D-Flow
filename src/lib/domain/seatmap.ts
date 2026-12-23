@@ -1,4 +1,4 @@
-import type { PredecessorGate } from './agentWork'
+import { isFinishedWork, type PredecessorGate } from './agentWork'
 // 좌석표 조립 — IO 없음. 층=프로젝트, 구역=주문 항목의 부모 항목, 책상=주문(스펙 §5-1).
 import { canApproveCompletion } from './authz'
 import {
@@ -22,6 +22,8 @@ export interface OrderRow {
 }
 export interface ItemRow {
   id: string; project_id: string; code: string; name: string; parent_id: string | null; actual_pct: number | null; assignee_member_id: string | null; tags: string[] | null
+  /** WBS 단계 — 끝난 작업(xx 또는 실적 100%)의 착수 대기 주문을 좌석에서 빼는 판정 재료(2026-12-23). 없으면 실적만 본다. */
+  stage?: string | null
   /** 선행 external_ref 배열(0077) — 주문 항목 행에만 싣는다. 부모 행은 구역 라벨만 쓰므로 없어도 된다. */
   depends?: string[] | null
   /** 항목에 지정된 모델(0077, import 스펙의 model) — 에이전트가 실제로 도는 모델은 아직 보고되지 않는다. */
@@ -277,9 +279,12 @@ export function assembleSeatmap(rows: SeatmapRows, nowMs: number, opts: { mine?:
   const itemById0 = new Map(rows.items.map(i => [i.id, i]))
   // 대상은 에이전트 위임(agent 태그) 항목의 주문뿐 — dev_workflow 리프마다 주문이 생기므로 사람이 하는 작업의 주문도 테이블엔 있다.
   // 항목이 지워진 주문은 태그를 알 수 없어 제외한다. 조립 앞에서 걸러 층·카운터·확인 필요가 모두 같은 범위를 본다.
+  // 끝난 작업(단계 xx 또는 실적 100%)에 남은 착수 대기 주문도 제외한다(2026-12-23) — 상주하는 ready 주문이 끝난 작업에 남아 있으면
+  // (승인 뒤 다시 생긴 주문·사람이 끝낸 작업의 상주 주문) 끝난 작업이 "착수를 기다리는 자리"로 놓인다. 위임 표·PC 목록·착수 관문과 같은 판정이다.
   const agentOrders = rows.orders.filter(o => {
     const it = o.wbs_item_id != null ? itemById0.get(o.wbs_item_id) : undefined
-    return !!it && (it.tags ?? []).includes(AGENT_TAG)
+    if (!it || !(it.tags ?? []).includes(AGENT_TAG)) return false
+    return !(o.status === 'ready' && isFinishedWork(it))
   })
   // 내 작업: 항목 담당자가 내 로스터 행이거나, 내 계정이 잡은 주문.
   const orders = mine

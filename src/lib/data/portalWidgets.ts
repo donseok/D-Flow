@@ -6,6 +6,7 @@
  * ④ 건수 상한을 둔다(위젯은 요약이다 — 전체는 '전체 보기' 화면).
  * 프로젝트를 가로지르는 화면이라 판정 기준·어휘는 제품 기본을 쓴다(커밋 f6f26431 의 결정) — 근태 유형만 프로젝트 어휘를 읽는다(휴가인지의 판정이 유형에 달렸다).
  */
+import { OPEN_WORK_FILTERS } from '@/lib/domain/agentWork'
 import { isProjectAdmin, isProjectMember, type Actor } from '@/lib/domain/authz'
 import { todayIn, weekKeyOf, weekPeriodOf } from '@/lib/domain/calendar'
 import { addDaysIso } from '@/lib/domain/dates'
@@ -232,7 +233,11 @@ export async function getAttendanceToday(workspaceId: string, actor: Actor, opts
 
 export type AgentCountKey = 'claimed' | 'reported' | 'ready'
 export interface AgentCountRow { key: AgentCountKey; count: number }
-/** 내 프로젝트의 에이전트 작업 수 — 일하는 중(claimed)·결정 대기(reported)·대기(ready). 행을 읽지 않고 수만 센다(head count) */
+/**
+ * 내 프로젝트의 에이전트 작업 수 — 일하는 중(claimed)·결정 대기(reported)·대기(ready). 행을 읽지 않고 수만 센다(head count).
+ * 대기는 아직 끝나지 않은 작업의 주문만 센다: 착수 대기 주문은 끝난 작업에도 남는데 위임·승인 화면과 PC 의 목록은 그것을 싣지 않는다
+ * (2026-12-23 점검 4.1-②) — 여기서만 세면 "대기 5" 를 눌러 들어간 화면에 아무것도 없다.
+ */
 export async function getAgentsStatus(workspaceId: string, actor: Actor, opts: Opts = {}):
   Promise<{ ok: true; rows: AgentCountRow[]; projects: number; partial: boolean } | Fail> {
   const scope = await portalScope(workspaceId, actor, opts.client)
@@ -241,7 +246,11 @@ export async function getAgentsStatus(workspaceId: string, actor: Actor, opts: O
   const keys: AgentCountKey[] = ['claimed', 'reported', 'ready']
   const counts = await Promise.all(keys.map(async (key) => {
     const parts = await Promise.all(portalChunks(pids).map(async (ids) => {
-      const { count, error } = await scope.c.from('agent_work_orders').select('id', { count: 'exact', head: true }).in('project_id', ids).eq('status', key)
+      const all = scope.c.from('agent_work_orders')
+      const { count, error } = await (key === 'ready'
+        ? all.select('id, wbs_items!inner(id)', { count: 'exact', head: true }).in('project_id', ids).eq('status', key)
+          .or(OPEN_WORK_FILTERS[0], { referencedTable: 'wbs_items' }).or(OPEN_WORK_FILTERS[1], { referencedTable: 'wbs_items' })
+        : all.select('id', { count: 'exact', head: true }).in('project_id', ids).eq('status', key))
       if (error || typeof count !== 'number') throw new Error(`에이전트 작업 수 조회 실패: ${error?.message ?? 'count 없음'}`)
       return count
     }))

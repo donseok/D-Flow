@@ -8,7 +8,7 @@ import { requireProjectAdmin, requireProjectMember } from '@/lib/authz'
 import { requireModule } from '@/lib/modules/gate'
 import { after } from 'next/server'
 import { recordProgressSnapshot } from '@/lib/data/snapshots'
-import { ERR_REPORT_STALE, isUuidLike } from '@/lib/domain/agentWork'
+import { ERR_REPORT_STALE, idleOrderOfFinishedWork, isFinishedWork, isUuidLike } from '@/lib/domain/agentWork'
 import { emitNotification } from '@/lib/notify/emit'
 import { applyWorkflowEvent, notifyOnReached, REASON_TEXT, SKIPPED_WARN, type WorkflowEventOk, type WorkflowSkipped } from '@/lib/agent/workflowEvent'
 import { requireDelegationRight } from '@/lib/agent/delegation'
@@ -19,6 +19,7 @@ import { serverTranslator } from '@/lib/i18n/server'
 import type { ServerTranslate } from '@/lib/i18n/serverDict'
 import { fill } from '@/lib/i18n/translate'
 import { ERR_MISSING } from '@/lib/authz/errors'
+import { failWith } from '@/lib/errors/dbFail'
 
 /**
  * 에이전트 작업 루프 UI 서버 액션 — 스펙 §5. 2026-08-24: 전용 관제 화면(/agent-ops)을 없애고
@@ -319,6 +320,21 @@ async function unapproveOrder(
   if (!order.wbs_item_id) return { ok: false, error: t('srv.agentWork.wbsItemOrderDeleted') }
 
   const admin = createAdminClient()
+  // 끝난 작업에 뒤늦게 생긴 착수 대기 주문을 먼저 치운다(2026-12-23). 살아 있는 주문은 항목당 하나다(부분 유니크 색인) — 아래 전이는
+  // 승인 주문을 다시 살리므로(reported·claimed) 그 주문이 남아 있으면 색인에 막혀 실패한다. 끝난 작업의 착수 대기 주문은 목록에도
+  // 실리지 않고 착수도 받지 않는 빈 자리라(isFinishedWork) 취소해도 잃는 것이 없다. 끝나지 않은 작업의 착수 대기 주문은 건드리지 않는다 —
+  // 승인 뒤 사람이 다시 연 작업의 새 주문은 진짜 일감이고, 그때는 옛 승인 주문을 되살리는 전이가 색인에 막히는 것이 맞다.
+  // 쥐고 있는 주문(claimed·reported)도 건드리지 않는다. 조회·정리가 실패하면 전이를 보내지 않는다(쓰기 전 선행 단계가 실패하면 중단).
+  const { data: itemState, error: itemStateErr } = await admin
+    .from('wbs_items').select('stage, actual_pct').eq('id', order.wbs_item_id).maybeSingle()
+  if (itemStateErr) return { ok: false, error: failWith('agentWork.unapprove', itemStateErr, t('srv.agentWork.itemStateNotChecked')) }
+  if (isFinishedWork(itemState as { stage?: string | null; actual_pct?: number | string | null } | null)) {
+    const { error: staleErr } = await admin
+      .from('agent_work_orders')
+      .update({ status: 'cancelled', updated_at: new Date().toISOString() })
+      .eq('wbs_item_id', order.wbs_item_id).eq('status', 'ready')
+    if (staleErr) return { ok: false, error: failWith('agentWork.unapprove', staleErr, t('srv.agentWork.staleReadyOrderNotCleared')) }
+  }
   const transition = await applyWorkflowEvent(admin, {
     event: opts.to === 'reported' ? 'unapprove' : 'rework', actorUserId: actor.userId, orderId,
   })
@@ -379,7 +395,7 @@ export async function getAgentOrderForItem(itemId: string): Promise<
   const t = await serverTranslator()
   if (!isUuidLike(itemId)) return { ok: false, error: t('err.invalidRequest') }
   const sb = await createServerClient()
-  const { data: item, error: itemErr } = await sb.from('wbs_items').select('project_id').eq('id', itemId).maybeSingle()
+  const { data: item, error: itemErr } = await sb.from('wbs_items').select('project_id, stage, actual_pct').eq('id', itemId).maybeSingle()
   if (itemErr) return { ok: false, error: fill(t('err.couldNotLoadItems'), { message: itemErr.message }) }
   if (!item) return { ok: false, error: ERR_MISSING }
   const projectId = (item as { project_id: string }).project_id
@@ -397,12 +413,15 @@ export async function getAgentOrderForItem(itemId: string): Promise<
     .eq('wbs_item_id', itemId)
     .order('updated_at', { ascending: false })
   if (ordErr) return { ok: false, error: fill(t('err.couldNotLoadOrder'), { message: ordErr.message }) }
-  const rows = (orders ?? []) as Array<{
-    id: string; status: string; claimed_by: string | null; claimed_at: string | null; updated_at: string
-  }>
+  type OrderLine = { id: string; status: string; claimed_by: string | null; claimed_at: string | null; updated_at: string }
+  // 끝난 작업(단계 xx 또는 실적 100%)에 남은 착수 대기 주문은 없는 것으로 본다(2026-12-23 — 위임 표·PC 목록·착수 관문과 같은 판정).
+  // 그대로 최신 주문으로 고르면 끝난 작업의 패널이 "대기 중" 과 시작 문구를 보여 주고, 승인된 주문의 승인 취소·재작업 단추가 가려진다.
+  const work = item as { stage?: string | null; actual_pct?: number | string | null }
+  const rows = ((orders ?? []) as OrderLine[]).filter(o => !(isFinishedWork(work) && o.status === 'ready'))
   if (rows.length === 0) return { ok: true, order: null, priorOrders: [], projectId }
-  const row = rows[0]
-  const priorOrders: AgentOrderBrief[] = rows.slice(1)
+  // 그 주문을 정리한 뒤에는 취소된 주문이 더 새것으로 남는다 — 끝난 작업의 현재 주문은 결과를 낸 주문이다. 취소된 것뿐이면 그것을 보인다
+  const row = rows.find(o => !idleOrderOfFinishedWork(o.status, work)) ?? rows[0]
+  const priorOrders: AgentOrderBrief[] = rows.filter(o => o !== row)
     .map(o => ({ id: o.id, status: o.status, updated_at: o.updated_at }))
 
   const { data: reports, error: repErr } = await sb

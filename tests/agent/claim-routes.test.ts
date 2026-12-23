@@ -16,9 +16,10 @@ const CRED = agentCredential()
 // UUID 형식 테스트 픽스처
 const P1 = '11111111-1111-4111-8111-111111111111'
 const O1 = '22222222-2222-4222-8222-222222222222'
+const W1 = '33333333-3333-4333-8333-333333333333'
 type Resp = { data?: unknown; error?: { message: string } | null; count?: number | null }
-/** 전이 RPC 기본 응답 — 항목 없는 주문의 성공(단계·실적 건너뜀), 부수효과 없음. */
-const RPC_OK = { ok: true, order_status: 'claimed', stage: null, actual_pct: null, stage_changed: false, actual_changed: false, reached_first: false, skipped: 'no_item' }
+/** 전이 RPC 기본 응답 — 성공, 실적 불변(스냅샷 등 뒷일 없음). */
+const RPC_OK = { ok: true, order_status: 'claimed', stage: 'ip', actual_pct: 0, stage_changed: true, actual_changed: false, reached_first: false, skipped: null }
 
 /** 큐에 integration_credentials 가 없으면 유효한 자격증명(CRED)으로 인증된다 — 조회 → last_used_at 갱신 두 응답. */
 function useAdmin(queues: Record<string, Resp[]>, calls: Record<string, unknown[]> = {}) {
@@ -48,12 +49,15 @@ const post = (url: string, body: unknown, bearer: string = CRED.token) => new Ne
   headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${bearer}` },
   body: JSON.stringify(body),
 })
-const ORDER = { id: O1, project_id: P1, status: 'ready', claimed_by: null }
+const ORDER = { id: O1, project_id: P1, status: 'ready', claimed_by: null, wbs_item_id: W1 }
+/** 주문이 붙은 작업 — 담당자·선행 없음, 끝나지 않음. 주문은 늘 작업에 붙어 있다(항목 칸이 빈 주문의 착수는 409 — claim-finished-gate.test.ts) */
+const ITEM = { id: W1, code: 'C1', name: '항목1', stage: 'as', depends: [], tags: ['agent'], assignee_member_id: null, actual_pct: 0 }
 const BODY = { user_email: 'dev@example.com', agent: 'claude-cli-dev1' }
 const ctx = { params: Promise.resolve({ id: O1 }) }
 const member = () => ({
   ...credAxes([P1]),
   project_members: [roster(rosterRow(P1, 'member'))],
+  wbs_items: [{ data: ITEM }],
 })
 
 beforeEach(() => {

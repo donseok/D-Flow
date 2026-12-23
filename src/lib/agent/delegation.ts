@@ -131,6 +131,8 @@ export async function applyDelegation(
       const ord = await ensureOrderForWorkflowLeaf(admin, { projectId, wbsItemId: itemId, actorUserId, agentsOn: true })
       if (!ord.ok) return { ok: false, error: ord.error }
       if (!ord.created && ord.reason === 'not_leaf') warnings.push('리프(하위 없음) 항목만 에이전트가 집어갑니다 — 이 항목은 하위가 있어 주문이 없습니다.')
+      // 끝난 작업(단계 완료·실적 100%)에는 주문이 나가지 않는다 — 말없이 성공하면 곧 집어 갈 것으로 안다
+      if (!ord.created && ord.reason === 'finished') warnings.push('이미 끝난 작업이라 에이전트가 집어가지 않습니다 — 다시 시키려면 재작업을 요청하거나 단계·실적을 되돌린 뒤 위임하세요.')
     }
   } else {
     // ready·claimed 는 체크 해제만으로 취소한다(2026-08-24 — 위임을 끄면 그 항목엔 에이전트를 더 안 쓰겠다는

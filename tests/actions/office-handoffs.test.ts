@@ -10,11 +10,14 @@ const O = '22222222-2222-4222-8222-222222222222'
 
 type Step = { data?: unknown; error?: { message: string } | null }
 
+/** 표별 select 열 문자열 — 모의 DB 는 열과 무관하게 응답하므로 판정 재료를 실제로 읽는지는 여기서 본다 */
+let selects: Record<string, string[]> = {}
 function queueFrom(queues: Record<string, Step[]>) {
   mock.from.mockImplementation((table: string) => {
     const step = (queues[table] ?? []).shift() ?? { data: [] }
     const chain: Record<string, unknown> = {
-      select: vi.fn().mockReturnThis(),
+      select: vi.fn(function (this: unknown, cols: string) { (selects[table] ??= []).push(cols); return this }),
+      limit: vi.fn().mockReturnThis(),
       eq: vi.fn().mockReturnThis(),
       in: vi.fn().mockReturnThis(),
       order: vi.fn().mockReturnThis(),
@@ -27,6 +30,7 @@ function queueFrom(queues: Record<string, Step[]>) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  selects = {}
   mock.member.mockResolvedValue({ ok: true })
 })
 
@@ -105,6 +109,45 @@ describe('선행 작업 인수인계 조회(getOfficeHandoffs)', () => {
       ['lunch/M4', 'ord-m4', 'rep-m4', '스토리지 어댑터 완료'],
     ])
     expect(res.items[0].artifacts.links.map(l => l.url)).toEqual(['https://example.com/pr/1'])
+  })
+
+  // 끝난 작업에 남은 착수 대기·취소 주문(2026-12-23 점검 4.1-②) — 결과를 바꾼 적이 없으므로 승인된 보고를 밀어내지 않는다.
+  // 같은 규칙을 PC 가 받는 인수인계(src/lib/agent/depends.ts)도 쓴다.
+  it('끝난 선행의 착수 대기·취소 주문은 지나쳐 승인된 보고를 보인다 — 작업 중이거나, 다시 열었거나, 손대다 중단된 주문이 있는 선행은 보이지 않는다', async () => {
+    const pred = (n: number, stage: string | null, actual_pct: number | null) =>
+      ({ id: `i-m${n}`, code: `T-${n}`, name: `선행 ${n}`, external_ref: `lunch/M${n}`, stage, actual_pct })
+    const both = (n: number, status: string, trace: object = {}) => [
+      { id: `ord-m${n}-new`, wbs_item_id: `i-m${n}`, status, last_heartbeat_at: null, agent_work_reports: [], ...trace },
+      { id: `ord-m${n}`, wbs_item_id: `i-m${n}`, status: 'approved', last_heartbeat_at: null, agent_work_reports: [{ id: `rep-m${n}` }] },
+    ]
+    queueFrom({
+      agent_work_orders: [
+        { data: { id: O, wbs_item_id: 'target' } },
+        { data: [
+          ...both(1, 'ready'), ...both(2, 'cancelled'), ...both(3, 'claimed'), ...both(4, 'ready'),
+          // 에이전트가 손댄 흔적(신호·보고)이 있는 취소 주문 — 옛 보고가 지금의 결과라고 말할 수 없다
+          ...both(5, 'cancelled', { last_heartbeat_at: '2026-12-20T01:00:00Z' }), ...both(6, 'cancelled', { agent_work_reports: [{ id: 'rep-other' }] }),
+        ] },
+      ],
+      wbs_items: [
+        { data: { depends: [1, 2, 3, 4, 5, 6].map(n => `lunch/M${n}`) } },
+        { data: [pred(1, 'xx', 100), pred(2, null, 100), pred(3, 'xx', 100), pred(4, 'ip', 30), pred(5, 'xx', 100), pred(6, 'xx', 100)] },
+      ],
+      agent_work_reports: [{
+        data: [1, 2, 3, 4, 5, 6].map(n => ({
+          id: `rep-m${n}`, work_order_id: `ord-m${n}`, created_at: '2026-12-14T08:00:00Z', summary: `보고 ${n}`, review_action: 'approve', evidence: {}, links: [],
+        })),
+      }],
+    })
+    const res = await getOfficeHandoffs(P, O)
+    expect(res.ok).toBe(true)
+    if (!res.ok) return
+    expect(res.totalDepends).toBe(6)
+    expect(res.items.map(i => [i.ref, i.orderId])).toEqual([['lunch/M1', 'ord-m1'], ['lunch/M2', 'ord-m2']])
+    // 판정 재료를 실제로 읽는다 — 끝남(단계·실적)과 손댄 흔적(신호 시각·보고)
+    const cols = (s: string) => s.split(',').map(c => c.trim())
+    expect(cols(selects.wbs_items[1])).toEqual(expect.arrayContaining(['stage', 'actual_pct']))
+    expect(cols(selects.agent_work_orders[1])).toEqual(expect.arrayContaining(['status', 'last_heartbeat_at', 'agent_work_reports(id)']))
   })
 
   it('DB 오류 시 실패 결과를 돌려주고 서버 로그를 남긴다', async () => {

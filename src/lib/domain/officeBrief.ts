@@ -30,7 +30,7 @@ export function buildOfficeBrief(map: Seatmap, timeZone: string) {
           ? { at: completionReportedAt, kind: 'completion' as const, summary: seat.completionSummary ?? '' }
           : lastReport
         if (latest && formatDayIn(latest.at, timeZone) === today) updates.push({ ...task, ...latest })
-        if (state === 'BLOCKED' || state === 'STALE' || state === 'OFFLINE' || state === 'REJECTED' || waitReason?.kind === 'agent_off') attention.push(task)
+        if (state === 'BLOCKED' || state === 'STALE' || state === 'OFFLINE' || state === 'REJECTED' || waitReason?.kind === 'agent_off' || waitReason?.kind === 'unassigned') attention.push(task)
         if (state !== 'READY') continue
         if (waitReason?.kind === 'pickup') next.push(task)
         if (waitReason?.kind !== 'dependency') continue

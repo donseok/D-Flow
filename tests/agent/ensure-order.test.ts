@@ -32,7 +32,11 @@ class MockAdminClient {
     return this
   }
 
-  select() {
+  /** select() 에 온 열 문자열 — 응답은 열과 무관하게 큐에서 나오므로, 판정 재료를 실제로 읽는지는 여기서 본다 */
+  selects: string[] = []
+
+  select(cols = '') {
+    this.selects.push(cols)
     return this
   }
 
@@ -169,6 +173,68 @@ describe('ensureOrderForWorkflowLeaf', () => {
       wbsItemId,
       actorUserId,
     })
+
+    expect(result).toEqual({ ok: true, created: false, reason: 'not_leaf' })
+  })
+
+  // 끝난 작업에는 주문을 만들지 않는다(2026-12-23). 이 함수는 워크스페이스 설정 저장·모듈 켜기·가져오기·위임·담당자 변경마다 돌고,
+  // 승인으로 끝난 작업은 살아 있는 주문이 없어 "주문이 빠진 리프"로 보인다 — 그대로 만들면 담당자 PC 가 그 주문을 집어
+  // 끝난 작업을 '작업 중'·실적 30% 로 되돌린다(임시 DB 재현, 운영에 5건).
+  it('끝난 작업(단계 xx) → created:false, reason finished. 주문 표를 읽지도 쓰지도 않는다', async () => {
+    // 큐: wbs_items [{ stage: 'xx' }] → wbs_items(자식) [null]
+    ;(admin as MockAdminClient).pushResponse(
+      { name: '승인된 작업', priority: 'high', external_ref: 'REF-9', assignee_member_id: 'member-1', dev_workflow: true, stage: 'xx', actual_pct: 100 },
+      null,
+    )
+    ;(admin as MockAdminClient).pushResponse(null, null)
+
+    const result = await ensureOrderForWorkflowLeaf(asAdmin(admin as MockAdminClient), { projectId, wbsItemId, actorUserId })
+
+    expect(result).toEqual({ ok: true, created: false, reason: 'finished' })
+    expect((admin as MockAdminClient).lastInsertPayload).toBeNull()
+    expect((admin as MockAdminClient).tables).toEqual(['wbs_items', 'wbs_items'])
+    // 끝남 판정의 두 축을 항목 조회에서 읽는다 — 열이 빠지면 DB 는 값을 주지 않고, 모르는 항목은 끝나지 않은 것으로 판정된다
+    expect((admin as MockAdminClient).selects[0].split(',').map(c => c.trim())).toEqual(expect.arrayContaining(['stage', 'actual_pct']))
+    const { emitNotification } = await import('@/lib/notify/emit')
+    expect(emitNotification).not.toHaveBeenCalled()
+  })
+
+  it('실적으로 끝낸 작업(단계는 착수 전, 실적 100%) → created:false, reason finished', async () => {
+    ;(admin as MockAdminClient).pushResponse(
+      { name: '사람이 끝낸 작업', priority: null, external_ref: null, assignee_member_id: null, dev_workflow: true, stage: 'as', actual_pct: '100' },
+      null,
+    )
+    ;(admin as MockAdminClient).pushResponse(null, null)
+
+    const result = await ensureOrderForWorkflowLeaf(asAdmin(admin as MockAdminClient), { projectId, wbsItemId, actorUserId })
+
+    expect(result).toEqual({ ok: true, created: false, reason: 'finished' })
+    expect((admin as MockAdminClient).lastInsertPayload).toBeNull()
+  })
+
+  it('끝나지 않은 작업(검수 대기 80%)은 종전대로 주문을 만든다 — 끝남 판정이 진행 중인 작업을 막지 않는다', async () => {
+    // 큐: wbs_items [{ stage: 'im' }] → 자식 [null] → 활성 주문 [null] → insert
+    ;(admin as MockAdminClient).pushResponse(
+      { name: '검수 대기 작업', priority: 'low', external_ref: 'REF-7', assignee_member_id: null, dev_workflow: true, stage: 'im', actual_pct: 80 },
+      null,
+    )
+    ;(admin as MockAdminClient).pushResponse(null, null)
+    ;(admin as MockAdminClient).pushResponse(null, null)
+
+    const result = await ensureOrderForWorkflowLeaf(asAdmin(admin as MockAdminClient), { projectId, wbsItemId, actorUserId })
+
+    expect(result).toEqual({ ok: true, created: true })
+    expect((admin as MockAdminClient).lastInsertPayload).toMatchObject({ project_id: projectId, wbs_item_id: wbsItemId })
+  })
+
+  it('하위가 있는 묶음은 끝났어도 not_leaf 다 — 위임 화면의 "리프만 집어갑니다" 안내가 먼저다', async () => {
+    ;(admin as MockAdminClient).pushResponse(
+      { name: '끝난 묶음', priority: null, external_ref: null, assignee_member_id: null, dev_workflow: true, stage: 'xx', actual_pct: 100 },
+      null,
+    )
+    ;(admin as MockAdminClient).pushResponse({ id: 'child' }, null)
+
+    const result = await ensureOrderForWorkflowLeaf(asAdmin(admin as MockAdminClient), { projectId, wbsItemId, actorUserId })
 
     expect(result).toEqual({ ok: true, created: false, reason: 'not_leaf' })
   })

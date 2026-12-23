@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse, after } from 'next/server'
 import { revalidatePath } from 'next/cache'
-import { isUuidLike } from '@/lib/domain/agentWork'
+import { isFinishedWork, isUuidLike } from '@/lib/domain/agentWork'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { apiBadRequest, apiFail, apiInternalError, apiNotFound } from '@/lib/agent/externalApi'
 import { loadGatedOrderForUser, resolveWriteActor } from '@/lib/agent/routeShared'
@@ -14,7 +14,7 @@ import { recordProgressSnapshot } from '@/lib/data/snapshots'
 
 export const dynamic = 'force-dynamic'
 
-type ItemDetail = Record<string, unknown> & { name?: string; assignee_member_id?: string | null; depends?: string[] | null }
+type ItemDetail = Record<string, unknown> & { name?: string; assignee_member_id?: string | null; depends?: string[] | null; stage?: string | null }
 
 export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params
@@ -29,56 +29,69 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     const loaded = await loadGatedOrderForUser(admin, id, actor.userId, actor.principal.userEmail, actor.principal)
     if (!loaded.ok) return loaded.res
 
+    // 지워진 작업의 주문은 착수를 받지 않는다(2026-12-23). 작업을 지우면 주문의 항목 칸만 비므로(ON DELETE SET NULL) 착수 대기 주문이 주인 없이
+    // 남을 수 있고, 전이 RPC 는 그 주문도 착수시킨다(skipped:'no_item' — 단계·실적만 건너뛴다). PC 는 없는 작업을 하고, 위임·승인 화면은 작업을
+    // 축으로 그려 그 일이 아무에게도 보이지 않는다. 주문은 늘 작업에 붙여 만들므로(ensureOrder) 빈 칸은 지워졌다는 뜻이다.
+    const missing = () => apiFail(409, 'wbs_item_missing', '지워진 작업의 주문입니다. 착수할 작업이 없습니다.')
+    if (!loaded.order.wbs_item_id) return missing()
+
     // 배정 제한(①)·선행 게이트(결정 C-①)·응답 확장이 모두 쓰는 항목 상세 —
-    // ITEM_DETAIL_COLUMNS 로 1회만 로드한다.
-    let item: ItemDetail | null = null
+    // ITEM_DETAIL_COLUMNS 로 1회만 로드한다. 끝남 판정의 실적 축(actual_pct)을 같은 조회에 얹는다 —
+    // 응답의 item 에는 싣지 않는다(에이전트 응답 키는 동결이다 — response-keys.test.ts).
+    const { data: itemRow, error: itemErr } = await admin
+      .from('wbs_items').select(`${ITEM_DETAIL_COLUMNS}, actual_pct`).eq('id', loaded.order.wbs_item_id).maybeSingle()
+    if (itemErr) {
+      console.error('[agent-api] 배정 확인 실패(거절):', itemErr.message) // fail-closed
+      return apiInternalError()
+    }
+    if (!itemRow) return missing() // 주문을 읽은 뒤에 지워졌다
+    const { actual_pct: actualPct, ...detail } = itemRow as unknown as ItemDetail & { actual_pct?: number | string | null }
+    const item: ItemDetail = detail
     let dependsInfo: DependInfo[] = []
-    if (loaded.order.wbs_item_id) {
-      const { data: itemRow, error: itemErr } = await admin
-        .from('wbs_items').select(ITEM_DETAIL_COLUMNS).eq('id', loaded.order.wbs_item_id).maybeSingle()
-      if (itemErr) {
-        console.error('[agent-api] 배정 확인 실패(거절):', itemErr.message) // fail-closed
-        return apiInternalError()
+
+    // actor 신원 — 토큰 소유자(principal). 배정 판정은 people.user_id 하나로 한다.
+    const actorUserId = actor.userId
+
+    const assignee = item.assignee_member_id ?? null
+    if (assignee) {
+      const mine = await myMemberIds(admin, { userId: actorUserId, projectId: loaded.order.project_id })
+      if (!mine.includes(assignee)) {
+        return apiFail(403, 'not_assignee', '담당자가 배정된 작업입니다. 담당자만 착수할 수 있습니다.')
       }
-      item = itemRow as ItemDetail | null
+    }
 
-      // actor 신원 — 토큰 소유자(principal). 배정 판정은 people.user_id 하나로 한다.
-      const actorUserId = actor.userId
+    // 끝난 작업은 착수를 받지 않는다(2026-12-23). 전이 RPC 의 착수 사건은 이전 단계를 보지 않고 단계를 '작업 중'으로, 실적을 그 단계의
+    // 크레딧으로 쓴다 — 끝난 작업에 남은 착수 대기 주문(승인 뒤 다시 생긴 주문·사람이 끝낸 작업의 상주 주문)을 PC 가 집으면 끝난 작업이
+    // 다시 열리고 실적이 깎인다. 착수 사건의 호출처는 이 라우트 하나라 여기가 관문이다. 킷은 409 를 상태 충돌(exit 4)로 받는다.
+    if (isFinishedWork({ stage: item.stage, actual_pct: actualPct })) {
+      return apiFail(409, 'item_finished', '이미 끝난 작업입니다(단계 완료 또는 실적 100%). 다시 하려면 D-Flow 에서 재작업 요청을 받거나, 단계·실적을 되돌린 뒤 착수하세요.')
+    }
 
-      const assignee = item?.assignee_member_id ?? null
-      if (assignee) {
-        const mine = await myMemberIds(admin, { userId: actorUserId, projectId: loaded.order.project_id })
-        if (!mine.includes(assignee)) {
-          return apiFail(403, 'not_assignee', '담당자가 배정된 작업입니다. 담당자만 착수할 수 있습니다.')
-        }
-      }
-
-      const depends = item?.depends ?? []
-      // 화면에서 그은 선후행 선도 막는다(계약 v2.8) — 판독 실패는 throw(아래 catch 의 500, fail-closed)
-      const manualLinks = item ? await loadManualLinks(admin, { projectId: loaded.order.project_id, itemId: loaded.order.wbs_item_id }) : []
-      if (depends.length > 0 || manualLinks.length > 0) {
-        const gate = await loadPredecessorGate(admin, loaded.order.project_id)   // SP5b D21 — 판독 실패는 throw(아래 catch 의 500, fail-closed)
-        dependsInfo = await loadDependsInfo(admin, { projectId: loaded.order.project_id, depends, gate, manualLinks, includeHandoff: actor.principal.scopes.includes('work:read'), includePending: true })
-        // 충족 판정은 depends_evidence 의 reached 하나다(predecessorReachedFor — 프로젝트의 선행 기준, SP5b D21. 기본 reached 는 스펙 2026-09-15 §3.7):
-        // stage ≥ im, **또는** 선행에 approved 주문이 있음(2026-08-25 — 승인이 반쪽으로 끝난 선행이 후속을
-        // 영구히 막던 교착), **또는** 선행 실적 100(위임하지 않은 사람 Task). 응답에 실린 reached 와 같은
-        // 값으로 막아야 스킬과 서버가 서로 다른 판정을 하지 않는다.
-        const unmet = dependsInfo.filter((d) => !d.reached)
-        if (unmet.length > 0) {
-          return NextResponse.json({
-            error: dependencyNotMetMessage(gate), code: 'dependency_not_met',
-            unmet: unmet.map((d) => ({
-              external_ref: d.external_ref, stage: d.stage,
-              ...(d.origin ? { origin: d.origin } : {}), ...(d.name ? { name: d.name } : {}),
-            })),
-          }, { status: 403 })
-        }
+    const depends = item.depends ?? []
+    // 화면에서 그은 선후행 선도 막는다(계약 v2.8) — 판독 실패는 throw(아래 catch 의 500, fail-closed)
+    const manualLinks = await loadManualLinks(admin, { projectId: loaded.order.project_id, itemId: loaded.order.wbs_item_id })
+    if (depends.length > 0 || manualLinks.length > 0) {
+      const gate = await loadPredecessorGate(admin, loaded.order.project_id)   // SP5b D21 — 판독 실패는 throw(아래 catch 의 500, fail-closed)
+      dependsInfo = await loadDependsInfo(admin, { projectId: loaded.order.project_id, depends, gate, manualLinks, includeHandoff: actor.principal.scopes.includes('work:read'), includePending: true })
+      // 충족 판정은 depends_evidence 의 reached 하나다(predecessorReachedFor — 프로젝트의 선행 기준, SP5b D21. 기본 reached 는 스펙 2026-09-15 §3.7):
+      // stage ≥ im, **또는** 선행에 approved 주문이 있음(2026-08-25 — 승인이 반쪽으로 끝난 선행이 후속을
+      // 영구히 막던 교착), **또는** 선행 실적 100(위임하지 않은 사람 Task). 응답에 실린 reached 와 같은
+      // 값으로 막아야 스킬과 서버가 서로 다른 판정을 하지 않는다.
+      const unmet = dependsInfo.filter((d) => !d.reached)
+      if (unmet.length > 0) {
+        return NextResponse.json({
+          error: dependencyNotMetMessage(gate), code: 'dependency_not_met',
+          unmet: unmet.map((d) => ({
+            external_ref: d.external_ref, stage: d.stage,
+            ...(d.origin ? { origin: d.origin } : {}), ...(d.name ? { name: d.name } : {}),
+          })),
+        }, { status: 403 })
       }
     }
 
     // 원자 전이(스펙 2026-09-15 §4) — 주문 ready→claimed CAS + 단계 ip + 실적 크레딧이 한 트랜잭션.
     // 점유자 신원은 서버 유도값이다(claimed_by_user_id 는 토큰 소유자 — body 에서 받지 않는다).
-    // 항목이 지워진 주문은 RPC 가 단계·실적만 건너뛴다(skipped:'no_item') — claim 자체는 종전처럼 된다.
+    // 위 판정과 이 전이 사이에 작업이 지워지거나 끝나면 막지 못한다 — RPC 는 이전 단계를 보지 않는다(그 틈은 요청 한 번 안이다).
     const transition = await applyWorkflowEvent(admin, {
       event: 'claim', actorUserId: loaded.userId, orderId: id,
       agent: actor.agentLabel,
@@ -112,8 +125,8 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       type: 'work.claimed', projectId: loaded.order.project_id,
       actorUserId: loaded.userId,
       entityType: 'agent_order', entityId: id,
-      payload: { title: item?.name ?? '작업', detail: '작업이 시작되었습니다', href: `/p/${loaded.order.project_id}/wbs` },
-      recipientMemberIds: item?.assignee_member_id ? [item.assignee_member_id] : [],
+      payload: { title: item.name ?? '작업', detail: '작업이 시작되었습니다', href: `/p/${loaded.order.project_id}/wbs` },
+      recipientMemberIds: item.assignee_member_id ? [item.assignee_member_id] : [],
     }).catch(() => {
       // 알림 실패는 로깅만 하고 본 로직에 영향을 주지 않는다.
     })
@@ -123,7 +136,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       revalidatePath(`/p/${loaded.order.project_id}`, 'layout')
       after(() => recordProgressSnapshot(loaded.order.project_id, admin as never))
     }
-    if (transition.reachedFirst && loaded.order.wbs_item_id) await notifyOnReached(admin, loaded.order.wbs_item_id, loaded.userId)
+    if (transition.reachedFirst) await notifyOnReached(admin, loaded.order.wbs_item_id, loaded.userId)
 
     return NextResponse.json({ ok: true, status: 'claimed', item, depends_evidence: dependsInfo })
   } catch (e) {

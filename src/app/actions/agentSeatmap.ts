@@ -1,5 +1,6 @@
 'use server'
 
+import { HANDOFF_ORDER_COLUMNS, orderIgnoredByHandoff } from '@/lib/domain/agentWork'
 import { officeEvidence, type OfficeEvidence } from '@/lib/domain/officeEvidence'
 import { createServerClient } from '@/lib/supabase/server'
 import { getActorForView, requireProjectMember } from '@/lib/authz'
@@ -144,27 +145,34 @@ export async function getOfficeHandoffs(projectId: string, orderId: string): Pro
   const refs = [...new Set(((item.data?.depends as string[] | null) ?? []).map(s => s.trim()).filter(Boolean))]
   if (!refs.length) return { ok: true, items: [], totalDepends: 0 }
 
-  const preds = await sb.from('wbs_items').select('id, code, name, external_ref')
+  const preds = await sb.from('wbs_items').select('id, code, name, external_ref, stage, actual_pct')
     .eq('project_id', projectId).in('external_ref', refs)
   if (preds.error) {
     console.error('[getOfficeHandoffs] 선행 항목 조회 실패:', preds.error.message)
     return { ok: false, error: t('agents.handoff.failed') }
   }
-  const predRows = (preds.data ?? []) as Array<{ id: string; code: string; name: string; external_ref: string }>
+  const predRows = (preds.data ?? []) as Array<{
+    id: string; code: string; name: string; external_ref: string; stage: string | null; actual_pct: number | string | null
+  }>
   if (!predRows.length) return { ok: true, items: [], totalDepends: refs.length }
 
   const predByRef = new Map(predRows.map(p => [p.external_ref, p]))
-  const predOrders = await sb.from('agent_work_orders').select('id, wbs_item_id, status')
+  const predOrders = await sb.from('agent_work_orders').select(HANDOFF_ORDER_COLUMNS)
     .eq('project_id', projectId).in('wbs_item_id', predRows.map(p => p.id))
-    .order('created_at', { ascending: false }).order('id', { ascending: false })
+    .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(1, { referencedTable: 'agent_work_reports' })
   if (predOrders.error) {
     console.error('[getOfficeHandoffs] 선행 주문 조회 실패:', predOrders.error.message)
     return { ok: false, error: t('agents.handoff.failed') }
   }
   // 항목별 최신 주문 1건만 보고 approved 인 경우만 허용(재발행·재작업·취소는 과거 카드를 쓰지 않는다).
+  // 끝난 작업에 남은 착수 대기·취소 주문 가운데 아무도 손대지 않은 것만 지나친다 — 결과를 바꾼 적이 없다(PC 가 받는 인수인계와 같은 규칙).
+  const predById = new Map(predRows.map(p => [p.id, p]))
   const latestOrderByItem = new Map<string, { id: string; status: string }>()
-  for (const row of (predOrders.data ?? []) as Array<{ id: string; wbs_item_id: string | null; status: string }>) {
+  for (const row of (predOrders.data ?? []) as Array<{
+    id: string; wbs_item_id: string | null; status: string; last_heartbeat_at: string | null; agent_work_reports: Array<{ id: string }> | null
+  }>) {
     if (!row.wbs_item_id || latestOrderByItem.has(row.wbs_item_id)) continue
+    if (orderIgnoredByHandoff(row, predById.get(row.wbs_item_id))) continue
     latestOrderByItem.set(row.wbs_item_id, { id: row.id, status: row.status })
   }
   const approvedOrderIds = [...latestOrderByItem.values()].filter(o => o.status === 'approved').map(o => o.id)

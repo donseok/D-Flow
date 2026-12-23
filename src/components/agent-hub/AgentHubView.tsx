@@ -260,7 +260,7 @@ export function AgentHubView({ initial, wbs, me = null, timeZone, showTimeZone =
     { key: 'ready', label: t('agentHub.tile.ready'), value: c.ready, color: 'var(--color-pending)' },
     { key: 'working', label: t('agentHub.tile.working'), value: c.working, color: 'var(--color-progress)' },
     { key: 'waiting', label: t('agents.state.wait'), value: c.waiting, color: 'var(--color-warning)' },
-    // 막힘은 대기의 부분집합(선행 대기·에이전트 꺼짐) — 막대에 넣으면 이중으로 센다.
+    // 막힘은 대기의 부분집합(선행 대기·담당자 없음·에이전트 꺼짐) — 막대에 넣으면 이중으로 센다.
     { key: 'stuck', label: t('agentHub.tile.stuck'), value: c.stuck, color: 'var(--color-danger)', bar: false },
   ]
   const lede = (

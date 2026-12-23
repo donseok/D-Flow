@@ -4,7 +4,7 @@ import { predecessorReachedFor, type PredecessorGate } from './agentWork'
 import { isStageCode } from './stageLabels'
 import { fill, koTranslate, type Translate } from '@/lib/i18n/translate'
 
-export type WaitReasonKind = 'dependency' | 'agent_off' | 'agents_busy' | 'pickup'
+export type WaitReasonKind = 'dependency' | 'unassigned' | 'agent_off' | 'agents_busy' | 'pickup'
 export interface WaitReason { kind: WaitReasonKind; label: string; text: string; unmet?: UnmetDepend[] }
 
 const STAGE_KEY = { as: 'wbs.stageAs', ip: 'wbs.stageIp', im: 'wbs.stageIm', xx: 'wbs.stageXx' } as const
@@ -78,9 +78,12 @@ export function deriveWaitReason(args: {
     }
   }
   const a = args.assignee
-  const eligible = a ? args.watchers.filter(w => a.user_id !== null && w.user_id === a.user_id) : args.watchers
+  // 담당자가 없으면 저절로 시작되지 않는다(2026-12-23). 감시 루프는 자기 담당 작업만 조회한다(킷의 list --scope assigned) — 종전에는
+  // 감시자 아무나를 자격자로 쳐서, 켜진 에이전트가 있으면 "곧 집어갑니다" 라고, 없으면 "누구든 켜면 시작됩니다" 라고 말했다.
+  // 착수 API 는 담당자 없는 작업을 누구에게나 열어 두지만(사람이 PC 에서 직접 착수) 그것은 기다려서 일어나는 일이 아니다.
+  if (!a) return { kind: 'unassigned', label: t('wait.label.unassigned'), text: t('wait.unassigned') }
+  const eligible = args.watchers.filter(w => a.user_id !== null && w.user_id === a.user_id)
   if (eligible.length === 0) {
-    if (!a) return { kind: 'agent_off', label: t('wait.label.agent_off'), text: t('wait.off.none') }
     let text = fill(t('wait.off.assignee'), { name: a.name })
     if (args.watchers.length > 0) text += fill(t('wait.off.others'), { n: args.watchers.length, agents: args.watchers.map(w => w.agent).join(', ') })
     if (a.user_id === null) text += t('wait.off.unlinked')

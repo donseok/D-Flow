@@ -83,10 +83,10 @@ describe('PAT 쓰기 루프', () => {
   it('PAT claim 성공 → claimed_by_user_id 서버 유도 기록 (body 값 아님)', async () => {
     const { rpcCalls } = useAdmin({
       integration_credentials: CLAIM_SCOPES.queue(), // 조회, last_seen
-      agent_work_orders: [{ data: ORDER }], // 로드(점유는 전이 RPC 가 한다)
+      agent_work_orders: [{ data: { ...ORDER, wbs_item_id: W1 } }], // 로드(점유는 전이 RPC 가 한다)
       ...credAxes([P1]),
       project_members: [roster(rosterRow(P1, 'member'))],
-      wbs_items: [{ data: null }], // 배정 확인(무배정) — Task 15 이후에도 이 큐가 유효
+      wbs_items: [{ data: { id: W1, name: '항목1', stage: 'as', depends: [], assignee_member_id: null, actual_pct: 0 } }], // 배정 확인(무배정)·끝남 판정
     })
     const res = await claimPOST(post(`http://l/api/v1/agent/work/${O1}/claim`, { agent: 'claude-pc1', claimed_by_user_id: 'attacker' }, PAT.token), ctx)
     expect(res.status).toBe(200)

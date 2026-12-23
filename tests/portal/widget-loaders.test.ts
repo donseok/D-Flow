@@ -219,11 +219,28 @@ describe('getAttendanceToday', () => {
 })
 
 describe('getAgentsStatus', () => {
-  const order = (id: string, pid: string, status: string) => ({ id, project_id: pid, status })
+  const OPEN = { stage: 'ip', actual_pct: 30 }
+  const order = (id: string, pid: string, status: string, item: Record<string, unknown> | null = OPEN) => ({ id, project_id: pid, status, wbs_items: item })
+  const countsOf = (r: { rows: { key: string; count: number }[] }) => Object.fromEntries(r.rows.map((x) => [x.key, x.count]))
   it('내 프로젝트의 작업 수를 상태별로 — 명단 밖·비공개 프로젝트는 세지 않는다', async () => {
     const t = tables({ agent_work_orders: [order('o1', P1, 'claimed'), order('o2', P1, 'claimed'), order('o3', P2, 'reported'), order('o4', P1, 'approved'), order('o5', PV, 'claimed'), order('o6', PS, 'ready')] })
     const r = okOf(await getAgentsStatus(WA, actor, { client: client(t), now: NOW }))
     expect(r.rows).toEqual([{ key: 'claimed', count: 2 }, { key: 'reported', count: 1 }, { key: 'ready', count: 0 }]); expect(r.projects).toBe(2)
+  })
+  // 착수 대기 주문은 끝난 작업에도 남는다(2026-12-23 점검 4.1-②) — 위임·승인 화면과 PC 의 목록은 그 주문을 싣지 않으므로 여기서만 세면
+  // "대기 5" 를 눌러 들어간 화면에 아무것도 없다
+  it('대기는 아직 끝나지 않은 작업의 주문만 센다 — 끝난 작업(단계 완료·실적 100)과 지워진 작업의 주문은 뺀다', async () => {
+    const t = tables({ agent_work_orders: [
+      order('r1', P1, 'ready'), order('r2', P2, 'ready', { stage: null, actual_pct: null }),
+      order('x1', P1, 'ready', { stage: 'xx', actual_pct: 100 }), order('x2', P1, 'ready', { stage: 'xx', actual_pct: 80 }),
+      order('x3', P2, 'ready', { stage: null, actual_pct: 100 }), order('x4', P2, 'ready', null),
+    ] })
+    expect(countsOf(okOf(await getAgentsStatus(WA, actor, { client: client(t), now: NOW })))).toEqual({ claimed: 0, reported: 0, ready: 2 })
+  })
+  it('일하는 중·결정 대기는 작업의 단계·실적과 상관없이 센다 — PC 가 쥐고 있거나 사람이 판정해야 하는 일이다', async () => {
+    const done = { stage: 'xx', actual_pct: 100 }
+    const t = tables({ agent_work_orders: [order('c1', P1, 'claimed', done), order('p1', P2, 'reported', done)] })
+    expect(countsOf(okOf(await getAgentsStatus(WA, actor, { client: client(t), now: NOW })))).toEqual({ claimed: 1, reported: 1, ready: 0 })
   })
   it('수를 못 세면 던진다(0 으로 그리지 않는다)', async () => {
     await expect(getAgentsStatus(WA, actor, { client: client(tables(), { fail: 'agent_work_orders' }), now: NOW })).rejects.toThrow(/에이전트 작업 수/)

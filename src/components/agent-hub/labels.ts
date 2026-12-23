@@ -20,11 +20,12 @@ export const STATE_TONE: Record<HubOrderState, string> = {
 }
 
 /**
- * 착수 대기 사유 칩 색(waitReason.ts 의 네 종류). 위 둘은 사람이 움직여야 풀리고, 아래 둘은
+ * 착수 대기 사유 칩 색(waitReason.ts 의 다섯 종류). 위 셋은 사람이 움직여야 풀리고, 아래 둘은
  * 시간이 지나면 저절로 풀린다 — 색이 그 차이를 말한다.
  */
 export const REASON_TONE: Record<WaitReasonKind, string> = {
   dependency: 'bg-danger-weak text-danger',
+  unassigned: 'bg-pending-weak text-warning',
   agent_off: 'bg-pending-weak text-warning',
   agents_busy: 'bg-progress-weak text-progress',
   pickup: 'bg-pending-weak text-pending',

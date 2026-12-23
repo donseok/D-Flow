@@ -150,11 +150,13 @@ export const serverUiKo = {
   // src/app/actions/agentWork.ts
   'srv.agentWork.approvalCannotUndoneState': '승인을 무를 수 있는 상태가 아닙니다({status}).',
   'srv.agentWork.couldNotLoadReport': '보고 조회 실패: {message}',
+  'srv.agentWork.itemStateNotChecked': '작업 상태를 확인하지 못해 처리하지 않았습니다. 잠시 뒤 다시 시도하세요.',
   'srv.agentWork.orderCannotApprovedState': '승인 가능한 상태가 아닙니다({status}).',
   'srv.agentWork.orderCannotRejectedState': '반려 가능한 상태가 아닙니다({status}).',
   'srv.agentWork.rejectionReasonRequired': '반려 사유가 필요합니다.',
   'srv.agentWork.requestProcessedButStageProgress': '처리는 됐지만 단계·실적을 바꾸지 않았습니다({skipped}) — 확인하세요.',
   'srv.agentWork.reworkReasonRequired': '재작업 사유가 필요합니다.',
+  'srv.agentWork.staleReadyOrderNotCleared': '이 작업에 남아 있는 착수 대기 주문을 정리하지 못해 처리하지 않았습니다. 잠시 뒤 다시 시도하세요.',
   'srv.agentWork.stateChangedApprovalNotApplied': '상태가 바뀌어 승인하지 못했습니다. 다시 시도하세요.',
   'srv.agentWork.stateChangedRejectionNotApplied': '상태가 바뀌어 반려하지 못했습니다.',
   'srv.agentWork.wbsItemOrderDeleted': 'WBS 항목이 삭제된 주문입니다. 취소로 정리하세요.',

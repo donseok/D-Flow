@@ -279,18 +279,23 @@ describe('assembleAgentHub — 착수 대기 사유(waitReason)', () => {
     const otherProject = assembleAgentHub(solo({ watchers: [watcher({ project_id: 'p2' })] }), NOW, VIEWER)
     expect(rowOf(otherProject, 'TSK-A-01').waitReason!.kind).toBe('agent_off')
   })
-  it('막힘(stuck) 은 사람이 손대야 풀리는 대기만 센다 — 선행 대기·에이전트 꺼짐', () => {
+  it('막힘(stuck) 은 사람이 손대야 풀리는 대기만 센다 — 선행 대기·담당자 없음·에이전트 꺼짐', () => {
     expect(assembleAgentHub(withDep(), NOW, VIEWER).counters.stuck).toBe(1) // dependency
     expect(assembleAgentHub(solo({ watchers: [] }), NOW, VIEWER).counters.stuck).toBe(1) // agent_off
     expect(assembleAgentHub(solo({ watchers: [watcher({ slots: 1, busy: 1 })] }), NOW, VIEWER).counters.stuck).toBe(0) // agents_busy
     expect(assembleAgentHub(solo({ watchers: [watcher()] }), NOW, VIEWER).counters.stuck).toBe(0) // pickup
   })
-  it('담당자가 없는 리프는 프로젝트를 보는 감시자 아무나로 판정한다', () => {
+  // 감시 루프는 자기 담당 작업만 조회한다 — 담당자 없는 위임 작업은 켜진 에이전트가 있어도 아무도 집지 않는다(점검 보고 4.1-①).
+  // 종전에는 감시자 아무나를 자격자로 쳐서 "착수 대기 — 곧 시작합니다" 라고 말했고 막힘에도 세지 않았다.
+  it('담당자가 없는 위임 리프는 감시자가 있어도 담당자 없음이고 막힘에 센다', () => {
     const hub = assembleAgentHub(solo({
       items: [item({ id: 'a1', code: 'TSK-A-01', dev_workflow: true, tags: ['agent'] })],
       watchers: [watcher({ user_id: 'u9', agent: 'mina/pc' })],
     }), NOW, VIEWER)
-    expect(rowOf(hub, 'TSK-A-01').waitReason!.kind).toBe('pickup')
+    const wr = rowOf(hub, 'TSK-A-01').waitReason!
+    expect(wr.kind).toBe('unassigned')
+    expect(wr.label).toBe('담당자 없음')
+    expect(hub.counters.stuck).toBe(1)
   })
 })
 
@@ -436,3 +441,54 @@ describe('assembleAgentHub — 최신 completion 보고의 동률(H1 Task 11 M4)
     }
   })
 })
+
+// 끝난 작업에 남은 착수 대기 주문은 표에서 없는 것으로 본다(2026-12-23). ready 주문은 dev_workflow 리프마다 상주하므로
+// 끝난 작업에도 남을 수 있다(승인 뒤 다시 생긴 주문 — 운영 5건, 사람이 끝낸 작업의 상주 주문). 그 주문을 그대로 고르면
+// 승인된 작업이 "대기(미착수) · 에이전트 꺼짐" 으로 보이고 승인 취소·재작업 버튼이 사라진다(임시 DB 재현).
+describe('assembleAgentHub — 끝난 작업(단계 xx 또는 실적 100%)', () => {
+  const READY = '11111111-aaaa-4aaa-8aaa-0000000000f1', APPROVED = '11111111-aaaa-4aaa-8aaa-0000000000f2'
+  const finished = (over: Partial<HubItemRow> = {}) => item({ id: 'a1', code: 'TSK-A-01', name: '끝난 리프', dev_workflow: true, tags: ['agent'], assignee_member_id: 'm1', stage: 'xx', actual_pct: 100, ...over })
+  const ready = (over: Partial<OrderRow> = {}) => order({ id: READY, wbs_item_id: 'a1', status: 'ready', claimed_by: null, claimed_by_user_id: null, claimed_at: null, last_heartbeat_at: null, heartbeat_phase: null, heartbeat_agent: null, updated_at: ago(1000), ...over })
+  const approvedOrder = () => order({ id: APPROVED, wbs_item_id: 'a1', status: 'approved', updated_at: ago(3 * 86_400_000) })
+  const leaf = (hub: ReturnType<typeof assembleAgentHub>) => hub.rows.find(r => r.itemId === 'a1')!
+
+  it('승인된 주문과 뒤에 생긴 착수 대기 주문이 함께 있으면 승인된 주문을 보인다 — 대기로 세지 않고 사유도 없다', () => {
+    const hub = assembleAgentHub(rows({ items: [finished()], orders: [ready(), approvedOrder()] }), NOW, VIEWER)
+    expect(leaf(hub).order).toMatchObject({ id: APPROVED, status: 'approved', state: 'DONE' })
+    expect(leaf(hub).waitReason).toBeNull()
+    expect(hub.counters).toMatchObject({ ready: 0, stuck: 0, delegated: 1 })
+  })
+  it('착수 대기 주문만 남았으면(승인 주문이 7일 창 밖) 주문 없는 끝난 작업으로 보인다', () => {
+    const hub = assembleAgentHub(rows({ items: [finished()], orders: [ready()] }), NOW, VIEWER)
+    expect(leaf(hub).order).toBeNull()
+    expect(leaf(hub).waitReason).toBeNull()
+    expect(hub.counters).toMatchObject({ ready: 0, stuck: 0 })
+  })
+  it('주문이 하나도 없는 끝난 위임 작업(승인 7일 뒤)은 "막힘"으로 세지 않는다 — 착수를 기다리는 작업이 아니다', () => {
+    const hub = assembleAgentHub(rows({ items: [finished()], orders: [] }), NOW, VIEWER)
+    expect(leaf(hub).waitReason).toBeNull()
+    expect(hub.counters.stuck).toBe(0)
+  })
+  it('실적으로 끝낸 작업(단계는 착수 전, 실적 100%)도 같다', () => {
+    const hub = assembleAgentHub(rows({ items: [finished({ stage: 'as' })], orders: [ready()] }), NOW, VIEWER)
+    expect(leaf(hub).order).toBeNull()
+    expect(leaf(hub).waitReason).toBeNull()
+    expect(hub.counters).toMatchObject({ ready: 0, stuck: 0 })
+  })
+  it('위임하지 않은, 사람이 끝낸 작업의 상주 주문도 "대기(미착수)"로 보이지 않는다', () => {
+    const hub = assembleAgentHub(rows({ items: [finished({ tags: null })], orders: [ready()] }), NOW, VIEWER)
+    expect(leaf(hub).order).toBeNull()
+    expect(hub.counters.ready).toBe(0)
+  })
+  it('끝나지 않은 작업의 착수 대기 주문은 종전대로다 — 대기로 세고 사유를 낸다', () => {
+    const hub = assembleAgentHub(rows({ items: [finished({ stage: 'as', actual_pct: 0 })], orders: [ready()] }), NOW, VIEWER)
+    expect(leaf(hub).order).toMatchObject({ id: READY, state: 'READY' })
+    expect(leaf(hub).waitReason).not.toBeNull()
+    expect(hub.counters.ready).toBe(1)
+  })
+  it('끝난 작업이라도 쥐고 있는 주문(작업 중·승인 대기)은 그대로 보인다 — 정리할 수 있어야 한다', () => {
+    const hub = assembleAgentHub(rows({ items: [finished()], orders: [order({ wbs_item_id: 'a1', status: 'claimed' })] }), NOW, VIEWER)
+    expect(leaf(hub).order?.status).toBe('claimed')
+  })
+})
+

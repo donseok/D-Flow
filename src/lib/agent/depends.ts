@@ -1,5 +1,5 @@
 import type { AdminClient } from '@/lib/minutes/externalApi'
-import { predecessorReachedFor, type PredecessorGate } from '@/lib/domain/agentWork'
+import { HANDOFF_ORDER_COLUMNS, orderIgnoredByHandoff, predecessorReachedFor, type PredecessorGate } from '@/lib/domain/agentWork'
 import { officeEvidence, type OfficeEvidence } from '@/lib/domain/officeEvidence'
 import { loadPredecessorGate } from '@/lib/agent/predecessorGate'
 import { childrenIndex, leafDescendants, manualLinkReached, type ManualLink } from '@/lib/domain/manualPredecessors'
@@ -22,7 +22,7 @@ export type DependInfo = {
    * claim 게이트와 같은 함수(predecessorReachedFor)라, 스킬은 축을 다시 조합하지 않고 이 값을 본다(키·타입 불변 — 값만 기준을 따른다).
    */
   reached: boolean
-  /** work:read 범위. 최신 주문이 승인된 경우만 제공하는 참고 자료다. */
+  /** work:read 범위. 최신 주문이 승인된 경우만 제공하는 참고 자료다(끝난 작업에 남은, 아무도 손대지 않은 착수 대기·취소 주문은 지나친다 — orderIgnoredByHandoff). */
   handoff?: { order_id: string; report_id: string; reported_at: string; summary: string; artifacts: OfficeEvidence }
   /**
    * 계약 v2.8 — 화면에서 그은 선(task_dependencies)에서 온 선행에만 실린다(`'manual'`). wbs.md depends 에서 온 선행은 이 키가 없다.
@@ -210,15 +210,15 @@ export async function loadDependsInfo(
   }
   if (candidates.size) {
     // 전체 선행에 한 번만 조회한다. 내림차순이라 응답 한도 밖의 항목은 인계 자료를 생략한다.
-    const current = await admin.from('agent_work_orders').select('id, wbs_item_id, status')
+    const current = await admin.from('agent_work_orders').select(HANDOFF_ORDER_COLUMNS)
       .eq('project_id', args.projectId).in('wbs_item_id', [...candidates.keys()])
-      .order('created_at', { ascending: false }).order('id', { ascending: false })
+      .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(1, { referencedTable: 'agent_work_reports' })
     if (current.error) {
       console.error('[agent-api] 선행 인계 자료 확인 실패:', current.error.message)
     } else {
       for (const row of current.data) {
         const candidate = candidates.get(row.wbs_item_id)
-        if (!candidate) continue
+        if (!candidate || orderIgnoredByHandoff(row, candidate.result)) continue
         candidates.delete(row.wbs_item_id)
         if (row.status === 'approved' && row.id === candidate.handoff.order_id) candidate.result.handoff = candidate.handoff
       }

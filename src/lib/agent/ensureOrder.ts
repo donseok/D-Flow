@@ -1,10 +1,11 @@
 import type { AdminClient } from '@/lib/minutes/externalApi'
-import { orderPriorityFromLabel } from '@/lib/domain/agentWork'
+import { isFinishedWork, orderPriorityFromLabel } from '@/lib/domain/agentWork'
 import { emitNotification } from '@/lib/notify/emit'
 import { moduleState, requireModule } from '@/lib/modules/gate'
 
 /**
  * §2.8 재정의(2026-08-13): dev_workflow ON 인 리프에는 주문이 존재한다 — 배정은 조건이 아니다.
+ * 단, 끝난 작업(단계 xx 또는 실적 100% — isFinishedWork)에는 새로 만들지 않는다(2026-12-23, reason 'finished').
  * 멱등: 활성 주문(ready/claimed/reported) 부분 유니크(0077)가 DB 보증, 여기는 선행조회 + 23505 수렴.
  * 발행 조건: agents 모듈(프로젝트 설정 modules.enabled — 유일한 원천, SP7 에서 등록 표를 지웠다) · 리프 · 호출부가 관리자 권한 경로.
  * agentsOn — 호출자가 이미 모듈을 판정했으면(백필) 넘겨 리프마다의 판정을 건너뛴다.
@@ -13,7 +14,7 @@ export async function ensureOrderForWorkflowLeaf(
   admin: AdminClient,
   args: { projectId: string; wbsItemId: string; actorUserId: string; instructions?: string; agentsOn?: boolean },
 ): Promise<
-  | { ok: true; created: boolean; reason?: 'not_agent_project' | 'not_leaf' | 'active_exists' | 'not_workflow' }
+  | { ok: true; created: boolean; reason?: 'not_agent_project' | 'not_leaf' | 'active_exists' | 'not_workflow' | 'finished' }
   | { ok: false; error: string }
 > {
   const { projectId, wbsItemId, actorUserId } = args
@@ -27,7 +28,7 @@ export async function ensureOrderForWorkflowLeaf(
   // 수용 기준은 주문에 복제하지 않는다 — 정본은 wbs_items.acceptance jsonb 이고 claim/show 응답이 실어 나른다(결정 B).
   const { data: item, error: itemErr } = await admin
     .from('wbs_items')
-    .select('name, priority, external_ref, assignee_member_id, dev_workflow')
+    .select('name, priority, external_ref, assignee_member_id, dev_workflow, stage, actual_pct')
     .eq('id', wbsItemId)
     .maybeSingle()
   if (itemErr) return { ok: false, error: `항목 조회 실패: ${itemErr.message}` }
@@ -38,6 +39,8 @@ export async function ensureOrderForWorkflowLeaf(
         external_ref: string | null
         assignee_member_id: string | null
         dev_workflow: boolean | null
+        stage?: string | null
+        actual_pct?: number | string | null
       }
     | null
   // 3원칙 — 항목 없음을 "미도입"으로 위장하지 않는다(최종 리뷰 F3).
@@ -53,6 +56,12 @@ export async function ensureOrderForWorkflowLeaf(
     .maybeSingle()
   if (childErr) return { ok: false, error: `하위 항목 확인 실패: ${childErr.message}` }
   if (child) return { ok: true, created: false, reason: 'not_leaf' }
+
+  // Step 3.5: 끝난 작업에는 만들지 않는다(2026-12-23). 승인으로 끝난 작업은 살아 있는 주문이 없어 아래 Step 4 에서
+  // "주문이 빠진 리프"로 보인다 — 그대로 만들면 위임 표시가 남은 그 작업을 담당자 PC 가 집고, 착수 사건이 단계를 '작업 중'으로,
+  // 실적을 그 단계의 크레딧으로 되돌린다(운영에서 2026-12-20 워크스페이스 설정 저장 한 번에 5건이 생겼다).
+  // 다시 시키는 길은 재작업 요청(승인된 주문을 다시 쓴다)이고, 단계·실적을 되돌린 뒤라면 다음 호출이 주문을 만든다.
+  if (isFinishedWork(row)) return { ok: true, created: false, reason: 'finished' }
 
   // Step 4: 활성 주문 확인 — ready/claimed/reported 상태의 주문 존재 확인
   const { data: active, error: activeErr } = await admin

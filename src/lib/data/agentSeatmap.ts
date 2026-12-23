@@ -27,7 +27,7 @@ const REPORT_LIMIT = 500
 const newestFirst = (a: ReportRow, b: ReportRow) => Date.parse(b.created_at) - Date.parse(a.created_at)
 
 const ORDER_COLS = 'id, project_id, wbs_item_id, status, claimed_by, claimed_by_user_id, claimed_at, created_at, updated_at, last_heartbeat_at, heartbeat_phase, heartbeat_agent, heartbeat_note, heartbeat_model, resume_requested_at, resume_requested_host'
-const ITEM_COLS = 'id, project_id, code, name, parent_id, actual_pct, assignee_member_id, tags, depends, model'
+const ITEM_COLS = 'id, project_id, code, name, parent_id, actual_pct, stage, assignee_member_id, tags, depends, model'
 
 function must<T>(what: string, r: { data: T | null; error: { message: string } | null }): T {
   if (r.error) throw new Error(`[seatmap] ${what} 조회 실패: ${r.error.message}`)

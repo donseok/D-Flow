@@ -906,7 +906,8 @@ export function DelegationTable({
                   {!colsHidden && (
                     <>
                       <td className={cls(colCls('reason'), s.clip)}>
-                        {r.isLeaf && r.devWorkflow && !r.delegated && <span className={`chip ${NEEDS_DELEGATION_TONE}`}>{t('agentHub.needsDelegation')}</span>}
+                        {/* 끝난 작업(실적 100%·단계 완료)에는 권하지 않는다 — 맡겨도 주문이 나가지 않고 에이전트가 가져가지 않는다(isFinishedWork 와 같은 두 축) */}
+                        {r.isLeaf && r.devWorkflow && !r.delegated && !r.done && r.stage !== 'xx' && <span className={`chip ${NEEDS_DELEGATION_TONE}`}>{t('agentHub.needsDelegation')}</span>}
                         {r.waitReason && (
                           <button type="button" data-hub-depends data-wait-reason={r.waitReason.kind}
                             aria-expanded={showReason} title={r.waitReason.text}

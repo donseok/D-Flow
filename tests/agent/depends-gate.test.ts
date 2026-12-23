@@ -32,12 +32,15 @@ const TARGET_ITEM = {
 }
 const ctx = { params: Promise.resolve({ id: O1 }) }
 
+/** 표마다 select 에 실린 열 — 가짜 응답은 청하지 않은 열도 돌려주므로, 판정 재료를 실제로 읽는지는 여기서 본다 */
+let selects: Record<string, string[]> = {}
 function mockAdmin(queues: Record<string, Resp[]>) {
   const admin = {
     from: vi.fn((table: string) => {
       const resp: Resp = (queues[table] ?? []).shift() ?? { data: null, error: null }
       const b: Record<string, unknown> = {}
-      for (const k of ['select', 'update', 'eq', 'in', 'limit', 'order', 'range', 'gt']) b[k] = () => b
+      for (const k of ['update', 'eq', 'in', 'limit', 'order', 'range', 'gt']) b[k] = () => b
+      b.select = (cols?: string) => { (selects[table] ??= []).push(cols ?? ''); return b }
       b.maybeSingle = async () => ({ data: resp.data ?? null, error: resp.error ?? null })
       b.then = (r: (v: unknown) => unknown) =>
         Promise.resolve({ data: resp.data ?? null, error: resp.error ?? null, count: resp.count ?? (Array.isArray(resp.data) ? resp.data.length : 0) }).then(r)
@@ -64,6 +67,7 @@ beforeEach(() => {
   process.env.AGENT_API_ENABLED = 'true'
   process.env.AGENT_API_SECRET = LEGACY_SECRET // 설정돼 있어도 인증에 쓰이지 않는다(SP7)
   vi.clearAllMocks()
+  selects = {}
   mocks.emitNotification.mockResolvedValue({ ok: true })
 })
 
@@ -385,6 +389,42 @@ describe('선행 인수인계', () => {
     expect((await read(false)).handoff).toBeUndefined()
     expect((await read(true, true)).handoff).toBeUndefined()
     expect((await read(true, false, 'reject')).handoff).toBeUndefined()
+  })
+  // 끝난 작업에 더 새 주문이 남아 있을 수 있다(2026-12-23 점검 4.1-②): 끝난 뒤 생긴 착수 대기 주문, 그것을 정리한 취소 주문.
+  // 둘 다 그 작업의 결과를 바꾼 적이 없다 — 최신이라는 이유로 승인된 보고를 밀어내면 후속 작업의 인수인계가 조용히 빠진다.
+  describe('승인 뒤에 더 새 주문이 있을 때', () => {
+    async function readWith(newerStatus: string, pred: { stage: string | null; actual_pct: number | null; dev_workflow?: boolean }, trace: object = {}) {
+      const approved = { id: 'approved', wbs_item_id: DEP_ID, status: 'approved', last_heartbeat_at: null, agent_work_reports: [{ id: 'r1' }] }
+      const newer = { ...approved, status: newerStatus, id: 'new', agent_work_reports: [], ...trace }
+      mockAdmin({
+        wbs_items: [{ data: [{ id: DEP_ID, external_ref: DEP_REF, ...pred }] }],
+        agent_work_orders: [{ data: approved }, { data: [newer, approved] }],
+        agent_work_reports: [{ data: { id: 'r1', created_at: '2026-12-14T08:00:00Z', summary: '테스트 통과', review_action: 'approve', evidence: {}, links: [] } }],
+      })
+      const [r] = await loadDependsInfo(mocks.createAdminClient(), { projectId: P1, depends: [DEP_REF], includeHandoff: true })
+      return r.handoff?.order_id
+    }
+    it.each(['ready', 'cancelled'])('끝난 작업의 %s 주문은 지나친다 — 승인된 보고를 그대로 싣는다', async (status) => {
+      expect(await readWith(status, { stage: 'xx', actual_pct: 100 })).toBe('approved')
+      expect(await readWith(status, { stage: 'im', actual_pct: 100 })).toBe('approved')   // 실적으로 끝난 작업
+    })
+    it.each(['claimed', 'reported'])('끝난 작업이라도 %s 주문이 있으면 싣지 않는다 — 결과가 바뀌는 중이다', async (status) => {
+      expect(await readWith(status, { stage: 'xx', actual_pct: 100 })).toBeUndefined()
+    })
+    // 승인 뒤 다시 시켰다가 중단하고 사람이 끝낸 작업 — 그 사이 에이전트가 코드를 바꿨을 수 있어 옛 보고가 지금의 결과라고 말할 수 없다
+    it('끝난 작업이라도 에이전트가 손댄 흔적(신호·보고)이 있는 취소 주문이 더 새것이면 싣지 않는다', async () => {
+      const done = { stage: 'xx', actual_pct: 100 }
+      expect(await readWith('cancelled', done, { last_heartbeat_at: '2026-12-20T01:00:00Z' })).toBeUndefined()
+      expect(await readWith('cancelled', done, { agent_work_reports: [{ id: 'r2' }] })).toBeUndefined()
+    })
+    it('판정 재료(상태·신호 시각·보고)를 실제로 읽는다', async () => {
+      await readWith('cancelled', { stage: 'xx', actual_pct: 100 })
+      const cols = (selects.agent_work_orders.at(-1) ?? '').split(',').map(c => c.trim())
+      expect(cols).toEqual(expect.arrayContaining(['status', 'last_heartbeat_at', 'agent_work_reports(id)']))
+    })
+    it.each(['ready', 'cancelled'])('다시 연 작업의 %s 주문은 지나치지 않는다 — 옛 보고는 지금의 결과가 아니다', async (status) => {
+      expect(await readWith(status, { stage: 'ip', actual_pct: 30 })).toBeUndefined()
+    })
   })
 })
 

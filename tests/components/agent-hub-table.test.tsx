@@ -70,6 +70,18 @@ describe('DelegationTable', () => {
     expect((host.querySelector('[data-hub-row="a2"]') as HTMLElement).textContent).toContain('위임 필요')
     expect((host.querySelector('[data-hub-row="root"]') as HTMLElement).textContent).toContain('—')
   })
+  // 끝난 작업은 맡겨도 에이전트가 가져가지 않는다(주문이 나가지 않고 착수도 거부된다) — "위임 필요" 라고 권하면 화면이 거짓말한다
+  it('끝난 작업(실적 100% 또는 단계 완료)에는 "위임 필요" 를 붙이지 않는다', () => {
+    const rows = [
+      ...ROWS,
+      row({ itemId: 'f1', code: 'TSK-A-03', name: '실적으로 끝남', depth: 1, parentId: 'root', devWorkflow: true, done: true }),
+      row({ itemId: 'f2', code: 'TSK-A-04', name: '단계로 끝남', depth: 1, parentId: 'root', devWorkflow: true, stage: 'xx' }),
+    ]
+    render({ rows })
+    expect((host.querySelector('[data-hub-row="a2"]') as HTMLElement).textContent).toContain('위임 필요')
+    expect((host.querySelector('[data-hub-row="f1"]') as HTMLElement).textContent).not.toContain('위임 필요')
+    expect((host.querySelector('[data-hub-row="f2"]') as HTMLElement).textContent).not.toContain('위임 필요')
+  })
   it('canToggle 인 리프만 체크 가능, 아니면 disabled + title', () => {
     render()
     expect(toggle('a1').disabled).toBe(false); expect(toggle('a1').checked).toBe(true)

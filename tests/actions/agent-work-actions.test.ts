@@ -59,13 +59,18 @@ function admin(queues: Record<string, Resp[]>) {
   /** 테이블별 select 열 문자열 — 스텁은 열과 무관하게 응답하므로 열이 빠졌는지는 여기서 본다. */
   const selects: Record<string, string[]> = {}
   const rpcCalls: Array<Record<string, unknown>> = []
+  /** 테이블별 eq 조건 — 쓰기가 어느 행을 겨눴는지 본다 */
+  const eqs: Record<string, Array<[string, unknown]>> = {}
+  /** 쓰기(update:<표>)와 전이 RPC 의 순서 */
+  const seq: string[] = []
   const client = {
     from: vi.fn((table: string) => {
       const resp = (queues[table] ?? []).shift() ?? { data: null, error: null }
       const b: Record<string, unknown> = {}
-      for (const k of ['delete', 'eq', 'gte', 'in', 'order', 'limit', 'contains']) b[k] = () => b
+      for (const k of ['delete', 'gte', 'in', 'order', 'limit', 'contains']) b[k] = () => b
+      b.eq = (col: string, value: unknown) => { (eqs[table] ??= []).push([col, value]); return b }
       b.select = (cols: string) => { (selects[table] ??= []).push(cols); return b }
-      b.update = (payload: unknown) => { (captured[table] ??= []).push(payload); return b }
+      b.update = (payload: unknown) => { (captured[table] ??= []).push(payload); seq.push(`update:${table}`); return b }
       b.insert = (payload: unknown) => { (captured[table] ??= []).push(payload); return b }
       b.maybeSingle = async () => ({ data: resp.data ?? null, error: resp.error ?? null })
       b.single = b.maybeSingle
@@ -75,12 +80,13 @@ function admin(queues: Record<string, Resp[]>) {
     }),
     rpc: vi.fn(async (...callArgs: unknown[]) => {
       rpcCalls.push(callArgs[1] as Record<string, unknown>)
+      seq.push('rpc')
       const resp = (queues.rpc ?? []).shift() ?? { data: RPC_OK }
       return { data: resp.data ?? null, error: resp.error ?? null }
     }),
   }
   mocks.createAdminClient.mockReturnValue(client)
-  return { client, captured, rpcCalls, selects }
+  return { client, captured, rpcCalls, selects, eqs, seq }
 }
 const ACTOR = { ok: true, actor: { userId: 'admin-1' } }
 
@@ -379,12 +385,14 @@ describe('getAgentOrderForItem — 명세 패널 진행 상황(2026-08-24, agent
  * 종전의 change_logs 기반 실적 복원(이력 불일치·부재면 warning)은 사건 크레딧으로 대체돼 사라졌다.
  */
 const APPROVED = { id: O1, project_id: P1, status: 'approved', wbs_item_id: W1 }
-/** 승인된 주문 + 최신 완료 보고(리뷰 기록 대상) + 알림용 항목(배정자 m-1). */
+/** 승인으로 끝난 항목의 상태 — 되감기가 전이 앞에서 읽는다(끝난 작업에 남은 착수 대기 주문을 치울지 판정, 2026-12-23) */
+const FINISHED_ITEM = { data: { stage: 'xx', actual_pct: 100 } }
+/** 승인된 주문 + 항목 상태(끝남) + 최신 완료 보고(리뷰 기록 대상) + 알림용 항목(배정자 m-1). */
 function approvedQueues(over: Record<string, Resp[]> = {}) {
   return {
     agent_work_orders: [{ data: APPROVED }],
     agent_work_reports: REPORTS(),
-    wbs_items: [{ data: { name: '로그인', assignee_member_id: 'm-1' } }],
+    wbs_items: [FINISHED_ITEM, { data: { name: '로그인', assignee_member_id: 'm-1' } }],
     ...over,
   }
 }
@@ -431,6 +439,68 @@ describe('unapproveAgentCompletion — 승인 취소(approved→reported)', () =
       entityType: 'agent_order', entityId: O1, recipientMemberIds: ['m-1'],
       payload: expect.objectContaining({ detail: '완료 승인이 취소되었습니다' }),
     }))
+  })
+})
+
+// 승인된 작업에 뒤늦게 생긴 착수 대기 주문(2026-12-23). 살아 있는 주문은 항목당 하나다(부분 유니크 색인) — 승인 주문을 다시 살리는
+// 전이(승인 취소 → reported, 재작업 → claimed)는 그 주문이 남아 있으면 색인에 막혀 실패한다. 끝난 작업의 상주 주문은 아무도 쥐지 않은
+// 빈 자리이므로 전이 앞에서 취소한다. 화면이 승인된 주문을 다시 보여 주게 된 뒤로(agentHub — 끝난 작업의 ready 주문 무시) 버튼이 살아 있다.
+describe('승인 되감기 — 끝난 작업에 남은 착수 대기 주문을 먼저 치운다', () => {
+  it('승인 취소: 그 항목의 ready 주문만 취소로 바꾼 뒤 전이한다', async () => {
+    const { captured, eqs, seq } = admin(approvedQueues())
+    const r = await unapproveAgentCompletion(O1)
+    expect(r).toEqual({ ok: true })
+    expect(captured.agent_work_orders?.[0]).toMatchObject({ status: 'cancelled' })
+    expect(eqs.agent_work_orders).toEqual(expect.arrayContaining([['wbs_item_id', W1], ['status', 'ready']]))
+    expect(seq.indexOf('update:agent_work_orders')).toBeGreaterThanOrEqual(0)
+    expect(seq.indexOf('update:agent_work_orders')).toBeLessThan(seq.indexOf('rpc'))
+  })
+  it('재작업 요청도 같다', async () => {
+    const { captured, seq } = admin(approvedQueues())
+    const r = await requestAgentRework(O1, '테스트가 빠졌습니다')
+    expect(r.ok).toBe(true)
+    expect(captured.agent_work_orders?.[0]).toMatchObject({ status: 'cancelled' })
+    expect(seq.indexOf('update:agent_work_orders')).toBeLessThan(seq.indexOf('rpc'))
+  })
+  it('끝나지 않은 작업이면 착수 대기 주문을 건드리지 않는다 — 사람이 다시 연 작업의 새 주문은 진짜 일감이다', async () => {
+    const { captured, eqs } = admin(approvedQueues({ wbs_items: [{ data: { stage: 'ip', actual_pct: 30 } }, { data: { name: '로그인', assignee_member_id: 'm-1' } }] }))
+    await unapproveAgentCompletion(O1)
+    expect(captured.agent_work_orders).toBeUndefined()
+    expect(eqs.agent_work_orders ?? []).not.toContainEqual(['status', 'ready'])
+  })
+  // 두 실패 모두 DB 원문은 서버 로그에만 남긴다(D21) — 화면에는 무엇을 하지 않았는지만 알린다
+  it('항목 상태를 읽지 못하면 전이하지 않는다 — 모르는 채로 되감지 않는다', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const { rpcCalls, captured, selects } = admin({ agent_work_orders: [{ data: APPROVED }], wbs_items: [{ error: { message: 'boom' } }] })
+      const r = await unapproveAgentCompletion(O1)
+      expect(r).toEqual({ ok: false, error: '작업 상태를 확인하지 못해 처리하지 않았습니다. 잠시 뒤 다시 시도하세요.' })
+      expect(errSpy.mock.calls.flat().map(a => JSON.stringify(a)).join(' ')).toContain('boom')
+      expect(rpcCalls).toHaveLength(0)
+      expect(captured.agent_work_orders).toBeUndefined()
+      // 스텁은 열과 무관하게 응답한다 — 끝남 판정의 두 축을 실제로 읽는지는 select 문자열로 본다
+      expect(selects.wbs_items?.[0]).toBe('stage, actual_pct')
+    } finally {
+      errSpy.mockRestore()
+    }
+  })
+  it('그 정리가 실패하면 전이하지 않는다 — 색인에 막힐 전이를 보내지 않는다', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const { rpcCalls } = admin({ agent_work_orders: [{ data: APPROVED }, { error: { message: 'boom' } }], wbs_items: [FINISHED_ITEM] })
+      const r = await unapproveAgentCompletion(O1)
+      expect(r).toEqual({ ok: false, error: '이 작업에 남아 있는 착수 대기 주문을 정리하지 못해 처리하지 않았습니다. 잠시 뒤 다시 시도하세요.' })
+      expect(errSpy.mock.calls.flat().map(a => JSON.stringify(a)).join(' ')).toContain('boom')
+      expect(rpcCalls).toHaveLength(0)
+      expect(emitNotification).not.toHaveBeenCalled()
+    } finally {
+      errSpy.mockRestore()
+    }
+  })
+  it('approved 가 아닌 주문이면 아무것도 건드리지 않는다', async () => {
+    const { captured } = admin({ agent_work_orders: [{ data: { ...APPROVED, status: 'reported' } }] })
+    await unapproveAgentCompletion(O1)
+    expect(captured.agent_work_orders).toBeUndefined()
   })
 })
 
@@ -628,6 +698,65 @@ describe('자기 완료 승인 금지(AUTH-07a) — 비관리자는 리프 담�
     })
     expect(await approveAgentCompletion(O1, R9)).toEqual({ ok: true })
     expect(rpcCalls).toEqual([expect.objectContaining({ p_event: 'approve', p_actor: 'self-1' })])
+  })
+})
+
+// 끝난 작업에 남은 착수 대기 주문은 패널에서도 없는 것으로 본다(2026-12-23) — 그대로 최신 주문으로 고르면 끝난 작업의 상세 패널이
+// "대기 중" 과 「에이전트에게 시작시키기」 문구를 보여 주고, 승인된 주문의 승인 취소·재작업 단추가 가려진다. 위임 표와 같은 판정이다.
+describe('getAgentOrderForItem — 끝난 작업의 착수 대기 주문', () => {
+  const READY = { id: '44444444-4444-4444-8444-444444444444', status: 'ready', claimed_by: null, claimed_at: null, updated_at: '2026-12-20T06:44:00Z' }
+  const APPROVED_ROW = { id: O1, status: 'approved', claimed_by: 'agent-x', claimed_at: null, updated_at: '2026-12-16T01:00:00Z' }
+  function sbWith(itemRow: Record<string, unknown>, orders: unknown[]) {
+    const selects: Record<string, string[]> = {}
+    const sb = { from: vi.fn((table: string) => { const b: Record<string, unknown> = {}
+      for (const k of ['eq', 'limit', 'in', 'order']) b[k] = () => b
+      b.select = (cols: string) => { (selects[table] ??= []).push(cols); return b }
+      if (table === 'wbs_items') b.maybeSingle = async () => ({ data: itemRow, error: null })
+      else if (table === 'agent_work_orders') b.then = (r: (v: unknown) => unknown) => Promise.resolve({ data: orders, error: null }).then(r)
+      else b.then = (r: (v: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(r)
+      return b }) }
+    mocks.createServerClient.mockResolvedValue(sb)
+    return selects
+  }
+  beforeEach(() => mocks.requireProjectMember.mockResolvedValue(ACTOR))
+
+  it('승인된 주문과 뒤에 생긴 착수 대기 주문 → 승인된 주문이 현재 주문이다(착수 대기 주문은 이력에도 싣지 않는다)', async () => {
+    const selects = sbWith({ project_id: P1, stage: 'xx', actual_pct: 100 }, [READY, APPROVED_ROW])
+    const r = await getAgentOrderForItem(W1)
+    expect(r.ok && r.order?.id).toBe(O1)
+    expect(r.ok && r.priorOrders).toEqual([])
+    // 끝남 판정의 두 축을 항목 조회에서 같이 읽는다
+    expect(selects.wbs_items[0].split(',').map(c => c.trim())).toEqual(expect.arrayContaining(['project_id', 'stage', 'actual_pct']))
+  })
+  it('착수 대기 주문만 있는 끝난 작업(사람이 끝냄) → 주문 없음', async () => {
+    sbWith({ project_id: P1, stage: 'as', actual_pct: 100 }, [READY])
+    expect(await getAgentOrderForItem(W1)).toEqual({ ok: true, order: null, priorOrders: [], projectId: P1 })
+  })
+  it('끝나지 않은 작업은 종전대로 최신 주문(착수 대기)을 보인다', async () => {
+    sbWith({ project_id: P1, stage: 'as', actual_pct: 0 }, [READY, APPROVED_ROW])
+    const r = await getAgentOrderForItem(W1)
+    expect(r.ok && r.order?.id).toBe(READY.id)
+    expect(r.ok && r.priorOrders.map(o => o.id)).toEqual([O1])
+  })
+  // 끝난 뒤 생긴 착수 대기 주문을 정리하면(위임 해제 등) 취소된 주문이 더 새것으로 남는다 — 그것을 고르면 승인된 작업이 "취소됨" 으로 보이고
+  // 승인 취소·재작업 단추가 다시 가려진다
+  it('끝난 작업 — 취소된 주문이 더 새것이어도 승인된 주문이 현재 주문이고, 취소된 주문은 이력에 남는다', async () => {
+    const CANCELLED = { ...READY, status: 'cancelled' }
+    sbWith({ project_id: P1, stage: 'xx', actual_pct: 100 }, [CANCELLED, APPROVED_ROW])
+    const r = await getAgentOrderForItem(W1)
+    expect(r.ok && r.order?.id).toBe(O1)
+    expect(r.ok && r.priorOrders.map(o => o.id)).toEqual([CANCELLED.id])
+  })
+  it('끝난 작업에 취소된 주문뿐이면(중단한 뒤 사람이 끝냄) 그 주문을 보인다 — 이력을 감추지 않는다', async () => {
+    sbWith({ project_id: P1, stage: null, actual_pct: 100 }, [{ ...READY, status: 'cancelled' }])
+    const r = await getAgentOrderForItem(W1)
+    expect(r.ok && [r.order?.id, r.order?.status]).toEqual([READY.id, 'cancelled'])
+    expect(r.ok && r.priorOrders).toEqual([])
+  })
+  it('다시 연 작업은 최신인 취소된 주문을 보인다 — 옛 승인은 지금의 결과가 아니다', async () => {
+    sbWith({ project_id: P1, stage: 'as', actual_pct: 0 }, [{ ...READY, status: 'cancelled' }, APPROVED_ROW])
+    const r = await getAgentOrderForItem(W1)
+    expect(r.ok && r.order?.status).toBe('cancelled')
   })
 })
 

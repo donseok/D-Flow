@@ -64,6 +64,63 @@ export function stageLockedForHuman(p: { delegated: boolean; orderStatus: string
   return p.delegated || (p.orderStatus !== null && (AGENT_HELD_ORDER_STATUSES as readonly string[]).includes(p.orderStatus))
 }
 
+/**
+ * 끝난 작업인가 = 단계가 끝남(xx) ∨ 실적 100% 이상(2026-12-23). 끝난 작업에는 에이전트를 새로 붙이지 않는다 —
+ * 주문을 만들지 않고(ensureOrderForWorkflowLeaf), PC 의 목록에 싣지 않고(work/mine), 착수를 받지 않는다(claim).
+ * 착수 사건은 이전 단계를 보지 않고 단계를 '작업 중'으로, 실적을 그 단계의 크레딧으로 쓴다. 그래서 끝난 작업에 남은
+ * 착수 대기 주문을 PC 가 집으면 끝난 작업이 다시 열리고 실적이 깎인다(재현: 승인된 작업 xx·100% → 착수 뒤 ip·30%).
+ * ready 주문은 dev_workflow 리프마다 상주하고(스펙 §3.5) 끝남으로 가는 길은 여럿이라(승인·사람의 단계 지정·실적 100 입력·
+ * 가져오기) 주문이 남아 있는지로는 판정할 수 없다 — 항목의 값으로 판정한다.
+ * 실적 축은 원시값 비교다(99.6 은 끝난 것이 아니다 — predecessorReachedFor·완료 숨김과 같다). 크레딧 표에서 100 은 xx 뿐이라
+ * 흐름으로 움직인 작업은 두 축이 같이 움직이고, 실적 축은 사람이 실적으로 끝낸 작업을 잡는다.
+ * 다시 시키려면 재작업 요청(승인된 주문을 다시 쓴다)이나 단계·실적 되돌리기를 거친다. 항목을 모르면 끝났다고 하지 않는다.
+ */
+export function isFinishedWork(item: { stage?: string | null; actual_pct?: number | string | null } | null | undefined): boolean {
+  if (!item) return false
+  if (item.stage === 'xx') return true
+  const raw = item.actual_pct
+  const pct = typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : raw
+  return typeof pct === 'number' && Number.isFinite(pct) && pct >= 100
+}
+
+/**
+ * isFinishedWork 의 조회판 — "끝나지 않은 작업" 을 DB 에서 거르는 PostgREST `or` 조건 둘(둘 다 만족해야 한다). 주문에 작업을 붙여 읽는
+ * 자리(`wbs_items!inner`)에서 `.or(조건, { referencedTable: 'wbs_items' })` 로 하나씩 건다. 읽고 나서 버리면 상한·쪽을 끝난 작업의 주문이
+ * 먼저 채운다. 규칙을 바꾸면 위 함수와 함께 바꾼다(tests/domain/agent-work.test.ts 가 두 답을 모든 조합에서 견준다).
+ * null 을 따로 적는 까닭: SQL 에서 null 과의 비교는 참이 아니라, 단계·실적이 빈 작업(아직 손대지 않은 작업)이 빠진다.
+ */
+export const OPEN_WORK_FILTERS = ['stage.is.null,stage.neq.xx', 'actual_pct.is.null,actual_pct.lt.100'] as const
+/** 반대쪽 — "끝난 작업" 을 거르는 `or` 조건 하나. 끝난 작업에 남은 착수 대기 주문을 찾아 치울 때 쓴다(lib/agent/hiddenOrders). */
+export const FINISHED_WORK_FILTER = 'stage.eq.xx,actual_pct.gte.100'
+
+/**
+ * 작업의 "현재 주문" 은 보통 최신 주문이다 — 승인된 주문보다 새 주문이 있으면 재발행·재작업이라 옛 승인이 지금의 결과가 아니다.
+ * 이 함수는 그 새 주문을 지나쳐도 되는가: 끝난 작업의 착수 대기·취소 주문은 지금 아무도 하고 있지 않다(끝난 뒤 생긴 상주 주문과 그것을
+ * 정리한 흔적 — 2026-12-23 점검 4.1-②). 작업 중·승인 대기면 결과가 바뀌는 중이라 지나치지 않는다.
+ * 작업 상세 패널(getAgentOrderForItem)이 쓴다 — 지나친 주문도 이력에는 남는다. 인수인계는 아래의 더 좁은 판정을 쓴다.
+ */
+export function idleOrderOfFinishedWork(orderStatus: string, item: Parameters<typeof isFinishedWork>[0]): boolean {
+  return (orderStatus === 'ready' || orderStatus === 'cancelled') && isFinishedWork(item)
+}
+
+/** 인수인계 판정이 주문에서 읽는 열 — 보고는 있는지만 보므로 주문마다 한 건이면 된다(`.limit(1, { referencedTable: 'agent_work_reports' })`) */
+export const HANDOFF_ORDER_COLUMNS = 'id, wbs_item_id, status, last_heartbeat_at, agent_work_reports(id)'
+
+/**
+ * 인수인계가 지나쳐도 되는 더 새 주문인가 — 위 조건에 더해 에이전트가 손댄 흔적이 없어야 한다. 승인 뒤 다시 시켰다가 중단하고 사람이 끝낸
+ * 작업은 그 사이 코드가 바뀌었을 수 있어, 옛 승인 보고를 "선행의 결과" 로 넘기면 후속 작업이 틀린 전제로 시작한다 — 모르면 싣지 않는다.
+ * 흔적은 신호 시각과 보고 둘 다 본다: 신호 훅이 없는 세션은 보고만 남기고, 반납은 신호 시각을 지운다. 취소는 둘 다 지우지 않는다.
+ * 알아보지 못하는 경우가 남는다 — 보고 없이 반납한 뒤 취소된 주문과, 신호 훅이 없는 세션이 첫 보고 전에 중단된 주문은 흔적이 없어 지나친다
+ * (착수 시각도 반납·취소가 비운다). 가르려면 지워지지 않는 착수 흔적 열이 필요하다.
+ * PC 가 받는 인수인계(lib/agent/depends)와 에이전트 화면의 인수인계 카드(getOfficeHandoffs)가 같이 쓴다.
+ */
+export function orderIgnoredByHandoff(
+  order: { status: string; last_heartbeat_at?: string | null; agent_work_reports?: readonly unknown[] | null },
+  item: Parameters<typeof isFinishedWork>[0],
+): boolean {
+  return idleOrderOfFinishedWork(order.status, item) && !order.last_heartbeat_at && !order.agent_work_reports?.length
+}
+
 export const AGENT_CLAIM_STALE_HOURS = 24
 /** 식별 라벨일 뿐 권한 주체가 아니다(권한은 user_email 계정) — 형식만 좁게 잡는다. */
 export const AGENT_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/

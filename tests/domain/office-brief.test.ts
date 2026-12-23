@@ -52,4 +52,9 @@ describe('오피스 브리핑', () => {
     expect(brief.next).toHaveLength(1)
     expect(buildOfficeBrief(map(), 'UTC')).toMatchObject({ attention: [], next: [], updates: [], waitingCount: 0 })
   })
+  it('담당자 없는 위임 작업은 점검 항목이고 착수 후보가 아니다 — 아무도 집어가지 않는다', () => {
+    const brief = buildOfficeBrief(map([makeSeat({ waitReason: { kind: 'unassigned', label: '', text: '' } })]), 'UTC')
+    expect(brief.attention).toHaveLength(1)
+    expect(brief.next).toHaveLength(0)
+  })
 })

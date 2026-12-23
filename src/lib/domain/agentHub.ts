@@ -5,7 +5,7 @@ import { deriveSeatState, isWatcherAlive, lastSignalMs, type OrderStatus, type S
 import { AGENT_TAG, canApproveCompletion, isLaterReport, isSubtreeManagerOf, type OrderRow, type Watcher, type WatcherRow } from './seatmap'
 import { deriveWaitReason, type UnmetDepend, type WaitReason } from './waitReason'
 import { koTranslate, type Translate } from '@/lib/i18n/translate'
-import { stageLockedForHuman, type PredecessorGate } from './agentWork'
+import { isFinishedWork, stageLockedForHuman, type PredecessorGate } from './agentWork'
 
 export interface HubItemRow {
   id: string; project_id: string; parent_id: string | null; code: string; name: string; sort_order: number
@@ -97,7 +97,7 @@ export interface HubQueueEntry {
 export interface AgentHub {
   projectId: string; projectName: string
   registered: boolean; enabled: boolean
-  /** stuck(막힘) = 위임됐는데 사람이 손대야 풀리는 대기 — 선행 대기·에이전트 꺼짐. 시간이 지나면
+  /** stuck(막힘) = 위임됐는데 사람이 손대야 풀리는 대기 — 선행 대기·담당자 없음·에이전트 꺼짐. 시간이 지나면
    *  저절로 풀리는 대기(에이전트 바쁨·착수 대기)는 세지 않는다. */
   counters: { delegated: number; ready: number; working: number; waiting: number; stuck: number }
   watchers: Watcher[]
@@ -201,7 +201,13 @@ export function assembleAgentHub(rows: AgentHubRows, nowMs: number, viewer: HubV
     const delegated = (item.tags ?? []).includes(AGENT_TAG)
     const assigneeMine = item.assignee_member_id !== null && mine.has(item.assignee_member_id)
     const canManage = isSubtreeManagerOf(item.id, itemById, mine)
-    const picked = pickOrder(ordersByItem.get(item.id) ?? [])
+    // 끝난 작업(단계 xx 또는 실적 100%)에 남은 착수 대기 주문은 없는 것으로 본다(2026-12-23). ready 주문은 dev_workflow 리프마다
+    // 상주하므로(스펙 §3.5) 끝난 작업에도 남을 수 있는데(승인 뒤 다시 생긴 주문·사람이 끝낸 작업의 상주 주문), 살아 있는 주문을 먼저
+    // 고르는 pickOrder 가 그것을 집으면 승인된 작업이 "대기(미착수)"로 보이고 승인 취소·재작업 버튼이 사라진다.
+    // PC 의 목록(work/mine)과 착수 관문(claim)도 같은 판정(isFinishedWork)으로 그 주문을 없는 것으로 다룬다.
+    const finished = isLeaf && isFinishedWork(item)
+    const itemOrders = ordersByItem.get(item.id) ?? []
+    const picked = pickOrder(finished ? itemOrders.filter(o => o.status !== 'ready') : itemOrders)
     let order: HubRow['order'] = null
     if (picked) {
       const input = {
@@ -225,7 +231,8 @@ export function assembleAgentHub(rows: AgentHubRows, nowMs: number, viewer: HubV
     if (isLeaf && delegated) counters.delegated++
     const waitingStart = order === null || order.state === 'READY'
     const assigneeMember = item.assignee_member_id ? memberById.get(item.assignee_member_id) : undefined
-    const waitReason = isLeaf && delegated && waitingStart
+    // 끝난 작업은 착수를 기다리지 않는다 — 승인 주문이 7일 창에서 빠진 뒤에도 "막힘" 으로 세지 않는다
+    const waitReason = isLeaf && delegated && waitingStart && !finished
       ? deriveWaitReason({
           depends: item.depends,
           predecessorByRef: ref => { const p = byRef.get(ref); return p ? { external_ref: ref, code: p.code, name: p.name, stage: p.stage, order_approved: approved.has(p.id), actual_pct: p.actual_pct, dev_workflow: p.dev_workflow } : undefined },
@@ -238,7 +245,8 @@ export function assembleAgentHub(rows: AgentHubRows, nowMs: number, viewer: HubV
           t,
         })
       : null
-    if (waitReason !== null && (waitReason.kind === 'dependency' || waitReason.kind === 'agent_off')) counters.stuck++
+    // 막힘 = 사람이 손대야 풀리는 대기. 담당자 없음도 여기다 — 감시 루프는 담당자가 있는 작업만 가져간다
+    if (waitReason !== null && (waitReason.kind === 'dependency' || waitReason.kind === 'unassigned' || waitReason.kind === 'agent_off')) counters.stuck++
     hubRows.push({
       itemId: item.id, code: item.code, name: item.name, depth, parentId: item.parent_id, sortOrder: item.sort_order,
       isLeaf, milestone: item.milestone, done: isLeaf && (item.actual_pct ?? 0) >= 100,

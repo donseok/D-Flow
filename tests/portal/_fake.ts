@@ -1,5 +1,7 @@
 // 포털 로더 테스트용 가짜 Supabase 클라이언트(과제 9) — tests/data/portal-v0.test.ts 의 빌더와 같은 꼴에 필터 기록을 더했다.
 // 표 이름별 행, fail 이면 그 표 조회 오류. eq·neq·in·is 는 실제로 거르고(점 경로 = 임베드), or 는 기록만, 정렬·상한·range 는 가져갈 때 적용한다.
+// 단 임베드에 건 or(referencedTable)는 PostgREST 처럼 적용한다 — `!inner` 로 붙였으면 맞지 않는 행이 빠지고, 아니면 임베드만 빈다(행은 남는다).
+import { matchesOr } from '../fixtures/postgrestOr'
 type Row = Record<string, unknown>
 export type FakeCall = { table: string; select: string; filters: [string, string, unknown][]; ors: string[]; limit: number | null }
 
@@ -29,7 +31,15 @@ export function fake(tables: Record<string, Row[]>, opts: { fail?: string | stri
         neq: (c: string, v: unknown) => { rec.filters.push(['neq', c, v]); rows = rows.filter((r) => get(r, c) !== v); return q },
         in: (c: string, vs: unknown[]) => { rec.filters.push(['in', c, vs]); rows = rows.filter((r) => vs.includes(get(r, c))); return q },
         is: (c: string, v: unknown) => { rec.filters.push(['is', c, v]); rows = rows.filter((r) => (get(r, c) ?? null) === v); return q },
-        or: (f: string) => { rec.ors.push(f); return q },
+        or: (f: string, o?: { referencedTable?: string }) => {
+          rec.ors.push(f)
+          const t = o?.referencedTable
+          if (t) {
+            const ok = (r: Row) => !!r[t] && matchesOr(r[t] as Row, f)
+            rows = rec.select.includes(`${t}!inner`) ? rows.filter(ok) : rows.map((r) => (ok(r) ? r : { ...r, [t]: null }))
+          }
+          return q
+        },
         order: (c: string, o?: { ascending?: boolean }) => { keys.push([c, o?.ascending !== false]); return q },
         limit: (n: number) => { rec.limit = n; cap = n; return q },
         lte: () => q, gte: () => q, gt: () => q, ilike: () => q,
