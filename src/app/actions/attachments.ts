@@ -4,7 +4,7 @@ import { createServerClient } from '@/lib/supabase/server'
 import { getSession } from '@/lib/auth'
 import { requireProjectMember, resolveProjectId } from '@/lib/authz'
 import { isProjectAdmin } from '@/lib/domain/authz'
-import { actorTeamIdsFor } from '@/lib/domain/permissions'
+import { actorTeamIdsFor, isAssignedToMe } from '@/lib/domain/permissions'
 import { isDeliverablePathValid } from '@/lib/domain/deliverables'
 import { SIGNED_URL_TTL_SEC } from '@/lib/domain/signedUrl'
 import { removeStoredAttachment } from '@/lib/attachments/removeStoredAttachment'
@@ -16,8 +16,8 @@ import { ERR_LOOKUP, ERR_DENIED, ERR_ANON } from '@/lib/authz/errors'
 const BUCKET = 'deliverables'
 
 /**
- * 산출물 첨부 권한 — 관리자는 프로젝트 전체, 멤버는 자기 팀이 담당인 항목만(can_attach RLS 와 같은 규칙).
- * 담당 조회가 실패하면 '담당 아님'도 '담당'도 아니므로 중단한다(fail-closed).
+ * 산출물 첨부 권한 — 관리자는 프로젝트 전체, 멤버는 자기 팀이 담당이거나 자기가 담당자인 항목만(can_attach RLS 와 같은 규칙).
+ * 담당 팀·담당자 조회가 실패하면 '담당 아님'도 '담당'도 아니므로 중단한다(fail-closed).
  */
 async function requireAttachPermission(itemId: string): Promise<
   { ok: true; projectId: string | null; userId: string } | { ok: false; error: string }
@@ -36,8 +36,13 @@ async function requireAttachPermission(itemId: string): Promise<
     return { ok: false, error: ERR_LOOKUP }
   }
   const myTeamIds = actorTeamIdsFor(g.actor, found.projectId ?? '')
-  if (!owners.some(o => myTeamIds.includes(o.team_id as string))) return { ok: false, error: ERR_DENIED }
-  return granted
+  if (owners.some(o => myTeamIds.includes(o.team_id as string))) return granted
+  const { data: item, error: itemErr } = await sb.from('wbs_items').select('assignee_member_id').eq('id', itemId).maybeSingle()
+  if (itemErr || !item) {
+    console.error('[attachments] 담당자 조회 실패:', itemErr?.message ?? 'no row')
+    return { ok: false, error: ERR_LOOKUP }
+  }
+  return isAssignedToMe(g.actor, found.projectId, item.assignee_member_id as string | null) ? granted : { ok: false, error: ERR_DENIED }
 }
 
 export type AttachmentDownload = 'allowed' | 'denied' | 'unknown'

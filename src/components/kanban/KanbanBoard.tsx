@@ -252,13 +252,13 @@ export function KanbanBoard({
   const columns = useMemo<KanbanColumn[]>(() => {
     const q = query.trim().toLowerCase()
     return baseColumns.map(col => {
-      let cards = lensCards(col.cards, lens, myTeams)
+      let cards = lensCards(col.cards, lens, myTeams, actorView?.memberId)
       cards = applyQuickFilters(cards, quick, today)
       if (q) cards = cards.filter(card => `${card.name} ${card.code} ${card.owners.map(o => `${o.team} ${teamLabelOf(o.team)}`).join(' ')}`.toLowerCase().includes(q))
       cards = sortCards(cards, today)
       return { ...col, cards, count: cards.length }
     })
-  }, [baseColumns, lens, quick, query, myTeams, today, teamLabelOf])
+  }, [baseColumns, lens, quick, query, myTeams, actorView, today, teamLabelOf])
 
   useScreenOps(kanbanScreenAdapter({
     mode,

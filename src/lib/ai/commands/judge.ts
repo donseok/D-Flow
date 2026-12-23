@@ -7,7 +7,7 @@ import { DEFAULT_APPROVAL_STEPS, actualHundredBlocked } from '@/lib/domain/appro
 import type { LeafJudge } from './types'
 
 /**
- * - 멤버는 자기 팀이 맡은 작업만(관리자 이상은 전체) → 아니면 'not_owner'(canEditActual — WBS 화면 실적 칸과 같은 술어. 행위자 없음도 여기)
+ * - 멤버는 자기 팀이 맡았거나 자기가 담당자인 작업만(관리자 이상은 전체) → 아니면 'not_owner'(canEditActual — WBS 화면 실적 칸과 같은 술어. 행위자 없음도 여기)
  * - 99 초과는 흐름 잠금·승인 대기면 막는다 → 'locked'(actualHundredBlocked — 서버와 같은 순서). 잠금은 위임 태그로 판정한다:
  *   ComputedItem 에 없는 재료(에이전트가 쥔 주문 상태·항목의 승인 단계 스냅샷)는 기본값으로 본다 — 그런 줄은 적용 때 서버가 거절한다.
  */

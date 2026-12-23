@@ -4,7 +4,7 @@ import { getSession } from '@/lib/auth'
 import { requireProjectAdmin, requireProjectMember, resolveProjectId } from '@/lib/authz'
 import { guardCodeOf } from '@/lib/authz/errors'
 import { isProjectAdmin } from '@/lib/domain/authz'
-import { actorTeamIdsFor } from '@/lib/domain/permissions'
+import { actorTeamIdsFor, isAssignedToMe } from '@/lib/domain/permissions'
 import { revalidatePath } from 'next/cache'
 import { after } from 'next/server'
 import { enqueueIndexChange } from '@/lib/ai/index/enqueueChange'
@@ -165,7 +165,7 @@ export async function updateActual(
   if (!g.ok) return { ok: false, error: g.error }
   const sb = await createServerClient()
   // PGRST116 = 0행(항목 없음). 그 외 에러는 진성 조회 실패이므로 '항목 없음'으로 위장하지 않고 그대로 알린다.
-  const { data: item, error: itemErr } = await sb.from('wbs_items').select('id, actual_pct, project_id, dev_workflow, tags, stage, review_steps').eq('id', itemId).single()
+  const { data: item, error: itemErr } = await sb.from('wbs_items').select('id, actual_pct, project_id, dev_workflow, tags, stage, review_steps, assignee_member_id').eq('id', itemId).single()
   if (itemErr && itemErr.code !== 'PGRST116') return { ok: false, error: failWith('wbs.updateActual', itemErr, ERR_ITEM_LOOKUP) }
   if (!item) return { ok: false, error: E.itemMissing }
   // 자식이 있으면 롤업 부모 — 직접 입력한 값은 화면에도 엑셀에도 안 나오므로 거부한다.
@@ -174,8 +174,8 @@ export async function updateActual(
   if (childErr) return { ok: false, error: failWith('wbs.updateActual', childErr, ERR_CHILD_LOOKUP) }
   if (child) return { ok: false, error: E.hasChildren }
 
-  // 관리자 이상은 담당 무관 전체 허용. 멤버는 자기 팀이 담당인 항목만.
-  if (!isProjectAdmin(g.actor, found.projectId)) {
+  // 관리자 이상은 담당 무관 전체 허용. 멤버는 담당자가 나이거나 자기 팀이 담당인 항목만(방금 읽은 담당자로 판정한다).
+  if (!isProjectAdmin(g.actor, found.projectId) && !isAssignedToMe(g.actor, found.projectId, item.assignee_member_id)) {
     // 팀이 없는 멤버는 item_owners 에 걸릴 수 없다 — 조회 없이 거부(fail-closed).
     const myTeamIds = actorTeamIdsFor(g.actor, found.projectId!)
     if (myTeamIds.length === 0) return { ok: false, error: E.notOwner }
@@ -758,7 +758,7 @@ export async function removeTaskDependency(
   return { ok: true }
 }
 
-/** 산출물 텍스트만 편집 — 산출물 첨부와 동일 권한(관리자 이상은 전체, 멤버는 자기 팀 담당 항목만).
+/** 산출물 텍스트만 편집 — 산출물 첨부와 동일 권한(관리자 이상은 전체, 멤버는 자기 팀 담당이거나 자기가 담당자인 항목만).
  *  이름·일정·구조는 거버넌스라 관리자 전용(updateWbsFields)으로 분리 유지. 진척 무관 → 스냅샷 생략. */
 export async function updateDeliverable(
   itemId: string,
@@ -773,11 +773,11 @@ export async function updateDeliverable(
   if (!g.ok) return { ok: false, error: g.error }
   const sb = await createServerClient()
   const { data: item, error: itemErr } = await sb
-    .from('wbs_items').select('id, project_id, deliverable').eq('id', itemId).single()
+    .from('wbs_items').select('id, project_id, deliverable, assignee_member_id').eq('id', itemId).single()
   if (itemErr && itemErr.code !== 'PGRST116') return { ok: false, error: failWith('wbs.updateDeliverable', itemErr, ERR_ITEM_LOOKUP) }
   if (!item) return { ok: false, error: E.itemMissing }
-  // 권한 — 관리자 아니면 담당팀만(item_owners). attachments.canAttach 와 같은 판정.
-  if (!isProjectAdmin(g.actor, found.projectId)) {
+  // 권한 — 관리자 아니면 담당자 본인이거나 담당팀만(item_owners). attachments.canAttach 와 같은 판정.
+  if (!isProjectAdmin(g.actor, found.projectId) && !isAssignedToMe(g.actor, found.projectId, item.assignee_member_id)) {
     const myTeamIds = actorTeamIdsFor(g.actor, found.projectId!) // 팀 없는 멤버는 담당이 될 수 없다
     if (myTeamIds.length === 0) return { ok: false, error: tr('srv.wbs.taskNotAssigned') }
     const { data: own, error: ownErr } = await sb.from('item_owners').select('team_id').eq('wbs_item_id', itemId).in('team_id', myTeamIds).limit(1).maybeSingle()

@@ -38,6 +38,7 @@ import {
   updateWbsFields, deleteWbsItem, moveWbsItem, addTaskDependency, removeTaskDependency,
   getChangeLogs,
 } from '@/app/actions/wbs'
+import { makeMemberActor } from '../fixtures/actor'
 import { createProject, updateProject, setBaseDate, addHoliday, removeHoliday } from '@/app/actions/project'
 
 const DENIED = { ok: false as const, error: '권한 없음' }
@@ -73,6 +74,76 @@ describe('멤버 가드 — 조회 전용 사용자는 실적·산출물 입력 
     requireProjectMember.mockResolvedValue(ANON)
     expect(await updateActual('i1', 50)).toEqual({ ok: false, error: '로그인 필요' })
     expect(createServerClient).not.toHaveBeenCalled()
+  })
+})
+
+// 담당자 본인(*_assignee_actual) — 서버는 자기가 읽은 담당자 열로 다시 판정한다. 화면이 보낸 값은 쓰지 않는다.
+describe('담당 판정 — 멤버는 담당자가 나이거나 내 팀이 맡은 작업만 쓴다', () => {
+  type Reply = { data: unknown; error: { message: string; code?: string } | null }
+  /** 표마다 차례로 답하고, 물은 열과 쓴 값을 적어 둔다 */
+  function client(replies: Record<string, Reply[]>) {
+    const asked: string[] = []
+    const writes: Array<{ table: string; payload: unknown }> = []
+    const from = (table: string) => {
+      const reply = replies[table]?.shift() ?? { data: null, error: null }
+      const b: Record<string, unknown> = {}
+      for (const k of ['eq', 'in', 'limit']) b[k] = () => b
+      b.select = (cols: string) => { asked.push(`${table}:${cols}`); return b }
+      for (const k of ['update', 'insert']) b[k] = (payload: unknown) => { writes.push({ table, payload }); return b }
+      b.single = b.maybeSingle = async () => reply
+      b.then = (ok: (v: Reply) => unknown) => Promise.resolve(reply).then(ok)
+      return b
+    }
+    state.client = { from }
+    return { asked, writes }
+  }
+  const row = (assignee: string | null) => ({ data: { id: 'i1', project_id: 'p1', actual_pct: 0, deliverable: null, assignee_member_id: assignee }, error: null })
+  const none: Reply = { data: null, error: null }
+  const saved: Reply = { data: [{ id: 'i1' }], error: null }
+  const wrote = (f: { writes: Array<{ table: string; payload: unknown }> }) => f.writes.filter(w => w.table === 'wbs_items').map(w => w.payload)
+  const NO_TEAM = { ok: true, actor: makeMemberActor('p1') }   // 명단 줄 m-p1, 팀 없음
+  const WITH_TEAM = { ok: true, actor: makeMemberActor('p1', ['QA']) }
+
+  it('updateActual: 담당자가 나면 팀이 없어도 저장하고 담당 팀은 묻지 않는다', async () => {
+    requireProjectMember.mockResolvedValue(NO_TEAM)
+    const f = client({ wbs_items: [row('m-p1'), none, saved] })
+    expect(await updateActual('i1', 50)).toEqual({ ok: true })
+    expect(wrote(f)).toEqual([expect.objectContaining({ actual_pct: 50 })])
+    expect(f.asked.some(a => a.startsWith('item_owners'))).toBe(false)
+    expect(f.asked[0]).toContain('assignee_member_id')
+  })
+  it('updateActual: 담당자가 남이거나 비었으면 쓰지 않는다 — 팀이 있어도 그 팀이 안 맡았으면 거부', async () => {
+    for (const [who, assignee] of [[NO_TEAM, 'm-other'], [NO_TEAM, null], [WITH_TEAM, 'm-other'], [WITH_TEAM, null]] as const) {
+      requireProjectMember.mockResolvedValue(who)
+      const f = client({ wbs_items: [row(assignee), none], item_owners: [none] })
+      expect(await updateActual('i1', 50)).toEqual({ ok: false, error: '담당 작업이 아님' })
+      expect(f.writes).toEqual([])
+    }
+  })
+  it('updateActual: 담당자여도 하위가 있으면 거부한다', async () => {
+    requireProjectMember.mockResolvedValue(NO_TEAM)
+    const f = client({ wbs_items: [row('m-p1'), { data: { id: 'c1' }, error: null }] })
+    expect((await updateActual('i1', 50)).ok).toBe(false)
+    expect(f.writes).toEqual([])
+  })
+  it('updateDeliverable: 같은 규칙 — 담당자는 저장, 남의 작업은 거부', async () => {
+    requireProjectMember.mockResolvedValue(NO_TEAM)
+    const mine = client({ wbs_items: [row('m-p1'), none] })
+    expect(await updateDeliverable('i1', '설계서')).toEqual({ ok: true })
+    expect(wrote(mine)).toEqual([expect.objectContaining({ deliverable: '설계서' })])
+    const others = client({ wbs_items: [row('m-other')] })
+    expect(await updateDeliverable('i1', '설계서')).toEqual({ ok: false, error: '담당 작업이 아닙니다.' })
+    expect(others.writes).toEqual([])
+  })
+  it('작업 행을 못 읽으면 담당자로 짐작하지 않고 멈춘다', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    requireProjectMember.mockResolvedValue(NO_TEAM)
+    for (const run of [() => updateActual('i1', 50), () => updateDeliverable('i1', '설계서')]) {
+      const f = client({ wbs_items: [{ data: null, error: { message: 'boom', code: 'XX000' } }] })
+      expect((await run()).ok).toBe(false)
+      expect(f.writes).toEqual([])
+    }
+    spy.mockRestore()
   })
 })
 

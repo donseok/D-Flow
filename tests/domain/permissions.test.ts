@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { canEditActual, canEditWeight, canEditDeliverable } from '@/lib/domain/permissions'
+import { canAttachDeliverable, canEditActual, canEditWeight, canEditDeliverable, isAssignedToMe } from '@/lib/domain/permissions'
 import type { ComputedItem } from '@/lib/domain/types'
 import { makeActor, makeAdminActor, makeMemberActor, makeSuperuser, WS } from '../fixtures/actor'
 
@@ -53,6 +53,47 @@ describe('canEditActual', () => {
     expect(canEditActual(item({ children: [item({})] }), admin, P)).toBe(false)
     expect(canEditActual(item({ children: [item({})] }), superuser, P)).toBe(false)
     expect(canEditActual(item({ children: [item({})], owners: [{ team: '가공', kind: 'primary' }] }), gagongMember, P)).toBe(false)
+  })
+})
+
+// 담당자 본인(*_assignee_actual) — 담당자가 나이면 담당 팀이 비었거나 남의 팀이어도 넣는다.
+describe('담당자가 나인 작업 — 실적·산출물·첨부가 같은 규칙이다', () => {
+  const ALL = { canEditActual, canEditDeliverable, canAttachDeliverable }
+  const noTeam = makeMemberActor(P)   // 명단 줄 id 는 m-proj-1
+  const verdicts = (it: ComputedItem, actor: Parameters<typeof canEditActual>[1], pid = P) =>
+    Object.fromEntries(Object.entries(ALL).map(([k, fn]) => [k, fn(it, actor, pid)]))
+  const every = (v: boolean) => ({ canEditActual: v, canEditDeliverable: v, canAttachDeliverable: v })
+
+  it('담당 팀이 비었거나 남의 팀이어도 담당자가 나면 가능', () => {
+    expect(verdicts(item({ assigneeMemberId: 'm-proj-1' }), noTeam)).toEqual(every(true))
+    expect(verdicts(item({ assigneeMemberId: 'm-proj-1', owners: [{ team: 'ERP', kind: 'primary' }] }), gagongMember)).toEqual(every(true))
+  })
+  it('담당자가 남이면 불가 — 내 팀이 담당이면 예전대로 가능', () => {
+    expect(verdicts(item({ assigneeMemberId: 'm-other' }), noTeam)).toEqual(every(false))
+    expect(verdicts(item({ assigneeMemberId: 'm-other', owners: [{ team: '가공', kind: 'primary' }] }), gagongMember)).toEqual(every(true))
+  })
+  it('둘 다 비어 있는 것은 "같다"가 아니다 — 명단 줄이 없는 멤버와 담당자 없는 작업', () => {
+    const offRoster = makeMemberActor(P, [], { memberIds: new Map() })
+    for (const assigneeMemberId of [undefined, null]) {
+      expect(verdicts(item({ assigneeMemberId }), offRoster)).toEqual(every(false))
+      expect(isAssignedToMe(offRoster, P, assigneeMemberId)).toBe(false)
+    }
+    // 빈 글자끼리도 같다고 보지 않는다
+    expect(isAssignedToMe(makeMemberActor(P, [], { memberIds: new Map([[P, '']]) }), P, '')).toBe(false)
+    expect(isAssignedToMe(null, P, 'm-proj-1')).toBe(false)
+    expect(isAssignedToMe(noTeam, null, 'm-proj-1')).toBe(false)
+  })
+  it('조회 전용은 담당자여도 불가', () => {
+    expect(verdicts(item({ assigneeMemberId: 'm-viewer' }), viewer)).toEqual(every(false))
+  })
+  it('하위가 있으면 실적·산출물은 불가, 첨부는 담당 팀과 같이 가능', () => {
+    expect(verdicts(item({ assigneeMemberId: 'm-proj-1', children: [item({})] }), noTeam))
+      .toEqual({ canEditActual: false, canEditDeliverable: false, canAttachDeliverable: true })
+  })
+  it('다른 프로젝트의 내 명단 줄로는 판정하지 않는다', () => {
+    const two = makeMemberActor(P, [], { memberIds: new Map([[P, 'm-1'], ['proj-2', 'm-2']]) })
+    expect(verdicts(item({ assigneeMemberId: 'm-2' }), two)).toEqual(every(false))
+    expect(verdicts(item({ assigneeMemberId: 'm-1' }), two, 'proj-2')).toEqual(every(false))
   })
 })
 

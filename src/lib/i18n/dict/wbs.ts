@@ -247,7 +247,7 @@ export const wbsKo = {
   'wbs.noAttachments': '첨부된 파일이 없습니다.',
   'wbs.deleteAttachmentAria': '첨부 삭제',
   'wbs.attachLoadFail': '첨부 목록을 불러오지 못했습니다.',
-  'wbs.attachDownloadDenied': '다운로드는 담당 팀과 관리자만 할 수 있습니다.',
+  'wbs.attachDownloadDenied': '다운로드는 담당 팀·담당자와 관리자만 할 수 있습니다.',
   'wbs.attachDownloadUnknown': '다운로드 권한을 확인하지 못했습니다 — 다시 시도하세요.',
   'wbs.attachLinkFail': '링크 생성 실패',
   // 회의록 원문 — 이 작업을 등록한 회의록 문단(설계 2026-10-21-minutes-to-wbs §3). empty 는 계약에 둔 예비 문구다(구역은 연결이 없으면 그리지 않는다)
@@ -353,7 +353,7 @@ export const wbsKo = {
   'wbs.err.hasChildren': '하위 항목이 있어 롤업으로 계산됩니다',
   'wbs.err.notOwner': '담당 작업이 아님',
   'wbs.err.conflict': '다른 사용자가 먼저 수정했습니다. 최신 값으로 새로고침합니다.',
-  'wbs.err.noWritePermission': '저장 권한이 없습니다(담당 팀·관리자만 입력 가능)',
+  'wbs.err.noWritePermission': '저장 권한이 없습니다(담당 팀·담당자·관리자만 입력 가능)',
   'wbs.err.weightMin': '가중치는 0 이상이어야 함',
   'wbs.err.nameRequired': '이름을 입력하세요',
   'wbs.err.nameTooLong': '이름은 200자 이하로 입력하세요',

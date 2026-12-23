@@ -17,6 +17,7 @@ function node(
     rolledActualPct?: number
     plannedStart?: string | null
     plannedEnd?: string | null
+    assigneeMemberId?: string | null
   } = {},
 ): ComputedItem {
   const children = opts.children ?? []
@@ -24,6 +25,7 @@ function node(
     id,
     parentId: null,
     code: id,
+    assigneeMemberId: opts.assigneeMemberId,
     sortOrder: 0,
     name: opts.name ?? id,
     biz: null,
@@ -209,6 +211,12 @@ describe('lensCards', () => {
   })
   it('여러 팀 소속이면 담당 팀과 내 팀의 교집합이 있는 카드 전부(한 사람 여러 팀 — 0003)', () => {
     expect(lensCards(leaves, 'myTeam', ['PMO', 'MES']).map(c => c.id)).toEqual(['a', 'c'])
+  })
+  it('내가 담당자인 카드도 내 팀 보기에 든다 — 담당 팀을 비워 둔 작업은, 팀만 보면 담당자에게 자기 작업이 안 보인다', () => {
+    const mixed = [...leaves, node('d', { owners: [], assigneeMemberId: 'm1' }), node('e', { owners: [], assigneeMemberId: 'm2' }), node('f', { owners: [], assigneeMemberId: null })]
+    expect(lensCards(mixed, 'myTeam', ['ERP'], 'm1').map(c => c.id)).toEqual(['b', 'c', 'd'])
+    // 명단에 내 줄이 없으면(undefined) 담당자가 빈 카드가 '나'로 읽히지 않는다
+    expect(lensCards(mixed, 'myTeam', ['ERP'], undefined).map(c => c.id)).toEqual(['b', 'c'])
   })
 })
 

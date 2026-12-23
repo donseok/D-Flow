@@ -211,6 +211,12 @@ describe('leafJudgeFor — 서버 updateActual 과 같은 규칙으로 미리 �
     expect(j(d4, 100)).toBe('locked')
     expect(j(d4, 99)).toBeNull()
   })
+  it('담당자 본인 — 팀이 맡지 않아도 통과하고, 위임 잠금은 그대로다', () => {
+    const j = leafJudgeFor(makeMemberActor(P), P)
+    expect(j({ ...d3, assigneeMemberId: `m-${P}` }, 100)).toBeNull()
+    expect(j({ ...d3, assigneeMemberId: 'm-other' }, 50)).toBe('not_owner')
+    expect(j({ ...d4, assigneeMemberId: `m-${P}` }, 100)).toBe('locked')
+  })
   it('관리자 — 담당과 무관하지만 잠금은 그대로', () => {
     const j = leafJudgeFor(makeAdminActor(P), P)
     expect(j(d3, 100)).toBeNull()

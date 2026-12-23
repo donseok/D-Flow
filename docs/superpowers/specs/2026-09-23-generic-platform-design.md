@@ -218,7 +218,7 @@ export function roleIn(actor: Actor | null, projectId: string | null): Effective
 | 플랫폼 관리자 (`superuser`) | `platform_admins` | 배포 전체 | 워크스페이스 생성·삭제, 플랫폼 관리자 지정, 워크스페이스별 모듈 계약(`workspace_settings.modules.allowed`), LLM 서버 설정. 모든 프로젝트에서 `roleIn`='superuser' |
 | 워크스페이스 관리자 (`admin`) | `workspace_members.role='admin'` | 워크스페이스 | 프로젝트 생성·삭제(비공개 포함), 사람(`people`) 관리, 공용 팀, 초대 도메인, 브랜딩, 외부 연동 자격증명 발급·회수, 워크스페이스 화면(`/w/[slug]/…`). 그 워크스페이스 모든 프로젝트에서 `roleIn`='admin' |
 | 프로젝트 관리자 (`admin`) | `project_members.access_role='admin'` | 프로젝트 | 명단·팀·담당 영역·설정·양식·모듈 토글·WBS 구조 편집. 현행 `requireProjectAdmin` 범위 그대로 |
-| 프로젝트 멤버 (`member`) | `project_members.access_role='member'` | 프로젝트 | 회의·회의록·주간보고·이슈·근태·첨부 쓰기, WBS 실적(자기 팀 담당 리프). 현행 `requireProjectMember` 범위 그대로 |
+| 프로젝트 멤버 (`member`) | `project_members.access_role='member'` | 프로젝트 | 회의·회의록·주간보고·이슈·근태·첨부 쓰기, WBS 실적(자기 팀이 담당이거나 본인이 담당자인 리프). 현행 `requireProjectMember` 범위 그대로 |
 | 조회 전용 (`viewer`) | 행 부재 / `access_role` null | 프로젝트 | 그 워크스페이스 프로젝트 읽기만 |
 | 외부 인력 | `people.user_id` null | — | 로그인 없음 → `Actor` 없음. 담당자·참석자·근태 대상으로만 존재 |
 

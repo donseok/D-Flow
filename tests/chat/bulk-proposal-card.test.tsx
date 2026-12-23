@@ -79,13 +79,13 @@ describe('BulkProposalCard', () => {
   it('이미 같은 값·바꿀 수 없음(까닭별) 건수를 적는다', () => {
     const { text } = mount()
     expect(text()).toContain('이미 같은 값 1건')
-    expect(text()).toContain('바꿀 수 없음 2건 — 내 팀 담당 아님 1 · 승인 단계로만 완료 1')
+    expect(text()).toContain('바꿀 수 없음 2건 — 내 담당 아님 1 · 승인 단계로만 완료 1')
   })
 
   it('0건 까닭은 숨기고, 이미 같은 값 0건 줄도 숨긴다', () => {
     const { text } = mount({ ...BULK, unchanged: 0, blocked: [{ id: 'x', name: '남의 일', reason: 'not_owner' }] })
     expect(text()).not.toContain('이미 같은 값')
-    expect(text()).toContain('바꿀 수 없음 1건 — 내 팀 담당 아님 1')
+    expect(text()).toContain('바꿀 수 없음 1건 — 내 담당 아님 1')
     expect(text()).not.toContain('승인 단계로만 완료')
   })
 

@@ -193,10 +193,19 @@ describe('프로젝트 쓰기는 관리자 전용 — 멤버·조회 전용은 �
 })
 
 describe('산출물 첨부 — 관리자 전체 / 멤버는 자기 팀 담당 항목만', () => {
-  /** item_owners 조회 한 번만 응답하는 최소 스텁 — eq() 가 결과를 확정한다. */
-  function ownersSb(result: { data: unknown; error: unknown }) {
-    return { from: () => ({ select: () => ({ eq: async () => result }) }) }
+  /** 담당 팀(item_owners)과 담당자(wbs_items) 조회에 답하는 최소 스텁. 그 뒤의 프로젝트 조회는 실패로 답한다 — 권한을 지나면 LOOKUP_FAILED 다. */
+  function ownersSb(result: { data: unknown; error: unknown }, assignee: { data: unknown; error: unknown } = { data: { assignee_member_id: null }, error: null }) {
+    const asked: string[] = []
+    const from = (table: string) => {
+      asked.push(table)
+      if (table === 'item_owners') return { select: () => ({ eq: async () => result }) }
+      const single = table === 'wbs_items' ? assignee : { data: null, error: { message: 'no project' } }
+      return { select: () => ({ eq: () => ({ maybeSingle: async () => single }) }) }
+    }
+    return { from, asked }
   }
+  const FILE = { fileName: 'a.pdf', filePath: 'p/a.pdf', size: 1, mime: 'application/pdf' }
+  const ASSIGNEE = actor({ userId: 'u-mem', role: 'member', memberIds: new Map([[PID, 'm-me']]) })
 
   it('조회 전용은 첨부 등록·삭제 자격이 없다(멤버 이상 필요)', async () => {
     signedInAs(VIEWER)
@@ -220,6 +229,33 @@ describe('산출물 첨부 — 관리자 전체 / 멤버는 자기 팀 담당 �
     createServerClient.mockReturnValue(ownersSb({ data: [{ team_id: 't-other' }], error: null }) as never)
     const res = await recordAttachment('item-1', { fileName: 'a.pdf', filePath: 'p/a.pdf', size: 1, mime: 'application/pdf' })
     expect(res).toEqual({ ok: false, error: DENIED })
+  })
+
+  it('담당자 본인은 담당 팀이 비어도 권한을 지난다 — 담당자가 남이면 거부', async () => {
+    signedInAs(ASSIGNEE)
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const mine = ownersSb({ data: [], error: null }, { data: { assignee_member_id: 'm-me' }, error: null })
+    createServerClient.mockReturnValue(mine as never)
+    await recordAttachment('item-1', FILE)
+    expect(mine.asked).toEqual(['item_owners', 'wbs_items', 'projects'])   // 권한을 지나 경로 검증까지 갔다
+    const others = ownersSb({ data: [], error: null }, { data: { assignee_member_id: 'm-other' }, error: null })
+    createServerClient.mockReturnValue(others as never)
+    expect(await recordAttachment('item-1', FILE)).toEqual({ ok: false, error: DENIED })
+    expect(others.asked).toEqual(['item_owners', 'wbs_items'])
+    spy.mockRestore()
+  })
+
+  it.each([
+    ['조회 실패', { data: null, error: { message: 'boom' } }],
+    ['행이 안 보임', { data: null, error: null }],
+  ])('담당자를 못 읽으면(%s) 거부가 아니라 중단이다(fail-closed)', async (_name, assignee) => {
+    signedInAs(ASSIGNEE)
+    const sb = ownersSb({ data: [], error: null }, assignee)
+    createServerClient.mockReturnValue(sb as never)
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(await recordAttachment('item-1', FILE)).toEqual({ ok: false, error: LOOKUP_FAILED })
+    expect(sb.asked).toEqual(['item_owners', 'wbs_items'])
+    spy.mockRestore()
   })
 
   it('첨부 행 조회가 실패하면 삭제를 중단한다(없음으로 위장 금지)', async () => {

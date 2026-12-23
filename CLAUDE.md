@@ -141,6 +141,8 @@ null 이면 조회 전용이다. 계정 없는 외부 인력(people)은 권한�
   그것을 가리키는 행(`minute_object_visible`)으로 읽기를 판정한다 — 회의록을 옮겨도 옛 경로가 열리지 않는다.
 - 계정 화면에서 "조회"로 만든 계정은 고른 프로젝트 명단에 권한 칸이 빈 행으로 오른다(`access_role` 키를 보내지 않는다 — 기존 권한을 지우지 않는다).
   명단에 없는 워크스페이스 멤버는 공개 프로젝트 말고는 아무 프로젝트도 보지 못한다.
+- 멤버의 실적·산출물·첨부 쓰기는 **담당 팀이 내 팀이거나 담당자가 나**일 때다(실적·산출물은 맨 아래 작업만). 판정식은 `src/lib/domain/permissions.ts` ↔ SQL
+  정책 `member_update_actual`·함수 `can_attach` 이고, 규칙을 바꾸면 둘을 같이 바꾼다(`tests/rls/assignee-actual.test.ts`).
 
 - 판정은 `src/lib/domain/authz.ts`(순수) + `src/lib/authz/**`(가드·`*Access.ts`) 두 곳에서만 한다.
   액션에 `role === '...'` 을 직접 적지 않는다.

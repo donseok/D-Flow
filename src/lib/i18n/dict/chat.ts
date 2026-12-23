@@ -88,7 +88,7 @@ export const chatKo = {
   'chat.bulk.none': '바꿀 작업이 없습니다',
   'chat.bulk.unchanged': '이미 같은 값 {n}건',
   'chat.bulk.blocked': '바꿀 수 없음 {n}건',
-  'chat.bulk.blocked.notOwner': '내 팀 담당 아님 {n}',
+  'chat.bulk.blocked.notOwner': '내 담당 아님 {n}',
   'chat.bulk.blocked.locked': '승인 단계로만 완료 {n}',
   'chat.bulk.result': '적용 {a}건 · 실패 {f}건',
   /** 실패 줄의 까닭 — 적용 결과는 충돌 표시(conflict)·서버 까닭(error)만 싣고 이 문구는 그릴 때 꺼낸다 */

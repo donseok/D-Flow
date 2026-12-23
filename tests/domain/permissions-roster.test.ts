@@ -54,4 +54,9 @@ describe('산출물 첨부 어포던스 — canAttachDeliverable (WbsGanttSheet,
   it('명단 팀이 없는 멤버는 첨부할 수 없다', () => {
     expect(canAttachDeliverable(leaf('개발'), makeMemberActor(P), P)).toBe(false)
   })
+  it('명단 팀이 없어도 담당자가 자기 명단 줄이면 실적·첨부 모두 된다', () => {
+    const mine = { ...leaf('개발'), assigneeMemberId: `m-${P}` } as ComputedItem
+    expect(canAttachDeliverable(mine, makeMemberActor(P), P)).toBe(true)
+    expect(canEditActual(mine, makeMemberActor(P), P)).toBe(true)
+  })
 })

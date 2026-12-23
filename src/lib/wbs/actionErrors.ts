@@ -10,7 +10,7 @@ export const WBS_ACTION_ERRORS = {
   hasChildren: '하위 항목이 있어 롤업으로 계산됩니다',
   notOwner: '담당 작업이 아님',
   conflict: '다른 사용자가 먼저 수정했습니다. 최신 값으로 새로고침합니다.',
-  noWritePermission: '저장 권한이 없습니다(담당 팀·관리자만 입력 가능)',
+  noWritePermission: '저장 권한이 없습니다(담당 팀·담당자·관리자만 입력 가능)',
   weightMin: '가중치는 0 이상이어야 함',
   nameRequired: '이름을 입력하세요',
   nameTooLong: '이름은 200자 이하로 입력하세요',
