@@ -106,16 +106,28 @@ function session(opts: { receipt?: Resp; backup?: Resp } = {}) {
 const applied = (mode: 'append' | 'replace', count: number): Resp => ({ data: { status: 'applied', mode, count, command_id: CMD }, error: null })
 const duplicate = (mode: 'append' | 'replace', count: number): Resp => ({ data: { status: 'duplicate', mode, count, command_id: CMD }, error: null })
 const CONVERTED: Resp = { data: { status: 'converted', teams: 2, moved: { item_owners: 0, project_member_teams: 1, area_teams: 0, invites: 0 } }, error: null }
-/** service_role 클라이언트 — RPC 둘만(팀 등록은 ensureProjectTeams 목, 양식 저장은 writeProjectSettingsInternal 목). 표는 만지지 않는다 */
-function admin(opts: { import?: Resp; convert?: Resp } = {}) {
+/** service_role 클라이언트 — RPC 둘(팀 등록은 ensureProjectTeams 목, 양식 저장은 writeProjectSettingsInternal 목). 표는 하나만 만진다 —
+ *  교체로 지워진 작업의 에이전트 주문 취소(agent_work_orders update). sweeps 에 그 조건과 값이 남는다 */
+function admin(opts: { import?: Resp; convert?: Resp; sweep?: { count: number | null; error: unknown } } = {}) {
   const rpc = vi.fn<(name: string, args: Record<string, unknown>) => Promise<Resp>>(async (name) => {
     if (name === 'import_wbs_cmd') return opts.import ?? applied('append', 1)
     if (name === 'convert_inherited_teams') return opts.convert ?? CONVERTED
     throw new Error(`unexpected rpc: ${name}`)
   })
-  const client = { rpc }
+  const sweeps: Array<{ payload: Record<string, unknown>; filters: unknown[][] }> = []
+  const from = vi.fn((table: string) => {
+    if (table !== 'agent_work_orders') throw new Error(`unexpected table: ${table}`)
+    const rec = { payload: {} as Record<string, unknown>, filters: [] as unknown[][] }
+    const q: Record<string, unknown> = {}
+    q.update = (payload: Record<string, unknown>) => { rec.payload = payload; sweeps.push(rec); return q }
+    for (const op of ['eq', 'in', 'is']) q[op] = (...a: unknown[]) => { rec.filters.push([op, ...a]); return q }
+    q.then = (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) =>
+      Promise.resolve({ data: null, ...(opts.sweep ?? { count: 0, error: null }) }).then(res, rej)
+    return q
+  })
+  const client = { rpc, from }
   m.createAdminClient.mockReturnValue(client)
-  return { rpc, client }
+  return { rpc, client, sweeps }
 }
 function req(fields: Record<string, string> = {}): Parameters<typeof POST>[0] {
   const form = new FormData()
@@ -190,6 +202,45 @@ describe('결과 종류와 응답 모양(#8·#9·#11)', () => {
     const body = await (await POST(req({ mode: 'replace' }))).json()
     expect(body).toMatchObject({ ok: true, kind: 'duplicate', count: 4, warnings: [DUP_WARNING] })
     expect(body.backup).toBeUndefined()
+  })
+  // 교체는 이 프로젝트의 작업을 모두 지운다 — 에이전트 주문은 지워지지 않고 항목 칸만 비어(SET NULL) 주인 없이 남는다(2026-12-23 점검 4.2-③).
+  // 쥐고 있던 PC 는 없는 작업을 계속하고, 위임·승인 화면은 작업을 축으로 그려 그 일이 보이지 않는다. 작업 하나를 지울 때와 같이 정리한다.
+  it('replace — 지워진 작업의 살아 있는 에이전트 주문을 취소하고, 몇 건인지 경고로 알린다', async () => {
+    const { sweeps } = admin({ import: applied('replace', 3), sweep: { count: 2, error: null } })
+    const body = await (await POST(req({ mode: 'replace' }))).json()
+    expect(body.warnings).toHaveLength(4)
+    // "교체로" 라고 하지 않는다 — 전에 지워진 작업에 남아 있던 주문도 함께 치운다
+    expect(body.warnings[3]).toBe('지워진 작업에 걸려 있던 에이전트 주문 2건을 취소했습니다. 그 작업을 하고 있던 PC 는 다음 신호를 보낼 때 멈춥니다.')
+    expect(sweeps).toHaveLength(1)
+    expect(sweeps[0].payload).toMatchObject({ status: 'cancelled', claimed_by: null, claimed_by_user_id: null, claimed_by_credential_id: null, claimed_at: null })
+    // 이 프로젝트의, 살아 있는, 작업이 지워진(항목 칸이 빈) 주문만
+    expect(sweeps[0].filters).toEqual(expect.arrayContaining([
+      ['eq', 'project_id', P], ['in', 'status', ['ready', 'claimed', 'reported']], ['is', 'wbs_item_id', null],
+    ]))
+    expect(sweeps[0].filters).toHaveLength(3)
+  })
+  it('replace 의 재전송(중복)에서도 정리한다 — 첫 실행이 커밋 뒤·정리 전에 끊겼을 수 있다. 취소할 것이 없으면 말하지 않는다', async () => {
+    const { sweeps } = admin({ import: duplicate('replace', 4) })
+    const body = await (await POST(req({ mode: 'replace' }))).json()
+    expect(sweeps).toHaveLength(1)
+    expect(body.warnings).toEqual([DUP_WARNING])
+  })
+  it('append 는 작업을 지우지 않는다 — 주문을 건드리지 않는다', async () => {
+    const { sweeps } = admin({ import: applied('append', 1) })
+    expect((await POST(req())).status).toBe(200)
+    expect(sweeps).toHaveLength(0)
+  })
+  // 성공했을 때는 몇 건을 취소했는지 말하므로, 아무 말이 없으면 "취소할 것이 없었다" 로 읽힌다 — 실패는 실패라고 말한다(원문은 로그로만)
+  it('주문 취소가 실패해도 가져오기는 끝났다 — 성공으로 답하되 취소하지 못했다고 경고하고, 원문은 로그로만', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    admin({ import: applied('replace', 3), sweep: { count: null, error: { message: 'boom' } } })
+    const res = await POST(req({ mode: 'replace' }))
+    expect(res.status).toBe(200)
+    const text = await res.text()
+    expect(JSON.parse(text).warnings).toHaveLength(4)
+    expect(JSON.parse(text).warnings[3]).toBe('지워진 작업에 걸려 있던 에이전트 주문을 취소하지 못했습니다. 그 작업을 하고 있는 PC 가 있으면 그 PC 에서 직접 멈추세요.')
+    expect(text).not.toContain('boom')
+    expect(logged(vi.mocked(console.error), 'boom')).toBe(true)
   })
   it('중복이어도 스냅샷·색인과 요청된 양식 저장은 다시 돈다(Q40 — 셋 다 멱등)', async () => {
     session({ receipt: { data: { command_id: CMD }, error: null } })

@@ -18,6 +18,8 @@ import { getProjectConfig } from '@/lib/settings/projectConfig'
 import { AGENT_TAG } from '@/lib/domain/seatmap'
 import { AGENT_HELD_ORDER_STATUSES, isFinishedWork, stageLockedForHuman } from '@/lib/domain/agentWork'
 import { ensureOrderForWorkflowLeaf } from '@/lib/agent/ensureOrder'
+import { cancelOrdersOfDeletedItems, loadSubtreeOrders } from '@/lib/agent/itemDeletion'
+import { moduleState } from '@/lib/modules/gate'
 import { adminFor } from '@/lib/supabase/adminFor'
 import { DEFAULT_APPROVAL_STEPS, actualHundredBlocked } from '@/lib/domain/approvalSteps'
 import { failWith } from '@/lib/errors/dbFail'
@@ -794,7 +796,11 @@ export async function updateDeliverable(
   return { ok: true }
 }
 
-/** 항목 삭제(하위·담당·이력 cascade). */
+/** 항목 삭제(하위·담당·이력 cascade).
+ *  에이전트 주문은 연쇄로 지워지지 않는다(항목 칸만 비는 SET NULL) — 그대로 지우면 주문이 주인 없이 남아 사람 눈에서 사라진 채
+ *  에이전트가 계속 일한다(2026-12-23 점검 4.2-③). 그래서 이 항목과 하위 전체의 살아 있는 주문을 먼저 읽는다: 쥔 주문(작업 중·승인 대기)이
+ *  있으면 지우지 않고, 나머지는 삭제가 끝난 뒤 취소한다. 모듈 관문(requireModule)은 두지 않는다 — 삭제는 작업의 수명이라, 에이전트 모듈이
+ *  꺼져 있어도 그 작업의 주문이 주인 없이 남으면 안 된다. */
 export async function deleteWbsItem(itemId: string): Promise<{ ok: boolean; error?: string }> {
   const tr = await serverTranslator()
   // resolveProjectId 가 존재 확인(없으면 ok:false)과 project_id 조회를 이미 끝냈다 —
@@ -807,9 +813,40 @@ export async function deleteWbsItem(itemId: string): Promise<{ ok: boolean; erro
   if (!projectId) return { ok: false, error: tr('srv.wbs.couldNotVerifyProject') }
   const g = await requireProjectAdmin(projectId)
   if (!g.ok) return { ok: false, error: g.error }
+  // 쓰기 전 선행 조회 — 실패하면 지우지 않는다(3원칙). 모르는 채로 지우면 쥔 주문이 주인 없이 남는다.
+  // 하위·주문은 관리자 가드 뒤에 service_role 로 읽는다 — 주문의 세션 읽기 정책은 명단의 권한 칸을 보므로 승계 관리자에게는 비어 보일 수 있다.
+  const { admin } = adminFor({ projectId })
+  const live = await loadSubtreeOrders(admin, projectId, itemId)
+  if (!live.ok) return { ok: false, error: failWith('wbs.deleteWbsItem', live.error, live.at === 'items' ? ERR_CHILD_LOOKUP : ERR_ORDER_LOOKUP) }
+  if (live.heldCount > 0) {
+    // 에이전트 모듈이 꺼진 프로젝트에는 쥔 주문을 풀 화면이 없다(위임·승인 화면과 승인·반려·중단이 모두 닫혔고, PC 의 보고도 404 다) —
+    // 막으면 그 작업을 영영 지울 수 없다. 꺼졌다고 확인된 때만 지나가고(주문은 아래에서 함께 취소된다), 켜짐·판정 불가는 막는다.
+    const agents = await moduleState({ projectId }, 'agents', { client: admin })
+    if (agents !== 'off') return { ok: false, error: fill(tr('srv.wbs.cannotDeleteWhileAgentHolds'), { count: live.heldCount }) }
+  }
   const sb = await createServerClient()
   const { error } = await sb.from('wbs_items').delete().eq('id', itemId)
   if (error) return { ok: false, error: failWith('wbs.deleteWbsItem', error, tr(ERR_DELETE)) }
+  // 삭제 뒤 정리 — 본 삭제는 끝났다. 취소가 실패하면 그 주문만 종전처럼 남는다(로그로 남기고 성공으로 답한다).
+  const cleaned = await cancelOrdersOfDeletedItems(admin, projectId, live.orderIds)
+  if (!cleaned.ok) console.error('[wbs.deleteWbsItem] 지운 작업의 에이전트 주문 취소 실패(삭제는 끝남):', cleaned.error)
+  // 마지막 하위가 사라진 부모는 다시 맨 아래 작업이다. 끝난 채로 맡긴 작업에는 주문이 없는데(위 updateActual 과 같은 사정), 첫 하위를 넣을 때
+  // 부모의 실적을 비우므로(discardRolledUpActual) 하위를 도로 지우면 "위임됨 · 끝나지 않음 · 주문 없음" 이 된다 — 여기서 주문을 보장한다.
+  // 위임된 부모만 본다(updateActual 과 같다) — 위임을 해제해도 개발 흐름은 켜진 채라, 그것만 보면 에이전트를 쓰지 않기로 한 작업에 주문과
+  // 담당자 알림이 생긴다. 하위가 남았는지·끝났는지·이미 주문이 있는지는 ensureOrderForWorkflowLeaf 가 판정한다. 삭제는 끝났으므로 실패는 로그로만.
+  if (live.parentId) {
+    try {
+      const { data: parent, error: parentErr } = await admin.from('wbs_items').select('tags')
+        .eq('project_id', projectId).eq('id', live.parentId).maybeSingle()
+      if (parentErr) throw new Error(`부모 조회 실패: ${parentErr.message}`)
+      if (((parent as { tags: string[] | null } | null)?.tags ?? []).includes(AGENT_TAG)) {
+        const order = await ensureOrderForWorkflowLeaf(admin, { projectId, wbsItemId: live.parentId, actorUserId: g.actor.userId })
+        if (!order.ok) console.error('[wbs.deleteWbsItem] 다시 맨 아래가 된 부모의 주문 보장 실패(삭제는 끝남):', order.error)
+      }
+    } catch (e) {
+      console.error('[wbs.deleteWbsItem] 다시 맨 아래가 된 부모의 주문 보장 예외(삭제는 끝남):', e instanceof Error ? e.message : e)
+    }
+  }
   await enqueueIndexChange({ domain: 'wbs', projectId: projectId, entityId: itemId, operation: 'delete' })
   revalidatePath('/(app)/p/[projectId]', 'layout')
   after(() => recordProgressSnapshot(projectId))

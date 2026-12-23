@@ -311,7 +311,8 @@ export const ACTION_GATES: Readonly<Record<string, GateEntry>> = {
   [`${A('wbs')}#addTaskDependency`]: nul('projectMember'),
   [`${A('wbs')}#removeTaskDependency`]: nul('projectMember'),
   [`${A('wbs')}#updateDeliverable`]: nul('projectMember'),
-  [`${A('wbs')}#deleteWbsItem`]: nul('projectMember'),
+  // 주문 표(agent_work_orders — agents 소유)도 만진다: lib/agent/itemDeletion 이 지울 작업의 주문을 읽고 삭제 뒤 취소한다. 표 판정은 도우미 안을 보지 않아 여기 적는다
+  [`${A('wbs')}#deleteWbsItem`]: nul('projectAdmin', '삭제는 작업의 수명이라 모듈이 꺼져 있어도 그 작업의 에이전트 주문이 주인 없이 남으면 안 된다 — 관문 대신 moduleState 로 쥔 주문의 거부만 가른다'),
   [`${A('wbs')}#moveWbsItem`]: nul('projectMember'),
   [`${A('wbsAssign')}#setWbsAssignee`]: { ...nul('projectAdmin'), sample: [U, null] },   // resolveItemProjectId 의 isUuidLike 가 가드 앞
   [`${A('wbsAssign')}#setWbsAssigneeCascade`]: { ...nul('projectAdmin'), sample: [U, U] },
@@ -386,7 +387,8 @@ export const ROUTE_GATES: Readonly<Record<string, GateEntry>> = {
   [`${R('kit/pairing')}#POST`]: nul('public', '신규 PC의 승인 대기 확인. 10분 이내 발급 키의 접두사와 확인값을 대조해 승인 여부만 응답하고 실제 인증은 /me 가 맡는다.'),
   [`${R('kit/[file]')}#GET`]: nul('public', '에이전트 킷 내려받기 — 무인증(연결 명령이 로그인 없이 받는다). 허용 이름 넷만, 빌드 때 묶은 정적 파일을 그대로 준다. 표·RPC 를 읽지 않는다'),
   [`${R('health')}#GET`]: nul('public', '헬스체크 — 무인증 생존 신호({ ok: true })만. ?deep=1 의 DB 한 줄 조회는 CRON_SECRET Bearer 가 맞을 때만(없으면 얕은 응답). 행·오류 문구를 돌려주지 않는다'),
-  [`${R('import/execute')}#POST`]: nul('projectAdmin'),
+  // 전체 교체는 작업을 모두 지운다 — 남는 에이전트 주문(agent_work_orders)의 취소를 lib/agent/itemDeletion 이 한다(표 판정은 도우미 안을 보지 않아 여기 적는다)
+  [`${R('import/execute')}#POST`]: nul('projectAdmin', '전체 교체로 지워진 작업의 에이전트 주문 취소 — 모듈이 꺼져 있어도 주인 없는 주문이 남으면 안 된다'),
   [`${R('import/inspect')}#POST`]: nul('projectAdmin'),
   [`${R('import/template')}#GET`]: nul('session', '로그인 — 정적 양식(core)'),
   [`${R('issue-analysis')}#GET`]: { guard: 'projectMember', module: 'issue_analysis', delegatedTo: 'tests/api/issue-analysis-gate.test.ts' },

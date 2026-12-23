@@ -220,6 +220,17 @@ describe('ImportWizard — 명령 id·전환 확인·사전 백업(SP4 §4.4·D5
     expect(forms).toHaveLength(0)
   })
 
+  // 작업 하나를 지울 때는 에이전트가 쥔 주문이 있으면 막지만, 전체 교체는 막지 않고 그 주문까지 취소한다 — 그래서 누르기 전에 말한다(2026-12-23)
+  it('replace — 실행 전 경고에 에이전트 주문도 취소된다고 적는다. append 에는 경고 상자가 없다', async () => {
+    await inspect()
+    expect(document.body.textContent).not.toContain('에이전트에게 맡긴 작업')
+    await press(replaceRadio())
+    const box = [...document.querySelectorAll('[role=alert]')].find(e => e.textContent?.includes('전체 교체는 되돌릴 수 없습니다'))!
+    expect(box.textContent).toContain('에이전트에게 맡긴 작업')
+    expect(box.textContent).toContain('작업 중·승인 대기')
+    expect(box.textContent).toContain('다시 맡겨야')
+  })
+
   it('replace — 백업 액션 호출이 던져도(네트워크) 실행은 잠긴 채다', async () => {
     h.getWbsBackup.mockRejectedValue(new TypeError('Failed to fetch'))
     await inspect()

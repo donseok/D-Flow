@@ -12,6 +12,16 @@ vi.mock('@/lib/authz', () => ({
 }))
 vi.mock('@/lib/auth', () => ({ getSession: vi.fn(), getDisplayName: vi.fn() }))
 vi.mock('@/lib/supabase/server', () => ({ createServerClient: mocks.createServerClient }))
+// deleteWbsItem 은 삭제 앞에서 부모·하위·에이전트 주문을 service_role 로 읽는다(2026-12-23) — 여기서는 모두 "없음"으로 답해 삭제까지 가게 한다
+vi.mock('@/lib/supabase/adminFor', () => ({
+  adminFor: (scope: object) => {
+    const b: Record<string, unknown> = {}
+    for (const k of ['select', 'eq', 'is', 'in', 'gt', 'limit', 'order', 'update']) b[k] = () => b
+    b.maybeSingle = async () => ({ data: null, error: null })
+    b.then = (r: (v: unknown) => unknown) => Promise.resolve({ data: [], error: null, count: 0 }).then(r)
+    return { ...scope, admin: { from: () => b } }
+  },
+}))
 vi.mock('@/lib/data/snapshots', () => ({ recordProgressSnapshot: vi.fn() }))
 vi.mock('@/lib/ai/ingest', () => ({ ingestProject: vi.fn(async () => ({ count: 0 })) }))
 

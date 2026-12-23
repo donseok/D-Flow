@@ -14,6 +14,7 @@ import { recordProgressSnapshot } from '@/lib/data/snapshots'
 import { ingestProject } from '@/lib/ai/ingest'
 import { enqueueProjectIndexChange } from '@/lib/ai/index/enqueueChange'
 import { isUuidLike } from '@/lib/domain/agentWork'
+import { cancelOrdersOfDeletedItems } from '@/lib/agent/itemDeletion'
 import { compareProfiles } from '@/lib/domain/importWizard'
 import { reservedTeamNames, validateNewTeamCodes, type Team } from '@/lib/domain/teams'
 import { firstNewCodeClash, resolveOwnerTeams, resolveTeamRef, teamCodeClashError } from '@/lib/domain/teamName'
@@ -466,6 +467,14 @@ async function runImport(req: NextRequest, tr: ServerTranslate): Promise<NextRes
   }
   if (duplicate) backup = undefined
   const warnings = outcome.mode === 'replace' ? (duplicate ? [tr(DUPLICATE_REPLACE_WARNING)] : [...REPLACE_WARNINGS.map(key => tr(key)), ...customDeletedWarnings]) : []
+  // 교체는 작업을 모두 지우고 새로 만든다 — 에이전트 주문은 지워지지 않고 주인 없이 남으므로(항목 칸만 빈다) 작업 하나를 지울 때처럼 취소한다
+  // (2026-12-23 점검 4.2-③). 가져오기는 이미 끝났으므로 실패해도 성공으로 답하되 경고로 알린다 — 말이 없으면 "취소할 것이 없었다" 로 읽힌다.
+  // 재전송에서도 돈다 — 첫 실행이 커밋 뒤·정리 전에 끊겼을 수 있고 멱등이다.
+  if (outcome.mode === 'replace') {
+    const swept = await cancelOrdersOfDeletedItems(admin, projectId)
+    if (!swept.ok) warnings.push(failWith('import/execute 지워진 작업의 에이전트 주문 취소', swept.error, tr('srv.api.importExecute.agentOrdersNotCancelled')))
+    else if (swept.count > 0) warnings.push(fill(tr('srv.api.importExecute.agentOrdersCancelled'), { count: swept.count }))
+  }
 
   // #10 양식 저장(W5, 설정의 별도 명령) — 중복이어도 요청이면 다시 돈다(같은 값이면 changed: 0). 실패해도 가져오기는 성공이고 사유를
   // 응답의 profileSave 경고로 싣는다(로그만 남기고 삼키지 않는다 — 3원칙 ①). 저장 전 교차 검증(양식의 팀 열 ⊆ 프로젝트 팀 —

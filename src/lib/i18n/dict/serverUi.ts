@@ -572,6 +572,7 @@ export const serverUiKo = {
   'srv.vocab.recordsCanMovedOnlyStatus': '같은 범주(열림·진행·보류·해결)의 상태로만 옮길 수 있습니다. 먼저 같은 범주에 상태를 추가하거나 이슈를 하나씩 옮기세요.',
   // src/app/actions/wbs.ts
   'srv.wbs.anotherUserJustChangedOrder': '그새 다른 사용자가 순서를 바꿨습니다. 옮기지 않았습니다 — 최신 순서를 확인하세요.',
+  'srv.wbs.cannotDeleteWhileAgentHolds': '에이전트가 쥐고 있는 작업(작업 중·승인 대기)이 {count}건 있어 지울 수 없습니다 — 위임·승인 화면에서 작업 중인 것은 중단하고, 승인 대기인 것은 승인하거나 반려한 뒤 중단한 다음 다시 지우세요.',
   'srv.wbs.circularDependenciesCannotRegistered': '순환 의존성은 등록할 수 없습니다',
   'srv.wbs.couldNotChangeOrder': '순서를 바꾸지 못했습니다 — 잠시 후 다시 시도하세요.',
   'srv.wbs.couldNotChangeOrder2': '순서 변경 실패: 저장 권한이 없습니다(관리자만 가능)',
@@ -745,6 +746,8 @@ export const serverUiKo = {
   'srv.api.export.couldNotBuildExcelFile': '엑셀 파일을 만들지 못했습니다.',
   'srv.api.export.savedExcelTemplateCorrupted': '저장된 엑셀 양식이 손상되었습니다: {detail} — 설정 화면의 "저장된 양식 비우기"로 양식을 비우세요.',
   // src/app/api/import/execute/route.ts
+  'srv.api.importExecute.agentOrdersCancelled': '지워진 작업에 걸려 있던 에이전트 주문 {count}건을 취소했습니다. 그 작업을 하고 있던 PC 는 다음 신호를 보낼 때 멈춥니다.',
+  'srv.api.importExecute.agentOrdersNotCancelled': '지워진 작업에 걸려 있던 에이전트 주문을 취소하지 못했습니다. 그 작업을 하고 있는 PC 가 있으면 그 PC 에서 직접 멈추세요.',
   'srv.api.importExecute.changeHistory': '변경 이력(change_logs)은 백업에 포함되지 않으며 교체 시 함께 삭제되어 복구할 수 없습니다.',
   'srv.api.importExecute.couldNotConvertSharedTeams': '공용 팀을 이 프로젝트의 팀으로 전환하지 못해 가져오기를 멈췄습니다. 잠시 후 다시 시도하세요.',
   'srv.api.importExecute.couldNotCreatePreReplace': '교체 전 백업을 만들지 못해 가져오기를 멈췄습니다. 잠시 후 다시 시도하세요.',

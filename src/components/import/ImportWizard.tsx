@@ -709,6 +709,7 @@ export function ImportWizard({
                   </li>
                   <li>{t('importWizard.replaceWarnChangeLogs')}</li>
                   <li>{t('importWizard.replaceWarnMinuteLinks')}</li>
+                  <li>{t('importWizard.replaceWarnAgentOrders')}</li>
                   <li>{t('importWizard.replaceWarnHolidays')}</li>
                   <li>{t('importWizard.replaceWarnBackup')}</li>
                 </ul>
