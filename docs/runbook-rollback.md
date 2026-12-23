@@ -160,6 +160,12 @@ git diff --name-only <태그>..origin/main -- supabase/migrations/
 필수다(`CLAUDE.md`). 적용은 원격이 생긴 뒤 Supabase Management API 경유
 (`npm run db:apply -- <파일> --target prod`)로 한다. `supabase db push`는 쓰지 않는다.
 
+**0071(프로젝트 읽기 범위)을 넘어 되돌릴 때** — 0071 보다 앞선 빌드로 코드만 되돌리면(2.2 의 Instant Rollback 도 같다) 권한 칸이 빈 명단 사람이
+자기 프로젝트에서 404 를 본다. 옛 앱은 비공개 프로젝트를 권한 칸이 있는 사람에게만 보여 주는데, 0071 이 프로젝트를 전부 비공개로 돌렸기 때문이다
+(닫히는 방향이라 누출은 없다). 그 구간으로 되돌릴 때는 `supabase/rollbacks/0071_project_read_scope_rollback.sql` 도 함께 적용한다 — 읽기 범위가
+옛 규칙(워크스페이스 멤버면 그 워크스페이스의 프로젝트 전부)으로 돌아가고 **프로젝트가 전부 "워크스페이스 공개"가 된다**(적용 뒤에 누가 공개로
+바꿔 둔 프로젝트와 구별되지 않는다). 다시 앞으로 올 때는 평소와 반대로 코드를 먼저 배포하고 0071 을 적용한다(이유는 그 파일 머리 주석).
+
 ### 2.4.1 설정 값이 손상됐을 때 — SQL 로 고친다(설정 표를 직접 update 하지 않는다)
 
 `core.level_labels`(WBS 단계 이름) 같은 설정 값이 손상(invalid)되면 그 키를 쓰는 화면·API 만 멈추고 사유를 띄운다
