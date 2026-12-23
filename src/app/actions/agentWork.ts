@@ -55,13 +55,18 @@ async function loadOrderForAdmin(orderId: string): Promise<
   const { data: order, error } = await admin
     .from('agent_work_orders').select('id, project_id, status, wbs_item_id, claimed_by_user_id').eq('id', orderId).maybeSingle()
   if (error) return { ok: false, error: fill(t('err.couldNotLoadOrder'), { message: error.message }) }
-  if (!order) return { ok: false, error: t('err.orderNotFound') }
+  // 없는 주문과 "읽지 못하는 프로젝트의 주문"은 같은 답이다(아래 가드의 ERR_MISSING) — 가드 앞 service_role 조회가 주문 id 의 존재를 가르지 않게
+  if (!order) return { ok: false, error: ERR_MISSING }
   const row = order as { id: string; project_id: string; status: string; wbs_item_id: string | null; claimed_by_user_id: string | null }
   if (row.wbs_item_id === null) {
     const g = await requireProjectAdmin(row.project_id)
     if (!g.ok) return { ok: false, error: g.error }
     return withAgents(row.project_id, { ok: true as const, order: row, actor: { userId: g.actor.userId }, pending: null })
   }
+  // 승인하는 사람은 어느 갈래든 그 프로젝트의 멤버 이상이다(관리자·서브트리 관리자) — 승인 상태(service_role)를 읽기 전에 먼저 가른다.
+  // 프로젝트 밖 사람에게 승인 상태 조회의 실패 문구가 나가지 않는다.
+  const reader = await requireProjectMember(row.project_id)
+  if (!reader.ok) return { ok: false, error: reader.error }
   // SP5b(D18): 대기 단계의 승인자가 가드를 고른다 — admin 단계는 프로젝트 관리자만, subtree_or_admin 은 현행 승인 가드(자기 승인 금지 포함).
   // 판독 실패·설정 손상은 거부(fail-closed)
   const st = await loadApprovalState(admin, row.wbs_item_id, row.project_id)
@@ -96,7 +101,7 @@ async function loadOrderForReview(orderId: string): Promise<
   const { data: order, error } = await admin
     .from('agent_work_orders').select('id, project_id, status, wbs_item_id').eq('id', orderId).maybeSingle()
   if (error) return { ok: false, error: fill(t('err.couldNotLoadOrder'), { message: error.message }) }
-  if (!order) return { ok: false, error: t('err.orderNotFound') }
+  if (!order) return { ok: false, error: ERR_MISSING }   // loadOrderForAdmin 과 같은 이유 — 없는 주문과 읽지 못하는 프로젝트의 주문은 같은 답
   const row = order as { id: string; project_id: string; status: string; wbs_item_id: string | null }
   if (row.wbs_item_id === null) {
     const g = await requireProjectAdmin(row.project_id)

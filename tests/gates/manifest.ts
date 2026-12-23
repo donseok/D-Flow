@@ -226,7 +226,7 @@ export const ACTION_GATES: Readonly<Record<string, GateEntry>> = {
   // ── minuteWbs — 회의록 → WBS 등록(WBS 는 core 라 관문은 회의록 하나). 준비·등록은 프로젝트 관리자, 작업 상세의 원문 연결은 그 항목을 읽을 수 있는 로그인 사용자
   [`${A('minuteWbs')}#prepareMinuteWbsDrafts`]: { guard: 'projectAdmin', module: 'minutes', sample: [P, []] },
   [`${A('minuteWbs')}#createWbsItemsFromMinute`]: { guard: 'projectAdmin', module: 'minutes', sample: [P, []] },
-  [`${A('minuteWbs')}#getWbsItemMinuteSources`]: { guard: 'session', module: 'minutes', note: '로그인 + 세션 RLS(wbs 원문 연결 — listAttachments 와 같다. 명단 밖 조회 전용도 읽는다) + 항목 프로젝트의 회의록 관문', sample: [U] },   // isUuidLike 가 가드 앞
+  [`${A('minuteWbs')}#getWbsItemMinuteSources`]: { guard: 'session', module: 'minutes', note: '로그인 + 세션 RLS(wbs 원문 연결 — listAttachments 와 같다. 그 프로젝트를 읽을 수 있으면 조회 전용도 읽는다) + 항목 프로젝트의 회의록 관문', sample: [U] },   // isUuidLike 가 가드 앞
   // ── minuteMockup — 회의록 → 프로그램 설계서 추출·와이어프레임 목업(저장 없음). 프로젝트 멤버 이상 + 회의록 관문
   [`${A('minuteMockup')}#prepareMinuteDesignSpec`]: { guard: 'projectMember', module: 'minutes', sample: [P, {}] },
   [`${A('minuteMockup')}#prepareMinuteMockup`]: { guard: 'projectMember', module: 'minutes', sample: [P, {}] },

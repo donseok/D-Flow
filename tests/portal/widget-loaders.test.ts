@@ -26,9 +26,11 @@ const WA = '00000000-0000-0000-7e57-000000001940'
 const P1 = '00000000-0000-0000-7e57-000000001941', P2 = '00000000-0000-0000-7e57-000000001942', PS = '00000000-0000-0000-7e57-000000001946', PV = '00000000-0000-0000-7e57-000000001948'
 const M1 = '00000000-0000-0000-7e57-000000001943', M2 = '00000000-0000-0000-7e57-000000001944', MS = '00000000-0000-0000-7e57-000000001947'
 const NOW = new Date('2026-10-01T12:00:00Z')                                   // 목요일. 모든 범위 tz 가 UTC — 오늘 = 2026-10-01, 일요일 시작 주 = 09-27 ~ 10-03
-/** P1 관리자·P2 멤버, PS 는 명단 밖 비공개(볼 수 없다), PV 는 같은 워크스페이스의 공개 프로젝트지만 명단에 없다(조회 전용 — '내 프로젝트'가 아니다) */
+/** P1 관리자·P2 멤버, PS 는 명단 밖 비공개(읽을 수 없다 — Actor 는 그 프로젝트를 모른다), PV 는 같은 워크스페이스의 **워크스페이스 공개** 프로젝트지만
+ *  명단에 없다(조회 전용 — '내 프로젝트'가 아니다). 읽기 범위(2026-12-23): Actor.projectWorkspace 는 읽을 수 있는 프로젝트만 싣는다 —
+ *  PS 의 행(MS 가 담당인 작업·이슈)은 원천이 넓게 돌려줘도 어디에도 실리지 않아야 한다. */
 const actor = makeActor({ workspaceRoles: new Map([[WA, 'member']]), projectRoles: new Map([[P1, 'admin'], [P2, 'member']]),
-  projectWorkspace: new Map([[P1, WA], [P2, WA], [PS, WA], [PV, WA]]), memberIds: new Map([[P1, M1], [P2, M2], [PS, MS]]) })
+  projectWorkspace: new Map([[P1, WA], [P2, WA], [PV, WA]]), memberIds: new Map([[P1, M1], [P2, M2]]) })
 const ALL: ModuleId[] = ['dashboard', 'wbs', 'members', 'settings', 'issues', 'agents', 'meetings', 'minutes', 'announcements', 'attendance', 'weekly', 'wiki']
 const ON = new Set<ModuleId>(ALL)
 const PROJECTS = [

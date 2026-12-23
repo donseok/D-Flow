@@ -18,15 +18,18 @@ export function roster(...rows: ReturnType<typeof rosterRow>[]): Resp {
 /**
  * project_members 를 뺀 나머지 축 n 벌 — 소속 워크스페이스 WS(role) 와 그 워크스페이스의 프로젝트들.
  * 플랫폼 관리자면 superuser: true(projects 는 필터 없이 전부 읽는다 — 같은 응답을 준다).
+ * 프로젝트는 기본이 **워크스페이스 공개**(is_private false)다 — 명단에 없는 워크스페이스 멤버가 조회 전용(viewer)으로 읽는 프로젝트.
+ * 이 대역을 쓰는 테스트 대부분이 "같은 워크스페이스의 조회 전용은 거부(ERR_DENIED)"를 본다. 비공개(제품 기본값 — 명단 밖이면 없는 프로젝트,
+ * ERR_MISSING)는 private: true 로 싣는다(프로젝트 읽기 범위 — tests/authz/build-actor-read-scope.test.ts 가 규칙을 고정한다).
  */
-export function axes(projectIds: string[], n = 1, opts: { role?: 'admin' | 'member'; superuser?: boolean; ws?: string } = {}) {
+export function axes(projectIds: string[], n = 1, opts: { role?: 'admin' | 'member'; superuser?: boolean; ws?: string; private?: boolean } = {}) {
   const times = <T>(v: T): T[] => Array.from({ length: n }, () => v)
   const ws = opts.ws ?? WS
   return {
     platform_admins: times<Resp>({ data: opts.superuser ? { user_id: 'u-1' } : null }),
     workspace_members: times<Resp>({ data: [{ workspace_id: ws, role: opts.role ?? 'member' }] }),
     // buildActor 는 projects 를 id 정렬 페이지로 읽고 count 총합으로 대조한다(fetchAllPages) — count 를 함께 싣는다.
-    projects: times<Resp>({ data: projectIds.map(id => ({ id, workspace_id: ws })), count: projectIds.length }),
+    projects: times<Resp>({ data: projectIds.map(id => ({ id, workspace_id: ws, is_private: opts.private === true })), count: projectIds.length }),
   }
 }
 /**

@@ -108,9 +108,14 @@ const meetingRow = (id: string, extra: Record<string, unknown> = {}) => ({
 const exRow = (meetingId: string, date: string) =>
   ({ meeting_id: meetingId, occurrence_date: date, kind: 'cancelled' })
 
+/** 기본 행위자 — 회의가 걸린 프로젝트(PID)의 명단 멤버. Actor 는 읽을 수 있는 프로젝트만 안다(읽기 범위 — 명단 밖 프로젝트의 회의는 달력에 없다) */
+const reader = (over: Parameters<typeof makeActor>[0] = {}) => makeActor({
+  workspaceRoles: new Map([[MWS, 'member']]), projectWorkspace: new Map([[PID, MWS]]),
+  projectRoles: new Map([[PID, 'member']]), memberIds: new Map([[PID, 'm-pid']]), ...over,
+})
 beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
-  vi.mocked(getActorViewState).mockResolvedValue({ actor: makeActor(), degraded: false })
+  vi.mocked(getActorViewState).mockResolvedValue({ actor: reader(), degraded: false })
 })
 afterEach(() => { vi.restoreAllMocks() })
 // 관문 mock 값을 바꾸는 파일 — 남은 Once 값이 뒤 케이스로 새지 않게 통과 구현으로 되돌린다(공통 규칙 '전역 mock')
@@ -198,11 +203,14 @@ describe('getMyMeetings — 비공개 프로젝트의 회의는 명단 밖에서
     expect(res.exceptions.map((x) => x.meetingId)).toEqual([])
     expect(JSON.stringify(res)).not.toContain('비공개 프로젝트')
   })
-  it('비공개 프로젝트의 명단 멤버·워크스페이스 관리자·플랫폼 관리자에게는 보인다', async () => {
+  it('비공개 프로젝트의 명단 행(멤버·조회 전용)·워크스페이스 관리자·플랫폼 관리자에게는 보인다', async () => {
+    const both = new Map([[PID, MWS], [PRIV, MWS]])
     for (const actor of [
-      makeActor({ projectWorkspace: new Map([[PRIV, MWS]]), projectRoles: new Map([[PRIV, 'member']]) }),
-      makeActor({ workspaceRoles: new Map([[MWS, 'admin']]), projectWorkspace: new Map([[PRIV, MWS]]) }),
-      makeActor({ isSuperuser: true, projectWorkspace: new Map([[PRIV, MWS]]) }),
+      reader({ projectWorkspace: both, projectRoles: new Map([[PID, 'member'], [PRIV, 'member']]), memberIds: new Map([[PID, 'm-pid'], [PRIV, 'm-priv']]) }),
+      // 권한 칸이 빈 명단 행(조회 전용)도 읽는다 — 경계는 명단 행이다
+      reader({ projectWorkspace: both, memberIds: new Map([[PID, 'm-pid'], [PRIV, 'm-priv']]) }),
+      makeActor({ workspaceRoles: new Map([[MWS, 'admin']]), projectWorkspace: both }),
+      makeActor({ isSuperuser: true, projectWorkspace: both }),
     ]) {
       vi.mocked(getActorViewState).mockResolvedValue({ actor, degraded: false })
       makeSb({ user: { id: 'u1' }, meetings: rows })
@@ -297,6 +305,10 @@ describe('getMyMeetings — 멤버 조회 병렬화 + 임베드', () => {
 describe('getMyMeetings — meetings 모듈이 꺼진 프로젝트의 행을 뺀다(스펙 §4.2)', () => {
   it('꺼진 프로젝트의 회의·예외가 없다', async () => {
     const P2 = '00000000-0000-4000-8000-0000000000b2'
+    // 둘 다 읽을 수 있는 프로젝트다 — 모듈 판정은 읽기 범위를 지난 행에만 묻는다
+    vi.mocked(getActorViewState).mockResolvedValue({ degraded: false, actor: reader({
+      projectWorkspace: new Map([[PID, MWS], [P2, MWS]]), memberIds: new Map([[PID, 'm-pid'], [P2, 'm-p2']]),
+    }) })
     makeSb({
       user: { id: 'u1' },
       meetings: () => OK([

@@ -11,7 +11,7 @@ import { createServerClient } from '@/lib/supabase/server'
 import { fetchAllPages, type PageResult } from '@/lib/data/paging'
 import type { AreaKind, AreaTeamKind } from '@/lib/domain/areas'
 import { PROJECT_SETTINGS, SETTINGS_SCHEMA_VERSION, valueOf, type ProjectSettingKey, type ProjectSettingValue } from './registry'
-import { ConfigUnavailableError, type ConfigKeyError } from './errors'
+import { ConfigRowMissingError, ConfigUnavailableError, type ConfigKeyError } from './errors'
 import { calendarOrError, loadProjectHolidays, projectCalendarOf, type HolidayRow } from '@/lib/calendar/load'
 import { getWorkspaceConfig } from './workspaceConfig'
 import type { RequestCalendar, WorkCalendar } from '@/lib/domain/calendar'
@@ -55,7 +55,9 @@ async function load(projectId: string, client: ConfigReadClient | undefined): Pr
   if (s.error) throw new ConfigUnavailableError(`프로젝트 설정 조회 실패: ${s.error.message}`, { cause: s.error })
   const row = s.data as unknown as SettingsRow | null
   // 행 존재는 0012 ⑨ 의 트리거가 보장한다 — 0행 = 권한 밖 조회이거나 잘못된 클라이언트(fail-closed)
-  if (!row || !row.projects?.workspace_id) throw new ConfigUnavailableError(`프로젝트 설정 행이 없습니다: ${projectId}`)
+  // 세션 클라이언트의 0행은 읽기 범위 밖(명단 밖·다른 워크스페이스)이다 — 호출부(모듈 관문)가 오류가 아닌 거부로 다루게 따로 던진다
+  if (!row) throw new ConfigRowMissingError(projectId)
+  if (!row.projects?.workspace_id) throw new ConfigUnavailableError(`프로젝트 설정 행이 없습니다: ${projectId}`)
   // 객체가 아닌 values 를 {} 로 풀면 전 키가 조용히 기본값이 된다 — 읽기 실패로 멈춘다(3원칙 ①)
   if (!isRecord(row.values)) throw new ConfigUnavailableError(`프로젝트 설정 values 가 객체가 아닙니다: ${projectId}`)
   const values = row.values

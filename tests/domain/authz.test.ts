@@ -293,13 +293,18 @@ describe('isProjectMember', () => {
 describe('canSeeProject — 비공개 프로젝트 UI 숨김 (0070)', () => {
   const pub = { id: P, is_private: false }
   const priv = { id: P, is_private: true }
-  it('공개 프로젝트는 비로그인 포함 전원에게 보인다 (기존 동작 유지)', () => {
+  it('워크스페이스 공개 프로젝트는 그 워크스페이스 멤버와 열화(행위자 없음) 화면에 보인다', () => {
     expect(canSeeProject(null, pub)).toBe(true)
     expect(canSeeProject(viewer, pub)).toBe(true)
   })
-  it('is_private 미지정(구 데이터·컬럼 미적용)은 공개로 본다', () => {
-    expect(canSeeProject(viewer, { id: P })).toBe(true)
-    expect(canSeeProject(viewer, { id: P, is_private: null })).toBe(true)
+  it('is_private 를 모르면(null·undefined) 비공개로 본다 — fail-closed(2026-12-23 까지는 공개로 봤다)', () => {
+    expect(canSeeProject(viewer, { id: P, is_private: undefined })).toBe(false)
+    expect(canSeeProject(viewer, { id: P, is_private: null })).toBe(false)
+    expect(canSeeProject(null, { id: P, is_private: null })).toBe(false)
+  })
+  it('Actor 가 모르는 프로젝트(타 워크스페이스·명단 밖 — projectWorkspace 에 없다)는 공개여도 보지 못한다', () => {
+    expect(canSeeProject(viewer, { id: 'proj-other-ws', is_private: false })).toBe(false)
+    expect(canSeeProject(admin, { id: 'proj-other-ws', is_private: false })).toBe(false)
   })
   it('비공개는 역할 보유자(admin/member)와 슈퍼유저에게만 보인다', () => {
     expect(canSeeProject(superuser, priv)).toBe(true)

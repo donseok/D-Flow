@@ -360,12 +360,13 @@ export async function updateProject(
 }
 
 /**
- * 비공개 전환(0070) — 프로젝트 관리자(워크스페이스 관리자 승계 포함, SP2 §4.1)가 서버에서 허용된다.
- * 설정 화면은 이 스위치를 지금 플랫폼 관리자에게만 보인다(SP3a 스펙 §9 #9 의 기본값 — 서버 권한과 화면 노출이 일부러 다르다.
- * 프로젝트 관리자에게도 보이려면 settings/page.tsx 의 표시 조건 한 줄만 바꾸면 된다). 비공개의 효과는 목록·검색·챗봇·회의록에서 빠지고
- * 직접 링크는 404 로 닫는 화면 숨김이다(canSeeProject·isHiddenProject — RLS 경계가 아니다).
- * SP1 까지는 슈퍼유저 전용이었다(가시성은 전역 정책이라는 이유). SP2 에서 비공개가 가리는 범위가 그 워크스페이스 안으로
- * 좁혀졌고, 비공개 프로젝트도 워크스페이스 관리자에게는 보이므로(canSeeProject) 관리자가 잠가도 조직 차원에서 사라지지 않는다.
+ * 공개 범위 전환 — 프로젝트 관리자(워크스페이스 관리자 승계 포함, SP2 §4.1). 설정 화면도 프로젝트 관리자에게 보인다(2026-10-16 결정).
+ * 비공개(기본값)면 그 프로젝트는 명단에 활성 행이 있는 사람(권한 칸이 비어도)·워크스페이스 관리자·플랫폼 관리자만 읽고, 워크스페이스 공개
+ * (is_private = false)면 그 워크스페이스의 모든 멤버가 조회 전용으로 읽는다. **RLS 경계다** — can_read_project·accessible_project_ids 가
+ * 이 칸을 보고(*_project_read_scope), 앱은 같은 판정식(canReadProjectBy)으로 Actor.projectWorkspace 를 채운다. 0070 에서는 목록·검색·
+ * 길잡이·회의록에서 빼고 직접 링크를 404 로 닫는 화면 숨김일 뿐이었다(그때는 워크스페이스 멤버가 PostgREST 로 그대로 읽을 수 있었다).
+ * 비공개 프로젝트도 워크스페이스 관리자에게는 보이므로 프로젝트 관리자가 잠가도 조직 차원에서 사라지지 않는다.
+ * 세션(authenticated)에도 이 열의 UPDATE 권한이 있고 정책은 is_project_admin 이다 — 이 액션과 같은 등급이라 우회 길이 아니다.
  */
 export async function setProjectPrivacy(projectId: string, isPrivate: boolean): Promise<{ ok: boolean; error?: string }> {
   const t = await serverTranslator()

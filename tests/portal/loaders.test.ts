@@ -25,9 +25,10 @@ const P1 = '00000000-0000-0000-7e57-000000001841', P2 = '00000000-0000-0000-7e57
 const M1 = '00000000-0000-0000-7e57-000000001843', M2 = '00000000-0000-0000-7e57-000000001844', MS = '00000000-0000-0000-7e57-000000001847'
 const TODAY = '2026-10-01'
 const NOW = new Date('2026-10-01T12:00:00Z')                                   // 모든 범위 tz 가 UTC — 오늘 = 2026-10-01
-/** P1 관리자·P2 멤버, PS 는 같은 워크스페이스의 비공개 프로젝트 — 명단 행(memberIds)은 있으나 권한이 없다(조회 전용) → 볼 수 없다 */
+/** P1 관리자·P2 멤버, PS 는 같은 워크스페이스의 비공개 프로젝트 — 명단에 없어 읽을 수 없다(Actor 는 그 프로젝트를 모른다).
+ *  읽기 범위(2026-12-23)부터 경계는 명단 행이다: 권한 칸이 빈 명단 행(조회 전용)도 비공개를 읽는다 — 아래 '조회 전용 명단 행' 케이스. */
 const actor = makeActor({ workspaceRoles: new Map([[WA, 'member']]), projectRoles: new Map([[P1, 'admin'], [P2, 'member']]),
-  projectWorkspace: new Map([[P1, WA], [P2, WA], [PS, WA]]), memberIds: new Map([[P1, M1], [P2, M2], [PS, MS]]) })
+  projectWorkspace: new Map([[P1, WA], [P2, WA]]), memberIds: new Map([[P1, M1], [P2, M2]]) })
 const ON = new Set<ModuleId>(['dashboard', 'wbs', 'members', 'settings', 'issues', 'agents', 'meetings', 'minutes', 'announcements'])
 const PROJECTS = [
   { id: P1, name: 'Acme', description: null, start_date: '2026-09-01', end_date: '2026-12-31', is_private: false, workspace_id: WA },
@@ -239,6 +240,18 @@ describe('getProjectRows v1(W5·W6, R1)', () => {
       expect(ids).toBeDefined(); expect(ids).not.toContain(PS)
     }
     expect(m.completion).not.toHaveBeenCalled()
+  })
+  it('조회 전용 명단 행(권한 칸이 빈 명단 행)은 비공개 프로젝트도 본다 — 경계는 명단 행이다(예전에는 권한 칸이었다)', async () => {
+    const onRoster = makeActor({ workspaceRoles: new Map([[WA, 'member']]), projectRoles: new Map([[P1, 'admin'], [P2, 'member']]),
+      projectWorkspace: new Map([[P1, WA], [P2, WA], [PS, WA]]), memberIds: new Map([[P1, M1], [P2, M2], [PS, MS]]) })
+    const r = await getProjectRows(WA, onRoster, { client: fake(tables()) as never, now: NOW })
+    expect(r.ok && r.rows.map((x) => x.id).sort()).toEqual([P1, P2, PS].sort())
+  })
+  it('Actor 가 모르는 프로젝트는 원천이 돌려줘도 싣지 않는다 — 워크스페이스 공개 플래그만으로 열리지 않는다', async () => {
+    // service_role 원천(client)은 워크스페이스의 프로젝트를 전부 돌려준다. 명단 밖 멤버에게 남는 것은 Actor 가 읽을 수 있다고 조립한 것뿐이다
+    const outsider = makeActor({ workspaceRoles: new Map([[WA, 'member']]), projectWorkspace: new Map([[P1, WA]]) })
+    const r = await getProjectRows(WA, outsider, { client: fake(tables()) as never, now: NOW })
+    expect(r.ok && r.rows.map((x) => x.id)).toEqual([P1])
   })
   it('[BUG-35] 상태는 WBS 진행에서 파생한다 — 시작일 전·기간 미설정이어도 진행 작업이 있으면 진행 중, 전부 끝냈으면 완료. 상태 필터도 같은 판정', async () => {
     const projects = [

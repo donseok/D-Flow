@@ -16,12 +16,14 @@ type Resp = { data?: unknown; error?: { message: string } | null }
 function client(queues: Record<string, Resp[]>) {
   const updates: Record<string, unknown[]> = {}
   const eqs: Record<string, unknown[][]> = {}
+  const selects: Record<string, unknown[]> = {}
   return {
-    updates, eqs,
+    updates, eqs, selects,
     from: vi.fn((table: string) => {
       const resp = (queues[table] ?? []).shift() ?? { data: null, error: null }
       const b: Record<string, unknown> = {}
-      for (const k of ['select', 'is', 'in', 'order', 'limit', 'gt']) b[k] = () => b
+      for (const k of ['is', 'in', 'order', 'limit', 'gt']) b[k] = () => b
+      b.select = (cols: unknown) => { (selects[table] ??= []).push(cols); return b }
       b.eq = (...args: unknown[]) => { (eqs[table] ??= []).push(args); return b }
       b.update = (patch: unknown) => { (updates[table] ??= []).push(patch); return b }
       b.maybeSingle = async () => ({ data: resp.data ?? null, error: resp.error ?? null })
@@ -57,6 +59,13 @@ describe('getInboxFeed', () => {
     expect(r.items).toHaveLength(2)
     expect(r.items[0]).toMatchObject({ recipientId: 'r1', title: '이슈 A', seen: false, read: false })
     expect(r.unseen).toBe(1)
+  })
+  it('읽지 못하는 사건의 수신 행은 limit 앞에서 빠진다 — 사건을 안쪽 조인으로 싣는다', async () => {
+    // 명단에서 빠진 프로젝트의 알림은 RLS 가 사건을 가린다. 바깥 조인이면 그 행들이 최근 30건을 차지해 피드가 비어 보인다.
+    const c = client({ notification_recipients: [{ data: [row()] }], account_preferences: [{ data: null }] })
+    mocks.createServerClient.mockResolvedValue(c)
+    await getInboxFeed()
+    expect(String(c.selects.notification_recipients?.[0])).toContain('notification_events!inner(')
   })
   it('prefs 로 꺼진 타입은 피드·배지에서 제외 — 알림 토글(notif)은 계정 키라 account_preferences 자기 행(SP3b D9)', async () => {
     const c = client({

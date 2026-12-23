@@ -133,18 +133,25 @@ function queryBuilder(response: QueryResponse | (() => QueryResponse)) {
     'select', 'insert', 'update', 'delete', 'upsert', 'eq', 'neq', 'is', 'not',
     'gte', 'lte', 'in', 'or', 'order', 'range', 'limit', 'maybeSingle', 'single',
   ]) builder[method] = vi.fn(() => builder)
+  // PostgREST 는 select(…, { count: 'exact' }) 에 늘 행 수를 싣는다 — 응답에 count 를 적지 않은 fixture 는 받은 행 수로 채운다(빈 결과는 0).
+  // 끝까지 읽는 조회(fetchAllPages — 목록의 프로젝트 가시성)는 count 가 없으면 잘림을 확인할 수 없어 던진다.
+  let wantsCount = false
+  builder.select = vi.fn((_cols?: string, o?: { count?: string }) => { if (o?.count === 'exact') wantsCount = true; return builder })
   builder.then = (resolve, reject) => {
     const result = typeof response === 'function' ? response() : response
+    const counted = wantsCount && !result.error && result.count === undefined
     return Promise.resolve({
       data: result.data ?? null,
       error: result.error ?? null,
-      count: result.count ?? null,
+      count: counted ? (Array.isArray(result.data) ? result.data.length : 0) : result.count ?? null,
     }).then(resolve, reject)
   }
   return builder
 }
 
 type FakeUser = FakeAccount
+/** GET 목록 — 숨긴 프로젝트의 회의에만 묶인 옛 회의록이 없다(숨긴 프로젝트가 있을 때 본 조회보다 먼저 minutes 를 한 번 읽는다) */
+const NO_LEGACY: QueryResponse = { data: [], count: 0 }
 
 /** 테이블별 응답 큐 — from(table) 호출 순서대로 소비. builders에 호출된 빌더를 남겨 인자 단언에 쓴다. */
 function fakeAdmin(
@@ -2288,37 +2295,104 @@ describe('SP2 Task 13 — 외부 회의록 API 를 호출자(user_email) 권한�
         projectWorkspace: new Map([[PROJECT_UUID, WS], [OLD_PROJECT_UUID, WS]]),
         projectRoles: new Map<string, ProjectRole>([[OLD_PROJECT_UUID, 'member']]),
       }))
+      // 숨긴 프로젝트가 있으면 minutes 를 두 번 읽는다 — [0] 숨긴 프로젝트의 회의에만 묶인 옛 회의록(프로젝트 칸이 빈 행) 찾기, [1] 목록 본 조회
       const { builders } = useAdmin({
         projects: [{ data: [{ id: PROJECT_UUID, is_private: true }, { id: OLD_PROJECT_UUID, is_private: true }] }],
-        minutes: [{ data: [existingRow], count: 1 }],
+        minutes: [NO_LEGACY, { data: [existingRow], count: 1 }],
       })
       const res = await GET(get('/api/v1/minutes?user_email=lead%40example.com'))
       expect(res.status).toBe(200)
       expect(builders.projects[0].eq.mock.calls).toEqual([['workspace_id', WS]])
-      expect(builders.minutes[0].eq).toHaveBeenCalledWith('workspace_id', WS)
-      expect(builders.minutes[0].in).not.toHaveBeenCalled()
-      expect(builders.minutes[0].or).toHaveBeenCalledWith(`project_id.is.null,project_id.not.in.(${PROJECT_UUID})`)
+      expect(builders.minutes[1].eq).toHaveBeenCalledWith('workspace_id', WS)
+      expect(builders.minutes[1].in).not.toHaveBeenCalled()
+      expect(builders.minutes[1].or).toHaveBeenCalledWith(`project_id.is.null,project_id.not.in.(${PROJECT_UUID})`)
+      expect(builders.minutes[1].not).not.toHaveBeenCalledWith('id', 'in', expect.anything())
+    })
+    it('권한 칸이 빈 명단 행(조회 전용)의 비공개 프로젝트는 숨기지 않는다 — 경계는 명단 행이다', async () => {
+      mocks.actorFromUser.mockResolvedValue(makeActor({
+        userId: USER.id, projectWorkspace: new Map([[PROJECT_UUID, WS]]), memberIds: new Map([[PROJECT_UUID, 'm-view']]),
+      }))
+      const { builders } = useAdmin({
+        projects: [{ data: [{ id: PROJECT_UUID, is_private: true }] }],
+        minutes: [{ data: [existingRow], count: 1 }],
+      })
+      expect((await GET(get('/api/v1/minutes?user_email=lead%40example.com'))).status).toBe(200)
+      expect(builders.minutes).toHaveLength(1)                       // 숨긴 프로젝트가 없으면 옛 회의록을 찾지 않는다
+      expect(builders.minutes[0].or).not.toHaveBeenCalled()
+    })
+    it('호출자가 읽지 못하는 프로젝트(Actor 가 모른다)는 워크스페이스 공개 플래그가 있어도 숨긴다', async () => {
+      // service_role 로 읽은 행의 is_private 만 믿지 않는다 — 읽기 범위는 Actor(buildActor)가 정한다
+      mocks.actorFromUser.mockResolvedValue(makeActor({ userId: USER.id, projectWorkspace: new Map() }))
+      const { builders } = useAdmin({
+        projects: [{ data: [{ id: PROJECT_UUID, is_private: false }] }],
+        minutes: [NO_LEGACY, { data: [], count: 0 }],
+      })
+      expect((await GET(get('/api/v1/minutes?user_email=lead%40example.com'))).status).toBe(200)
+      expect(builders.minutes[1].or).toHaveBeenCalledWith(`project_id.is.null,project_id.not.in.(${PROJECT_UUID})`)
+    })
+    // 회의록의 귀속 프로젝트 = project_id, 없으면 연결된 회의의 프로젝트(화면의 mapMinute·DB 의 minutes 읽기 정책과 같은 식).
+    // 프로젝트 칸이 빈 채 숨긴 프로젝트의 회의에만 묶인 옛 회의록은 project_id 필터를 "프로젝트 없는 회의록"으로 통과한다 — id 로 뺀다.
+    it('숨긴 프로젝트의 회의에만 묶인 옛 회의록(프로젝트 칸이 빈 행)도 뺀다 — 본 조회와 범위 초과 카운트 모두', async () => {
+      mocks.actorFromUser.mockResolvedValue(makeActor({ userId: USER.id, projectWorkspace: new Map() }))
+      const { builders } = useAdmin({
+        projects: [{ data: [{ id: PROJECT_UUID, is_private: true }] }],
+        minutes: [
+          { data: [{ id: 'legacy-1' }, { id: 'legacy-2' }], count: 2 },
+          { error: { code: 'PGRST103', message: 'Requested range not satisfiable' } }, { count: 3 },
+        ],
+      })
+      const res = await GET(get('/api/v1/minutes?user_email=lead%40example.com&page=9'))
+      expect(await res.json()).toMatchObject({ items: [], total: 3 })
+      const lookup = builders.minutes[0]
+      expect(lookup.select).toHaveBeenCalledWith('id, meetings!inner(project_id)', { count: 'exact' })
+      expect(lookup.eq).toHaveBeenCalledWith('workspace_id', WS)
+      expect(lookup.is).toHaveBeenCalledWith('project_id', null)
+      expect(lookup.in).toHaveBeenCalledWith('meetings.project_id', [PROJECT_UUID])
+      for (const q of [builders.minutes[1], builders.minutes[2]]) {
+        expect(q.or).toHaveBeenCalledWith(`project_id.is.null,project_id.not.in.(${PROJECT_UUID})`)
+        expect(q.not).toHaveBeenCalledWith('id', 'in', '(legacy-1,legacy-2)')
+      }
+    })
+    it('옛 회의록 찾기가 실패하면 500 — 숨길 것을 못 숨긴 목록을 돌려주지 않는다', async () => {
+      const spy = errSpy()
+      mocks.actorFromUser.mockResolvedValue(makeActor({ userId: USER.id, projectWorkspace: new Map() }))
+      const { builders } = useAdmin({
+        projects: [{ data: [{ id: PROJECT_UUID, is_private: true }] }],
+        minutes: [{ error: { message: 'down' } }, { data: [existingRow], count: 1 }],
+      })
+      const res = await GET(get('/api/v1/minutes?user_email=lead%40example.com'))
+      expect(res.status).toBe(500)
+      expect(builders.minutes).toHaveLength(1)
+      spy.mockRestore()
+    })
+    it('프로젝트 목록을 끝까지 읽지 못하면(조회 오류) 500 — 잘린 목록으로 숨김을 정하지 않는다', async () => {
+      const spy = errSpy()
+      const { builders } = useAdmin({ projects: [{ error: { message: 'down' } }], minutes: [{ data: [existingRow], count: 1 }] })
+      const res = await GET(get('/api/v1/minutes?user_email=lead%40example.com'))
+      expect(res.status).toBe(500)
+      expect(builders.minutes).toBeUndefined()
+      spy.mockRestore()
     })
     it('자격증명의 project_ids 밖 프로젝트의 회의록도 뺀다 — 호출자가 볼 수 있는 프로젝트여도', async () => {
       useCredential({ project_ids: [OLD_PROJECT_UUID] })
       const { builders } = useAdmin({
         projects: [{ data: [{ id: PROJECT_UUID, is_private: false }, { id: OLD_PROJECT_UUID, is_private: false }] }],
-        minutes: [{ data: [existingRow], count: 1 }],
+        minutes: [NO_LEGACY, { data: [existingRow], count: 1 }],
       })
       expect((await GET(get('/api/v1/minutes?user_email=lead%40example.com'))).status).toBe(200)
-      expect(builders.minutes[0].eq).toHaveBeenCalledWith('workspace_id', WS)
-      expect(builders.minutes[0].or).toHaveBeenCalledWith(`project_id.is.null,project_id.not.in.(${PROJECT_UUID})`)
+      expect(builders.minutes[1].eq).toHaveBeenCalledWith('workspace_id', WS)
+      expect(builders.minutes[1].or).toHaveBeenCalledWith(`project_id.is.null,project_id.not.in.(${PROJECT_UUID})`)
     })
     it('범위 초과 폴백 카운트도 같은 호출자 스코프를 건다', async () => {
       mocks.actorFromUser.mockResolvedValue(makeActor({ userId: USER.id, projectWorkspace: new Map([[PROJECT_UUID, WS]]) }))
       const { builders } = useAdmin({
         projects: [{ data: [{ id: PROJECT_UUID, is_private: true }] }],
-        minutes: [{ error: { code: 'PGRST103', message: 'Requested range not satisfiable' } }, { count: 3 }],
+        minutes: [NO_LEGACY, { error: { code: 'PGRST103', message: 'Requested range not satisfiable' } }, { count: 3 }],
       })
       const res = await GET(get('/api/v1/minutes?user_email=lead%40example.com&page=9'))
       expect(await res.json()).toMatchObject({ items: [], total: 3 })
-      expect(builders.minutes[1].eq).toHaveBeenCalledWith('workspace_id', WS)
-      expect(builders.minutes[1].or).toHaveBeenCalledWith(`project_id.is.null,project_id.not.in.(${PROJECT_UUID})`)
+      expect(builders.minutes[2].eq).toHaveBeenCalledWith('workspace_id', WS)
+      expect(builders.minutes[2].or).toHaveBeenCalledWith(`project_id.is.null,project_id.not.in.(${PROJECT_UUID})`)
     })
     it('자격증명 워크스페이스의 멤버가 아니면 403 unknown_user — 회의록·프로젝트를 조회하지 않는다', async () => {
       // 옛 시크릿 경로는 소속 워크스페이스가 없는 호출자에게 빈 목록(200)을 줬다. 자격증명 경로는 멤버 확인에서 닫는다.

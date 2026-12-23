@@ -48,7 +48,7 @@ describe('ProjectLayout — 존재 은닉(notFound)', () => {
     expect(await render('p1')).toContain('page')
     expect(mocks.notFound).not.toHaveBeenCalled(); expect(mocks.loadShell).toHaveBeenCalled()
   })
-  it('같은 워크스페이스의 명단 없는 사람(viewer)도 통과한다 — 조회 전용은 404 가 아니다', async () => {
+  it('워크스페이스 공개 프로젝트는 같은 워크스페이스의 명단 없는 사람(viewer)도 통과한다 — 조회 전용은 404 가 아니다', async () => {
     mocks.getActorViewState.mockResolvedValue({ actor: makeActor({ projectWorkspace: new Map([['p1', WS]]) }), degraded: false })
     expect(await render('p1')).toContain('page')
     expect(mocks.notFound).not.toHaveBeenCalled()
@@ -110,10 +110,16 @@ describe('ProjectLayout — 명단 밖 비공개 프로젝트(GG1)', () => {
     await expect(render(PRIV)).rejects.toThrow('NEXT_NOT_FOUND')
     expect(mocks.workspaceRefById).not.toHaveBeenCalled(); expect(mocks.loadShell).not.toHaveBeenCalled(); expect(mocks.projectTeams).not.toHaveBeenCalled()
   })
-  // HH5(GG 재리뷰 P3-5) — '명단 밖'의 실제 경계는 access_role 이다: 명단 행(memberIds)이 있어도 access_role 이 null 이면 buildActor 가
-  // projectRoles 에 싣지 않으므로 canSeeProject 거짓 → 404. 정본(회의록·위키·AI·포털 목록)과 같은 축이다
-  it('명단 행은 있지만 access_role 이 null 인 사람도 404 — 명단 권한 없는 사람은 명단 밖과 같다', async () => {
+  // 읽기 범위(2026-12-23) — '명단 밖'의 경계는 명단 행이다: 권한 칸(access_role)이 비어도 명단에 올라 있으면 그 프로젝트를 읽는다(조회 전용).
+  // HH5(GG 재리뷰 P3-5)는 경계를 권한 칸에 뒀다(권한 칸이 비면 404) — 그 결정을 뒤집었다. 정본(RLS·회의록·위키·AI·포털 목록)과 같은 축이다
+  it('명단 행은 있지만 access_role 이 null 인 사람(조회 전용)은 통과한다 — 명단에 오른 사람은 그 프로젝트를 읽는다', async () => {
     as(makeActor({ ...inWs, memberIds: new Map([[PRIV, 'm-priv']]) }))
+    expect(await render(PRIV)).toContain('page')
+    expect(mocks.notFound).not.toHaveBeenCalled()
+  })
+  it('Actor 가 모르는 프로젝트(명단 밖 비공개 — buildActor 가 싣지 않는다)는 숨김 집합 없이도 404 다', async () => {
+    mocks.getActorViewState.mockResolvedValue({ actor: makeActor(), degraded: false })
+    mocks.getHiddenProjectIds.mockResolvedValue(new Set())
     await expect(render(PRIV)).rejects.toThrow('NEXT_NOT_FOUND')
     expect(mocks.loadShell).not.toHaveBeenCalled()
   })

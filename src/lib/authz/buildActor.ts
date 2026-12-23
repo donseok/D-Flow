@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Actor, ProjectRole, WorkspaceRole } from '../domain/authz'
+import { canReadProjectBy, type Actor, type ProjectRole, type WorkspaceRole } from '../domain/authz'
 import { fetchAllPages } from '../data/paging'
 
 type Db = Pick<SupabaseClient, 'from'>
@@ -19,6 +19,9 @@ function embedArchived(row: Record<string, unknown>): boolean {
 }
 
 /** 4축 조립 — 세션 클라이언트(getActor)와 admin 클라이언트(actorFromUser)가 공유한다.
+ *  **읽을 수 없는 프로젝트는 싣지 않는다**(canReadProjectBy) — 명단 밖 프로젝트는 projectWorkspace 에 없으므로 roleIn 이 null 이고 가드 넷이
+ *  ERR_MISSING(404)으로 닫는다. 세션 클라이언트는 RLS(*_project_read_scope)가 같은 규칙으로 projects 행을 이미 가리지만, admin 클라이언트
+ *  (RLS 없음)는 이 판정이 유일한 선이다 — 그래서 두 경로 모두 여기서 같은 식으로 다시 거른다(RLS 에 기대지 않는다).
  *  **보관된 워크스페이스(0056)는 싣지 않는다** — 그 소속·프로젝트·명단이 스냅샷에 없으므로 순수 판정(roleIn·workspaceRoleIn …)이 "없음"으로 읽고
  *  가드 넷이 ERR_MISSING(404)으로 닫는다. 플랫폼 관리자는 소속과 무관하게 통과하므로 "있는(보관 아닌) 워크스페이스" 집합(liveWorkspaceIds)을 따로 싣는다.
  *  두 경로 모두 user_id 를 명시 필터로 건다: admin 경로에서 빠뜨리면 전원의 권한이 합쳐진 Actor 가 나온다.
@@ -45,21 +48,22 @@ export async function buildActor(db: Db, userId: string): Promise<Actor> {
     workspaceRoles.set(r.workspace_id as string, r.role as WorkspaceRole)
   }
 
-  // ③ projects — SP1 에서는 읽기 정책이 개방이라 명시 필터. 플랫폼 관리자는 전부, 소속 워크스페이스가 없으면 조회하지 않는다.
-  // 이 맵은 '존재하는 프로젝트'의 근거다(isHiddenProject·워크스페이스 해석) — PostgREST max_rows 에서 잘리면 빠진 프로젝트가 404·ERR_MISSING
-  // 으로 읽히므로 id 정렬 페이지로 끝까지 읽고 count 총합으로 대조한다(fetchAllPages).
+  // ③ projects — 플랫폼 관리자는 전부, 아니면 소속 워크스페이스의 것. 소속 워크스페이스가 없으면 조회하지 않는다.
+  // 이 맵은 '내가 읽을 수 있는 프로젝트'의 근거다(roleIn·isHiddenProject·워크스페이스 해석) — PostgREST max_rows 에서 잘리면 빠진 프로젝트가
+  // 404·ERR_MISSING 으로 읽히므로 id 정렬 페이지로 끝까지 읽고 count 총합으로 대조한다(fetchAllPages). is_private 는 읽기 범위 판정의 재료다.
   const wids = [...workspaceRoles.keys()]
-  let projects: Array<{ id: string; workspace_id: string }> = []
+  type ProjectRow = { id: string; workspace_id: string; is_private?: boolean | null }
+  let projects: ProjectRow[] = []
   // 플랫폼 관리자의 "있는 워크스페이스" — 세션은 RLS 가 보관된 행을 가려 주고(my_workspace_ids), admin 은 archived_at 으로 거른다.
   // 플랫폼 관리자가 아니면 읽지 않는다(소속 맵이 곧 범위다).
   let liveWorkspaceIds: Set<string> | undefined
   const [projectRows] = await Promise.all([
     isSuperuser || wids.length
-      ? fetchAllPages<{ id: string; workspace_id: string }>('projects', (from, to) => {
-          const q = db.from('projects').select('id, workspace_id, workspaces(archived_at)', { count: 'exact' })
+      ? fetchAllPages<ProjectRow>('projects', (from, to) => {
+          const q = db.from('projects').select('id, workspace_id, is_private, workspaces(archived_at)', { count: 'exact' })
           return (isSuperuser ? q : q.in('workspace_id', wids)).order('id').range(from, to)
         }).catch((e: unknown) => fail('projects', e instanceof Error ? e.message : String(e)))
-      : Promise.resolve([] as Array<{ id: string; workspace_id: string }>),
+      : Promise.resolve([] as ProjectRow[]),
     isSuperuser
       ? fetchAllPages<{ id: string; archived_at: string | null }>('workspaces', (from, to) =>
           db.from('workspaces').select('id, archived_at', { count: 'exact' }).order('id').range(from, to))
@@ -69,10 +73,14 @@ export async function buildActor(db: Db, userId: string): Promise<Actor> {
   ])
   projects = projectRows
 
+  // 내 활성 명단 행이 있는 프로젝트 — 권한 칸이 빈 행도 센다(조회 전용은 읽는 등급이다). 쿼리가 이미 본인·활성 인물·활성 명단으로 걸렀다.
+  const rosterProjectIds = new Set((pm.data! as Array<Record<string, unknown>>).map((row) => row.project_id as string))
   const projectWorkspace = new Map<string, string>()
   for (const p of projects) {
     if (embedArchived(p as unknown as Record<string, unknown>)) continue   // 보관된 워크스페이스의 프로젝트는 없는 것으로 본다
     if (liveWorkspaceIds && !liveWorkspaceIds.has(p.workspace_id)) continue
+    // 명단 밖 프로젝트는 없는 것으로 본다 — 워크스페이스 공개(is_private === false)·워크스페이스 관리자·플랫폼 관리자만 명단 없이 읽는다
+    if (!canReadProjectBy({ isSuperuser, wsRole: workspaceRoles.get(p.workspace_id), onRoster: rosterProjectIds.has(p.id), isPrivate: p.is_private })) continue
     projectWorkspace.set(p.id, p.workspace_id)
   }
   const projectRoles = new Map<string, ProjectRole>()
@@ -82,7 +90,7 @@ export async function buildActor(db: Db, userId: string): Promise<Actor> {
     const pid = row.project_id as string
     // 소속 워크스페이스 밖 프로젝트의 명단 행은 버린다 — 소속을 잃은 뒤 남은 행이 projectRoles 로 들어가면 isAnyProjectAdmin·
     // adminProjectIds·hasAnyProjectRole 이 그 역할을 센다(AUTH-01b). SQL 헬퍼는 is_ws_member 로 같은 선을 긋는다(0009 F1).
-    // 플랫폼 관리자는 projectWorkspace 에 전 프로젝트가 있어 버리는 행이 없다.
+    // 플랫폼 관리자는 projectWorkspace 에 전 프로젝트가 있어 버리는 행이 없다. 소속 워크스페이스 안의 명단 행은 위에서 그 프로젝트를 실었으므로 남는다.
     if (!projectWorkspace.has(pid)) continue
     memberIds.set(pid, row.id as string)
     if (row.access_role) projectRoles.set(pid, row.access_role as ProjectRole)

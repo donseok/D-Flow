@@ -150,7 +150,9 @@ describe('countMyReview·listWorkspaceProjects', () => {
   })
 })
 
-// ── U2a-5 수정 S1·S3 — 비공개 프로젝트는 홈·내 업무에서도 명단 밖 멤버에게 숨는다(0070 화면 숨김 — RLS 경계가 아니라 앱 층 규칙), 공지·프로젝트 행 로더 규칙
+// ── U2a-5 수정 S1·S3 — 읽을 수 없는 프로젝트는 홈·내 업무에서도 명단 밖 멤버에게 숨는다, 공지·프로젝트 행 로더 규칙.
+//    읽기 범위(2026-12-23): 이 규칙은 이제 RLS 경계이기도 하다(*_project_read_scope). 이 로더들은 service_role 원천도 받으므로 앱 층 거르기가 그대로 필요하다.
+//    경계는 명단 행이다 — 권한 칸이 빈 명단 행(조회 전용)도 비공개 프로젝트를 읽는다(예전에는 권한 칸이 있어야 했다).
 const PS = '00000000-0000-0000-7e57-0000000016e1'          // WA 의 비공개 프로젝트 — actor 는 명단 밖
 const PROJECT_ROWS = [
   { id: P1, name: 'Apollo', start_date: '2026-09-01', end_date: '2026-12-31', is_private: false, workspace_id: WA },
@@ -158,8 +160,11 @@ const PROJECT_ROWS = [
   { id: PB, name: 'Other', start_date: null, end_date: null, is_private: false, workspace_id: WB },
 ]
 const ANN = (id: string, pid: string, name: string, extra: Row = {}) => ({ id, title: `공지 ${id}`, project_id: pid, is_pinned: false, created_at: '2026-10-01T00:00:00Z', projects: { name }, ...extra })
-/** 비공개 PS 를 아는 화면 — PS 는 같은 워크스페이스라 projectWorkspace 에는 있지만 이 사용자는 PS 의 명단 권한이 없다(조회 전용 행만) */
-const outsider = makeActor({ workspaceRoles: new Map([[WA, 'member']]), projectWorkspace: new Map([[P1, WA], [PS, WA]]),
+/** PS 의 명단 밖 — 같은 워크스페이스 멤버지만 비공개 PS 를 읽지 못한다(Actor 는 읽을 수 있는 프로젝트만 안다) */
+const outsider = makeActor({ workspaceRoles: new Map([[WA, 'member']]), projectWorkspace: new Map([[P1, WA]]),
+  projectRoles: new Map([[P1, 'member']]), memberIds: new Map([[P1, 'm1']]) })
+/** PS 의 조회 전용 — 명단 행은 있고 권한 칸이 비었다. 읽기는 한다(쓰기 등급은 아니다) */
+const viewOnly = makeActor({ workspaceRoles: new Map([[WA, 'member']]), projectWorkspace: new Map([[P1, WA], [PS, WA]]),
   projectRoles: new Map([[P1, 'member']]), memberIds: new Map([[P1, 'm1'], [PS, 'mps']]) })
 const wsAdmin = makeActor({ workspaceRoles: new Map([[WA, 'admin']]), projectWorkspace: new Map([[P1, WA], [PS, WA]]), projectRoles: new Map(), memberIds: new Map() })
 const ALL_ON = (...ids: string[]) => new Map(ids.map((p) => [p, new Set([...CORE, 'announcements', 'issues'] as ModuleId[])]))
@@ -179,9 +184,12 @@ describe('getWorkspaceAnnouncements — S1·S2·S3', () => {
     const mk = () => fake({ projects: PROJECT_ROWS, announcements: [ANN('a1', P1, 'Apollo'), ANN('a2', PS, 'Secret')] }) as never
     const a = await getWorkspaceAnnouncements(WA, wsAdmin, { client: mk() })
     expect(a.ok && a.rows.map((x) => x.id).sort()).toEqual(['a1', 'a2'])
-    const roster = makeActor({ workspaceRoles: new Map([[WA, 'member']]), projectWorkspace: new Map([[P1, WA], [PS, WA]]), projectRoles: new Map([[PS, 'member']]), memberIds: new Map() })
+    const roster = makeActor({ workspaceRoles: new Map([[WA, 'member']]), projectWorkspace: new Map([[P1, WA], [PS, WA]]), projectRoles: new Map([[PS, 'member']]), memberIds: new Map([[PS, 'mps']]) })
     const b = await getWorkspaceAnnouncements(WA, roster, { client: mk() })
     expect(b.ok && b.rows.map((x) => x.id)).toContain('a2')
+    // 조회 전용 명단 행도 읽는다 — 경계는 명단 행이다
+    const c = await getWorkspaceAnnouncements(WA, viewOnly, { client: mk() })
+    expect(c.ok && c.rows.map((x) => x.id).sort()).toEqual(['a1', 'a2'])
   })
   it('S3 다른 워크스페이스 프로젝트(PB)는 인자에 없고, announcements 가 꺼진 프로젝트는 조회하지 않는다(D39)', async () => {
     h.effectiveModulesMany.mockResolvedValue({ sets: new Map([[P1, new Set(CORE)]]), failed: [] })
@@ -218,13 +226,19 @@ describe('getWorkspaceAnnouncements — S1·S2·S3', () => {
   })
 })
 
-describe('getMyWork — S1 비공개·조회 전용', () => {
-  it('비공개 프로젝트에 조회 전용(명단 행만) 으로 올라 담당이 걸려도 그 프로젝트의 작업·이슈·회의는 내 업무에 없다', async () => {
+describe('getMyWork — S1 비공개·명단 밖', () => {
+  const wbs = (id: string, pid: string, name: string, member: string) => ({ id, name, project_id: pid, planned_end: '2026-10-05', actual_pct: 0, parent_id: null, assignee_member_id: member, projects: { name } })
+  const rows = () => fake({ projects: PROJECT_ROWS, wbs_items: [wbs('w1', P1, 'Apollo', 'm1'), wbs('w2', PS, 'Secret', 'mps')] }) as never
+  it('읽을 수 없는 프로젝트(비공개·명단 밖)의 작업은 원천이 돌려줘도 내 업무에 없다 — 그 프로젝트 이름도 실리지 않는다', async () => {
     h.effectiveModulesMany.mockResolvedValue({ sets: ALL_ON(P1, PS), failed: [] })
-    const wbs = (id: string, pid: string, name: string, member: string) => ({ id, name, project_id: pid, planned_end: '2026-10-05', actual_pct: 0, parent_id: null, assignee_member_id: member, projects: { name } })
-    const r = await getMyWork(WA, outsider, { client: fake({ projects: PROJECT_ROWS, wbs_items: [wbs('w1', P1, 'Apollo', 'm1'), wbs('w2', PS, 'Secret', 'mps')] }) as never })
+    const r = await getMyWork(WA, outsider, { client: rows() })
     expect(r.ok && r.rows.map((x) => x.id)).toEqual(['w1'])
     expect(JSON.stringify(r)).not.toContain('Secret')
+  })
+  it('조회 전용 명단 행은 그 프로젝트를 읽는다 — 담당이 걸린 작업이 내 업무에 보인다(예전에는 권한 칸이 비면 숨겼다)', async () => {
+    h.effectiveModulesMany.mockResolvedValue({ sets: ALL_ON(P1, PS), failed: [] })
+    const r = await getMyWork(WA, viewOnly, { client: rows() })
+    expect(r.ok && r.rows.map((x) => x.id).sort()).toEqual(['w1', 'w2'])
   })
 })
 

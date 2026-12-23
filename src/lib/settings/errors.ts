@@ -175,6 +175,21 @@ export class ConfigUnavailableError extends Error {
 }
 
 /**
+ * 프로젝트 설정 행이 조회에 잡히지 않았다 — 조회 실패와 같이 닫는다(ConfigUnavailableError 의 하위라 기존 fail-closed 갈래를 그대로 탄다).
+ * 행은 프로젝트마다 반드시 있으므로(0012 의 트리거) 0행은 "그 클라이언트가 그 프로젝트를 읽지 못한다"는 뜻이다: 세션 클라이언트면 읽기 범위 밖
+ * (명단 밖·다른 워크스페이스 — *_project_read_scope), service_role 이면 없는 프로젝트다. 따로 가르는 호출부(모듈 관문)는 instanceof 로 본다 —
+ * 세션의 범위 밖 조회는 정상 거부라 오류 로그를 남기지 않는다.
+ */
+export class ConfigRowMissingError extends ConfigUnavailableError {
+  readonly projectId: string
+  constructor(projectId: string) {
+    super(`프로젝트 설정 행이 없습니다: ${projectId}`)
+    this.name = 'ConfigRowMissingError'
+    this.projectId = projectId
+  }
+}
+
+/**
  * 보관된 워크스페이스(0056)의 설정을 읽으려 했다 — 설정을 읽지 못한 것과 같이 닫는다(ConfigUnavailableError 의 하위라 기존 fail-closed 갈래를 그대로 탄다:
  * 모듈 관문은 거부, 워커의 3값 판정은 'unknown'). 따로 가르는 호출부는 instanceof 로 본다(색인·위키 워커가 잡을 실패로 세지 않고 미뤄 둘 때).
  */

@@ -6,6 +6,7 @@ import { createServerClient } from '@/lib/supabase/server'
 import { agentApiEnabled } from '@/lib/agent/externalApi'
 import { generateAgentToken } from '@/lib/agent/token'
 import { requireModule } from '@/lib/modules/gate'
+import { requireProjectMember } from '@/lib/authz'
 import { isUuidLike } from '@/lib/domain/agentWork'
 import { serverTranslator } from '@/lib/i18n/server'
 import { fill } from '@/lib/i18n/translate'
@@ -94,8 +95,15 @@ async function issue(input: IssueInput, device?: { token: string; prefix: string
   const workspaceId = rows[0].workspace_id as string
   const gate = await requireModule({ workspaceId }, 'agents', { client: admin })
   if (!gate.ok) return denied(gate)
-  // DB 트리거가 프로젝트 소속과 현재 소유자 멤버십을 다시 검사한다.
+  // 범위로 고른 프로젝트는 발급자가 지금 그 프로젝트의 멤버 이상이어야 한다 — 워크스페이스 소속만으로 명단 밖 프로젝트의 키를 만들지 못한다
+  // (PC 등록이 숨은 프로젝트 id 에도 성공하면 그 id 의 존재가 갈린다). 읽을 수 없는 프로젝트는 없는 프로젝트와 같은 답(ERR_MISSING)이다.
+  // DB 트리거는 "그 워크스페이스의 프로젝트인가"와 소유자의 워크스페이스 소속만 다시 본다 — 프로젝트 축은 이 가드가 유일한 관문이다.
+  // 범위 없는 키(project_ids null)는 사용 시점에 좁혀진다 — 그때의 Actor(읽을 수 있는 프로젝트) ∩ 멤버 이상(agent/mineShared).
   const allowedProjects = projectIds === null ? null : [...new Set(projectIds)]
+  for (const pid of allowedProjects ?? []) {
+    const g = await requireProjectMember(pid)
+    if (!g.ok) return denied(g)
+  }
   const { token, prefix, hash } = device ?? generateAgentToken()
   const { data, error } = await admin.from('integration_credentials').insert({
     workspace_id: workspaceId, name, kind: 'agent_runner', owner_user_id: uid, token_prefix: prefix, token_hash: hash,

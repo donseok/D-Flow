@@ -33,7 +33,7 @@ function stubDb(opts: {
   platformAdminData?: unknown
   /** workspaces 임베드(archived_at)를 실으면 보관 판정을 탄다 — 싣지 않으면 임베드 없는 응답(보관 아님) */
   wsRows?: { workspace_id: string; role: string; workspaces?: { archived_at: string | null } | null }[]
-  projects?: { id: string; workspace_id: string; workspaces?: { archived_at: string | null } | null }[]
+  projects?: { id: string; workspace_id: string; is_private?: boolean | null; workspaces?: { archived_at: string | null } | null }[]
   roster?: RosterRow[]
   /** 플랫폼 관리자만 읽는 workspaces 축(0056 — 있는 워크스페이스). 주지 않으면 wsRows·projects 에 나온 워크스페이스 전부가 보관 아님으로 있다 */
   workspaces?: { id: string; archived_at: string | null }[]
@@ -306,15 +306,34 @@ describe('requireProjectAdmin / requireProjectMember', () => {
     expect((await requireProjectMember('p1')).ok).toBe(true)
   })
 
-  it('(f) 같은 워크스페이스의 조회 전용(viewer)은 권한 없음', async () => {
+  it('(f) 조회 전용(권한 칸이 빈 명단 행)은 권한 없음 — 읽는 등급이지 쓰는 등급이 아니다', async () => {
     stubDb({ ...WS_MEMBER, roster: [row('p1', null)] })
     expect(await requireProjectMember('p1')).toEqual({ ok: false, error: ERR_DENIED, code: 'denied' })
-    stubDb({ ...WS_MEMBER })
+    stubDb({ ...WS_MEMBER, roster: [row('p1', null)] })
     expect(await requireProjectAdmin('p1')).toEqual({ ok: false, error: ERR_DENIED, code: 'denied' })
   })
 
-  it('다른 프로젝트 관리자는 거부 — 프로젝트 스코프', async () => {
+  // 프로젝트 읽기 범위(2026-12-23) — 워크스페이스 소속만으로는 그 워크스페이스의 프로젝트를 읽지 못한다. 명단 밖 프로젝트는 "없는 프로젝트"다.
+  it('(f′) 같은 워크스페이스라도 명단 밖 프로젝트는 대상 없음(존재 은닉) — 워크스페이스 멤버가 다른 프로젝트를 보지 못한다', async () => {
+    stubDb({ ...WS_MEMBER })
+    expect(await requireProjectAdmin('p1')).toEqual({ ok: false, error: ERR_MISSING, code: 'missing' })
+    stubDb({ ...WS_MEMBER })
+    expect(await requireProjectMember('p1')).toEqual({ ok: false, error: ERR_MISSING, code: 'missing' })
+  })
+
+  it('(f″) 워크스페이스 공개 프로젝트는 명단 밖 멤버가 조회 전용으로 읽는다 — 권한 없음(없는 프로젝트가 아니다)', async () => {
+    const open = { ...WS_MEMBER, projects: [{ id: 'p1', workspace_id: 'w1', is_private: false }] }
+    stubDb(open)
+    expect(await requireProjectMember('p1')).toEqual({ ok: false, error: ERR_DENIED, code: 'denied' })
+    stubDb(open)
+    expect(await requireProjectAdmin('p1')).toEqual({ ok: false, error: ERR_DENIED, code: 'denied' })
+  })
+
+  it('다른 프로젝트 관리자는 거부 — 명단에 없는 프로젝트는 없는 프로젝트다(프로젝트 스코프)', async () => {
     stubDb({ ...WS_MEMBER, roster: [row('p1', 'admin')] })
+    expect(await requireProjectAdmin('p2')).toEqual({ ok: false, error: ERR_MISSING, code: 'missing' })
+    // 그 프로젝트가 워크스페이스 공개면 읽기는 하지만 관리자는 아니다
+    stubDb({ ...WS_MEMBER, projects: [{ id: 'p1', workspace_id: 'w1' }, { id: 'p2', workspace_id: 'w1', is_private: false }], roster: [row('p1', 'admin')] })
     expect(await requireProjectAdmin('p2')).toEqual({ ok: false, error: ERR_DENIED, code: 'denied' })
   })
 

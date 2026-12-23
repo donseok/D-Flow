@@ -38,9 +38,11 @@ export async function getInboxFeed(limit = 30): Promise<{ items: InboxItem[]; un
 
   // 피드·prefs 는 상호 독립 — 병렬 1단으로(2026-08-18 성능 감사: 종전 직렬 2단).
   const [{ data, error }, { data: prefRow, error: prefError }] = await Promise.all([
+    // !inner — 읽지 못하는 사건(명단에서 빠진 프로젝트의 알림 등, RLS read_notification_events)의 수신 행을 limit 앞에서 뺀다.
+    // 바깥 조인이면 가려진 사건이 최근 limit 건을 다 차지해 더 오래된 정상 알림이 있어도 피드가 비어 보인다.
     sb
       .from('notification_recipients')
-      .select('id, seen_at, read_at, created_at, notification_events(type, category, payload, created_at)')
+      .select('id, seen_at, read_at, created_at, notification_events!inner(type, category, payload, created_at)')
       .eq('user_id', user.id)
       .is('archived_at', null)
       .order('created_at', { ascending: false })

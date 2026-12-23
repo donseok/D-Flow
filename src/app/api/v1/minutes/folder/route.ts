@@ -175,11 +175,14 @@ async function processItem(
     ? credentialAllows(principal.credential, row.project_id) && roleIn(authz, row.project_id) === 'admin'
     : isWorkspaceAdmin(authz, principal.credential.workspaceId)
   if (!isAllowed) {
+    // 지금의 폴더 경로(from)는 호출자가 그 회의록의 프로젝트를 읽을 수 있을 때만 싣는다 — authz 는 자격증명 범위로 좁힌 스냅샷이라
+    // 자격증명 밖·명단 밖 프로젝트는 roleIn 이 null 이다. 예전에는 읽지 못하는 프로젝트의 회의록에도 폴더 이름이 실렸다.
+    const readable = row.project_id ? roleIn(authz, row.project_id) !== null : true
     return {
       external_id: key,
       status: 'failed',
       reason: 'forbidden_project',
-      from: folderPathOfSnapshot(snap, row.folder_id),
+      ...(readable ? { from: folderPathOfSnapshot(snap, row.folder_id) } : {}),
     }
   }
 

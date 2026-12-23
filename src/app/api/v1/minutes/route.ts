@@ -21,6 +21,7 @@ import {
 import { requireModule, workspacesWithModule } from '@/lib/modules/gate'
 import { resolveOrCreateExternalMeeting } from '@/lib/minutes/meetings'
 import { actorFromUser } from '@/lib/authz'
+import { fetchAllPages } from '@/lib/data/paging'
 import { canEditMinute, canSeeProject, hasProjectRoleInWorkspace, isProjectMember, teamViewOf, type Actor } from '@/lib/domain/authz'
 import type { TeamCode } from '@/lib/domain/types'
 import { NO_TEAM } from '@/lib/domain/minutes'
@@ -711,14 +712,24 @@ export async function GET(req: NextRequest) {
     const wsId = principal.credential.workspaceId
     const wsMod = await requireModule({ workspaceId: wsId }, 'minutes_integration', { client: admin })
     if (!wsMod.ok) return apiModuleDisabled()
-    const { data: prjRows, error: prjErr } = await admin.from('projects').select('id, is_private').eq('workspace_id', wsId)
-    if (prjErr) return apiInternalError()
+    // 끝까지 읽는다 — 한 응답은 max_rows 에서 오류 없이 잘리고, 잘린 뒤쪽 프로젝트는 숨김 목록에 들지 못해 그 회의록이 열린다(fail-open).
+    // 읽지 못하면(조회 오류·잘림) 던져 아래 catch 의 500 으로 간다.
+    const prjRows = await fetchAllPages<{ id: string; is_private: boolean | null }>('프로젝트', (from, to) => admin.from('projects')
+      .select('id, is_private', { count: 'exact' }).eq('workspace_id', wsId).order('id').range(from, to))
     const hiddenProjectIds: string[] = []
-    for (const prj of (prjRows ?? []) as Array<{ id: string; is_private: boolean | null }>) {
+    for (const prj of prjRows) {
       if (!credentialAllows(principal.credential, prj.id) || !canSeeProject(authz, prj)) {
         hiddenProjectIds.push(prj.id)
       }
     }
+    // 회의록의 귀속 프로젝트는 project_id, 없으면 연결된 회의의 프로젝트다(DB 의 minutes 읽기 정책과 같은 식 — *_project_read_scope).
+    // 프로젝트 칸이 빈 채 숨긴 프로젝트의 회의에만 묶인 옛 회의록은 아래 project_id 필터를 "프로젝트 없는 회의록"으로 통과하므로 id 로 뺀다.
+    // 지금의 쓰기 경로는 회의를 고르면 project_id 를 그 회의의 프로젝트로 채운다(resolveMinuteProject) — 보통 0건이다.
+    const hiddenLegacyIds = hiddenProjectIds.length === 0 ? [] : (await fetchAllPages<{ id: string }>('회의 귀속 회의록', (from, to) => admin.from('minutes')
+      .select('id, meetings!inner(project_id)', { count: 'exact' }).eq('workspace_id', wsId).is('project_id', null)
+      .in('meetings.project_id', hiddenProjectIds).order('id').range(from, to))).map((r) => r.id)
+    const hideLegacy = <Q extends { not(column: string, operator: string, value: string): Q }>(query: Q): Q =>
+      hiddenLegacyIds.length > 0 ? query.not('id', 'in', `(${hiddenLegacyIds.join(',')})`) : query
 
     // 담당 필터는 호출자가 볼 수 있는 활성 팀으로 본다 — 공용 팀 + 목록 범위에서 숨기지 않은 프로젝트의 전용 팀(teamViewOf).
     // 공용 팀만 보면 프로젝트 회의록의 담당(전용 팀)이 400 이 된다. 팀 원천 실패는 throw → 아래 catch 의 500(담당 필터를 버리지 않는다).
@@ -737,6 +748,7 @@ export async function GET(req: NextRequest) {
     )
     q = q.eq('workspace_id', wsId)
     if (hiddenProjectIds.length > 0) q = q.or(hiddenProjectFilter(hiddenProjectIds))
+    q = hideLegacy(q)
     if (!includeArchived) q = q.is('archived_at', null)
     const externalId = sp.get('external_id')
     if (externalId) q = q.eq('external_id', externalId)
@@ -758,6 +770,7 @@ export async function GET(req: NextRequest) {
         let cq = admin.from('minutes').select('id', { count: 'exact', head: true })
         cq = cq.eq('workspace_id', wsId)
         if (hiddenProjectIds.length > 0) cq = cq.or(hiddenProjectFilter(hiddenProjectIds))
+        cq = hideLegacy(cq)
         if (!includeArchived) cq = cq.is('archived_at', null)
         if (externalId) cq = cq.eq('external_id', externalId)
         if (linked === 'true') cq = cq.not('external_id', 'is', null)

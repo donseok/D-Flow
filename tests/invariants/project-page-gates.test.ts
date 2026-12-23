@@ -28,9 +28,11 @@ const PAGES_ROOT = join(CWD, 'src/app/(app)/p/[projectId]')
 // 워크스페이스 설정 화면도 같은 이유로 본다(스펙 SP3a §7.1) — 레이아웃이 아니라 페이지가 자기 가드를 건다.
 const WORKSPACE_PAGES_ROOT = join(CWD, 'src/app/(app)/w/[slug]')
 
-/** service_role 에 닿지만 그 내용이 결과에 실리지 않는 로더 — 탐색을 여기서 끊는다. 한 줄 근거 필수. 지금은 없다(SP4 A2 — 옛 팀 캐시를
- *  쓰던 두 로더가 요청 범위 원천으로 옮겼다). */
-const SAFE_LOADERS: Record<string, string> = {}
+/** service_role 에 닿지만 그 내용이 결과에 실리지 않는 로더 — 탐색을 여기서 끊는다. 한 줄 근거 필수(SP4 A2 — 옛 팀 캐시를
+ *  쓰던 두 로더는 요청 범위 원천으로 옮겼다). */
+const SAFE_LOADERS: Record<string, string> = {
+  'src/lib/authz/visibility.ts': '숨김 집합(getHiddenProjectIds)은 게이트의 재료다 — 소속 워크스페이스의 프로젝트 id 만 service_role 로 읽어 "읽지 못하는 것"을 가리고, 브랜드 타입이라 isHiddenProject·거르기에만 쓰인다(화면·응답에 싣지 않는다). 읽기 범위가 프로젝트 단위가 된 뒤 세션으로는 숨길 대상의 id 를 알 수 없다',
+}
 /** `<page>#<symbol>` — 로더가 자기 가드를 가져 페이지 게이트가 필요 없는 경우. 한 줄 근거 필수. 지금은 없다. */
 const ALLOWLIST: Record<string, string> = {}
 

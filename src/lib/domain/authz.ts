@@ -31,11 +31,15 @@ export interface Actor {
   isSuperuser: boolean
   /** workspaceId → role. 없는 키 = 소속 아님. */
   workspaceRoles: ReadonlyMap<string, WorkspaceRole>
-  /** projectId → workspaceId. 내 워크스페이스들의 프로젝트 전부(권한 무관). 없는 키 = 타 워크스페이스·미존재. */
+  /**
+   * projectId → workspaceId. **내가 읽을 수 있는 프로젝트만** 싣는다(canReadProjectBy — 플랫폼 관리자·워크스페이스 관리자·명단 행·워크스페이스 공개).
+   * 없는 키 = 타 워크스페이스·미존재·**명단 밖 프로젝트** — 셋 다 이 사람에게는 "없는 것"이고 roleIn 이 null(가드 404)로 닫는다.
+   * 예전에는 내 워크스페이스의 프로젝트 전부였다(2026-12-23 까지 — 워크스페이스 소속만으로 모든 프로젝트를 읽었다).
+   */
   projectWorkspace: ReadonlyMap<string, string>
   /** projectId → access_role. active 명단 행 중 non-null 만. */
   projectRoles: ReadonlyMap<string, ProjectRole>
-  /** projectId → 내 project_members.id. */
+  /** projectId → 내 project_members.id. active 명단 행 전부(권한 칸이 빈 조회 전용 행 포함) — 읽기 범위의 근거다. */
   memberIds: ReadonlyMap<string, string>
   /** projectId → 내 팀 전부(project_member_teams). 대표 팀이 첫 원소.
    *  teamNames 는 teamCodes 와 같은 순서의 팀 이름 — 표시 전용이다(계정 메뉴의 소속). 판정·대조에는 쓰지 않는다. 없으면 code 로 보인다. */
@@ -50,6 +54,20 @@ export interface Actor {
 /** 플랫폼 관리자에게 그 워크스페이스가 "없는 것"인가 — liveWorkspaceIds 를 실은 스냅샷에서만 판정한다 */
 function goneForSuperuser(actor: Actor, workspaceId: string): boolean {
   return actor.liveWorkspaceIds !== undefined && !actor.liveWorkspaceIds.has(workspaceId)
+}
+
+/**
+ * 프로젝트 읽기 범위의 한 판정식 — buildActor(Actor.projectWorkspace 를 채울 때)와 canSeeProject 가 같이 쓴다.
+ * SQL 쪽 짝은 can_read_project·accessible_project_ids(*_project_read_scope)다 — 규칙을 바꾸면 둘 다 바꾼다(tests/rls 의 패리티 표가 대조한다).
+ * 읽는 사람: 플랫폼 관리자 · 그 워크스페이스의 관리자 · 그 프로젝트 명단에 활성 행이 있는 계정(권한 칸이 비어도 — "조회 전용"은 읽는 등급이다) ·
+ * 프로젝트가 워크스페이스 공개(is_private === false)일 때의 그 워크스페이스 멤버.
+ * isPrivate 는 정확히 false 일 때만 공개다 — 열을 못 읽었거나(null·undefined) 값이 이상하면 비공개로 본다(fail-closed).
+ * 워크스페이스 소속(wsRole)이 없으면 명단 행이 남아 있어도 읽지 못한다(소속을 잃은 뒤 남은 명단 행 — SQL 의 is_ws_member 와 같은 선).
+ */
+export function canReadProjectBy(r: { isSuperuser: boolean; wsRole: WorkspaceRole | null | undefined; onRoster: boolean; isPrivate: boolean | null | undefined }): boolean {
+  if (r.isSuperuser) return true
+  if (!r.wsRole) return false
+  return r.wsRole === 'admin' || r.onRoster || r.isPrivate === false
 }
 
 /** 워크스페이스 관리자 승계와 명단 역할을 한 판정자로 계산한다(D37). */
@@ -68,8 +86,9 @@ export function effectiveRoleOfRow(row: { kind: 'account' | 'external'; userId: 
 /**
  * 이 사용자가 이 프로젝트에서 갖는 유효 역할.
  *
- * null 은 '판정 대상이 없음'이다 — 비로그인, 또는 내 워크스페이스에 없는 프로젝트(타 워크스페이스·미존재).
+ * null 은 '판정 대상이 없음'이다 — 비로그인, 또는 내가 읽을 수 없는 프로젝트(타 워크스페이스·미존재·명단 밖 — Actor.projectWorkspace 에 없다).
  * 가드는 후자를 ERR_MISSING(404)으로 돌려 존재를 숨긴다.
+ * 'viewer' 는 읽을 수는 있지만 쓰는 권한이 없는 사람이다 — 권한 칸이 빈 명단 행, 또는 워크스페이스 공개 프로젝트를 보는 워크스페이스 멤버.
  * projectId 가 null 인 경우(프로젝트 미지정 회의록 등)는 슈퍼유저 외 전원을 viewer 로 본다 — fail-closed.
  * 호출부는 이 경우 '작성자 본인' 같은 별도 조건과 OR 로 결합해야 한다.
  */
@@ -82,7 +101,7 @@ export function roleIn(actor: Actor | null, projectId: string | null): Effective
   }
   if (!projectId) return 'viewer'                                // ③ 미지정 — fail-closed
   const wid = actor.projectWorkspace.get(projectId)
-  if (!wid) return null                                          // ④ 타 워크스페이스·미존재 — 존재 은닉
+  if (!wid) return null                                          // ④ 타 워크스페이스·미존재·명단 밖 — 존재 은닉
   return inheritedProjectRole(actor.workspaceRoles.get(wid) ?? null, actor.projectRoles.get(projectId) ?? null) // ⑤⑥ 승계 → 명단
 }
 declare const HIDDEN_PROJECT_IDS: unique symbol
@@ -97,7 +116,9 @@ export type HiddenProjectIds = ReadonlySet<string> & { readonly [HIDDEN_PROJECT_
  * 화면이 모두 이것으로 가른다. 숨김 = ① 타 워크스페이스·미존재(roleIn null), 플랫폼 관리자는 없는 pid ② 명단 밖 비공개 — 셋째 인자
  * `hiddenPrivate` 는 getHiddenProjectIds()(비공개 ∧ canSeeProject 거짓, 회의록·위키·AI·포털 목록과 같은 정본)의 결과다. 필수 인자이고
  * 브랜드 타입(HiddenProjectIds)이라 비공개 축을 빠뜨린 호출도, 다른 출처의 집합(빈 집합 포함)을 넘긴 호출도 컴파일되지 않는다(HH2).
- * '명단 밖'의 경계는 access_role 이다 — 명단 행이 있어도 access_role 이 null 이면 projectRoles 에 없으므로 숨는다(canSeeProject 와 같은 축, HH5).
+ * '명단 밖'의 경계는 명단 행이다(memberIds) — 권한 칸(access_role)이 비어도 명단에 활성 행이 있으면 보인다(canSeeProject 와 같은 축).
+ * 2026-12-23 까지는 경계가 access_role 이었다(HH5) — 운영에 권한 칸이 빈 명단 행만으로 꾸린 프로젝트가 있어 그 규칙으로는 기본 비공개를 쓸 수 없었다.
+ * Actor.projectWorkspace 가 읽을 수 있는 프로젝트만 싣게 된 뒤로는 roleIn 이 null 인 것만으로도 숨김이 판정된다 — hiddenPrivate 는 그 위의 겹이다.
  * 그 집합을 못 읽었으면(던짐) 호출부가 404 로 위장하지 않고 자기 실패 관례로 돌린다.
  * roleIn 은 플랫폼 관리자에게 pid 가 무엇이든 'superuser' 라 그것만으로는 미존재를 가리지 못한다.
  * buildActor 는 플랫폼 관리자에게 전 프로젝트를 싣으므로 projectWorkspace 에 없으면 미존재다.
@@ -231,11 +252,28 @@ export function canEditSetting(scope: 'workspace' | 'project', editor: 'platform
   if (editor === 'platform_admin') return actor.isSuperuser
   return false
 }
-/** 비공개 프로젝트 화면 숨김(0070 의미 유지, RLS 경계 아님). 워크스페이스 관리자 승계 포함. */
-export function canSeeProject(actor: Actor | null, project: { id: string; is_private?: boolean | null }): boolean {
-  if (!project.is_private) return true
-  if (!actor) return false
-  return actor.isSuperuser || isWorkspaceAdmin(actor, actor.projectWorkspace.get(project.id)) || actor.projectRoles.has(project.id)
+/**
+ * 이 사람이 이 프로젝트를 보는가 — 프로젝트 행(is_private)을 손에 든 호출부(service_role 로 읽은 목록·토큰 경로)의 항목 단위 판정.
+ * 규칙은 canReadProjectBy 하나다: 워크스페이스 공개면 그 워크스페이스 멤버, 아니면 플랫폼 관리자·워크스페이스 관리자·명단 행(권한 칸이 비어도).
+ * DB 도 같은 규칙으로 막는다(*_project_read_scope — 예전에는 화면 숨김일 뿐 RLS 경계가 아니었다).
+ * **Actor.projectWorkspace 에 없는 프로젝트는 무엇이든 보지 못한다** — buildActor 가 읽을 수 있는 프로젝트만 싣는다(타 워크스페이스·보관·명단 밖은
+ * 없다). 그래서 service_role 로 워크스페이스를 좁히지 않고 읽은 행에 이 함수만 적용해도 남의 워크스페이스의 공개 프로젝트가 통과하지 않는다
+ * (예전에는 is_private 가 거짓이면 Actor 와 무관하게 통과했다).
+ * 행위자가 없으면(비로그인·권한 조회 열화) 워크스페이스 공개 프로젝트만 본다 — 명단을 확인할 수 없으니 비공개는 닫는다(fail-closed).
+ * 그 갈래는 화면 계층(getActorForView)에만 있고 그 행은 세션(RLS)으로 읽은 것이다 — service_role 경로의 Actor 는 조립에 실패하면 던진다(null 이 없다).
+ * is_private 는 정확히 false 일 때만 공개다 — 값을 싣지 않았거나 null 이면 비공개로 본다(fail-closed. 예전에는 공개로 봤다). 그래서 인자의
+ * is_private 는 필수 키다: 프로젝트 행을 읽을 때 is_private 를 빠뜨린 호출은 컴파일되지 않는다.
+ * 플랫폼 관리자는 buildActor 가 있는 프로젝트를 전부 싣는다 — 거기 없으면 보관·미존재다(roleIn 과 같은 근거. liveWorkspaceIds 가 없는 손으로 만든
+ * Actor 는 그 판정을 하지 않는다).
+ */
+export function canSeeProject(actor: Actor | null, project: { id: string; is_private: boolean | null | undefined }): boolean {
+  if (!actor) return project.is_private === false
+  if (actor.isSuperuser) return actor.liveWorkspaceIds === undefined || actor.projectWorkspace.has(project.id)
+  const wid = actor.projectWorkspace.get(project.id)
+  if (!wid) return false
+  // 명단 행 = memberIds(권한 칸이 비어도 실린다). projectRoles 는 그 부분집합(권한 칸이 찬 명단 행)이라 함께 본다 — 한쪽만 채운 Actor 도 같은 답이다
+  const onRoster = actor.memberIds.has(project.id) || actor.projectRoles.has(project.id)
+  return canReadProjectBy({ isSuperuser: false, wsRole: actor.workspaceRoles.get(wid), onRoster, isPrivate: project.is_private })
 }
 /**
  * 조회자에게 보이는 팀의 범위 — 회의록 담당 필터·검증(domain/teams 의 teamCodesVisibleTo)이 쓴다. 플랫폼 관리자(all)는

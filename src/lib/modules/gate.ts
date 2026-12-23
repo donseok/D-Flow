@@ -8,7 +8,7 @@
  */
 import { unstable_rethrow } from 'next/navigation'
 import { guardFail, type GuardFailure } from '@/lib/authz/errors'
-import { ConfigKeyError, ConfigUnavailableError } from '@/lib/settings/errors'
+import { ConfigKeyError, ConfigRowMissingError, ConfigUnavailableError } from '@/lib/settings/errors'
 import { getProjectConfig, type ConfigReadClient } from '@/lib/settings/projectConfig'
 import type { ModuleId } from './defaults'
 import { effectiveModules } from './effective'
@@ -20,6 +20,10 @@ export type ModuleGateResult = { ok: true } | GuardFailure
 export type ModuleState = 'on' | 'off' | 'unknown'
 
 const DENIED: ModuleGateResult = guardFail('module_disabled')
+/** 세션 클라이언트가 그 프로젝트의 설정 행을 읽지 못했다 = 읽기 범위 밖(명단 밖·다른 워크스페이스)이다. 관문은 지금처럼 닫되(같은 거부 —
+ *  존재가 갈리지 않는다) 오류 로그는 남기지 않는다: 읽기 범위가 프로젝트 단위가 된 뒤로는 옛 주소·옛 알림을 누른 정상 사용자도 이 길을 지난다.
+ *  service_role(client 를 넘긴 경로)의 0행은 없는 프로젝트다 — 그쪽은 지금처럼 로그를 남긴다. */
+const outOfReadScope = (e: unknown, client: ConfigReadClient | undefined): boolean => client === undefined && e instanceof ConfigRowMissingError
 const idsOf = (m: ModuleId | readonly ModuleId[]): readonly ModuleId[] => (typeof m === 'string' ? [m] : m)
 const allCore = (ids: readonly ModuleId[]) => ids.every((id) => CORE.has(id))
 
@@ -40,6 +44,7 @@ export async function requireModule(scope: ModuleScope, moduleId: ModuleId | rea
     return ids.every((id) => eff.has(id)) ? { ok: true } : DENIED
   } catch (e) {
     unstable_rethrow(e)                                                        // cause 안의 신호까지 다시 던진다
+    if (outOfReadScope(e, opts?.client)) return DENIED
     console.error('[requireModule]', ids.join(','), JSON.stringify(scope), e instanceof Error ? e.message : e)   // 판정 범위까지 — 어느 프로젝트·워크스페이스에서 닫혔는지
     return DENIED
   }
@@ -52,7 +57,7 @@ export async function moduleSetFor(scope: ModuleScope, opts?: { client?: ConfigR
     return await effectiveFor(scope, opts?.client)
   } catch (error) {
     unstable_rethrow(error)
-    console.error('[moduleSetFor]', error instanceof Error ? error.message : String(error))
+    if (!outOfReadScope(error, opts?.client)) console.error('[moduleSetFor]', error instanceof Error ? error.message : String(error))
     if (opts?.strict) throw error
     return CORE
   }

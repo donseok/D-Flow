@@ -2,8 +2,9 @@ import { describe, it, expect, vi } from 'vitest'
 import { createSupabaseAccessScopeResolver } from '@/lib/authz/accessScope'
 import type { SupabaseServerClient } from '@/lib/repositories/supabase/common'
 
-// 챗봇 접근 스코프 = 내 워크스페이스의 프로젝트(buildActor 의 projectWorkspace) 중 볼 수 있는 것(canSeeProject).
-// 비공개 프로젝트(0070)는 목록에선 숨겼는데 챗봇이 답하면 숨김이 무색해진다 — 스코프가 같은 규칙을 따르는지 검증.
+// 챗봇 접근 스코프 = 내가 읽을 수 있는 프로젝트(buildActor 의 projectWorkspace — canReadProjectBy: 명단 행·워크스페이스 관리자·플랫폼 관리자·
+// 워크스페이스 공개). 목록에선 숨겼는데 챗봇이 답하면 숨김이 무색해진다 — 스코프가 같은 규칙을 따르는지 검증.
+// 스코프는 projects 를 따로 읽지 않는다(buildActor 가 is_private 까지 끝까지 읽는다) — service_role 로 불러도 플랫폼의 전 프로젝트를 읽지 않는다.
 
 type R = { data: unknown; error: { message: string } | null }
 type Tables = Partial<Record<'platform_admins' | 'workspace_members' | 'project_members' | 'projects' | 'workspaces', R>>
@@ -62,8 +63,13 @@ describe('accessScope — 워크스페이스 경계와 비공개 프로젝트 �
     const res = await resolve({ project_members: { data: [rosterRow('p-priv', 'member')], error: null } })
     expect(res.ok && [...res.scope.allowedProjectIds].sort()).toEqual(['p-priv', 'p-pub'])
   })
-  it('권한 없는 명단 행(조회 전용)은 비공개를 열지 않는다', async () => {
+  it('권한 칸이 빈 명단 행(조회 전용)도 비공개를 읽는다 — 경계는 명단 행이다(2026-12-23 까지는 권한 칸이었다)', async () => {
     const res = await resolve({ project_members: { data: [rosterRow('p-priv', null)], error: null } })
+    expect(res.ok && [...res.scope.allowedProjectIds].sort()).toEqual(['p-priv', 'p-pub'])
+  })
+  it('비활성 인물의 명단 행은 비공개를 열지 않는다 — buildActor 의 명단 조회가 활성 인물·활성 행만 준다', async () => {
+    // 대역은 필터를 흉내 내지 않으므로 "조회가 돌려주지 않았다"를 빈 응답으로 싣는다
+    const res = await resolve({ project_members: { data: [], error: null } })
     expect(res.ok && res.scope.allowedProjectIds).toEqual(['p-pub'])
   })
   it('워크스페이스 관리자는 명단 행 없이도 그 워크스페이스의 비공개까지(승계)', async () => {
@@ -126,9 +132,19 @@ describe('accessScope — 워크스페이스 경계와 비공개 프로젝트 �
     expect(!res.ok && res.code).toBe('ACCESS_SCOPE_UNAVAILABLE')
     err.mockRestore()
   })
-  it('is_private 컬럼이 없는 행(마이그레이션 전)은 공개로 취급', async () => {
-    const res = await resolve({ projects: { data: [{ id: 'p-old', workspace_id: 'ws-1' }], error: null } })
-    expect(res.ok && res.scope.allowedProjectIds).toEqual(['p-old'])
+  it('is_private 를 모르는 행(열이 실리지 않았거나 null)은 비공개로 본다 — 명단 밖이면 스코프에 없다(fail-closed)', async () => {
+    const res = await resolve({ projects: { data: [{ id: 'p-old', workspace_id: 'ws-1' }, { id: 'p-null', workspace_id: 'ws-1', is_private: null }], error: null } })
+    expect(res.ok && res.scope.allowedProjectIds).toEqual([])
+    const onRoster = await resolve({
+      projects: { data: [{ id: 'p-old', workspace_id: 'ws-1' }], error: null },
+      project_members: { data: [rosterRow('p-old', null)], error: null },
+    })
+    expect(onRoster.ok && onRoster.scope.allowedProjectIds).toEqual(['p-old'])
+  })
+  it('projects 는 buildActor 가 한 번만 읽는다 — 스코프가 플래그를 따로 읽지 않는다(쪽 나눔 없는 전량 조회가 없다)', async () => {
+    const { client: c, from } = client()
+    await createSupabaseAccessScopeResolver(c).resolve('u1')
+    expect(from.mock.calls.filter(call => call[0] === 'projects')).toHaveLength(1)
   })
   it('폐기 표(memberships·project_roles)를 읽지 않는다', async () => {
     const { client: c, from } = client()

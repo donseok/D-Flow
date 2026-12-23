@@ -85,8 +85,9 @@ function modsOf(pids: readonly string[], many: { sets: ReadonlyMap<string, Reado
 }
 
 /**
- * 화면에서 볼 수 있는 프로젝트(canSeeProject — 비공개 프로젝트는 명단·워크스페이스 관리자만, 0070 의미). 프로젝트를 가로지르는 목록은 모두 이 거르기를 거친다
- * (공지 RLS 같은 읽기 정책은 비공개를 거르지 않는다 — 비공개는 앱 층 화면 숨김). 조회 실패는 throw — 호출부가 원천 실패로 받는다(숨길 것을 못 숨기느니 막는다).
+ * 볼 수 있는 프로젝트(canSeeProject — 명단 행·워크스페이스 관리자·플랫폼 관리자, 워크스페이스 공개면 그 워크스페이스 멤버). 프로젝트를 가로지르는 목록은 모두 이 거르기를 거친다.
+ * 세션 RLS 도 같은 기준으로 닫는다(*_project_read_scope) — 이 로더들은 service_role 원천(client)도 받으므로 앱 층 거르기가 그대로 필요하다.
+ * 조회 실패는 throw — 호출부가 원천 실패로 받는다(숨길 것을 못 숨기느니 막는다).
  */
 async function visibleProjectIds(client: Db, actor: Actor, pids: readonly string[]): Promise<Set<string>> {
   const rows = (await Promise.all(chunks(pids).map((ids) => page<{ id: string; is_private: boolean | null }>('프로젝트 가시성', (f, t) => client.from('projects')

@@ -61,7 +61,7 @@ function mapRow(row: DbRow): MinuteExportRow {
 /**
  * UUID PK keyset으로 전 건을 읽는다. UI 트리의 1,000건 cap/offset pagination을 재사용하지 않는다.
  * 시작 시각 이후 생성된 행은 다음 export로 넘겨 한 번의 ZIP 범위를 고정한다.
- * hidden — 명단 밖 비공개 프로젝트(FA1). 비공개는 RLS 경계가 아니라 회의록 목록·검색·탐색기처럼 행마다 거른다(CC1).
+ * hidden — 읽을 수 없는 프로젝트(명단 밖 비공개, FA1). 세션 RLS(minutes 읽기 정책)도 같은 기준으로 닫지만 회의록 목록·검색·탐색기처럼 행마다 다시 거른다(CC1 — 겹).
  * 숨긴 행은 용량 합계에도 넣지 않는다(413 판정이 숨은 본문의 크기를 드러내지 않게).
  */
 async function loadAllMinutes(cutoffIso: string, workspaceId: string, hidden: ReadonlySet<string>): Promise<MinuteExportRow[]> {

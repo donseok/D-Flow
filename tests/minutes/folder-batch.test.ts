@@ -1051,8 +1051,27 @@ describe('대상 회의록마다 관리자 판정 — 건별 forbidden_project (
     const json = await res.json()
     expect(json.results[0]).toMatchObject({ status: 'moved', folder_id: 'f-q-p1' })
     expect(json.results[1]).toMatchObject({ external_id: EID(2), status: 'failed', reason: 'forbidden_project' })
+    // 자격증명 범위 밖 프로젝트는 읽지도 못한다 — 그 회의록이 지금 어느 폴더에 있는지(from) 싣지 않는다
+    expect(json.results[1]).not.toHaveProperty('from')
     expect(builders.minutes).toHaveLength(2)
     expect(builders.minutes[1].eq).toHaveBeenCalledWith('id', 'm-1')
+  })
+
+  // 프로젝트 읽기 범위(2026-12-23) — 워크스페이스 멤버라도 명단에 없는 프로젝트는 읽지 못한다(Actor 가 그 프로젝트를 모른다).
+  // 계약(v3 §5.2.3 ②)의 failed(forbidden_project) 는 그대로 두되, 읽지 못하는 프로젝트의 폴더 이름은 돌려주지 않는다.
+  it('호출자가 읽지 못하는 프로젝트(명단 밖)의 회의록은 failed(forbidden_project) — 지금의 폴더 경로(from)를 싣지 않는다', async () => {
+    mocks.actorFromUser.mockResolvedValue(projectAdmin(P1, {
+      projectWorkspace: new Map([[P1, WS]]), projectRoles: new Map<string, ProjectRole>([[P1, 'admin']]),
+    }))
+    const { builders } = useProjectBatch([pMinute(1, P1, 'p1'), pMinute(2, P2, 'p2')], [{ data: [{ id: 'm-1' }] }])
+    const res = await POST(post(body({ dry_run: false, items: [item(1), item(2)] })))
+    expect(res.status).toBe(200)
+    const json = await res.json()
+    expect(json.results[0]).toMatchObject({ status: 'moved', folder_id: 'f-q-p1' })
+    expect(json.results[1]).toEqual({ external_id: EID(2), status: 'failed', reason: 'forbidden_project' })
+    expect(JSON.stringify(json.results[1])).not.toContain('MES')
+    expect(builders.minutes).toHaveLength(2)
+    expect(builders.minutes[1].eq).not.toHaveBeenCalledWith('id', 'm-2')
   })
 
   it('무프로젝트 회의록은 그 워크스페이스 관리자만 — 프로젝트 관리자만으로는 failed(forbidden_project), 옮기지 않는다', async () => {

@@ -16,7 +16,11 @@ const mocks = vi.hoisted(() => ({
 }))
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: mocks.createAdminClient }))
 vi.mock('@/lib/notify/emit', () => ({ emitNotification: mocks.emitNotification }))
-vi.mock('@/lib/authz', () => ({ requireProjectAdmin: mocks.requireProjectAdmin }))
+// 승인 로더는 승인 상태(service_role)를 읽기 전에 그 프로젝트의 멤버 이상인지 먼저 가른다 — 이 파일의 행위자는 전부 프로젝트 안 사람이다
+vi.mock('@/lib/authz', () => ({
+  requireProjectAdmin: mocks.requireProjectAdmin,
+  requireProjectMember: vi.fn(async () => ({ ok: true, actor: { userId: 'member-1' } })),
+}))
 // 반려는 loadOrderForReview → requireDelegationRight 로 판정한다. 여기선 관리자 통과로 고정.
 vi.mock('@/lib/agent/delegation', () => ({
   requireDelegationRight: vi.fn(async () => ({ ok: true, actor: { userId: 'admin-1' }, projectId: '11111111-1111-4111-8111-111111111111', isAdmin: true })),
