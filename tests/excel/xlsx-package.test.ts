@@ -13,6 +13,7 @@ async function sample(): Promise<Uint8Array<ArrayBuffer>> {
   const ws = wb.addWorksheet('WBS')
   ws.addRow(['단계', '작업', '시작일'])
   for (let i = 0; i < 40; i++) ws.addRow([i % 10 === 0 ? `단계 ${i}` : null, i % 10 === 0 ? null : `작업 ${i}`, 46000 + i])
+  ws.addRow([null, 'hyperlink 점검 <hyperlink 표>', 46100])
   return new Uint8Array(await wb.xlsx.writeBuffer() as ArrayBuffer)
 }
 async function partsOf(buf: ArrayBuffer | Uint8Array): Promise<Record<string, Uint8Array>> {
@@ -53,10 +54,25 @@ describe('repackXlsx — 멀쩡한 파일', () => {
     expect(rowsOf(r.buf)).toEqual(rowsOf(toArrayBuffer(original)))
   })
 
-  it('그림은 풀지도 넘기지도 않는다 — 사진이 많을 뿐인 파일을 크다고 막지 않는다', async () => {
+  it.each(['', 'x:'])('열을 통째로 골라 링크를 건 파일(<%shyperlink>) — 링크가 걸린 범위의 칸을 모두 만들지 않는다', async (prefix) => {
+    const parts = await partsOf(await sample())
+    const sheet = 'xl/worksheets/sheet1.xml'
+    const link = `<${prefix}hyperlinks><${prefix}hyperlink ref="A1:A1048576" location="WBS!A1" display="위로"/></${prefix}hyperlinks>`
+    parts[sheet] = Buffer.from(Buffer.from(parts[sheet]).toString().replace('</sheetData>', `</sheetData>${link}`))
+    const r = repackXlsx(rawZip(parts))
+    if (!r.ok) throw new Error(r.reason)
+    expect(Object.keys(XLSX.read(r.buf, { type: 'array' }).Sheets.WBS).length).toBeLessThan(200)
+    expect(rowsOf(r.buf)).toEqual(rowsOf(toArrayBuffer(await sample())))
+  })
+
+  it.each([
+    ['그림', 'xl/media/image1.bmp'],
+    ['피벗 집계가 품은 원본 자료의 사본', 'xl/pivotCache/pivotCacheRecords1.xml'],
+    ['다른 통합 문서에서 가져온 값의 사본', 'xl/externalLinks/externalLink1.xml'],
+    ['메모·그림을 찾아가는 시트의 딸림 목록', 'xl/worksheets/_rels/sheet1.xml.rels'],
+  ])('쓰지 않는 것은 풀지도 넘기지도 않는다, 그것이 클 뿐인 파일을 막지 않는다 — %s', async (_what, name) => {
     const original = await sample()
-    const photo = new Uint8Array(XLSX_LIMITS.bytes / 2).fill(255)
-    const r = repackXlsx(rawZip({ ...await partsOf(original), 'xl/media/image1.bmp': photo, 'xl/media/image2.bmp': photo, 'xl/media/image3.bmp': photo }))
+    const r = repackXlsx(rawZip({ ...await partsOf(original), [name]: new Uint8Array(XLSX_LIMITS.bytes).fill(255) }))
     if (!r.ok) throw new Error(r.reason)
     expect(await partsOf(r.buf)).toEqual(await partsOf(original))
   })

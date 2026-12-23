@@ -13,6 +13,21 @@ export function isXlsxBuffer(buf: ArrayBuffer): boolean {
   return b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04
 }
 
+/** 시트의 이름들(내용은 읽지 않는다). 엑셀 묶음이 아니면 던진다 */
+export function sheetNamesOf(buf: ArrayBuffer): string[] {
+  return XLSX.read(buf, { type: 'array', bookSheets: true }).SheetNames
+}
+
+/** 고른 시트만 읽는다 — 통합 문서에는 계획과 무관한 집계·차트 자료 시트도 있고, 그것까지 읽는 동안 서버가 멈춰 있다. 엑셀 묶음이 아니면 던진다.
+ *  · 날짜는 일련번호로 받아 우리가 바꾼다(cellDates:false). 날짜·백분율인지는 서식 코드(cellNF)로 안다.
+ *  · 수식은 읽지 않는다 — 여러 칸이 나눠 쓰는 수식을 칸마다 다시 적느라 멈춘다. 한 번도 계산되지 않은 칸(엑셀이 아닌 도구가 쓴 수식)은 0 이 아니라 빈 칸이다.
+ *  · 보이는 글자(cellText)는 쓰지 않지만 끄지 않는다 — 끄면 서식 코드 없이 번호로만 적힌 날짜("2027년 1월 5일")를 알아보지 못한다 */
+export function readSheets(buf: ArrayBuffer, names: readonly (string | null)[]): XLSX.WorkBook {
+  return XLSX.read(buf, {
+    type: 'array', sheets: names.filter((n) => n !== null), cellDates: false, cellNF: true, cellFormula: false, cellHTML: false,
+  })
+}
+
 /** 열 순번 0 이 가리키는 엑셀 열. 양식(ExcelProfile)의 열 번호는 A 열이 아니라 **시트가 시작하는 열**부터 센다(파일의 !ref) —
  *  칸의 서식을 주소로 찾을 때는 이만큼 더해야 한다(더하지 않으면 C 열에서 시작하는 표의 날짜·백분율 서식을 엉뚱한 칸에서 본다) */
 function firstColOf(ws: XLSX.WorkSheet): number {

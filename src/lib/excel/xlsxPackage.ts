@@ -7,8 +7,9 @@ import { crc32, inflateRawSync } from 'node:zlib'
 /** 풀린 크기의 합과 항목 수의 한도. 숫자가 빽빽한 60MB 시트를 읽는 데 메모리가 1.6GB 든다 — 2GB 인 서버 함수가 버티는 끝이다 */
 export const XLSX_LIMITS = { bytes: 60 * 1024 * 1024, parts: 5000 } as const
 
-/** SheetJS 가 읽는 항목. 그림·끼워 넣은 문서는 넘기지 않는다 — 풀지도 않고 크기에도 넣지 않아야, 사진이 많을 뿐인 파일을 막지 않는다 */
-const READABLE = /\.(xml|rels|bin)$/i
+/** SheetJS 에 넘길 항목. 가져오기가 쓰지 않는 것 — 그림, 피벗 집계·외부 통합 문서의 자료 사본, 메모(시트의 딸림 목록으로만 찾아간다) — 은 풀지도
+ *  않고 크기에도 넣지 않는다. 그런 것이 많을 뿐인 파일을 크다고 막지 않고, 한 칸에 메모가 10만 개 달린 파일에 멈추지도 않는다 */
+const READABLE = /^(?!.*(?:pivotCache|externalLinks|worksheets\/_rels)\/).*\.(?:xml|rels|bin)$/i
 
 const LOCAL = 0x04034b50
 const CENTRAL = 0x02014b50
@@ -17,6 +18,9 @@ const END64 = 0x06064b50
 const END64_LOCATOR = 0x07064b50
 /** 칸이 모두 1 이면 "진짜 값은 64비트 칸에 있다"는 표시다(ZIP64). 작은 파일에도 이렇게 적는 도구가 있다 */
 const SEE_64 = 0xffffffff
+
+/** 링크 태그. SheetJS 는 링크가 걸린 범위의 칸을 모두 만든다 — 열을 통째로 골라 링크를 걸면 104만 칸, 시트를 통째로 고르면 171억 칸이라 멈춘다 */
+const LINK_TAG = /(<(?:\w+:)?)hyperlink /g
 
 class TooLarge extends Error {}
 interface Part { name: Buffer; data: Buffer; crc: number }
@@ -46,11 +50,17 @@ function unpack(file: Buffer): Part[] {
     const data = method === 0 ? raw : inflateRawSync(raw, { maxOutputLength: Math.max(size, 1) })
     // 확인값까지 맞춰 본다 — 몇 바이트만 바뀐 파일은 풀리기는 해도 숫자나 글자가 달라져 있을 수 있다
     if (data.length !== size || crc32(data) !== crc) throw new Error('목차와 다르다')
-    return { name, data, crc }
+    const plain = withoutLinks(data)
+    return { name, data: plain, crc: plain === data ? crc : crc32(plain) }
   })
   // 엑셀 묶음에는 반드시 있다. 없으면 SheetJS 가 다른 형식(ODS·Numbers)으로 보고 안에 든 묶음을 또 푼다
   if (!parts.some((p) => p.name.toString('latin1').toLowerCase() === '[content_types].xml')) throw new Error('엑셀 묶음이 아니다')
   return parts
+}
+
+/** 링크는 쓰지 않는다 — 태그의 이름을 바꿔 SheetJS 가 지나치게 한다. 글자로 적힌 '<' 는 XML 에서 &lt; 라 여기에 걸리지 않는다 */
+function withoutLinks(data: Buffer): Buffer {
+  return data.includes('hyperlink ') ? Buffer.from(data.toString('latin1').replace(LINK_TAG, '$1_ '), 'latin1') : data
 }
 
 function readDirectory(file: Buffer) {

@@ -8,7 +8,7 @@ import * as XLSX from 'xlsx'
 import type { ExcelProfile } from '@/lib/excel/profile'
 import type { ImportItem, ImportError } from '@/lib/excel/validate'
 import { TEAM_DIRECT_MARK } from '@/lib/excel/headerWords'
-import { NOT_XLSX_ERROR, isDate1904, isDateCell, isPercentCell, isXlsxBuffer, readSheetRows } from '@/lib/excel/sheetRows'
+import { NOT_XLSX_ERROR, isDate1904, isDateCell, isPercentCell, isXlsxBuffer, readSheetRows, readSheets } from '@/lib/excel/sheetRows'
 import {
   actualPctViolation, importedWeightScale, importedWeightToFraction, weightViolation, type ImportedWeightCell, WBS_NAME_MAX, wbsNameViolation,
 } from '@/lib/domain/wbsValueRules'
@@ -126,9 +126,7 @@ export function parseWithProfile(
   if (!isXlsxBuffer(buf)) return { ok: false, error: NOT_XLSX_ERROR }
   let wb: XLSX.WorkBook
   try {
-    // cellDates:false — 날짜를 시리얼(정수)로 유지해 toIso 에서 타임존 무관 변환(위 참조).
-    // cellNF:true — 셀의 number format 서식 코드(z)를 보존해 날짜/숫자 판별에 활용.
-    wb = XLSX.read(buf, { type: 'array', cellDates: false, cellNF: true })
+    wb = readSheets(buf, [profile.sheetName, profile.holidaySheetName])
   } catch {
     return { ok: false, error: '워크북을 읽을 수 없습니다' }
   }
@@ -266,11 +264,12 @@ export function readHolidaySheet(wb: XLSX.WorkBook, sheetName: string | null): {
   return holidays
 }
 
-/** 미리보기용(가져오기 감지 — SP5 D7) — 실행과 같은 읽기 규칙(cellDates:false). 워크북을 못 읽으면 null */
+/** 미리보기용(가져오기 감지 — SP5 D7) — 실행과 같은 읽기 규칙(readSheets). 워크북을 못 읽으면 null */
 export function readHolidaysFromBuffer(buf: ArrayBuffer, sheetName: string | null): { date: string; name: string }[] | null {
   if (!isXlsxBuffer(buf)) return null
+  if (!sheetName) return []
   let wb: XLSX.WorkBook
-  try { wb = XLSX.read(buf, { type: 'array', cellDates: false }) } catch { return null }
+  try { wb = readSheets(buf, [sheetName]) } catch { return null }
   return readHolidaySheet(wb, sheetName)
 }
 

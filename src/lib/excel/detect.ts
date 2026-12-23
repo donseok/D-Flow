@@ -2,12 +2,12 @@
  *  규칙은 전부 순수 함수로 분리한다(detectWorkbook 은 조립만). 감지 실패는 침묵 폴백이 아니라
  *  질문거리다 — 확신이 없으면 warnings 에 남기고 confidence 를 낮춘다(빈 매핑은 null). */
 
-import * as XLSX from 'xlsx'
+import type * as XLSX from 'xlsx'
 import type { ExcelProfile } from '@/lib/excel/profile'
 // 별칭 사전(논리·담당)은 엑셀 머리 낱말의 단일 출처에 있다(SP4 D38) — 팀 예약어가 같은 사전에서 파생한다. 기존 import 경로를 위해 재수출한다
 import { LOGICAL_ALIASES, TEAM_DIRECT_MARK, TEAM_HEADER_ALIASES, isHeaderWordMatch } from '@/lib/excel/headerWords'
 export { LOGICAL_ALIASES } from '@/lib/excel/headerWords'
-import { NOT_XLSX_ERROR, isDateCell, isXlsxBuffer, readSheetRows } from '@/lib/excel/sheetRows'
+import { NOT_XLSX_ERROR, isDateCell, isXlsxBuffer, readSheetRows, readSheets, sheetNamesOf } from '@/lib/excel/sheetRows'
 import { LEVEL_LABELS_MAX } from '@/lib/domain/levelSettings'
 
 export interface DetectionResult {
@@ -300,19 +300,18 @@ export function detectWorkbook(
   const levelLabels = opts.levelLabels ?? []
   // 엑셀이 아닌 파일은 여기서 끝낸다 — SheetJS 는 평문을 CSV 로 읽어 주므로 읽기 실패로는 걸러지지 않는다(BUG-04)
   if (!isXlsxBuffer(buf)) return { ok: false, error: NOT_XLSX_ERROR }
-  let wb: XLSX.WorkBook
+  let sheetNames: string[]
+  let sheets: ReturnType<typeof pickSheets>
+  let ws: XLSX.WorkSheet | undefined
   try {
-    // cellNF — 날짜 서식의 수(엑셀 날짜)를 알아보려면 서식 코드가 있어야 한다(dateLikeColumns)
-    wb = XLSX.read(buf, { type: 'array', cellDates: false, cellNF: true })
+    sheetNames = sheetNamesOf(buf)
+    sheets = pickSheets(sheetNames)
+    if (sheets) ws = readSheets(buf, [sheets.workSheetName]).Sheets[sheets.workSheetName]
   } catch {
     return { ok: false, error: '워크북을 읽을 수 없습니다' }
   }
-
-  const sheets = pickSheets(wb.SheetNames)
   if (!sheets) return { ok: false, error: '시트가 없습니다' }
   const { workSheetName, holidaySheetName } = sheets
-
-  const ws = wb.Sheets[workSheetName] as XLSX.WorkSheet | undefined
   const { aoa, excelRows } = readSheetRows(ws)
 
   const warnings: string[] = []
@@ -402,7 +401,7 @@ export function detectWorkbook(
 
   // 규칙 7
   const result: DetectionResult = {
-    sheetNames: wb.SheetNames,
+    sheetNames,
     profile,
     confidence: { header: confidenceHeader, hierarchy: confidenceHierarchy, logical: confidenceLogical },
     preview: { headers: headerLabels, rows: dataRows.slice(0, 10) },

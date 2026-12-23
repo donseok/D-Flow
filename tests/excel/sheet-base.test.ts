@@ -2,10 +2,11 @@
 // GitHub Actions 는 UTC 라 한국 시간대에서만 하루 밀리는 문제를 못 잡는다 — 여기서 시간대를 바꿔 가며 본다.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import ExcelJS from 'exceljs'
+import JSZip from 'jszip'
 import * as XLSX from 'xlsx'
 import { detectWorkbook } from '@/lib/excel/detect'
 import { parseWithProfile } from '@/lib/excel/parseWithProfile'
-import { isDateCell, isPercentCell, readSheetRows } from '@/lib/excel/sheetRows'
+import { isDateCell, isPercentCell, readSheetRows, readSheets, sheetNamesOf } from '@/lib/excel/sheetRows'
 import type { ExcelProfile } from '@/lib/excel/profile'
 
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`)
@@ -156,5 +157,38 @@ describe('왼쪽이 빈 시트 — 표가 A 열에서 시작하지 않아도 날
     const profile: ExcelProfile = { ...read(buf).profile, customColumns: [[2, 'due']] }
     const p = parseWithProfile(buf, profile)
     expect(p.ok && p.rows.map((x) => x.custom ?? null)).toEqual([null, { due: '2027-01-05' }, { due: '2027-01-19' }])
+  })
+})
+
+describe('readSheets — 고른 시트의 값만', () => {
+  it('고르지 않은 시트는 읽지 않는다 — 계획 옆에 있는 큰 집계 시트를 읽느라 서버가 멈춰 있지 않게', async () => {
+    const buf = await book((wb) => { for (const name of ['WBS', '집계', 'Holiday']) wb.addWorksheet(name).getCell('A1').value = name })
+    expect(sheetNamesOf(buf)).toEqual(['WBS', '집계', 'Holiday'])
+    expect(Object.keys(readSheets(buf, ['WBS', 'Holiday']).Sheets)).toEqual(['WBS', 'Holiday'])
+  })
+
+  it('수식은 계산된 값만 읽는다 — 한 번도 계산되지 않은 칸은 0 이 아니라 빈 칸이다', async () => {
+    const buf = await book((wb) => {
+      const ws = wb.addWorksheet('WBS')
+      ws.getCell('A1').value = { formula: '1+1', result: 2 }
+      ws.getCell('B1').value = { formula: 'A1+1' } as ExcelJS.CellFormulaValue
+      ws.getCell('C1').value = '끝'
+    })
+    const ws = readSheets(buf, ['WBS']).Sheets.WBS
+    expect(Array.from(readSheetRows(ws).aoa[0])).toEqual([2, undefined, '끝'])
+    expect(ws.A1.f).toBeUndefined()
+  })
+
+  it('서식 코드 없이 번호(31)로만 적힌 날짜도 알아본다 — 한국어 엑셀의 "2027년 1월 5일"', async () => {
+    const zip = await JSZip.loadAsync(await book((wb) => {
+      const ws = wb.addWorksheet('WBS')
+      for (let r = 1; r <= 3; r++) { ws.getCell(r, 1).value = day(`2027-01-0${r}`); ws.getCell(r, 1).numFmt = 'yyyy-mm-dd' }
+    }))
+    const styles = await zip.file('xl/styles.xml')!.async('string')
+    const id = /numFmtId="(\d+)" formatCode="yyyy-mm-dd"/.exec(styles)![1]
+    zip.file('xl/styles.xml', styles.replace(/<numFmts[\s\S]*?<\/numFmts>/, '').replaceAll(`numFmtId="${id}"`, 'numFmtId="31"'))
+    const ws = readSheets(await zip.generateAsync({ type: 'arraybuffer' }), ['WBS']).Sheets.WBS
+    // SheetJS 는 그 서식이 처음 나온 칸 하나만 놓친다 — 열이 날짜 열인지는 나머지로 알아본다
+    expect([2, 3].map((r) => isDateCell(ws, r, 0))).toEqual([true, true])
   })
 })
