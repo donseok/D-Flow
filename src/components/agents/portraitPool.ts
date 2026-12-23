@@ -130,6 +130,7 @@ export const PORTRAIT_POOL: readonly PortraitProfile[] = [
   {
     id: 'p26', // 수빈 (다크 브라운 히피펌 · 세이지 그린 후드집업 · 이어버드)
     work: '/agent-portraits/p26-work.webp',
+    blocked: '/agent-portraits/p26-blocked.webp',
   },
   {
     id: 'p27', // 효진 (다크 브라운 단발 C컬 · 베이지 헤어밴드 · 더스티 블루 니트)
@@ -139,14 +140,17 @@ export const PORTRAIT_POOL: readonly PortraitProfile[] = [
   {
     id: 'p28', // 민서 (블랙 롱 웨이브 · 네이비 체크 플란넬 오버셔츠)
     work: '/agent-portraits/p28-work.webp',
+    blocked: '/agent-portraits/p28-blocked.webp',
   },
   {
     id: 'p29', // 은채 (모카 브라운 중단발 시스루뱅 · 로즈 베이지 블라우스)
     work: '/agent-portraits/p29-work.webp',
+    blocked: '/agent-portraits/p29-blocked.webp',
   },
   {
     id: 'p30', // 주희 (다크 브라운 업두 · 블랙 원형 안경 · 네이비 케이블 베스트)
     work: '/agent-portraits/p30-work.webp',
+    blocked: '/agent-portraits/p30-blocked.webp',
   },
   {
     id: 'p31', // 소라 (애쉬 브라운 숏단발 · 파우더 블루 맨투맨)
@@ -156,6 +160,7 @@ export const PORTRAIT_POOL: readonly PortraitProfile[] = [
   {
     id: 'p32', // 하은 (딥 브라운 롱 스트레이트 · 에메랄드 틸 니트 · 실버 헤드폰)
     work: '/agent-portraits/p32-work.webp',
+    blocked: '/agent-portraits/p32-blocked.webp',
   },
   {
     id: 'p33', // 서현 (블랙 로우 번 · 사각 반무테 안경 · 올리브 카키 유틸리티 셔츠)
@@ -175,18 +180,22 @@ export const PORTRAIT_POOL: readonly PortraitProfile[] = [
   {
     id: 'p36', // 다현 (다크 브라운 레이어드 단발 · 헤더 그레이 하프집 카라 니트 · 화이트 이어버드)
     work: '/agent-portraits/p36-work.webp',
+    blocked: '/agent-portraits/p36-blocked.webp',
   },
   {
     id: 'p37', // 지혜 (딥 네이비블랙 울프컷 · 다크브론즈 원형 안경 · 슬레이트 블루 니트 베스트)
     work: '/agent-portraits/p37-work.webp',
+    blocked: '/agent-portraits/p37-blocked.webp',
   },
   {
     id: 'p38', // 예지 (오번 브라운 컬리 중단발 · 톨토이즈 헤어핀 · 번트 시에나 모크넥 니트)
     work: '/agent-portraits/p38-work.webp',
+    blocked: '/agent-portraits/p38-blocked.webp',
   },
   {
     id: 'p39', // 세영 (다크 에스프레소 칼단발 · 톨토이즈 사각 안경 · 크림·포레스트 스트라이프 럭비 니트)
     work: '/agent-portraits/p39-work.webp',
+    blocked: '/agent-portraits/p39-blocked.webp',
   },
   {
     id: 'p40', // 현아 (제트블랙 하이 번 · 실버 헤드폰 · 차콜 플리스 집업 · 세이지 민트 티)

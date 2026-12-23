@@ -34,8 +34,8 @@ export interface OfficeSceneOptions {
 
 const MOTION_ID: Record<LiveMotion, number> = { type: 0, sip: 1, wave: 2, sleep: 3, calm: 4 }
 const GAP_X = 2.05, GAP_Z = 2.8, DESK_Y = 0.74, PW = 0.98, PH = PW / 1.0968
-/** 책상 위 화분이 잎 몇 장만 걸쳐 찍힌 사진 — 사람만 오리면 조각이 떠 보여 화분을 함께 뺀다. */
-const NO_POT = new Set(['cat-work', 'cat-stale', 'cat-blocked', 'p10-work', 'p10-blocked', 'p13-work', 'p23-blocked'])
+/** 책상 위 화분이나 책상이 조금만 걸쳐 찍힌 사진 — 사람만 오리면 조각이 떠 보여 함께 뺀다. */
+const NO_POT = new Set(['cat-work', 'cat-stale', 'cat-blocked', 'p10-work', 'p10-blocked', 'p13-work', 'p23-blocked', 'p39-blocked', 'p44-blocked'])
 const FRAME_MS = 1000 / 30
 
 const VERT = `
