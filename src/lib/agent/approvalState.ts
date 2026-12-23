@@ -8,6 +8,7 @@ import { emitNotification } from '@/lib/notify/emit'
 import { getProjectConfig } from '@/lib/settings/projectConfig'
 import { valueOf } from '@/lib/settings/registry'
 import { judgePendingApproval, pendingApproval, type ApprovalStepDef, type PendingApproval } from '@/lib/domain/approvalSteps'
+import { fetchInChunks } from '@/lib/data/paging'
 
 export const ERR_APPROVAL_STATE = '승인 단계를 확인하지 못했습니다. 잠시 뒤 다시 시도하세요.'
 export const ERR_APPROVAL_CONFIG = '프로젝트의 승인 단계 설정이 손상돼 승인할 수 없습니다 — 관리자에게 알리세요.'
@@ -95,12 +96,26 @@ export type QueueApproval = PendingApproval & { label: string | null; approvedBy
 export async function loadQueueApprovals(admin: AdminClient, projectId: string, itemIds: readonly string[]): Promise<Map<string, QueueApproval>> {
   const out = new Map<string, QueueApproval>()
   if (itemIds.length === 0) return out
-  const [{ data: items, error: iErr }, { data: live, error: aErr }] = await Promise.all([
-    admin.from('wbs_items').select('id, stage, review_round, review_steps').eq('project_id', projectId).in('id', [...itemIds]),
-    admin.from('wbs_stage_approvals').select('wbs_item_id, round, step_code, approved_by').eq('project_id', projectId).in('wbs_item_id', [...itemIds]).is('revoked_at', null),
-  ])
-  if (iErr || aErr) {
-    console.error('[approvalState] 결재 대기열 단계 판독 실패:', (iErr ?? aErr)!.message)
+  type QueueItem = { id: string; stage: string | null; review_round: number; review_steps: string[] | null }
+  type LiveApproval = { wbs_item_id: string; round: number; step_code: string; approved_by: string }
+  let items: QueueItem[]
+  let liveRows: LiveApproval[]
+  try {
+    // 항목 id 는 나눠 싣는다(fetchInChunks) — 결재 대기가 수백 건이면 한 주소에 다 실은 조회를 게이트웨이가 거부해 단계 표시가 통째로 빠진다
+    ;[items, liveRows] = await Promise.all([
+      fetchInChunks(itemIds, async (ids) => {
+        const { data, error } = await admin.from('wbs_items').select('id, stage, review_round, review_steps').eq('project_id', projectId).in('id', ids)
+        if (error) throw new Error(error.message)
+        return (data ?? []) as QueueItem[]
+      }),
+      fetchInChunks(itemIds, async (ids) => {
+        const { data, error } = await admin.from('wbs_stage_approvals').select('wbs_item_id, round, step_code, approved_by').eq('project_id', projectId).in('wbs_item_id', ids).is('revoked_at', null)
+        if (error) throw new Error(error.message)
+        return (data ?? []) as LiveApproval[]
+      }),
+    ])
+  } catch (e) {
+    console.error('[approvalState] 결재 대기열 단계 판독 실패:', e instanceof Error ? e.message : e)
     return out
   }
   let steps: ApprovalStepDef[]
@@ -113,8 +128,7 @@ export async function loadQueueApprovals(admin: AdminClient, projectId: string, 
     console.error('[approvalState] 결재 대기열 승인 단계 설정 판독 실패:', e instanceof Error ? e.message : e)
     return out
   }
-  const liveRows = (live ?? []) as { wbs_item_id: string; round: number; step_code: string; approved_by: string }[]
-  for (const it of (items ?? []) as { id: string; stage: string | null; review_round: number; review_steps: string[] | null }[]) {
+  for (const it of items) {
     const round = it.review_steps !== null ? liveRows.filter((a) => a.wbs_item_id === it.id && a.round === it.review_round) : []
     const state = { stage: it.stage, reviewSteps: it.review_steps }
     const liveSteps = round.map((a) => ({ stepCode: a.step_code }))

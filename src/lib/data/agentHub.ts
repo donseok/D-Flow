@@ -11,7 +11,7 @@ import type { OrderRow, WatcherRow } from '@/lib/domain/seatmap'
 import { DONE_WINDOW_MS } from '@/lib/data/agentSeatmap'
 import { personOf } from '@/lib/data/memberSelect'
 import { requireModule } from '@/lib/modules/gate'
-import { fetchAllByKeyset, type PageResult } from '@/lib/data/paging'
+import { fetchAllByKeyset, fetchInChunks, type PageResult } from '@/lib/data/paging'
 import {
   assembleAgentHub, type AgentHub, type AgentHubRows, type HubItemRow, type HubMemberRow, type HubReportRow,
 } from '@/lib/domain/agentHub'
@@ -57,23 +57,21 @@ export async function fetchAgentHubRows(admin: AdminClient, projectId: string, n
   // 필터가 없으면 다른 워크스페이스의 팀장이 이 허브에 떠 있는 것으로 보인다(SP2 §4.2). 워크스페이스를 알려면
   // 프로젝트 행이 필요해 2차로 간다. 프로젝트가 없으면 전역으로 넓히지 않고 조회하지 않는다.
   // 완료 보고는 주문 id 로만 거를 수 있어 2차로 간다(PostgREST 에 project_id 조인이 없다). 살아 있는 주문이 없으면 생략.
+  // 주문 id 는 나눠 싣는다(fetchInChunks) — 살아 있는 주문이 수백 건이면 한 주소에 다 실은 조회를 게이트웨이가 거부해 위임 표 전체가 오류가 된다.
   const liveIds = orders.filter(o => o.status === 'ready' || o.status === 'claimed' || o.status === 'reported').map(o => o.id)
   const [watchers, reports] = await Promise.all([
     project
       ? admin.from('agent_watchers').select(WATCHER_COLS).eq('workspace_id', project.workspace_id)
         .gte('last_seen_at', new Date(nowMs - WATCHER_TTL_MS).toISOString()).then(r => must<WatcherRow[]>('감시자', r))
       : Promise.resolve([] as WatcherRow[]),
-    liveIds.length
-      ? admin.from('agent_work_reports').select(REPORT_COLS).in('work_order_id', liveIds).eq('kind', 'completion')
-        .then(r => must<HubReportRow[]>('완료 보고', r))
-      : Promise.resolve([] as HubReportRow[]),
+    fetchInChunks(liveIds, ids => admin.from('agent_work_reports').select(REPORT_COLS).in('work_order_id', ids).eq('kind', 'completion')
+      .then(r => must<HubReportRow[]>('완료 보고', r))),
   ])
   // 선행 승인 여부 — 위임 항목의 depends 가 가리키는 항목 id 로 approved 주문을 1회(주문 조회는 7일 창이라 오래전 승인이 빠진다). 선행이 없으면 생략.
   const refs = new Set(items.filter(i => (i.tags ?? []).includes('agent')).flatMap(i => i.depends ?? []))
   const predIds = items.filter(i => i.external_ref !== null && refs.has(i.external_ref)).map(i => i.id)
-  const approvedItemIds = predIds.length
-    ? must<Array<{ wbs_item_id: string }>>('선행 승인 주문', await admin.from('agent_work_orders').select('wbs_item_id').in('wbs_item_id', predIds).eq('status', 'approved')).map(r => r.wbs_item_id)
-    : []
+  const approvedItemIds = (await fetchInChunks(predIds, ids => admin.from('agent_work_orders').select('wbs_item_id').in('wbs_item_id', ids).eq('status', 'approved')
+    .then(r => must<Array<{ wbs_item_id: string }>>('선행 승인 주문', r)))).map(r => r.wbs_item_id)
   // 선행 기준(SP5b D21) — 착수 대기 사유가 claim 게이트와 같은 기준으로 말하게. 판독 실패는 throw(허브 오류 — 위장 금지)
   const [gate, labelsMap] = await Promise.all([loadPredecessorGate(admin, projectId), loadStageLabelsMap(admin, [projectId])])
   // 화면에서 그은 선의 미충족 선행(계약 v2.8) — 위임된 항목만. claim 게이트가 이 선도 막으므로 사유가 같은 말을 해야 한다. 판독 실패는 throw

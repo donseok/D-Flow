@@ -167,3 +167,49 @@ describe('fetchAgentHubRows — 선행 승인 주문(approvedItemIds)', () => {
     expect(rows.approvedItemIds).toEqual([])
   })
 })
+
+// 2026-12-23 — id 목록을 한 주소에 다 실으면 게이트웨이가 거부한다(로컬 8,177자·운영 2만 4천 자 남짓).
+// 실제 로컬 DB 에서 살아 있는 주문 254건인 프로젝트는 "완료 보고 조회 실패: URI too long" — 위임 표 전체가 오류였다.
+describe('fetchAgentHubRows — 주문·선행이 많은 프로젝트', () => {
+  const pad = (i: number) => String(i).padStart(3, '0')
+  const liveOrders = Array.from({ length: 250 }, (_, i) => ({ id: `o${pad(i)}`, project_id: P1, wbs_item_id: null, status: 'ready' }))
+  const report = (orderId: string) => ({ work_order_id: orderId, percent: 100, summary: 's', links: [], agent: 'a', review_action: null, review_note: null, created_at: 'x' })
+  const inLists = (calls: ReturnType<typeof admin>['calls'], table: string, col: string) =>
+    calls.filter(c => c.table === table).map(c => c.filters.find(f => f[0] === 'in' && f[1][0] === col)?.[1][1] as string[] | undefined).filter((l): l is string[] => !!l)
+
+  it('살아 있는 주문이 100건을 넘으면 완료 보고를 100개씩 나눠 조회해 합친다', async () => {
+    const { client, calls } = admin({
+      agent_work_orders: [{ data: liveOrders }],
+      agent_work_reports: [{ data: [report('o000')] }, { data: [report('o150')] }, { data: [report('o249')] }],
+      projects: [{ data: [{ id: P1, name: 'proj-a', workspace_id: WA }] }],
+    })
+    const rows = await fetchAgentHubRows(client as never, P1, NOW)
+    const lists = inLists(calls, 'agent_work_reports', 'work_order_id')
+    expect(lists.map(l => l.length)).toEqual([100, 100, 50])
+    expect(lists.flat()).toEqual(liveOrders.map(o => o.id)) // 빠짐·겹침 없이
+    expect(rows.reports.map(r => r.work_order_id)).toEqual(['o000', 'o150', 'o249'])
+  })
+  it('한 묶음이라도 실패하면 throw — 앞 묶음의 보고만으로 그리지 않는다', async () => {
+    const { client } = admin({
+      agent_work_orders: [{ data: liveOrders }],
+      agent_work_reports: [{ data: [report('o000')] }, { error: { message: 'down' } }],
+      projects: [{ data: [{ id: P1, name: 'proj-a', workspace_id: WA }] }],
+    })
+    await expect(fetchAgentHubRows(client as never, P1, NOW)).rejects.toThrow('[agent-hub] 완료 보고 조회 실패: down')
+  })
+  it('선행 항목이 100개를 넘으면 그 승인 주문도 나눠 조회해 합친다', async () => {
+    const refs = Array.from({ length: 150 }, (_, i) => `M/T${pad(i)}`)
+    const base = { project_id: P1, parent_id: null, name: 'n', sort_order: 0, milestone: false, dev_workflow: true, assignee_member_id: null, agent_prompt: null, actual_pct: 0, stage: null }
+    const preds = refs.map((ref, i) => ({ ...base, id: `p${pad(i)}`, code: `P${i}`, tags: [], external_ref: ref, depends: null }))
+    const { client, calls } = admin({
+      wbs_items: [{ data: [{ ...base, id: 'i1', code: 'T', tags: ['agent'], external_ref: null, depends: refs }, ...preds] }],
+      agent_work_orders: [{ data: [] }, { data: [{ wbs_item_id: 'p000' }] }, { data: [{ wbs_item_id: 'p149' }] }],
+      projects: [{ data: [{ id: P1, name: 'proj-a', workspace_id: WA }] }],
+    })
+    const rows = await fetchAgentHubRows(client as never, P1, NOW)
+    const lists = inLists(calls, 'agent_work_orders', 'wbs_item_id')
+    expect(lists.map(l => l.length)).toEqual([100, 50])
+    expect(lists.flat()).toEqual(preds.map(p => p.id))
+    expect(rows.approvedItemIds).toEqual(['p000', 'p149'])
+  })
+})

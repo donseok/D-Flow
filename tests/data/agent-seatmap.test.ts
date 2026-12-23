@@ -139,3 +139,94 @@ describe('fetchSeatmapRows — 선행 항목(predecessors)', () => {
     await expect(fetchSeatmapRows(a, ['p1'], NOW)).rejects.toThrow('선행 항목')
   })
 })
+
+// 2026-12-23 — id 목록을 한 주소에 다 실으면 게이트웨이가 거부한다(로컬 8,177자·운영 2만 4천 자 남짓).
+// 실제 로컬 DB 에서 주문 311건인 층은 "항목 조회 실패: URI too long" — 좌석표 전체가 오류였다.
+describe('fetchSeatmapRows — 주문이 많은 층', () => {
+  const pad = (i: number) => String(i).padStart(3, '0')
+  type Ask = { table: string; select: string; in: Record<string, unknown[]>; limit: number | null }
+  /** 요청을 보고 답하는 가짜 DB — 묶음이 나란히 돌아도 큐 순서에 기대지 않는다. reply 가 { error } 를 주면 그 조회가 실패한다 */
+  function replying(reply: (ask: Ask) => unknown[] | { error: string }, asks: Ask[] = []) {
+    return {
+      from: vi.fn((table: string) => {
+        const ask: Ask = { table, select: '', in: {}, limit: null }
+        asks.push(ask)
+        const b: Record<string, unknown> = {}
+        for (const k of ['eq', 'or', 'gte', 'gt', 'order']) b[k] = () => b
+        b.select = (cols: string) => { ask.select = cols; return b }
+        b.in = (col: string, list: unknown[]) => { ask.in[col] = list; return b }
+        b.limit = (n: number) => { ask.limit = n; return b }
+        b.then = (r: (v: unknown) => unknown) => {
+          const out = reply(ask)
+          return Promise.resolve(Array.isArray(out) ? { data: ask.limit === null ? out : out.slice(0, ask.limit), error: null, count: out.length } : { data: null, error: { message: out.error }, count: null }).then(r)
+        }
+        return b
+      }),
+    } as never
+  }
+  const orders = Array.from({ length: 250 }, (_, i) => ({ ...O, id: `o${pad(i)}`, wbs_item_id: `i${pad(i)}`, status: 'claimed' }))
+  const item = (id: string) => ({ id, project_id: 'p1', code: id.toUpperCase(), name: 'n', parent_id: null, actual_pct: 0, assignee_member_id: null, tags: ['agent'], depends: null })
+  const minute = (i: number) => new Date(NOW - (750 - i) * 60_000).toISOString() // i 가 클수록 최근
+  /** 주문마다 보고 3건 — 모두 최근 하루 안. 묶음 안에서는 DB 처럼 최신순으로 돌려준다 */
+  const recentReports = (ids: unknown[]) => ids.flatMap(id => [0, 1, 2].map(k => {
+    const n = Number(String(id).slice(1)) * 3 + k
+    return { work_order_id: id, kind: 'progress', summary: `s${n}`, created_at: minute(n) }
+  })).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+  const base = (ask: Ask): unknown[] | { error: string } => {
+    if (ask.table === 'agent_work_orders') return orders
+    if (ask.table === 'projects') return [{ id: 'p1', name: 'P', workspace_id: 'ws-a' }]
+    if (ask.table === 'wbs_items' && ask.in.id) return ask.in.id.map(id => item(String(id)))
+    if (ask.table === 'agent_work_reports' && ask.select.includes('review_action')) return (ask.in.work_order_id ?? []).map(id => ({ id: `r-${id}`, work_order_id: id, review_action: null, review_note: null, summary: 's', created_at: minute(0) }))
+    if (ask.table === 'agent_work_reports') return recentReports(ask.in.work_order_id ?? [])
+    return []
+  }
+  const sizes = (asks: Ask[], pick: (a: Ask) => unknown[] | undefined) => asks.map(pick).filter((l): l is unknown[] => !!l).map(l => l.length)
+  const READY = { ...O, status: 'ready', claimed_by: null, claimed_by_user_id: null }
+  const ITEM = { id: 'i1', project_id: 'p1', code: 'T', name: 'n', parent_id: null, actual_pct: 0, assignee_member_id: null, tags: ['agent'] }
+
+  it('항목·완료 보고·최근 보고를 100개씩 나눠 조회해 합친다 — 최근 보고는 합친 뒤 다시 최신순 500건', async () => {
+    const asks: Ask[] = []
+    const rows = await fetchSeatmapRows(replying(base, asks), ['p1'], NOW)
+    expect(sizes(asks, a => (a.table === 'wbs_items' ? a.in.id : undefined))).toEqual([100, 100, 50])
+    expect(sizes(asks, a => (a.table === 'agent_work_reports' && a.select.includes('review_action') ? a.in.work_order_id : undefined))).toEqual([100, 100, 50])
+    expect(sizes(asks, a => (a.table === 'agent_work_reports' && !a.select.includes('review_action') ? a.in.work_order_id : undefined))).toEqual([100, 100, 50])
+    expect(rows.items.map(i => i.id)).toEqual(orders.map(o => o.wbs_item_id))
+    expect(rows.reviews.map(r => r.work_order_id)).toEqual(orders.map(o => o.id))
+    // 보고 750건(묶음마다 300·300·150) 가운데 가장 최근 500건만, 최신순으로 — 묶음 순서대로 잘랐다면 마지막 묶음(가장 최근)이 밀려난다
+    const reports = rows.reports ?? []
+    expect(reports).toHaveLength(500)
+    expect(reports[0].summary).toBe('s749')
+    expect(reports[499].summary).toBe('s250')
+    expect(reports.map(r => Date.parse(r.created_at))).toEqual([...reports.map(r => Date.parse(r.created_at))].sort((x, y) => y - x))
+  })
+  it('조상 항목도 100개씩 나눠 읽는다 — 부모가 서로 다른 항목 250개의 부모를 빠짐없이 싣는다', async () => {
+    const asks: Ask[] = []
+    const rows = await fetchSeatmapRows(replying((ask) => {
+      // 항목 i### 의 부모는 z### 이고, z### 는 뿌리다
+      if (ask.table === 'wbs_items' && ask.in.id) return ask.in.id.map(id => (String(id).startsWith('z') ? item(String(id)) : { ...item(String(id)), parent_id: `z${String(id).slice(1)}` }))
+      return base(ask)
+    }, asks), ['p1'], NOW)
+    const idAsks = asks.filter(a => a.table === 'wbs_items' && a.in.id).map(a => a.in.id as string[])
+    expect(idAsks.filter(l => l[0].startsWith('z')).map(l => l.length)).toEqual([100, 100, 50])
+    expect(rows.parents.map(p => p.id)).toEqual(orders.map(o => `z${String(o.wbs_item_id).slice(1)}`))
+  })
+  it('한 묶음이라도 실패하면 throw — 받은 묶음만으로 층을 그리지 않는다', async () => {
+    const failing = (ask: Ask) => (ask.table === 'wbs_items' && ask.in.id?.[0] === 'i100' ? { error: 'down' } : base(ask))
+    await expect(fetchSeatmapRows(replying(failing), ['p1'], NOW)).rejects.toThrow('[seatmap] 항목 조회 실패: down')
+  })
+  it('선행(depends)이 100개를 넘으면 선행 항목과 그 승인 주문도 나눠 조회해 합친다', async () => {
+    const refs = Array.from({ length: 150 }, (_, i) => `M/T${pad(i)}`)
+    const asks: Ask[] = []
+    const rows = await fetchSeatmapRows(replying((ask) => {
+      if (ask.table === 'agent_work_orders' && ask.in.wbs_item_id) return ask.in.wbs_item_id.filter(id => id === 'x000' || id === 'x149').map(id => ({ wbs_item_id: id }))
+      if (ask.table === 'agent_work_orders') return [READY]
+      if (ask.table === 'wbs_items' && ask.in.external_ref) return ask.in.external_ref.map(ref => ({ id: `x${String(ref).slice(3)}`, project_id: 'p1', external_ref: ref, code: 'X', name: 'x', stage: 'ip' }))
+      if (ask.table === 'wbs_items' && ask.in.id) return [{ ...ITEM, depends: refs }]
+      return base(ask)
+    }, asks), ['p1'], NOW)
+    expect(sizes(asks, a => (a.table === 'wbs_items' ? a.in.external_ref : undefined))).toEqual([100, 50])
+    expect(sizes(asks, a => (a.table === 'agent_work_orders' ? a.in.wbs_item_id : undefined))).toEqual([100, 50])
+    expect(rows.predecessors).toHaveLength(150)
+    expect(rows.predecessors.filter(p => p.order_approved).map(p => p.id)).toEqual(['x000', 'x149'])
+  })
+})
