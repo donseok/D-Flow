@@ -10,10 +10,11 @@ describe('navCapsFor — D42 표', () => {
     expect(navCapsFor(null, { workspaceId: W, projectId: P })).toEqual(NO_CAPS)
     expect(Object.values(NO_CAPS).every((v) => v === false)).toBe(true)
   })
-  it('워크스페이스 관리자 — 그 워크스페이스에서만 관리·생성', () => {
+  it('워크스페이스 관리자 — 그 워크스페이스에서만 관리·생성·포트폴리오', () => {
     const a = makeActor({ workspaceRoles: new Map([[W, 'admin']]) })
-    expect(navCapsFor(a, { workspaceId: W })).toEqual({ isPlatformAdmin: false, isWorkspaceAdmin: true, isProjectAdmin: false, canViewAgents: true, canViewUsage: false, canViewPortfolio: false, canCreateProject: true })
+    expect(navCapsFor(a, { workspaceId: W })).toEqual({ isPlatformAdmin: false, isWorkspaceAdmin: true, isProjectAdmin: false, canViewAgents: true, canViewUsage: false, canViewPortfolio: true, canCreateProject: true })
     expect(navCapsFor(a, { workspaceId: 'ws-2' }).isWorkspaceAdmin).toBe(false)
+    expect(navCapsFor(a, { workspaceId: 'ws-2' }).canViewPortfolio).toBe(false)
     expect(navCapsFor(a, { workspaceId: null }).canCreateProject).toBe(false)
   })
   it('조회 전용 프로젝트와 같은 워크스페이스의 다른 프로젝트 멤버 권한을 구분한다', () => {

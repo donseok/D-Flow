@@ -46,7 +46,7 @@ export function PortfolioTable({ rows, leadersDegraded }: {
               <th className={`${th} text-right`}>{tr('pf.col.variance')}</th>
               <th className={`${th} text-right`}>{tr('pf.col.spi')}</th>
               <th className={th}>{tr('pf.col.end')}</th>
-              <th className={th}>{tr('pf.col.workload')}</th>
+              <th className={th} title={tr('pf.col.workloadTip')}>{tr('pf.col.workload')}</th>
               <th className={th}>{tr('pf.col.milestone')}</th>
               <th className={th}>{tr('pf.col.pm')}</th>
               <th className={th}>{tr('pf.col.status')}</th>
@@ -85,6 +85,8 @@ export function PortfolioTable({ rows, leadersDegraded }: {
                         </span>
                       )}
                     </div>
+                    {/* 신호의 이유 한 줄 — 색만 보이면 왜인지 알 수 없다. 전부는 위의 "위험과 조치"에 있다 */}
+                    {(row.lines[0]?.title ?? row.note) && <div className="mt-1 max-w-[13rem] break-keep text-meta text-fg-secondary">{row.lines[0]?.title ?? row.note}</div>}
                   </td>
                   {/* 이름 칸에 하한(11rem — 안쪽 블록이 잡는다. 표 칸의 min-width 는 브라우저마다 다르다) — 다른 칸은 모두 한 줄 고정이라
                       표가 980px 보다 좁은 자리(노트북 이하·폰)에서는 이 칸만 줄어 이름이 두세 자씩 꺾였다. 표는 제 상자 안에서 가로로
@@ -155,9 +157,11 @@ export function PortfolioTable({ rows, leadersDegraded }: {
                         ) : <span className="text-fg-muted">—</span>}
                       </td>
                       <td className="whitespace-nowrap px-2 py-2.5 tabular-nums">
-                        <span className={row.exec!.risk.delayed > 0 ? 'font-semibold text-danger' : 'text-fg-muted'}>{row.exec!.risk.delayed}</span>
+                        <span className={row.counts!.overdue > 0 ? 'font-semibold text-danger' : 'text-fg-muted'}>{row.counts!.overdue}</span>
                         <span className="text-fg-muted"> · </span>
-                        <span className={row.exec!.risk.dueSoon > 0 ? 'font-semibold text-fg' : 'text-fg-muted'}>{row.exec!.risk.dueSoon}</span>
+                        <span className={row.counts!.behind > 0 ? 'font-semibold text-warning' : 'text-fg-muted'}>{row.counts!.behind}</span>
+                        <span className="text-fg-muted"> · </span>
+                        <span className={row.counts!.dueSoon > 0 ? 'font-semibold text-fg' : 'text-fg-muted'}>{row.counts!.dueSoon}</span>
                       </td>
                       <td className="whitespace-nowrap px-2 py-2.5">
                         {ms?.name ? (

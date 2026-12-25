@@ -9,14 +9,15 @@ vi.mock('@/lib/data/wbs', () => ({ getComputedWbs: h.getComputedWbs }))
 vi.mock('@/lib/teams/source', async () => (await import('../helpers/teams-source-mock')).teamsSourceMock([]))
 
 import { getPortfolioInputs } from '@/lib/data/portfolio'
-import { makeSuperuser } from '../fixtures/actor'
+import { makeActor, makeSuperuser } from '../fixtures/actor'
+import { calUtcSun } from '../helpers/calendarFixture'
 
 const WA = '00000000-0000-0000-7e57-0000000016b5', WB = '00000000-0000-0000-7e57-0000000016b6'
 let ins: unknown[] = []
 beforeEach(() => {
   vi.clearAllMocks()
   h.getActor.mockResolvedValue(makeSuperuser())
-  h.getComputedWbs.mockResolvedValue({ today: '2026-10-02', items: [] })
+  h.getComputedWbs.mockResolvedValue({ today: '2026-10-02', items: [], calendar: calUtcSun })
   h.listProjectsWithState.mockResolvedValue({ projects: [
     { id: 'p-a', name: 'A1', workspace_id: WA, start_date: null, end_date: null },
     { id: 'p-b', name: 'B1', workspace_id: WB, start_date: null, end_date: null },
@@ -43,5 +44,14 @@ describe('getPortfolioInputs(workspaceId, realToday) — 그 워크스페이스�
     const r = await getPortfolioInputs('00000000-0000-0000-7e57-0000000016b7', '2026-10-03')
     expect(r.inputs).toEqual([])
     expect(h.getComputedWbs).not.toHaveBeenCalled()
+  })
+  it('그 워크스페이스의 관리자는 읽고, 다른 워크스페이스의 관리자·멤버는 거부한다(페이지와 별개의 재검사)', async () => {
+    const admin = (ws: string, role: 'admin' | 'member') => makeActor({ workspaceRoles: new Map([[ws, role]]) })
+    h.getActor.mockResolvedValue(admin(WA, 'admin'))
+    expect((await getPortfolioInputs(WA, '2026-10-03')).inputs).toHaveLength(1)
+    for (const a of [admin(WB, 'admin'), admin(WA, 'member'), null]) {
+      h.getActor.mockResolvedValue(a)
+      await expect(getPortfolioInputs(WA, '2026-10-03')).rejects.toThrow('portfolio')
+    }
   })
 })

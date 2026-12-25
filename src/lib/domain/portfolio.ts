@@ -6,6 +6,8 @@ import {
 import { leafStarted, projectLifecycleStatus, type ProjectLifecycleStatus } from './project-status'
 import { collectLeaves } from './tree'
 import { round1 } from './format'
+import { boardCounts, buildRiskLines, milestoneNote, type BoardCounts, type RiskLine } from './portfolioRisks'
+import type { BoardBasis } from './portfolioBasis'
 import { detectRiskSignals, type RiskSeverity } from './riskSignals'
 import type { SnapshotPoint } from './trend'
 
@@ -19,8 +21,10 @@ export interface PortfolioProjectInput {
   baseDate: string | null
   /** getComputedWbs 가 반환한 기준일(base_date 우선) — 프로젝트마다 다를 수 있다. */
   today: string
-  /** null = WBS/설정 조회 실패. '데이터 없음'(빈 배열)과 반드시 구분한다(3원칙). */
+  /** 판정일(basis.judgeDay)로 계산한 트리. null = WBS/설정 조회 실패. '데이터 없음'(빈 배열)과 반드시 구분한다(3원칙). */
   items: ComputedItem[] | null
+  /** 판정일·"직전 근무일 이후"의 시작(portfolioBasis). items 가 null 이면 null */
+  basis: BoardBasis | null
   milestoneKeywords: readonly string[]
   leaders: string[]
   /** 최근 진척 스냅샷(추세 화살표·지연 추세 신호용). 실패 시 빈 배열 — 화살표가 비표기될 뿐 합성되지 않는다. */
@@ -30,6 +34,9 @@ export interface PortfolioProjectInput {
   /** 실제 오늘(화면 tz 의 todayIn) — 위험 신호 엔진의 realToday 계약(base_date 왜곡 차단). */
   realToday: string
 }
+
+/** 직전 근무일이 시작되기 전 마지막 기록과 지금의 차이. plannedDelta 는 기준일을 고정한 프로젝트에서 null */
+export interface ProgressChange { from: string; actualDelta: number; plannedDelta: number | null }
 
 export interface PortfolioRow {
   projectId: string
@@ -49,7 +56,16 @@ export interface PortfolioRow {
   leaders: string[]
   /** 지난주(≥7일 전 최신 스냅샷) 대비 편차 변화(%p, round1). 표본 없으면 null — 합성 금지. */
   trendDelta: number | null
-  /** WBS 기반 위험 신호(riskSignals 4종 — 회의 액션 신호는 포트폴리오에서 의도적 제외). */
+  basis: BoardBasis | null
+  /** 기한 지남·뒤처짐(기한은 남음)·임박 */
+  counts: BoardCounts | null
+  /** 직전 근무일 이후의 진척 변화 — 견줄 기록이 없으면 null(합성 금지) */
+  change: ProgressChange | null
+  /** 위험 줄 — 빨강·노랑의 보이는 이유(위험 먼저) */
+  lines: RiskLine[]
+  /** 노랑의 이유가 가까운 마일스톤일 때의 한 줄(위험 줄이 아니다) */
+  note: string | null
+  /** 아래 셋은 lines 에서 나온다(회의 액션 신호는 포트폴리오에서 의도적 제외). */
   riskCount: number
   riskWorst: RiskSeverity | null
   riskTitles: string[]
@@ -71,6 +87,10 @@ export interface PortfolioModel {
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 
+/** 그날까지의 기록 가운데 가장 늦은 것 */
+const latestUntil = (snapshots: readonly SnapshotPoint[], day: string): SnapshotPoint | undefined =>
+  snapshots.filter(s => s.date <= day).reduce<SnapshotPoint | undefined>((m, s) => (m === undefined || s.date > m.date ? s : m), undefined)
+
 /** 신호 심각도. degraded 는 -1(최상단) — 실패를 목록 아래 묻으면 아무도 못 본다.
  *  noWbs(WBS 0건)는 정상 조회이므로 neutral 과 동급(3) — 실패 취급하지 않는다. */
 const SIGNAL_RANK: Record<Signal, number> = { red: 0, amber: 1, green: 2, neutral: 3 }
@@ -86,11 +106,12 @@ export function buildPortfolio(inputs: PortfolioProjectInput[]): PortfolioModel 
     const base = {
       projectId: input.projectId, name: input.name, isPrivate: input.isPrivate,
       startDate: input.startDate, endDate: input.endDate,
-      baseDate: input.baseDate, today: input.today, leaders: input.leaders,
+      baseDate: input.baseDate, today: input.today, leaders: input.leaders, basis: input.basis,
     }
     // 지표가 없는 행(degraded·noWbs)의 확장 필드 공통값 — 지표 위장 금지.
-    const noMetrics = { trendDelta: null, riskCount: 0, riskWorst: null, riskTitles: [], hygiene: null }
-    if (input.items === null) {
+    const noMetrics = { trendDelta: null, counts: null, change: null, lines: [], note: null, riskCount: 0, riskWorst: null, riskTitles: [], hygiene: null }
+    const { basis } = input
+    if (input.items === null || basis === null) {
       return { ...base, lifecycle: 'unknown' as const, degraded: true, noWbs: false, exec: null, spi: null, ...noMetrics }
     }
     const leaves = collectLeaves(input.items)
@@ -116,27 +137,37 @@ export function buildPortfolio(inputs: PortfolioProjectInput[]): PortfolioModel 
 
     // 위험 신호 — WBS 기반 탐지기만. 회의 액션 신호(minute_insights)는 프로젝트별 추가 조회가
     // 필요해 포트폴리오에서는 의도적으로 제외한다(빈 배열 = 그 탐지기만 미발화, 위장 아님).
+    // 기록은 판정일까지만 — 오늘 아침 기록은 오늘 계획이 들어가 SPI 를 늘 떨어뜨린다.
     const risk = detectRiskSignals({
       items: input.items, today: input.today, realToday: input.realToday,
-      snapshots: input.snapshots, startDate: input.startDate, endDate: input.endDate,
+      snapshots: input.snapshots.filter(s => s.date <= basis.judgeDay), startDate: input.startDate, endDate: input.endDate,
       minuteSignals: [], teams: input.teams,
     })
-    const riskWorst: RiskSeverity | null =
-      risk.signals.some(s => s.severity === 'red') ? 'red' : risk.signals.length ? 'amber' : null
+    const lines = buildRiskLines({
+      items: input.items, today: input.today, endDate: input.endDate, exec, signals: risk.signals,
+      milestoneKeywords: input.milestoneKeywords, newSince: basis.pinned ? null : basis.sinceDay,
+    })
+    const riskWorst: RiskSeverity | null = lines.some(l => l.severity === 'red') ? 'red' : lines.length ? 'amber' : null
 
-    // 추세 화살표 — 7일 이상 전 표본 중 최신 스냅샷의 편차와 현재 편차의 차(round1 규약).
+    // 진척 변화 — 직전 근무일이 시작되기 전의 마지막 기록과 견준다(그날 기록과 견주면 아침마다 0 이다).
+    // 기준일 고정 프로젝트는 기록의 계획%(실제 오늘 기준)와 지금 계획%(기준일 기준)의 틀이 달라 실적만 낸다.
+    const before = latestUntil(input.snapshots, addDaysCal(basis.sinceDay, -1))
+    const change: ProgressChange | null = before === undefined ? null : {
+      from: before.date,
+      actualDelta: round1(exec.progress.actual - before.actual),
+      plannedDelta: basis.pinned ? null : round1(exec.progress.planned - before.planned),
+    }
+
+    // 추세 화살표 — 판정일에서 7일 이상 전 표본 중 최신 스냅샷의 편차와 현재 편차의 차(round1 규약).
     // base_date 고정 프로젝트는 비표기: 스냅샷 계획%는 실제 오늘 기준(recordProgressSnapshot)인데
     // 현재 편차는 base_date 기준이라 프레임이 달라 화살표가 왜곡된다 — null 이 정직하다.
-    const past = input.baseDate != null ? undefined : [...input.snapshots]
-      .filter(s => s.date <= addDaysCal(input.today, -7))
-      .sort((a, b) => (a.date < b.date ? -1 : 1))
-      .pop()
+    const past = basis.pinned ? undefined : latestUntil(input.snapshots, addDaysCal(basis.judgeDay, -7))
     const trendDelta = past == null ? null : round1(exec.progress.variance - round1(past.actual - past.planned))
 
     return {
       ...base, lifecycle, degraded: false, noWbs: false, exec, spi,
-      trendDelta, riskCount: risk.signals.length, riskWorst,
-      riskTitles: risk.signals.map(s => s.title), hygiene: risk.hygiene,
+      trendDelta, change, counts: boardCounts(leaves, input.today), lines, note: milestoneNote(exec),
+      riskCount: lines.length, riskWorst, riskTitles: lines.map(l => l.title), hygiene: risk.hygiene,
     }
   })
 

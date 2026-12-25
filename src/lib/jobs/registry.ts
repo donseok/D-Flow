@@ -37,6 +37,8 @@ export const JOBS = [
   // 변화관리 첨부의 미연결 객체 정리 — 저장 전에 올렸다가 취소·실패했거나 수정에서 뺀 뒤 지우지 못한 객체(유예 24시간). 05:30 KST.
   // core 잡으로 둔다: 지울 대상은 어느 change_post_files 행도 가리키지 않는 객체뿐이라 모듈을 꺼도 치운다(minutes-attachments-gc 와 같은 꼴)
   { id: 'change-files-gc', path: '/api/cron/change-files-gc', schedule: '30 20 * * *', module: null, envAvailable: always, manualModes: [] },
+  // 진척 기록(아침 현황판의 전일 비교 기준) — 23:00 KST. 하루가 끝날 무렵이라야 그날의 실적이 담긴다(Hobby 는 그 시각대 안의 아무 때나 돈다)
+  { id: 'progress-snapshots', path: '/api/cron/progress-snapshots', schedule: '0 14 * * *', module: null, envAvailable: always, manualModes: [] },
   // AI 색인 큐 소비 — 03:00 KST. 배포에서 챗봇을 쓸 수 없으면 잡을 선점하지 않는다(선점하면 잡마다 off → skipped 로 소모된다, D16)
   { id: 'ai-index', path: '/api/cron/ai-index', schedule: '0 18 * * *', module: 'chatbot',
     envAvailable: () => chatIndexWorkerEnabled() && moduleDef('chatbot').envAvailable(),

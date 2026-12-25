@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest'
 import type { ComputedItem } from '@/lib/domain/types'
 import { buildPortfolio, type PortfolioProjectInput } from '@/lib/domain/portfolio'
 import { canViewPortfolio } from '@/lib/authz/portfolioAccess'
-import { makeActor } from '../fixtures/actor'
+import type { BoardBasis } from '@/lib/domain/portfolioBasis'
+import { makeActor, makeAdminActor, makeSuperuser, WS } from '../fixtures/actor'
 
 const leaf = (over: Partial<ComputedItem>): ComputedItem => ({
   id: Math.random().toString(36).slice(2), parentId: 'p', code: 'x', sortOrder: 0,
@@ -10,19 +11,29 @@ const leaf = (over: Partial<ComputedItem>): ComputedItem => ({
   owners: [], isOwnerSplit: false, plannedPct: 0, rolledActualPct: 0, achievement: null, status: 'in_progress', children: [], depth: 0, ...over,
 })
 
+// 오늘 2026-08-18(화) — 직전 근무일은 08-17(월)
+const BASIS: BoardBasis = { judgeDay: '2026-08-17', sinceDay: '2026-08-17', sinceAt: '2026-08-16T15:00:00.000Z', nextDay: '2026-08-19', realToday: '2026-08-18', pinned: false }
+
 const mkInput = (over: Partial<PortfolioProjectInput>): PortfolioProjectInput => ({
   projectId: 'p1', name: '프로젝트', isPrivate: false,
   startDate: '2026-01-01', endDate: '2026-12-31', baseDate: null, today: '2026-08-18',
   items: [leaf({ plannedPct: 50, rolledActualPct: 50 })], milestoneKeywords: ['보고회'], leaders: [],
-  snapshots: [], teams: [], realToday: '2026-08-18', ...over,
+  snapshots: [], teams: [], realToday: '2026-08-18', basis: BASIS, ...over,
 })
 
 describe('canViewPortfolio', () => {
-  const actor = (isSuperuser: boolean) => makeActor({ userId: 'u', isSuperuser })
-  it('슈퍼유저만 true, null(판정 불가)은 fail-closed', () => {
-    expect(canViewPortfolio(actor(true))).toBe(true)
-    expect(canViewPortfolio(actor(false))).toBe(false)
-    expect(canViewPortfolio(null)).toBe(false)
+  const wsAdmin = makeActor({ workspaceRoles: new Map([[WS, 'admin']]) })
+  it('플랫폼 관리자와 그 워크스페이스의 관리자만 true', () => {
+    expect(canViewPortfolio(makeSuperuser(), WS)).toBe(true)
+    expect(canViewPortfolio(wsAdmin, WS)).toBe(true)
+  })
+  it('다른 워크스페이스의 관리자·일반 멤버·판정 불가(null)는 false', () => {
+    expect(canViewPortfolio(wsAdmin, 'other-ws')).toBe(false)
+    expect(canViewPortfolio(makeActor({ userId: 'u' }), WS)).toBe(false)
+    expect(canViewPortfolio(null, WS)).toBe(false)
+  })
+  it('프로젝트 관리자라는 이유로 열리지 않는다 — 다른 프로젝트까지 모은 화면이다', () => {
+    expect(canViewPortfolio(makeAdminActor('p1'), WS)).toBe(false)
   })
 })
 
@@ -147,12 +158,13 @@ describe('buildPortfolio — totals·milestones', () => {
 
 describe('buildPortfolio — v1.1 확장(추세·위험 신호·위생)', () => {
   it('trendDelta — 7일 이상 전 최신 스냅샷 대비 편차 변화(round1)', () => {
-    // 현재 편차 -5 (45/50) · 7일 전(08-11) 스냅샷 편차 -2 (48/50) → delta -3 (악화)
+    // 현재 편차 -5 (45/50) · 판정일(08-17)의 7일 전 08-10 스냅샷 편차 -2 (48/50) → delta -3 (악화)
     const m = buildPortfolio([mkInput({
       items: [leaf({ plannedPct: 50, rolledActualPct: 45 })],
       snapshots: [
         { date: '2026-08-01', actual: 47, planned: 48 },
-        { date: '2026-08-11', actual: 48, planned: 50 },
+        { date: '2026-08-10', actual: 48, planned: 50 },
+        { date: '2026-08-11', actual: 40, planned: 50 }, // 판정일 기준 6일 전 — 제외
         { date: '2026-08-15', actual: 44, planned: 49 }, // 7일 미만 — 비교 표본에서 제외
       ],
     })])
@@ -165,7 +177,8 @@ describe('buildPortfolio — v1.1 확장(추세·위험 신호·위생)', () => 
   it('trendDelta — base_date 고정 프로젝트는 프레임 불일치라 null(왜곡 방지)', () => {
     const m = buildPortfolio([mkInput({
       baseDate: '2026-07-31',
-      snapshots: [{ date: '2026-08-01', actual: 48, planned: 50 }],
+      basis: { ...BASIS, judgeDay: '2026-07-31', pinned: true },
+      snapshots: [{ date: '2026-07-01', actual: 48, planned: 50 }],
     })])
     expect(m.rows[0].trendDelta).toBeNull()
   })
@@ -190,6 +203,53 @@ describe('buildPortfolio — v1.1 확장(추세·위험 신호·위생)', () => 
       expect(r.riskCount).toBe(0)
       expect(r.riskWorst).toBeNull()
       expect(r.hygiene).toBeNull()
+    }
+  })
+})
+
+describe('buildPortfolio — 아침 현황판(직전 근무일 이후·위험 줄)', () => {
+  const late = leaf({ id: 'late', status: 'delayed', plannedEnd: '2026-08-17', plannedPct: 100, rolledActualPct: 60 })
+  it('기한 지남·뒤처짐·임박을 나눠 세고, 위험 줄이 count·worst·titles 의 근거다', () => {
+    const m = buildPortfolio([mkInput({ items: [late, leaf({ status: 'delayed', plannedEnd: '2026-08-20', plannedPct: 50, rolledActualPct: 40 })] })])
+    const r = m.rows[0]
+    expect(r.counts).toEqual({ overdue: 1, behind: 1, dueSoon: 1 })
+    expect(r.lines.map(l => l.key)).toEqual(expect.arrayContaining(['overdue_accumulation', 'behind']))
+    expect(r.riskCount).toBe(r.lines.length)
+    expect(r.riskTitles).toEqual(r.lines.map(l => l.title))
+    expect(r.lines.find(l => l.key === 'overdue_accumulation')!.fresh).toBe(1)
+  })
+  it('진척 변화 — 직전 근무일보다 앞선 마지막 기록과 견준다(그날·오늘 기록은 쓰지 않는다)', () => {
+    const m = buildPortfolio([mkInput({
+      items: [leaf({ plannedPct: 50, rolledActualPct: 45.5 })],
+      snapshots: [{ date: '2026-08-13', actual: 40, planned: 44 }, { date: '2026-08-14', actual: 42.2, planned: 46 },
+        { date: '2026-08-17', actual: 45.5, planned: 50 }, { date: '2026-08-18', actual: 45.5, planned: 52 }],
+    })])
+    expect(m.rows[0].change).toEqual({ from: '2026-08-14', actualDelta: 3.3, plannedDelta: 4 })
+  })
+  it('진척 변화 — 견줄 기록이 없으면 null(0 으로 위장하지 않는다)', () => {
+    expect(buildPortfolio([mkInput({ snapshots: [{ date: '2026-08-17', actual: 1, planned: 1 }] })]).rows[0].change).toBeNull()
+  })
+  it('기준일 고정 — 실적 변화만 내고, 계획 변화와 새로 넘긴 작업은 내지 않는다', () => {
+    const m = buildPortfolio([mkInput({
+      baseDate: '2026-08-18', basis: { ...BASIS, judgeDay: '2026-08-18', pinned: true }, items: [late],
+      snapshots: [{ date: '2026-08-14', actual: 50, planned: 46 }],
+    })])
+    expect(m.rows[0].change).toEqual({ from: '2026-08-14', actualDelta: 10, plannedDelta: null })
+    expect(m.rows[0].lines.find(l => l.key === 'overdue_accumulation')!.fresh).toBe(0)
+  })
+  it('SPI 연속 하락은 판정일까지의 기록만 본다 — 오늘 아침 기록이 만든 하락은 위험이 아니다', () => {
+    const items = [leaf({ plannedPct: 50, rolledActualPct: 44 })]
+    const flat = [{ date: '2026-08-13', actual: 44, planned: 48 }, { date: '2026-08-14', actual: 44, planned: 48 }, { date: '2026-08-17', actual: 44, planned: 50 }]
+    const m = buildPortfolio([mkInput({ items, snapshots: [...flat, { date: '2026-08-18', actual: 44, planned: 52 }] })])
+    expect(m.rows[0].lines.map(l => l.key)).not.toContain('delay_trend')
+  })
+  it('노랑의 이유가 가까운 마일스톤뿐이면 줄 없이 note 로 적는다', () => {
+    const m = buildPortfolio([mkInput({ items: [leaf({ name: '중간 보고회', status: 'not_started', plannedEnd: '2026-08-25' })] })])
+    expect(m.rows[0]).toMatchObject({ lines: [], note: '마일스톤 D-7 · 중간 보고회' })
+  })
+  it('집계 실패·WBS 없는 행은 줄·건수·변화가 비어 있다', () => {
+    for (const r of buildPortfolio([mkInput({ items: null, basis: null }), mkInput({ projectId: 'p2', items: [] })]).rows) {
+      expect(r).toMatchObject({ lines: [], counts: null, change: null, note: null })
     }
   })
 })

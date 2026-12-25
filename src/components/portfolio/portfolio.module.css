@@ -19,6 +19,19 @@
   }
 }
 
+/* 직전 근무일 이후 — 본문 폭으로 한 줄 / 세 열 */
+.since {
+  display: grid;
+  gap: 1.25rem;
+}
+
+@container (min-width: 46rem) {
+  .since {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.5rem;
+  }
+}
+
 /* 신호 분포 — 카드(.kpi-card 는 제 폭의 컨테이너다) 안쪽 폭으로 고른다.
    기본: 22px 숫자 한 줄(124px) · 168px 이상: 30px 숫자 한 줄(164px) · 124px 미만: 두 개씩 두 줄 */
 .signals {

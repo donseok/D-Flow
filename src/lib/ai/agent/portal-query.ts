@@ -26,8 +26,8 @@ import {
   getUpcomingMeetings,
   getWorkspaceAnnouncements,
 } from '@/lib/data/portal'
-import { getPortfolioInputs } from '@/lib/data/portfolio'
-import { buildPortfolio } from '@/lib/domain/portfolio'
+import { loadPortfolioBoard } from '@/lib/data/portfolioBoard'
+import { riskActionText } from '@/lib/screen-ops/snapshots'
 import { getIssues, getMinuteLinkedIssues } from '@/lib/data/issues'
 import { getMinuteLinkedWbsItems } from '@/lib/data/wbsLinks'
 import { getAgentHub } from '@/lib/data/agentHub'
@@ -261,14 +261,24 @@ export async function executePortalQuery(input: PortalQueryInput): Promise<Porta
       if (!mods.has('portfolio')) {
         return { ok: false, action: 'portfolio', error: '포트폴리오 모듈이 꺼져 있습니다.' }
       }
-      const inputs = await getPortfolioInputs(workspaceId, today)
-      const model = buildPortfolio(inputs.inputs)
+      const { model, board, since, judgeDay } = await loadPortfolioBoard(workspaceId, today)
       return {
         ok: true,
         action: 'portfolio',
         data: {
           today,
+          judgedThrough: judgeDay,
           totals: model.totals,
+          risks: board.groups.flatMap(g => g.lines.map(l => ({ project: g.projectName, projectId: g.projectId, severity: l.severity, title: l.title, detail: l.detail, newlyOverdue: l.fresh, action: riskActionText(l) }))).slice(0, 60),
+          // 집계에 실패한 프로젝트는 아래 목록에 없다 — 빈 목록을 '없음'으로 답하지 않게 이름을 준다
+          failedProjects: board.failed,
+          pinnedBaseDateProjects: since.pinned,
+          sinceLastWorkday: {
+            from: since.day,
+            newlyOverdueTasks: since.overdue.slice(0, 20).map(o => ({ project: o.projectName, code: o.task.code, name: o.task.name, due: o.task.plannedEnd, actualPct: o.task.actualPct })),
+            newIssues: since.issues === null ? '확인할 수 없음' : since.issues.slice(0, 20).map(i => ({ project: i.projectName, code: i.code, title: i.title, severity: i.severity })),
+            progress: since.changes === null ? '확인할 수 없음' : since.changes.slice(0, 40).map(c => ({ project: c.projectName, ...c.change })),
+          },
           projects: model.rows.map(r => ({
             projectId: r.projectId,
             name: r.name,
@@ -280,6 +290,9 @@ export async function executePortalQuery(input: PortalQueryInput): Promise<Porta
             spi: r.spi,
             riskCount: r.riskCount,
             riskWorst: r.riskWorst,
+            overdueTasks: r.counts?.overdue ?? null,
+            behindTasks: r.counts?.behind ?? null,
+            dueSoonTasks: r.counts?.dueSoon ?? null,
             leaders: r.leaders,
             startDate: r.startDate,
             endDate: r.endDate,

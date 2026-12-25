@@ -32,6 +32,7 @@ HOSTNAME=127.0.0.1 PORT=3000 node .next/standalone/server.js
 | `form-templates-gc` | `GET /api/cron/form-templates-gc` | `30 19 * * *` | 항상 | 없음 |
 | `minutes-attachments-gc` | `GET /api/cron/minutes-attachments-gc` | `0 20 * * *` | 항상 | 없음(dry-run 점검은 `npm run minutes:sweep -- --target local`) |
 | `change-files-gc` | `GET /api/cron/change-files-gc` | `30 20 * * *` | 항상 | 없음 |
+| `progress-snapshots` | `GET /api/cron/progress-snapshots` | `0 14 * * *` | 항상 | 없음(각 프로젝트의 하루가 끝날 무렵에 돌린다 — 기본값은 한국 시간 23시) |
 | `ai-index` | `GET /api/cron/ai-index` | `0 18 * * *` | `CHAT_V2_INDEX_WORKER_ENABLED=true` 그리고 `CHAT_V2_ENABLED=true` | `worker`·`consistency`·`backfill`·`repair` |
 | `wiki-worker` | `GET /api/wiki/worker` | `30 18 * * *` | `WIKI_WORKER_ENABLED=true` | `worker` |
 
@@ -60,6 +61,7 @@ cron 예(`/etc/cron.d/dflow`, 서버 시간대가 UTC 일 때 — 시크릿을 �
 30 19 * * *  dflow  curl -fsS -K /etc/dflow/curl-job.conf http://127.0.0.1:3000/api/cron/form-templates-gc
 0 20 * * *   dflow  curl -fsS -K /etc/dflow/curl-job.conf http://127.0.0.1:3000/api/cron/minutes-attachments-gc
 30 20 * * *  dflow  curl -fsS -K /etc/dflow/curl-job.conf http://127.0.0.1:3000/api/cron/change-files-gc
+0 14 * * *   dflow  curl -fsS -K /etc/dflow/curl-job.conf http://127.0.0.1:3000/api/cron/progress-snapshots
 */10 * * * * dflow  curl -fsS -K /etc/dflow/curl-job.conf http://127.0.0.1:3000/api/cron/ai-index
 */10 * * * * dflow  curl -fsS -K /etc/dflow/curl-job.conf http://127.0.0.1:3000/api/wiki/worker
 ```

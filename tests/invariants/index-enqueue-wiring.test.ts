@@ -14,7 +14,7 @@ const WIRED: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   'src/app/actions/announcements.ts': { createAnnouncement: 1, updateAnnouncement: 1, deleteAnnouncement: 1, createAnnouncementFromMeeting: 1 },
   'src/app/actions/meetings.ts': { createMeeting: 1, updateMeeting: 1, deleteMeeting: 1 },
   'src/lib/minutes/meetings.ts': { resolveOrCreateExternalMeeting: 1 },
-  'src/app/actions/issues.ts': { createIssue: 1, createIssueFromMinuteBlock: 1, updateIssue: 1, updateIssueProgress: 1, deleteIssue: 1 },
+  'src/app/actions/issues.ts': { insertIssue: 1, createIssueFromMinuteBlock: 1, updateIssue: 1, updateIssueProgress: 1, deleteIssue: 1 },
   'src/app/actions/issueUpdates.ts': { syncResolutionNoteMirror: 1 },
   'src/app/actions/customFieldValues.ts': { saveCustomFieldValues: 2 },
   'src/app/actions/weekly.ts': { createWeeklyReport: 1, saveWeeklyTitle: 1, touchWeeklyReports: 1 },

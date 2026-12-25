@@ -33,17 +33,21 @@ export async function getSnapshots(
   }
 }
 
+/** 기록의 결과 — 화면·액션은 보지 않는다(보험 기록). 하루 한 번의 잡이 실패를 성공으로 알리지 않으려고 쓴다 */
+export type SnapshotOutcome = 'saved' | 'empty' | 'failed'
+
 /** 오늘(그 프로젝트 시간대)의 전체 실적/계획%를 upsert. 본 작업을 실패시키지 않도록 오류는 삼키고 로그만 남긴다.
  *  실적 롤업은 날짜와 무관하고 계획%만 날짜 함수이므로, base_date와 무관하게 항상 실제 오늘로 계산한다.
  *  page 의 after() 안에서는 cookies() 호출이 불가 — 그 경로는 client 를 밖에서 만들어 넘긴다. */
 /** 오늘자 스냅샷 1행을 덮어쓴다. 실패는 로그만 남긴다 — 보험 기록이 본 화면을 죽이면 안 된다. */
-async function upsertSnapshot(sb: Sb, projectId: string, today: string, actual: number, planned: number) {
+async function upsertSnapshot(sb: Sb, projectId: string, today: string, actual: number, planned: number): Promise<SnapshotOutcome> {
   const { error } = await sb.from('wbs_progress_snapshots').upsert(
     { project_id: projectId, snap_date: today, actual_pct: actual, planned_pct: planned, updated_at: new Date().toISOString() },
     { onConflict: 'project_id,snap_date' },
   )
   // 42501(RLS 거부)은 게스트(비멤버) 조회 시 예상 가능한 소음이라 로그를 생략한다.
   if (error && error.code !== '42501') console.error('[snapshot] upsert 실패(무시):', error.message)
+  return error ? 'failed' : 'saved'
 }
 
 export async function recordProgressSnapshot(
@@ -58,15 +62,16 @@ export async function recordProgressSnapshot(
    * 재사용 경로는 설정을 다시 읽지 않는다.
    */
   precomputed?: { roots: ComputedItem[]; today: string; timeZone: string },
-): Promise<void> {
+  /** '오늘'을 정하는 시각 — 근무일을 먼저 판정하는 잡이 같은 시각을 넘긴다(자정을 넘겨 도는 사이 다음 날로 적히지 않게) */
+  now: Date = new Date(),
+): Promise<SnapshotOutcome> {
   try {
     const sb = client ?? (await createServerClient())
     if (precomputed) {
-      const todayNow = todayIn(precomputed.timeZone, new Date())
+      const todayNow = todayIn(precomputed.timeZone, now)
       if (precomputed.today === todayNow) {
         const { actual, planned } = overallProgress(precomputed.roots)
-        await upsertSnapshot(sb, projectId, todayNow, actual, planned)
-        return
+        return await upsertSnapshot(sb, projectId, todayNow, actual, planned)
       }
     }
     // 재계산 경로도 끝까지(SP4 A2 §4.6 — 잘린 트리의 공정율을 오늘 값으로 남기지 않는다). 실패는 아래 catch 가 로그만(보험 기록).
@@ -84,8 +89,8 @@ export async function recordProgressSnapshot(
     ])
     // '오늘' = 그 프로젝트 tz 의 오늘(SP5 계획 D-22d). 달력 손상은 아래 catch 가 로그만(보험 기록 — 기본 tz 로 대체하지 않는다)
     const calendar = requireCalendar(cfg)
-    const todayNow = todayIn(calendar.timezone, new Date())
-    if (!items.length) return
+    const todayNow = todayIn(calendar.timezone, now)
+    if (!items.length) return 'empty'
     const rows: WbsRow[] = items.map((r: Record<string, unknown>) => ({
       id: r.id as string,
       parentId: (r.parent_id as string) ?? null,
@@ -103,8 +108,9 @@ export async function recordProgressSnapshot(
     }))
     const opts = { subActTeamOrder: teamOrderMap(activeCodes(teams)) }
     const { actual, planned } = overallProgress(computeTree(rows, todayNow, calendar, opts))
-    await upsertSnapshot(sb, projectId, todayNow, actual, planned)
+    return await upsertSnapshot(sb, projectId, todayNow, actual, planned)
   } catch (e) {
     console.error('[snapshot] 진척 스냅샷 기록 실패(무시):', e)
+    return 'failed'
   }
 }

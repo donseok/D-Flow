@@ -5,7 +5,7 @@ import type { ModuleId } from '@/lib/modules/defaults'
 export const MODULE_TABLE_OWNER: Readonly<Record<string, ModuleId>> = {
   meetings: 'meetings', meeting_attendees: 'meetings', meeting_exceptions: 'meetings',
   weekly_reports: 'weekly', weekly_report_rows: 'weekly',
-  issues: 'issues', issue_assignees: 'issues', issue_attachments: 'issues', issue_links: 'issues',
+  issues: 'issues', issue_assignees: 'issues', issue_attachments: 'issues', issue_links: 'issues', issue_risk_links: 'issues',
   issue_major_processes: 'issues', issue_number_counters: 'issues', issue_updates: 'issues',
   issue_analysis_runs: 'issue_analysis',
   wiki_items: 'wiki', wiki_topics: 'wiki', wiki_questions: 'wiki', wiki_item_relations: 'wiki', wiki_item_sources: 'wiki',

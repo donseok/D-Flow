@@ -11,6 +11,7 @@ vi.mock('@/lib/authz/portfolioAccess', () => ({ canViewPortfolio: () => true }))
 import { getPortfolioInputs } from '@/lib/data/portfolio'
 import { keysetTable } from '../helpers/keysetTable'
 import { todayIn } from '@/lib/domain/calendar'
+import { calUtcSun } from '../helpers/calendarFixture'
 
 /** 화면이 넘기는 실제 오늘(SP5 과제 22 — getPortfolioInputs(realToday)) */
 const REAL_TODAY = todayIn('UTC', new Date())
@@ -27,7 +28,7 @@ describe('getPortfolioInputs — 팀 원천 실패는 그 행만 degraded(SP4 A2
     const empty: Record<string, unknown> = { then: (r: (v: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(r) }
     for (const k of ['select', 'in', 'eq', 'gte', 'order']) empty[k] = () => empty
     m.createServerClient.mockResolvedValue({ from: () => empty })
-    m.getComputedWbs.mockResolvedValue({ items: [], today: '2026-03-02' })
+    m.getComputedWbs.mockResolvedValue({ items: [], today: '2026-03-02', calendar: calUtcSun })
     m.projectTeams.mockImplementation(async (pid: string) => {
       if (pid === 'pB') throw new Error('teams down')
       return [{ id: 't', code: 'RES', name: 'RES', color: '#6b7280', sortOrder: 0, active: true, progressVisible: true, projectId: 'pA', workspaceId: 'w' }]
@@ -35,7 +36,7 @@ describe('getPortfolioInputs — 팀 원천 실패는 그 행만 degraded(SP4 A2
     const { inputs } = await getPortfolioInputs(WS, REAL_TODAY)
     const byId = new Map(inputs.map((i) => [i.projectId, i]))
     expect(byId.get('pA')).toMatchObject({ teams: ['RES'], items: [] })
-    expect(byId.get('pB')).toMatchObject({ teams: [], items: null })
+    expect(byId.get('pB')).toMatchObject({ teams: [], items: null, basis: null })
     expect(m.projectTeams).toHaveBeenCalledWith('pA')
     err.mockRestore()
   })
@@ -54,7 +55,7 @@ describe('getPortfolioInputs — 스냅샷 60일 끝까지 읽기', () => {
     const empty: Record<string, unknown> = { then: (r: (v: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(r) }
     for (const k of ['select', 'in', 'eq', 'gte', 'order']) empty[k] = () => empty
     m.createServerClient.mockResolvedValue({ from: (t: string) => (t === 'wbs_progress_snapshots' ? table.make() : empty) })
-    m.getComputedWbs.mockResolvedValue({ items: [], today })
+    m.getComputedWbs.mockResolvedValue({ items: [], today, calendar: calUtcSun })
     m.projectTeams.mockResolvedValue([])
   }
 
@@ -80,12 +81,46 @@ describe('getPortfolioInputs — 스냅샷 60일 끝까지 읽기', () => {
     ]) {
       const err = vi.spyOn(console, 'error').mockImplementation(() => {})
       setup(table)
-      const { inputs } = await getPortfolioInputs(WS, REAL_TODAY)
+      const { inputs, snapshotsDegraded } = await getPortfolioInputs(WS, REAL_TODAY)
+      expect(snapshotsDegraded).toBe(true)
       expect(inputs).toHaveLength(17)
       for (const i of inputs) expect(i.snapshots, i.projectId).toEqual([])
       expect(inputs.every((i) => Array.isArray(i.items))).toBe(true)
       expect(err.mock.calls.some((c) => String(c[0]).includes('스냅샷 조회 실패'))).toBe(true)
       err.mockRestore()
     }
+  })
+})
+
+describe('getPortfolioInputs — 판정일(설계 2026-12-25 §3)', () => {
+  const NOW = new Date('2026-12-28T01:00:00Z')   // 월요일
+  const leaf = { id: 'l', parentId: null, code: '1', sortOrder: 1, name: '작업', biz: null, deliverable: null, plannedStart: '2026-12-21', plannedEnd: '2026-12-31', weight: null, actualPct: 0, owners: [], children: [] }
+  const load = async (project: Record<string, unknown>, wbs: Record<string, unknown>) => {
+    m.getActor.mockResolvedValue({ isSuperuser: true })
+    m.listProjectsWithState.mockResolvedValue({ projects: [{ id: 'pA', name: 'A', workspace_id: WS, ...project }], degraded: false })
+    const empty: Record<string, unknown> = { then: (r: (v: unknown) => unknown) => Promise.resolve({ data: [], error: null, count: 0 }).then(r) }
+    for (const k of ['select', 'in', 'eq', 'gte', 'order', 'limit']) empty[k] = () => empty
+    m.createServerClient.mockResolvedValue({ from: () => empty })
+    m.projectTeams.mockResolvedValue([])
+    m.getComputedWbs.mockResolvedValue({ today: '2026-12-28', calendar: calUtcSun, items: [{ ...leaf, plannedPct: 99, rolledActualPct: 0, status: 'delayed' }], ...wbs })
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+    try { return (await getPortfolioInputs(WS, '2026-12-28')).inputs[0] } finally { vi.useRealTimers() }
+  }
+  it('월요일 아침의 계획%는 금요일까지로 다시 계산하고, 기한 비교의 오늘은 그대로 둔다', async () => {
+    const i = await load({}, {})
+    expect(i.basis).toMatchObject({ judgeDay: '2026-12-25', sinceDay: '2026-12-25', pinned: false })
+    expect(i.today).toBe('2026-12-28')
+    expect(i.items![0].plannedPct).toBeCloseTo(5 / 9 * 100, 0)   // 21~31 근무일 9일 가운데 5일
+  })
+  it('기준일을 고정한 프로젝트는 그 날로 판정한다', async () => {
+    const i = await load({ base_date: '2026-12-22' }, { today: '2026-12-22' })
+    expect(i.basis).toMatchObject({ judgeDay: '2026-12-22', pinned: true })
+    expect(i.items![0].plannedPct).toBeCloseTo(2 / 9 * 100, 0)
+  })
+  it('근무일을 찾지 못하는 달력은 그 행만 집계 실패다', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const i = await load({}, { calendar: { ...calUtcSun, workingDays: new Set() } })
+    expect(i).toMatchObject({ items: null, basis: null })
+    err.mockRestore()
   })
 })

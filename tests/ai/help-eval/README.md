@@ -16,7 +16,7 @@ AI 도우미의 화면 힌트·`help find` 를 재는 두 시험이다. 설계�
   `expect.refs`(답이 있는 절, `장slug#절id`)만 구현자가 매뉴얼을 보고 채웠다.
 - 장 머리말의 `tests` 와 같은 질문은 두지 않는다(시험이 막는다). 머리말 `tests` 는 검색 시험이 따로 잰다.
 - 출제본에서 바꾼 것(제품 권한·화면 위치가 근거 — 검색 결과에 맞춘 것이 아니다):
-  - f12 audience member → platformAdmin: 포트폴리오(ws.portfolio)는 플랫폼 관리자 전용이다(30장 「포트폴리오」 주의문, `NAV_NEEDS` 의 `canViewPortfolio`).
+  - f12 audience member → platformAdmin: 출제 때 포트폴리오(ws.portfolio)는 플랫폼 관리자 전용이었다. 2026-12-25 부터 워크스페이스 관리자도 본다(30장 「포트폴리오」 주의문, `canViewPortfolio`) — 문항은 그대로 맞아 바꾸지 않았다.
   - h04 기대 화면 p.settings → p.members: 사람 추가·초대는 **팀 구성** 화면의 명단·초대 링크 구역에서 한다(20장 「멤버와 권한 관리」·「이메일로 초대하기」,
     p.settings 머리말 notFor "사람 넣고 빼기·권한 정하기·초대하기 → p.members").
   - h05 기대 화면 p.wbs → p.settings: 엑셀 가져오기 마법사는 프로젝트 설정에 있고 작업 계획 화면에는 그 단추가 없다(04장 「엑셀로 내려받기와 가져오기」).

@@ -98,10 +98,9 @@ describe('화면 힌트 원천(장 머리말 screens)', () => {
     expect(clashes).toEqual([])
   })
 
-  it('플랫폼 관리자 전용 화면(포트폴리오·사용 현황)은 설명에 그렇다고 적는다(30장 독자인 워크스페이스 관리자가 열지 못하는 화면)', () => {
-    for (const id of ['ws.portfolio', 'ws.usage']) {
-      expect(SCREEN_HINT_SOURCES.find((s) => s.id === id)?.desc).toContain('플랫폼 관리자 전용')
-    }
+  it('플랫폼 관리자 전용 화면(사용 현황)은 설명에 그렇다고 적는다(30장 독자인 워크스페이스 관리자가 열지 못하는 화면)', () => {
+    expect(SCREEN_HINT_SOURCES.find((s) => s.id === 'ws.usage')?.desc).toContain('플랫폼 관리자 전용')
+    expect(SCREEN_HINT_SOURCES.find((s) => s.id === 'ws.portfolio')?.desc).not.toContain('플랫폼 관리자 전용')
   })
 
   it('내비 화면 28개를 모두 보강한다', () => {

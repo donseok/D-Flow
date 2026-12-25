@@ -23,7 +23,7 @@ export function navCapsFor(actor: Actor | null, scope: NavScopeRef): NavCaps {
       ? isProjectMember(actor, scope.projectId)
       : !!scope.workspaceId && canViewAgents(actor, scope.workspaceId),
     canViewUsage: canViewUsage(actor),
-    canViewPortfolio: canViewPortfolio(actor),
+    canViewPortfolio: canViewPortfolio(actor, scope.workspaceId),
     canCreateProject: wsAdmin,
   }
 }

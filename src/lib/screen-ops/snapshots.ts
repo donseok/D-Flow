@@ -2,6 +2,7 @@
  * 서버 컴포넌트(RSC) 화면용 screen-ops 스냅샷 빌더.
  * 모든 한글 제목·열 라벨을 순수 .ts 모듈에 모아 .tsx 에 한글 리터럴이 들어가지 않게 한다.
  */
+import type { BoardLine } from '@/lib/domain/portfolioActions'
 import type { SnapshotTableSpec } from './adapters'
 
 export interface ScreenOpsBridgeProps {
@@ -54,6 +55,13 @@ export function dashboardSnapshot(input: {
   }
 }
 
+const RISK_STATE: Record<BoardLine['state'], string> = { none: '등록된 이슈 없음', open: '조치 중', resolved: '이슈는 해결됐지만 위험이 남음', off: '이슈 기능 꺼짐', unknown: '이슈 확인 불가' }
+/** 위험 줄의 조치 상태 한 줄 — 화면 요약과 AI 도우미가 같은 말을 쓴다 */
+export function riskActionText(line: Pick<BoardLine, 'state' | 'issues'>): string {
+  const flags = line.issues.map((i) => [i.code, i.noAssignee && '담당 없음', i.noDue ? '기한 없음' : `기한 ${i.dueDate}${i.overdue ? '(지남)' : ''}`].filter(Boolean).join(' '))
+  return [RISK_STATE[line.state], ...flags].join(' · ')
+}
+
 export function portfolioSnapshot(input: {
   today: string
   totals: { count: number; red: number; amber: number; green: number; overdue: number }
@@ -65,7 +73,10 @@ export function portfolioSnapshot(input: {
     plannedPct: number | null
     spi: number | null
     riskCount: number
+    overdue: number | null
+    behind: number | null
   }[]
+  risks: readonly { projectId: string; projectName: string; line: BoardLine }[]
   milestones: readonly { id: string; projectId: string; projectName: string; label: string; date: string; status: string }[]
 }): ScreenOpsBridgeProps {
   return {
@@ -91,6 +102,8 @@ export function portfolioSnapshot(input: {
           { key: 'plannedPct', label: '계획%' },
           { key: 'spi', label: 'SPI' },
           { key: 'riskCount', label: '위험 신호' },
+          { key: 'overdue', label: '기한 지난 작업' },
+          { key: 'behind', label: '계획보다 뒤처진 작업' },
         ],
         rows: input.rows.map(r => ({
           id: r.projectId,
@@ -100,7 +113,29 @@ export function portfolioSnapshot(input: {
           plannedPct: r.plannedPct,
           spi: r.spi,
           riskCount: r.riskCount,
+          overdue: r.overdue,
+          behind: r.behind,
           href: `/p/${r.projectId}/dashboard`,
+        })),
+      },
+      {
+        id: 'portfolio_risks',
+        title: '위험과 조치',
+        columns: [
+          { key: 'projectName', label: '프로젝트' },
+          { key: 'severity', label: '심각도' },
+          { key: 'title', label: '위험' },
+          { key: 'detail', label: '이유' },
+          { key: 'action', label: '이슈' },
+        ],
+        rows: input.risks.slice(0, 50).map(({ projectId, projectName, line }) => ({
+          id: `${projectId}:${line.key}`,
+          projectName,
+          severity: line.severity === 'red' ? '위험' : '주의',
+          title: line.title,
+          detail: line.detail,
+          action: riskActionText(line),
+          href: line.issues[0] ? `/p/${projectId}/issues?focus=${line.issues[0].id}` : `/p/${projectId}/dashboard`,
         })),
       },
       {

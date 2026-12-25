@@ -8,6 +8,7 @@ export const JOB_SCHEDULES = Object.freeze([
   Object.freeze({ id: 'form-templates-gc', path: '/api/cron/form-templates-gc', schedule: '30 19 * * *' }),
   Object.freeze({ id: 'minutes-attachments-gc', path: '/api/cron/minutes-attachments-gc', schedule: '0 20 * * *' }),
   Object.freeze({ id: 'change-files-gc', path: '/api/cron/change-files-gc', schedule: '30 20 * * *' }),
+  Object.freeze({ id: 'progress-snapshots', path: '/api/cron/progress-snapshots', schedule: '0 14 * * *' }),
   Object.freeze({ id: 'ai-index', path: '/api/cron/ai-index', schedule: '0 18 * * *' }),
   Object.freeze({ id: 'wiki-worker', path: '/api/wiki/worker', schedule: '30 18 * * *' }),
 ])

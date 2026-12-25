@@ -46,6 +46,7 @@
 | src/app/api/cron/ai-index/route.ts | 플랫폼 | CRON_SECRET 으로만 들어온다(잡 ai-index — 스케줄 GET·수동 POST, 옛 chat/index/worker 흡수). 전 프로젝트 색인 작업 큐이고 사용자에게 행을 돌려주지 않는다(수량 요약만) |
 | src/app/api/cron/form-templates-gc/route.ts | 플랫폼 | CRON_SECRET 으로만 들어온다(잡 form-templates-gc). form-templates 버킷의 incoming 폴더만 나열해 24시간 넘은 고아 객체를 지우는 정리 배치다. 등록된 양식(v<n>)은 읽지 않고 응답은 수량뿐이다 |
 | src/app/api/cron/change-files-gc/route.ts | 플랫폼 | CRON_SECRET 으로만 들어온다(잡 change-files-gc). change-files 버킷의 `ws/<wid>/p/_/change-files/<글>/` 아래만 나열하고 change_post_files 의 object_key 를 끝까지 읽어, 어느 행도 가리키지 않는 24시간 넘은 객체만 지우는 정리 배치다. 보관된 워크스페이스는 나열하지 않고(보관 목록을 못 읽으면 아무것도 지우지 않는다) 응답은 수량뿐이다 |
+| src/app/api/cron/progress-snapshots/route.ts | 플랫폼 | CRON_SECRET 으로만 들어온다(잡 progress-snapshots). 보관되지 않은 워크스페이스의 프로젝트 id 를 끝까지 읽고(보관·프로젝트 목록을 못 읽으면 아무것도 쓰지 않는다) 프로젝트마다 설정·WBS·팀을 읽어 `wbs_progress_snapshots` 에 그날 한 줄을 upsert 한다. 사용자에게 행을 돌려주지 않고 응답은 수량뿐이다 |
 | src/app/api/cron/minutes-attachments-gc/route.ts | 플랫폼 | CRON_SECRET 으로만 들어온다(잡 minutes-attachments-gc). minutes 버킷의 minute-files 세그먼트만 나열해 어느 행도 가리키지 않는 24시간 넘은 고아 객체와 미정리 톰스톤(지운 첨부)의 객체를 지우고 `purged_at` 을 적는 정리 배치다(수동 스크립트 `npm run minutes:sweep` 과 같은 함수). 본문(minutes 세그먼트)·과거 버전 원본은 읽지 않고 응답은 수량뿐이다 |
 | src/app/api/cron/inbox-retention/route.ts | 플랫폼 | CRON_SECRET 으로만 들어온다. 읽은 알림 90일 정리 RPC(전역)다 |
 | src/app/api/health/route.ts | 플랫폼 | 헬스체크의 깊은 점검(?deep=1)만 쓴다. CRON_SECRET Bearer 가 맞을 때만 workspaces 한 줄을 읽어 DB 생존을 확인하고, 행 내용·오류 문구는 응답에 싣지 않는다(상태 낱말만). 시크릿이 없거나 틀리면 클라이언트를 만들지 않는다 |

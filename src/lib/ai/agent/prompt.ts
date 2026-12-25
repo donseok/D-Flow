@@ -124,7 +124,7 @@ async 함수 본문으로 작성하며 아래 screen.* 함수만 await 으로 �
 - screen.portal(action, params?): 포털 전체 19개 도메인 구조화 조회(세션 권한·모듈 자동 적용):
   · overview: 워크스페이스 요약·프로젝트 목록·최근 문서·활성 모듈
   · projects: { query?, ongoingOnly?, favoritesOnly?, limit? } 전체 프로젝트 목록·공정률·지연·미해결 이슈 수
-  · portfolio: 전 프로젝트 포트폴리오 KPI·비교표·마일스톤
+  · portfolio: 전 프로젝트 포트폴리오 KPI·비교표·마일스톤·위험과 조치(등록된 이슈 상태)·직전 근무일 이후 달라진 것(새로 기한 지난 작업·새 이슈·진척 변화). 워크스페이스 관리자만
   · my_work: { kinds?: ['wbs'|'issue'|'approval'|'meeting'], dueToday?, overdueOnly?, limit? } 내 할당 작업·지연·검토/승인 대기
   · dashboard: { projectId? } 프로젝트 대시보드 KPI·SPI·마일스톤·이슈 요약
   · wbs: { projectId?, mode?: 'find'|'detail'|'dependencies'|'changelog'|'attachments'|'leaves', itemId?, query?, team?, status?, delayedOnly?, milestonesOnly?, from?, to?, limit? }

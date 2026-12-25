@@ -17,7 +17,8 @@ import { VOCAB_CODE_RE } from '@/lib/settings/vocab'
 import type { IssueStatusCode } from '@/lib/domain/issueWorkflow'
 import type { CustomValues } from '@/lib/domain/customFields'
 import { validateCustomValues, validateCustomInsertValues } from '@/lib/domain/customFieldValues'
-import { isProjectAdmin } from '@/lib/domain/authz'
+import { isProjectAdmin, type Actor } from '@/lib/domain/authz'
+import { RISK_KEY_RE } from '@/lib/domain/portfolioRisks'
 import { UUID_RE } from '@/lib/domain/validate'
 import { emitNotification } from '@/lib/notify/emit'
 import { revalidatePath } from 'next/cache'
@@ -443,10 +444,51 @@ export async function createIssue(projectId: string, input: IssueInput): Promise
   if (!g.ok) return { ok: false, error: g.error }
   const mod = await requireModule({ projectId }, 'issues')                    // 스펙 §4.2 — 가드 뒤·입력 검증 앞(P17)
   if (!mod.ok) return { ok: false, error: mod.error }
+  return insertIssue(t, projectId, input, g.actor)
+}
+
+/** 위험 연결의 입력 — 화면이 보인 그대로의 사본이라 서버가 다시 계산하지 않는다(판정에 쓰이지 않는 기록이다) */
+export interface IssueRiskRef { key: string; title: string; detail: string }
+
+/**
+ * 포트폴리오 현황판의 위험을 이슈로 등록한다(설계 2026-12-25 §5). 이슈 등록과 같은 관문을 지나고, 같은 위험에 해결되지 않은 이슈가 있으면 거부한다.
+ * 그 확인과 저장 사이의 경합(두 사람이 같은 순간에 등록)은 받아들인다 — 이슈가 두 건 생기고 현황판이 둘 다 보인다.
+ */
+export async function createIssueFromRisk(projectId: string, input: IssueInput, risk: IssueRiskRef): Promise<IssueActionResult> {
+  const t = await serverTranslator()
+  const g = await requireProjectMember(projectId)
+  if (!g.ok) return { ok: false, error: g.error }
+  const mod = await requireModule({ projectId }, 'issues')
+  if (!mod.ok) return { ok: false, error: mod.error }
+  if (typeof risk?.key !== 'string' || !RISK_KEY_RE.test(risk.key) || typeof risk.title !== 'string' || !risk.title.trim() || risk.title.length > 300
+    || typeof risk.detail !== 'string' || risk.detail.length > 1000) {
+    return { ok: false, error: t('srv.issues.riskInvalid') }
+  }
+  const sb = await createServerClient()
+  const { data: open, error: openErr } = await sb.from('issue_risk_links').select('issues!inner(code, status)')
+    .eq('project_id', projectId).eq('risk_key', risk.key).neq('issues.status', 'resolved').limit(1)
+  if (openErr) return { ok: false, error: failWith('createIssueFromRisk', openErr, t('srv.issues.riskCheckFailed')) }
+  const existing = (open as unknown as { issues: { code: string } }[] | null)?.[0]
+  if (existing) return { ok: false, error: fill(t('srv.issues.riskAlreadyOpen'), { code: existing.issues.code }) }
+
+  return insertIssue(t, projectId, input, g.actor, async (issueId) => {
+    const { error } = await sb.from('issue_risk_links')
+      .insert({ issue_id: issueId, project_id: projectId, risk_key: risk.key, title_snapshot: risk.title, detail_snapshot: risk.detail })
+    return error ? failWith('createIssueFromRisk', error, t('srv.issues.riskLinkFailed')) : null
+  })
+}
+
+/**
+ * 이슈 한 건 저장 — 권한·모듈 관문을 지난 두 등록 액션이 함께 쓴다(입력 검증부터 여기서 한다).
+ * link 는 이슈 행 다음, 담당자 저장(알림 발송) 앞에서 돈다. link·담당자 중 하나라도 실패하면 방금 만든 이슈를 되돌린다.
+ */
+async function insertIssue(
+  t: ServerTranslate, projectId: string, input: IssueInput, actor: Actor, link?: (issueId: string) => Promise<string | null>,
+): Promise<IssueActionResult> {
   const checked = validateInput(t, input, 'normal-create')
   if (!checked.ok) return { ok: false, error: checked.error }
   const value = checked.value
-  const entryError = await checkEntry(projectId, value, undefined, isProjectAdmin(g.actor, projectId))
+  const entryError = await checkEntry(projectId, value, undefined, isProjectAdmin(actor, projectId))
   if (entryError) return { ok: false, error: entryError }
   const user = await getSession()
   if (!user) return { ok: false, error: ERR_ANON }
@@ -474,15 +516,16 @@ export async function createIssue(projectId: string, input: IssueInput): Promise
   if (error) return { ok: false, error: issueWriteFailure(t, error) }
   const issueId = data.id as string
 
-  const assignErr = await replaceAssignees(sb, issueId, projectId, value.assigneeMemberIds,
-    { issueTitle: value.title, actorUserId: g.actor.userId })
+  const linkErr = link ? await link(issueId) : null
+  const assignErr = linkErr ?? await replaceAssignees(sb, issueId, projectId, value.assigneeMemberIds,
+    { issueTitle: value.title, actorUserId: actor.userId })
   if (assignErr) {
-    // 담당자 저장 실패 시 방금 만든 이슈를 롤백(보상)해 담당 없는 반쪽 이슈가 남지 않게 한다(회의 관례).
+    // 연결·담당자 저장 실패 시 방금 만든 이슈를 롤백(보상)해 연결이나 담당이 빠진 반쪽 이슈가 남지 않게 한다(회의 관례).
     const { error: rbErr } = await sb.from('issues').delete().eq('id', issueId)
     if (rbErr) {
-      console.error('[createIssue] 담당자 저장 실패 후 이슈 롤백 실패(담당 없는 이슈 잔존):', rbErr.message)
+      console.error('[createIssue] 연결·담당자 저장 실패 후 이슈 롤백 실패(반쪽 이슈 잔존):', rbErr.message)
       revalidateIssues(projectId)
-      return { ok: false, error: fill(t('srv.issues.couldNotSaveAssignees'), { assignErr }) }
+      return { ok: false, error: linkErr ? t('srv.issues.riskLinkLeftover') : fill(t('srv.issues.couldNotSaveAssignees'), { assignErr }) }
     }
     return { ok: false, error: assignErr }
   }

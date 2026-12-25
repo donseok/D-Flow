@@ -22,6 +22,10 @@
       "schedule": "30 20 * * *"
     },
     {
+      "path": "/api/cron/progress-snapshots",
+      "schedule": "0 14 * * *"
+    },
+    {
       "path": "/api/cron/ai-index",
       "schedule": "0 18 * * *"
     },
