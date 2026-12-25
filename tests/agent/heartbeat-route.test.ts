@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 
-const mocks = vi.hoisted(() => ({ createAdminClient: vi.fn() }))
+const mocks = vi.hoisted(() => ({ createAdminClient: vi.fn(), alertHumanGate: vi.fn(), later: [] as (() => unknown)[] }))
+// 응답 뒤(after)에 도는 일은 모아 두었다가 flush 로 돌린다 — 요청 밖에서는 after 를 부를 수 없다
+vi.mock('next/server', async (orig) => ({ ...(await orig() as Record<string, unknown>), after: (fn: () => unknown) => { mocks.later.push(fn) } }))
+vi.mock('@/lib/agent/humanGateAlert', () => ({ alertHumanGate: mocks.alertHumanGate }))
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: mocks.createAdminClient }))
 
 import { POST } from '@/app/api/v1/agent/work/[id]/heartbeat/route'
@@ -52,7 +55,10 @@ beforeEach(() => {
   process.env.AGENT_API_ENABLED = 'true'
   process.env.AGENT_API_SECRET = LEGACY_SECRET // 설정돼 있어도 인증에 쓰이지 않는다(SP7)
   vi.clearAllMocks()
+  mocks.later.length = 0
+  mocks.alertHumanGate.mockResolvedValue(undefined)
 })
+const flush = async () => { for (const fn of mocks.later.splice(0)) await fn() }
 
 describe('POST /agent/work/[id]/heartbeat', () => {
   it('200 — 열 4개를 touch 하고 보고 행은 만들지 않는다', async () => {
@@ -172,5 +178,48 @@ describe('POST /agent/work/[id]/heartbeat', () => {
     expect(res.status).toBe(403)
     expect((await res.json()).code).toBe('not_claim_owner')
     expect(calls.agent_work_orders).toBeUndefined()
+  })
+
+  // 2026-12-25 결정 대기 알림 — 그 전에는 오피스를 보고 있어야만 알 수 있었다
+  describe('결정 대기 알림', () => {
+    const prior = (over: Record<string, unknown>) => ({ ...ORDER, heartbeat_phase: 'build', heartbeat_note: null, ...over }) as unknown as typeof ORDER
+    it('결정 대기로 바뀌면 응답 뒤에 직전 주문과 질문을 넘겨 알린다', async () => {
+      const order = prior({})
+      useAdmin(okQueues(order))
+      const res = await post({ agent: 'hong/mbp/w1', phase: 'blocked', note: ' 지울까요? ' })
+      expect(res.status).toBe(200)
+      expect(mocks.alertHumanGate).not.toHaveBeenCalled() // 응답을 붙잡지 않는다
+      await flush()
+      expect(mocks.alertHumanGate).toHaveBeenCalledTimes(1)
+      expect(mocks.alertHumanGate).toHaveBeenCalledWith(expect.objectContaining({ id: O1, heartbeat_phase: 'build' }), { agent: 'hong/mbp/w1', note: '지울까요?' })
+    })
+    it('같은 질문의 되풀이와 보통 신호는 알리지 않고, 질문이 바뀌면 다시 알린다', async () => {
+      const waiting = prior({ heartbeat_phase: 'blocked', heartbeat_note: '지울까요?' })
+      useAdmin(okQueues(waiting)); await post({ agent: 'a', phase: 'blocked', note: '지울까요?' })
+      useAdmin(okQueues(waiting)); await post({ agent: 'a', phase: 'build' })
+      useAdmin(okQueues(prior({}))); await post({ agent: 'a', phase: 'verify' })
+      await flush()
+      expect(mocks.alertHumanGate).not.toHaveBeenCalled()
+      useAdmin(okQueues(waiting)); await post({ agent: 'a', phase: 'blocked', note: '배포할까요?' })
+      await flush()
+      expect(mocks.alertHumanGate).toHaveBeenCalledTimes(1)
+    })
+    it('신호를 기록하지 못했으면(경합·소유 아님) 알리지 않는다', async () => {
+      useAdmin({ ...okQueues(prior({})), agent_work_orders: [{ data: prior({}) }, { data: [] }] })
+      expect((await post({ agent: 'a', phase: 'blocked', note: 'q' })).status).toBe(409)
+      useAdmin(okQueues(prior({ claimed_by_user_id: 'u-9' })))
+      expect((await post({ agent: 'a', phase: 'blocked', note: 'q' })).status).toBe(403)
+      await flush()
+      expect(mocks.alertHumanGate).not.toHaveBeenCalled()
+    })
+    it('알림이 실패해도 신호는 성공이고, 실패는 로그에 남는다', async () => {
+      const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+      mocks.alertHumanGate.mockRejectedValue(new Error('down'))
+      useAdmin(okQueues(prior({})))
+      expect((await post({ agent: 'a', phase: 'blocked' })).status).toBe(200)
+      await flush()
+      expect(err).toHaveBeenCalledWith(expect.stringContaining('결정 대기 알림 실패'), 'down')
+      err.mockRestore()
+    })
   })
 })

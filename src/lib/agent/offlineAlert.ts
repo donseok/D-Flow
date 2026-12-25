@@ -9,10 +9,10 @@ import 'server-only'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { emitNotification } from '@/lib/notify/emit'
 import { projectsWithModule } from '@/lib/modules/gate'
-import { fetchAllByKeyset, fetchInChunks, type PageResult } from '@/lib/data/paging'
-import { personOf } from '@/lib/data/memberSelect'
+import { fetchInChunks } from '@/lib/data/paging'
+import { activeRosters } from '@/lib/agent/activeRoster'
 import {
-  offlineAlertDetail, offlineCutoffIso, offlineEpisodes, offlineOwnerName, offlineRecipients, type OfflineOrderRow, type RosterEntry,
+  offlineAlertDetail, offlineCutoffIso, offlineEpisodes, offlineOwnerName, offlineRecipients, type OfflineOrderRow,
 } from '@/lib/domain/offlineAlert'
 
 const ORDER_COLS = 'id, project_id, wbs_item_id, status, last_heartbeat_at, heartbeat_phase, updated_at, claimed_by, claimed_by_user_id, heartbeat_agent'
@@ -27,7 +27,6 @@ const SWEEP_LIMIT = 100
 export type SweepResult = { offline: number; emitted: number }
 
 type ItemRow = { id: string; name: string; assignee_member_id: string | null }
-type MemberRow = { id: string; project_id: string; access_role: string | null }
 
 /**
  * 이 프로젝트들에서 끊긴 주문을 찾아, 아직 알리지 않은 끊김마다 알림을 만든다. 끊긴 주문이 없으면 조회 한 번으로 끝난다.
@@ -72,28 +71,15 @@ export async function sweepOfflineAlerts(projectIds: readonly string[], nowMs: n
   if (fresh.length === 0) return { offline, emitted: 0 }
 
   const itemIds = [...new Set(fresh.map(e => e.order.wbs_item_id).filter((id): id is string => !!id))]
-  const [items, members] = await Promise.all([
+  const [items, rosterByProject] = await Promise.all([
     fetchInChunks(itemIds, async (part) => {
       const { data, error } = await admin.from('wbs_items').select('id, name, assignee_member_id').in('id', part)
       if (error) throw new Error(`끊긴 주문의 항목 조회 실패: ${error.message}`)
       return (data ?? []) as unknown as ItemRow[]
     }),
-    // 명단은 끝까지 읽는다 — 서버는 한 응답을 1,000행에서 조용히 자르고, 잘린 명단으로는 일부에게만 알림이 간다.
-    // people 임베드는 !inner — 아니면 people.active 필터가 임베드만 거르고 비활성 인물의 명단 행도 돌아온다
-    fetchInChunks([...new Set(fresh.map(e => e.order.project_id))], (part) =>
-      fetchAllByKeyset<MemberRow>('끊긴 주문의 명단', (m) => m.id, (after, limit) => {
-        const q = admin.from('project_members').select('id, project_id, access_role, people!inner(user_id, active, display_name)', { count: 'exact' })
-          .in('project_id', part).eq('active', true).eq('people.active', true)
-        return (after ? q.gt('id', after.id) : q).order('id').limit(limit) as unknown as PromiseLike<PageResult<MemberRow>>
-      })),
+    activeRosters(admin, fresh.map(e => e.order.project_id), '끊긴 주문의 명단'),
   ])
   const itemById = new Map(items.map(i => [i.id, i]))
-  const rosterByProject = new Map<string, RosterEntry[]>()
-  for (const m of members) {
-    const person = personOf(m)
-    const entry: RosterEntry = { memberId: m.id, userId: person?.user_id ?? null, accessRole: m.access_role, name: person?.display_name ?? null }
-    rosterByProject.set(m.project_id, [...(rosterByProject.get(m.project_id) ?? []), entry])
-  }
 
   let emitted = 0
   for (const { order, dedupeKey } of fresh) {
