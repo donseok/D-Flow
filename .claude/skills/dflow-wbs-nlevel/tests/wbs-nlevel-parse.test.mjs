@@ -555,7 +555,7 @@ test('골든: 리포의 실제 문서 — 스킬 references 와 docs/**/wbs*.md 
   for (const p of walkSorted(path.join(REPO, 'docs'), { extensions: ['.md'] })) {
     if (path.basename(p).toLowerCase().startsWith('wbs')) real.push(p);
   }
-  // D-Flow 정본 리포에는 docs/**/wbs*.md 가 없다 — 그때는 스킬 references 사본 한 건만 비교한다.
+  // D'Flow 정본 리포에는 docs/**/wbs*.md 가 없다 — 그때는 스킬 references 사본 한 건만 비교한다.
   assert.ok(real.length >= 1, `실제 문서 ${real.length}건`);
   const diffs = [];
   let runs = 0;

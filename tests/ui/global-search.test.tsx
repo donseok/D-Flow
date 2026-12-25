@@ -46,7 +46,7 @@ const navOf = (menu: NavMenuSetting = { order: [], labels: {} }, project = false
     project: project ? navFor({ scope: 'project', base: '/p/p-1', effective, caps: CAPS, menu }) : null,
   }
 }
-const BASE = { workspaceId: 'ws-1', nav: navOf(), productName: 'D-Flow' }
+const BASE = { workspaceId: 'ws-1', nav: navOf(), productName: 'D\'Flow' }
 
 ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -319,7 +319,7 @@ describe('GlobalSearchDialog 컴포넌트 (⌘K 검색 & 네비게이션)', () =
       const text = document.querySelector('[role="dialog"]')?.textContent ?? ''
       expect(text).toContain('Beta PM 검색')
       expect(text).not.toContain('Acme Flow')
-      expect(text).not.toContain('D-Flow')
+      expect(text).not.toContain('D\'Flow')
     })
   })
 })

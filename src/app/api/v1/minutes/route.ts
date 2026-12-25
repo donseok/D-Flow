@@ -682,9 +682,9 @@ export async function GET(req: NextRequest) {
   }
   const linked = sp.get('linked')
   if (linked && linked !== 'true' && linked !== 'false') return apiBadRequest('linked는 true 또는 false여야 합니다.')
-  // v2.3 §5.1 — 보관분 포함 조회. 기본 false(현행 동작 유지). 이게 없으면 D-Flow 에서 보관만
+  // v2.3 §5.1 — 보관분 포함 조회. 기본 false(현행 동작 유지). 이게 없으면 D'Flow 에서 보관만
   // 해도 또박또박의 exists_on_dflow 가 false 가 되어 '연결 초기화됨'으로 오진하고, 안내하는
-  // 복구 두 갈래([D-Flow에서 찾기]·[새로 전송])가 **둘 다 막힌** 상태로 사용자를 보낸다.
+  // 복구 두 갈래([D'Flow에서 찾기]·[새로 전송])가 **둘 다 막힌** 상태로 사용자를 보낸다.
   const includeArchivedRaw = sp.get('include_archived')
   if (includeArchivedRaw && includeArchivedRaw !== 'true' && includeArchivedRaw !== 'false') {
     return apiBadRequest('include_archived는 true 또는 false여야 합니다.')

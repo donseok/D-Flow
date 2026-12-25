@@ -1,4 +1,4 @@
-// scripts/lib/baseline.mjs — 운영 스키마 덤프를 D-Flow 기준선으로 가공하는 순수 함수(SP0 스펙 3절).
+// scripts/lib/baseline.mjs — 운영 스키마 덤프를 D'Flow 기준선으로 가공하는 순수 함수(SP0 스펙 3절).
 import { FORBIDDEN_REFS } from './targets.mjs'
 
 export const STANDARD_ROLES = Object.freeze([

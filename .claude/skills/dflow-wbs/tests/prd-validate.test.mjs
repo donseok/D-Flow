@@ -213,7 +213,7 @@ function compareFile(t, file, extra = []) {
 
 const prdTrd = [...collect('docs', (p) => /^(PRD|TRD)\.md$/i.test(path.basename(p))), ...collect('.claude', (p) => /^(PRD|TRD)\.md$/i.test(path.basename(p)))];
 
-test('실제 리포에 PRD.md·TRD.md 가 있다', { skip: prdTrd.length === 0 && '이 리포에 실제 문서가 없다(D-Flow 정본 리포 — 실제 문서 비교는 스킬을 설치한 리포에서 돈다)' }, () => {
+test('실제 리포에 PRD.md·TRD.md 가 있다', { skip: prdTrd.length === 0 && '이 리포에 실제 문서가 없다(D\'Flow 정본 리포 — 실제 문서 비교는 스킬을 설치한 리포에서 돈다)' }, () => {
   assert.ok(prdTrd.length >= 2, `찾은 PRD·TRD: ${prdTrd.length}`);
 });
 
@@ -244,7 +244,7 @@ test(`실제 마크다운 표본(${sample.length}개/${corpus.length}개, 간격
 
 // ---- 4) 기대값 비교(python 없이도 돈다) ----------------------------------------
 
-// 기대값 파일은 고객 문서 사본의 결과를 담아 공개 리포(D-Flow)에는 두지 않는다 — 없으면 이 절을 건너뛴다.
+// 기대값 파일은 고객 문서 사본의 결과를 담아 공개 리포(D'Flow)에는 두지 않는다 — 없으면 이 절을 건너뛴다.
 const expected = fs.existsSync(EXPECTED) ? readJson(EXPECTED) : null;
 const NO_EXPECTED = expected === null && `${EXPECTED} 가 없다(공개 리포에는 두지 않는다)`;
 

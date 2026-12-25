@@ -160,7 +160,7 @@ describe('heartbeat.sh — 스펙 §4-2', () => {
   })
 })
 
-// 2026-09-19 중단 설계 §3 — 사람이 D-Flow 에서 중단하면 서버가 409 code=cancelled 를 준다. 그때만 세운다(fail-open).
+// 2026-09-19 중단 설계 §3 — 사람이 D'Flow 에서 중단하면 서버가 409 code=cancelled 를 준다. 그때만 세운다(fail-open).
 describe('heartbeat.sh — 중단 신호', () => {
   const ORDER = '22222222-2222-4222-8222-222222222222'
   const STATE = () => join(repo, 'docs/tasks/TSK-01/state.json')
@@ -173,7 +173,7 @@ describe('heartbeat.sh — 중단 신호', () => {
   it('409 cancelled 면 continue:false 로 세우고, 표식 파일을 남기고, state.json 을 phase=cancelled 로 바꾼다', () => {
     const out = runOut(CANCELLED)
     expect(JSON.parse(out)).toEqual({
-      continue: false, stopReason: "D-Flow 에서 이 작업이 중단되었습니다(22222222). 더 진행하지 말고 멈추세요.",
+      continue: false, stopReason: "D'Flow 에서 이 작업이 중단되었습니다(22222222). 더 진행하지 말고 멈추세요.",
     })
     expect(existsSync(MARK())).toBe(true)
     expect(phase()).toBe('cancelled')

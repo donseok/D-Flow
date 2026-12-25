@@ -1,5 +1,5 @@
 #!/bin/sh
-# dflow.sh — D-Flow Agent API 얇은 curl 래퍼. 계약 v2.x (references/api-contract.md).
+# dflow.sh — D'Flow Agent API 얇은 curl 래퍼. 계약 v2.x (references/api-contract.md).
 # 정확한 기대 버전은 아래 CONTRACT_VERSION 하나뿐이다 — 주석과 비교문에 숫자를 따로 두면
 # 둘이 따로 낡는다(2026-08-27 감사: 서버가 2.1 인데 비교문만 2.0 으로 남아 있었다).
 # exit: 0 성공 / 1 doctor --strict 의 문제(✗) / 2 사용법·설정 / 3 인증 / 4 상태충돌 / 5 권한 / 6 네트워크·서버·로컬 환경 / 7 기능꺼짐 / 10 중단됨(409 code=cancelled)
@@ -59,7 +59,7 @@ usage() {
                          KEY 는 DFLOW_API_BASE·DFLOW_PROJECT_ID·DFLOW_PROJECT_MAP·DFLOW_AS·DFLOW_AUTOMERGE 뿐 —
                          토큰(DFLOW_PATS·DFLOW_PAT) 등 그 밖의 KEY 는 exit 2
 exit: 0 성공 / 1 doctor --strict 의 문제(✗) / 2 사용법·설정 / 3 인증 / 4 상태충돌 / 5 권한 / 6 네트워크·서버·로컬 환경 / 7 기능꺼짐 / 10 중단됨
-      10 = 사람이 D-Flow 에서 작업을 중단했다(409 code=cancelled). 더 진행하지 말고 멈춘다
+      10 = 사람이 D'Flow 에서 작업을 중단했다(409 code=cancelled). 더 진행하지 말고 멈춘다
 EOF
   exit 2
 }
@@ -158,7 +158,7 @@ for _v in DFLOW_API_BASE DFLOW_PATS DFLOW_PAT DFLOW_PROJECT_ID DFLOW_PROJECT_MAP
   case "$_x" in *"$_cr"*) eval "$_v=\$(printf '%s' \"\$_x\" | tr -d '\\r')" ;; esac
 done
 unset _x _cr
-# 리포 ↔ D-Flow 프로젝트 바인딩: DFLOW_PROJECT_ID 와 DFLOW_PROJECT_MAP(docs/x=<uuid>,…) 값의 합집합.
+# 리포 ↔ D'Flow 프로젝트 바인딩: DFLOW_PROJECT_ID 와 DFLOW_PROJECT_MAP(docs/x=<uuid>,…) 값의 합집합.
 # /work/mine 은 PAT 주인이 속한 모든 프로젝트의 주문을 돌려주므로, 거르지 않으면 한 리포의 세션이 다른
 # 프로젝트의 작업을 잡아 엉뚱한 리포에서 개발한다(2026-09-18 발견: 바인딩 없는 리포가 옛 프로젝트 작업을 봄).
 allowed_projects() {
@@ -892,8 +892,8 @@ doc_me_failed() { # $1=api_raw 종료 코드 $2=prefix
   printf '프로필 %d: %s 확인 실패%s\n' "$_n" "$2" "$_mark"
   case "$1" in
     6) doc_key "서버에 닿지 않습니다($_base) — .env 의 DFLOW_API_BASE 주소와 네트워크·프록시를 확인하세요." ;;
-    7) doc_key "이 주소($_base)에 D-Flow 에이전트 API 가 없습니다(404) — .env 의 DFLOW_API_BASE 가 D-Flow 서버 주소인지 확인하세요." ;;
-    *) doc_key "서버가 연결 확인 요청(/api/v1/agent/me)을 거절했습니다(종료 코드 $1) — 잠시 뒤 다시 점검하고, 되풀이되면 D-Flow 관리자에게 알리세요." ;;
+    7) doc_key "이 주소($_base)에 D'Flow 에이전트 API 가 없습니다(404) — .env 의 DFLOW_API_BASE 가 D'Flow 서버 주소인지 확인하세요." ;;
+    *) doc_key "서버가 연결 확인 요청(/api/v1/agent/me)을 거절했습니다(종료 코드 $1) — 잠시 뒤 다시 점검하고, 되풀이되면 D'Flow 관리자에게 알리세요." ;;
   esac
 }
 
@@ -978,7 +978,7 @@ doc_profile() { # $1=키 한 칸
   if [ "$_rc" -ne 0 ]; then doc_me_failed "$_rc" "$(token_prefix "$_t")"; return 0; fi
   if ! printf '%s' "$_me" | jq -e 'type == "object"' >/dev/null 2>&1; then
     printf '프로필 %d: %s 확인 실패%s\n' "$_n" "$(token_prefix "$_t")" "$_mark"
-    doc_key "서버 응답이 D-Flow 의 것이 아닙니다($_base) — DFLOW_API_BASE 가 D-Flow 서버 주소인지, 프록시·로그인 화면이 끼지 않았는지 확인하세요."
+    doc_key "서버 응답이 D'Flow 의 것이 아닙니다($_base) — DFLOW_API_BASE 가 D'Flow 서버 주소인지, 프록시·로그인 화면이 끼지 않았는지 확인하세요."
     return 0
   fi
   _cv=$(printf '%s' "$_me" | jq -r '.contract_version' 2>/dev/null)

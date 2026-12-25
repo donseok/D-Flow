@@ -68,7 +68,7 @@ const AI = { [W_A]: true, [W_B]: false } as Record<string, boolean>
 const PRODUCT = { [W_A]: 'Acme Flow', [W_B]: 'Beta PM' } as Record<string, string>
 const wsConfig = (wid: string, ai = AI[wid] ?? false) => ({ workspaceId: wid, keys: {
   'ai.enabled': { status: 'set', value: ai },
-  'branding.product_name': { status: 'set', value: PRODUCT[wid] ?? 'D-Flow' }, 'branding.mail_from_name': { status: 'default', value: null },
+  'branding.product_name': { status: 'set', value: PRODUCT[wid] ?? 'D\'Flow' }, 'branding.mail_from_name': { status: 'default', value: null },
 } })
 async function readAll(stream: ReadableStream<Uint8Array>): Promise<string> {
   const reader = stream.getReader(), dec = new TextDecoder()
@@ -197,7 +197,7 @@ describe('프롬프트의 제품 이름 — 질문 범위의 워크스페이스�
     await answerQuestion({ projectId: PA_ON, workspaceId: W_A, message: '지연된 작업 알려줘', history: [] })
     expect(system()).toContain('프로젝트 관리 도구 Acme Flow의')
     await answerQuestion({ projectId: PA_ON, workspaceId: null, message: '지연된 작업 알려줘', history: [] })
-    expect(system()).toContain('프로젝트 관리 도구 D-Flow의')
+    expect(system()).toContain('프로젝트 관리 도구 D\'Flow의')
     expect(system()).not.toContain('Acme Flow')
   })
 })

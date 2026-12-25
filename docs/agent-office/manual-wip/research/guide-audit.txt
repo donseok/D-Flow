@@ -58,8 +58,8 @@
 - [에이전트 오피스] 평면도 '완료 포함'은 최근 7일 안에 승인된 좌석까지 그린다. 상태 레인 순서는 결재 대기 → 손봐야 함(결정 대기·무응답·끊김·반려) → 업무 중 → 빈자리 · 완료.  (src/lib/data/agentSeatmap.ts:19, src/components/agents/LaneBoard.tsx:19-23, src/lib/i18n/dict/agentsUi.ts:104-105)
 - [에이전트 오피스] 왼쪽 메뉴 '에이전트' 옆 숫자는 승인을 기다리는 완료 보고 수다.  (src/components/app/AppShell.tsx:57, src/app/api/shell/route.ts:52-53, src/components/app/NavList.tsx:18)
 - [대기 사유] 위임했는데 시작 못 한 줄의 사유는 선행 대기·에이전트 꺼짐(사람이 손대야 함, '막힘'에 셈)·에이전트 바쁨·착수 대기. '에이전트 꺼짐'은 그 프로젝트를 보는 감시자(/dflow-team·/dflow-poll)가 없다는 뜻이라, 수동 /dflow-dev 만 쓰는 동안은 계속 이렇게 보이는 것이 정상이다.  (src/lib/i18n/dict/libUi.ts:74-83, src/lib/domain/agentHub.ts:212-224)
-- [개발 PC 킷] 킷은 D-Flow 리포의 'sh scripts/kit-build.sh <출력폴더>'로 조립한다: dflow-work·dflow-dev·dflow-poll·dflow-merge·dflow-team·dflow-export·dflow-wbs-nlevel 7개 + _shared(node·style) + install.sh·.env.example·README·VERSION·hooks/heartbeat.sh. dflow-wbs 는 들어가지 않는다. 2026-11-19 HEAD(27ea3db5)에서 임시 폴더로 조립이 성공했다(exit 0, 리포 변경 없음).  (scripts/kit-build.sh:12-35, scripts/kit-build.sh:37-43)
-- [개발 PC 킷] D-Flow 리포의 kit/ 폴더에는 skills/ 가 없어서 kit/install.sh 를 바로 돌리면 복사 단계에서 실패한다. 조립한 킷의 install.sh 를 써야 한다.  (kit/README.md:6-7, kit/install.sh:26-32)
+- [개발 PC 킷] 킷은 D'Flow 리포의 'sh scripts/kit-build.sh <출력폴더>'로 조립한다: dflow-work·dflow-dev·dflow-poll·dflow-merge·dflow-team·dflow-export·dflow-wbs-nlevel 7개 + _shared(node·style) + install.sh·.env.example·README·VERSION·hooks/heartbeat.sh. dflow-wbs 는 들어가지 않는다. 2026-11-19 HEAD(27ea3db5)에서 임시 폴더로 조립이 성공했다(exit 0, 리포 변경 없음).  (scripts/kit-build.sh:12-35, scripts/kit-build.sh:37-43)
+- [개발 PC 킷] D'Flow 리포의 kit/ 폴더에는 skills/ 가 없어서 kit/install.sh 를 바로 돌리면 복사 단계에서 실패한다. 조립한 킷의 install.sh 를 써야 한다.  (kit/README.md:6-7, kit/install.sh:26-32)
 - [개발 PC 킷] 'install.sh <리포> [--hooks]'이 하는 일: git·curl·jq·gh·node 확인(없으면 중단, tmux 는 검사 안 함) → .claude/skills/dflow-*·_shared 복사 → .env 초안(없을 때만) → .gitignore 에 .env → .gitattributes 에 스킬 줄끝 LF 고정 → .claude/settings.json 의 permissions.allow 에 'Bash(<이 PC 의 git 절대경로> *)' 추가 → --hooks 면 ~/.dflow/hooks/heartbeat.sh 복사(settings.json 등록은 사람 몫). 커밋은 하지 않는다.  (kit/install.sh:3-5, kit/install.sh:15-24, kit/install.sh:26-42, kit/install.sh:44-56, kit/install.sh:58-63, kit/install.)
 - [개발 PC 킷] .env 키: DFLOW_API_BASE(필수), DFLOW_PATS(쉼표로 여러 개, 첫 토큰이 기본), DFLOW_AS(토큰이 여럿일 때 prefix), DFLOW_PROJECT_ID(리포↔프로젝트 바인딩). 바인딩이 없으면 claim 이 PROJECT_MISMATCH 로 거부되고 /dflow-team 은 시작하지 않는다. DFLOW_AUTOMERGE 는 .env.example 에 없고 /dflow-team 이 값 1일 때만 쓴다.  (kit/.env.example:4-16, .claude/skills/dflow-work/scripts/dflow.sh:283-291, .claude/skills/dflow-team/references/help.md:)
 - [개발 PC 킷] dflow.sh 는 환경에 토큰이 없으면 현재 폴더의 .env 를 스스로 읽으므로 리포 루트에서 'sh .claude/skills/dflow-work/scripts/dflow.sh doctor | me | list --scope assigned'로 확인할 수 있다. doctor 는 인증이 실패해도 '프로필 N: <prefix> 인증 실패' 줄만 찍고 성공으로 끝나므로 출력을 읽어야 한다.  (.claude/skills/dflow-work/scripts/dflow.sh:55-59, .claude/skills/dflow-work/scripts/dflow.sh:463-490, .claude/skills/dfl)
@@ -194,7 +194,7 @@
 - 「담당자가 배정된 작업입니다. 담당자만 착수할 수 있습니다.」 = 담당자가 아닌 토큰으로 착수할 때 서버 거부(403)  (src/app/api/v1/agent/work/[id]/claim/route.ts:52)
 - 「프로필 N: <prefix> <이름> <email> (계약 x, 프로젝트 n) [선택됨] / 프로필 N: <prefix> 인증 실패 / ⚠ 계약 major 불일치」 = 터미널 dflow.sh doctor 출력 줄  (.claude/skills/dflow-work/scripts/dflow.sh:477-488)
 - 「reported(승인 대기) — PM 승인은 웹에서」 = 터미널 dflow.sh done 성공 출력  (.claude/skills/dflow-work/scripts/dflow.sh:420)
-- 「D-Flow 에서 이 작업이 중단되었습니다(<id8>). 더 진행하지 말고 멈추세요.」 = 웹 중단 뒤 heartbeat 훅이 세션을 세우는 문구  (kit/hooks/heartbeat.sh:53)
+- 「D'Flow 에서 이 작업이 중단되었습니다(<id8>). 더 진행하지 말고 멈추세요.」 = 웹 중단 뒤 heartbeat 훅이 세션을 세우는 문구  (kit/hooks/heartbeat.sh:53)
 ## CORRECTIONS
 - GUIDE: [four-pc-guide:18, 113-114] '프로젝트 → 설정 → 기능·메뉴 항목', '설정 목차에서 이름이 ·메뉴로 끝나는 항목', '꺼진 기능 접힘 목록'
   REAL: 화면 목차 글자는 정확히 '모듈·메뉴'이고 꺼진 것은 '꺼진 모듈 (N)' 접힘 목록이다(앱 매뉴얼이 금지어 '모듈' 때문에 돌려 적은 표현을 그대로 옮긴 것).  (src/lib/i18n/dict/pagesUi.ts:89, src/lib/i18n/dict/settingsUi.ts:202, src/components/settings/ModuleToggleEditor.tsx:116)
@@ -256,25 +256,25 @@
   REAL: 여기 '응답 없음'은 착수 뒤 24시간이 지났다는 뜻으로, 오피스 '무응답'(신호 5분)과 기준이 다르다.  (src/lib/domain/agentWork.ts:67, src/lib/domain/agentWork.ts:104-109, src/components/wbs/WbsSpecPanel.tsx:467)
 - GUIDE: [11-agents:25] '에이전트 프로그램을 내 컴퓨터에 설치하고 연결하는 방법은 다루지 않으니, 에이전트를 운영하는 담당자에게 문의하세요.'
   REAL: 새 매뉴얼이 메워야 할 공백이다. 킷 조립·설치·.env·PAT·heartbeat 훅·/dflow-dev·/dflow-merge 절차는 kit/README.md 와 스킬 문서에만 있다.  (kit/README.md:9-26, kit/README.md:61-80, .claude/skills/dflow-dev/SKILL.md:1-3)
-- GUIDE: [kit/README:21, kit/install.sh:84] 'D-Flow 웹 → /account "내 토큰" → PAT 발급'
+- GUIDE: [kit/README:21, kit/install.sh:84] 'D'Flow 웹 → /account "내 토큰" → PAT 발급'
   REAL: /account 화면 제목은 '내 계정', 카드는 '개인 액세스 토큰(PAT)', 발급 칸 제목은 '새 토큰 발급'이다. '내 토큰'은 위임·승인 상태 줄의 링크 글자일 뿐이다.  (src/lib/i18n/dict/adminUi.ts:12, src/lib/i18n/dict/adminUi.ts:55, src/lib/i18n/dict/adminUi.ts:68, src/lib/i18n/dict/age)
 - GUIDE: [kit/README:36] 'dflow-team | … 슬롯 N개 팀원(Orca pane 또는 별도 claude -p 프로세스)… 낮 시간 supervised'
   REAL: 백엔드는 tmux pane 또는 Orca 탭의 대화형 claude(권한 확인 생략)이고, 종료 시각은 7일 이내 날짜나 '종료 요청 전까지'(여러 날 무인)도 된다.  (.claude/skills/dflow-team/references/backends.md:6-14, .claude/skills/dflow-team/references/help.md:34-39, .claude/skill)
-- GUIDE: [kit/README:63, 73] 'D-Flow 좌석표(/w/<slug>/agents)'
+- GUIDE: [kit/README:63, 73] 'D'Flow 좌석표(/w/<slug>/agents)'
   REAL: 지금 화면 이름은 메뉴 '에이전트 현황', 제목 '에이전트 오피스 · 전체'다.  (src/lib/i18n/dict/common.ts:21, src/lib/i18n/dict/agentsUi.ts:94)
 - GUIDE: [.claude/skills/dflow-dev/SKILL.md:3] '사용법 - /dflow-dev <순번|TSK-ID>' (안내서 531줄은 주문 ID 8자를 권함)
   REAL: 밑의 dflow.sh 는 순번·주문 UUID 앞 8자·전체 UUID 만 받고 'TSK-01-01' 같은 WBS ID 는 형식 오류로 거부한다. 안내서처럼 주문 8자를 쓰는 것이 안전하다.  (.claude/skills/dflow-work/scripts/dflow.sh:155-175)
 - GUIDE: [20-project-admin:104] '기능과 메뉴 항목 … 이름이 ·메뉴로 끝납니다.'
   REAL: 화면 글자는 '모듈·메뉴'다. 앱 안 매뉴얼은 시험의 금지어 '모듈' 때문에 돌려 적었으므로, 별도 매뉴얼에서는 정확한 글자를 써도 된다(앱 안에 넣으면 금지어 규칙을 따라야 함).  (src/lib/i18n/dict/pagesUi.ts:89, tests/manual/content.test.ts:12)
 ## DIAGRAM IDEAS
-- 한 장 흐름도(가로 스윔레인 4줄: 관리자·웹 / D-Flow 서버 / 개발 PC의 Claude Code / GitHub): 위임 체크 → 주문 '대기(미착수)' → /dflow-dev 착수(작업 중) → 설계 25·구현 60·검증 85% → agent 브랜치 push + 완료 보고(승인 대기) → 웹 승인(승인됨, 오피스는 '머지 완료') → /dflow-merge 로 main 합치기. '승인 ≠ 코드 합치기'를 빨간 번개 표시로 강조
+- 한 장 흐름도(가로 스윔레인 4줄: 관리자·웹 / D'Flow 서버 / 개발 PC의 Claude Code / GitHub): 위임 체크 → 주문 '대기(미착수)' → /dflow-dev 착수(작업 중) → 설계 25·구현 60·검증 85% → agent 브랜치 push + 완료 보고(승인 대기) → 웹 승인(승인됨, 오피스는 '머지 완료') → /dflow-merge 로 main 합치기. '승인 ≠ 코드 합치기'를 빨간 번개 표시로 강조
 - 주문 상태 기계(원과 화살표): 대기(미착수) →착수→ 작업 중 →완료 보고→ 승인 대기 →승인→ 승인됨; 반려(사유 필수)·재작업 요청은 작업 중으로, 승인 취소는 승인 대기로, 중단·위임 해제는 취소(다시 체크하면 새 대기). 작업 중 아래에 시계 아이콘으로 무응답(5분)·끊김(30분)
 - WBS 단계·실적 사다리 막대: 미착수 → 할당됨 0% → 작업 중 30% → 검수 대기 80% → 완료 100%, 반려 화살표는 작업 중 50%로(개발 워크플로 크레딧 기본값)
 - 누가·어디서 준비 지도(5칸 계단): 플랫폼 관리자(모듈·AI → 모듈 사용 범위 → 에이전트) → 워크스페이스 관리자(새 프로젝트 시작·멤버·초대 계정 추가·명단 권한) → 프로젝트 관리자(모듈·메뉴 에이전트, WBS 승인 흐름, wbs.md 업로드, 담당자, 위임) → 개발 계정(내 계정 → PAT) → 각 PC(킷 설치·.env·heartbeat 훅)
 - 메뉴 경로 칩 카드: 자주 쓰는 10개 경로를 '전체 프로젝트 › 새 프로젝트 시작'처럼 버튼 모양 칩으로 나열하고 각 칩에 누가 할 수 있는지 배지
 - 권한 매트릭스 표(○/×): 조회 전용·멤버·작업 담당자·상위 항목 담당자·프로젝트 관리자 × 화면 열기/위임·지시문/승인/반려·승인 취소·재작업/중단·이어서 시작/단계 변경. 관리자 칸에 '자기 담당도 승인 가능' 각주
 - PAT 발급 화면 목업에 번호 풍선: ① 이름(office-mac1) ② 허용 프로젝트 '전체' 체크 해제→실습만 ③ 스코프 두 칸 모두 체크(조회+claim, 경고 아이콘) ④ 만료 30일 ⑤ 토큰 발급 ⑥ 복사(한 번만 보임)
-- PC 4대 토폴로지: 가운데 D-Flow 웹(주소·프로젝트 ID 하나), 위에 GitHub office-demo(저장소 하나), 둘레에 PC 4대 — 각 PC에 다른 개발 계정·다른 PAT, 같은 DFLOW_API_BASE·DFLOW_PROJECT_ID. 'PC마다 다른 값은 DFLOW_PATS 하나' 말풍선
+- PC 4대 토폴로지: 가운데 D'Flow 웹(주소·프로젝트 ID 하나), 위에 GitHub office-demo(저장소 하나), 둘레에 PC 4대 — 각 PC에 다른 개발 계정·다른 PAT, 같은 DFLOW_API_BASE·DFLOW_PROJECT_ID. 'PC마다 다른 값은 DFLOW_PATS 하나' 말풍선
 - .env 파일 해부도: 다섯 줄 각각 옆에 라벨(같음/PC마다 다름/비워 둠/0 유지)과 '절대 공유 금지' 자물쇠
 - 브랜치 그림: main ─ agent/<주문8자>-<이름> 가지(설계·구현·검증·정리 커밋, DFlow-Order 트레일러) ─ push ─ 웹 승인 ─ --no-ff 머지 커밋 'merge: TSK… (approved)' + phase=merged 커밋 ─ agent 브랜치 삭제
 - heartbeat 판단 순서도: 도구 사용 → git 리포인가 → agent/ 브랜치(또는 .dflow-agent)인가 → 진행 중 state.json 인가 → 60초 지났나 → .env 있나 → 신호 전송 → 응답이 409 cancelled 면 표식 파일 남기고 세션 정지

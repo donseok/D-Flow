@@ -1,9 +1,9 @@
 ---
 name: dflow-dev
-description: D-Flow 작업 1건의 전체 개발 사이클 실행 (승인 스윕→claim→설계→TDD구현→검증→완료보고). 시작 시 승인된(approved) 로컬 작업을 먼저 main 에 머지한다(/dflow-merge 흡수, 2026-08-24). 대화형 supervised 전용 — 무인 실행은 자율 러너 설계(2026-08-20)의 영역이다. 구현 규율 정본은 이 스킬의 references/dev-discipline.md. 트리거 - "/dflow-dev", "작업 구현해", "D-Flow 작업 개발". 사용법 - /dflow-dev <순번|TSK-ID> [--only design|build|verify|refactor] [--model opus|sonnet]
+description: D'Flow 작업 1건의 전체 개발 사이클 실행 (승인 스윕→claim→설계→TDD구현→검증→완료보고). 시작 시 승인된(approved) 로컬 작업을 먼저 main 에 머지한다(/dflow-merge 흡수, 2026-08-24). 대화형 supervised 전용 — 무인 실행은 자율 러너 설계(2026-08-20)의 영역이다. 구현 규율 정본은 이 스킬의 references/dev-discipline.md. 트리거 - "/dflow-dev", "작업 구현해", "D'Flow 작업 개발". 사용법 - /dflow-dev <순번|TSK-ID> [--only design|build|verify|refactor] [--model opus|sonnet]
 ---
 
-# /dflow-dev — D-Flow 작업 개발 사이클 (supervised)
+# /dflow-dev — D'Flow 작업 개발 사이클 (supervised)
 
 인자: `$ARGUMENTS` (`<순번|TSK-ID>` + 옵션)
 
@@ -12,7 +12,7 @@ description: D-Flow 작업 1건의 전체 개발 사이클 실행 (승인 스윕
 > 절의 여덟 행(A~H)만 달라지고, 없으면 이 문서 절차 그대로다.
 <!-- worker:end -->
 
-> **위치 선언**: 이 스킬은 자율 러너 설계(D-Flow 리포 docs/superpowers/specs, 킷에는 미동봉)의
+> **위치 선언**: 이 스킬은 자율 러너 설계(D'Flow 리포 docs/superpowers/specs, 킷에는 미동봉)의
 > **L0(supervised)** 대화형 경로다. 무인 루프는 러너의 영역이며 이 스킬은 사람이 기동·관찰하는
 > 세션에서만 쓴다. 구현 과정 규율(Phase 정의·TDD·게이트 기준선·모델 배정·공통 금지)의 정본은
 > **`.claude/skills/dflow-dev/references/dev-discipline.md`** — 먼저 읽고 그대로 따른다. 이 파일은 규율을
@@ -53,19 +53,19 @@ Phase 서브에이전트의 `PHASE_RESULT` 자기 신고는 **참고 신호일 �
   영영 못 본다(2026-08-25 실증). 기존 파일이 id8 이면 발견 즉시 전체 UUID 로 고쳐 커밋한다.
   기록 순서 고정: **산출물 커밋 → state.json 갱신 → progress 보고.** progress 보고가 실패(exit≠0)해도
   state 는 유지하고 그 사실만 보고한다(성공 Phase 를 되돌리지 않는다).
-  **예외는 exit 10(중단됨)이다.** 사람이 D-Flow 에서 이 작업을 중단했다(주문 `cancelled`, 위임 해제). progress·
+  **예외는 exit 10(중단됨)이다.** 사람이 D'Flow 에서 이 작업을 중단했다(주문 `cancelled`, 위임 해제). progress·
   heartbeat·done 중 어느 호출이든 exit 10 이면 **그 자리에서 멈춘다** — 다음 Phase 로 가지 않고, 재시도하지 않는다.
   state.json 을 `phase=cancelled` 로 바꾸고, 산출물은 로컬 커밋만 남긴다(**push 하지 않는다**, done 하지 않는다).
-  사용자에게는 `"{TSK} 중단됨 — D-Flow 에서 사람이 멈췄습니다. 로컬 커밋만 남겼습니다."` 한 줄로 알린다.
+  사용자에게는 `"{TSK} 중단됨 — D'Flow 에서 사람이 멈췄습니다. 로컬 커밋만 남겼습니다."` 한 줄로 알린다.
   PostToolUse heartbeat 훅도 같은 신호(409 `cancelled`)를 받으면 `~/.dflow/hb/<order>.cancelled` 표식을 남기고
   세션을 세운다(`continue:false`). 표식이 남은 동안 훅은 도구를 부를 때마다 다시 세우므로, 같은 주문을 다시
   위임받아 이어 갈 때만 그 파일을 지운다. `cancelled` 는 진행 중 phase 가 아니다 — 스윕·재개 판정은 건너뛴다.
   **`api_base` 는 claim 한 시점의 `DFLOW_API_BASE` 에서 끝 `/` 를 뺀 값이다**(dflow.sh `base()` 와 같은
   정규화). Phase 01 에서 state.json 을 처음 쓰는 곳에서 기록한다. 스택이면 3번의 `branch_base`·`risk` 기록,
   아니면 4번의 기준선 기록이다. 반려 재작업이 기존 state.json 에 `phase=rejected` 를 쓸 때 `api_base` 가
-  없으면 같은 규칙으로 채운다. 이유: 스테이징 D-Flow DB 는 운영을 복제하므로, 스윕(Phase 01-가,
+  없으면 같은 규칙으로 채운다. 이유: 스테이징 D'Flow DB 는 운영을 복제하므로, 스윕(Phase 01-가,
   `/dflow-merge`)이 이 값으로 로컬·원격 후보 중 자기 인스턴스의 것만 고른다. 재작업 브랜치도 다시 push 되어
-  원격 후보가 되므로, 값이 없으면 같은 인스턴스의 브랜치가 "다른 D-Flow" 로 건너뛰어진다.
+  원격 후보가 되므로, 값이 없으면 같은 인스턴스의 브랜치가 "다른 D'Flow" 로 건너뛰어진다.
 - 실패 시 `phase` 는 되돌리지 않고 `last.event=*.fail` 만 기록 — 재실행 시 같은 Phase 재개.
 - **재개 판정은 산출물 교차 확인으로**: state.json 이 있어도 그 phase 의 선행 산출물
   (design.md·Build 커밋)이 현재 트리에 실재하는지 확인하고, 없으면 **산출물이 있는 지점까지
@@ -85,7 +85,7 @@ Phase 서브에이전트의 `PHASE_RESULT` 자기 신고는 **참고 신호일 �
 > `--worker` 면 이 절 전체를 건너뛰고, 스윕은 팀장 몫이라는 이유를 한 줄 남긴다(「--worker」 A).
 <!-- worker:end -->
 
-**claim 보다 먼저** 실행한다. `/dflow-merge` 의 절차를 그대로 흡수한 것 — 사람이 D-Flow 웹에서
+**claim 보다 먼저** 실행한다. `/dflow-merge` 의 절차를 그대로 흡수한 것 — 사람이 D'Flow 웹에서
 승인해 놓고 아무도 main 에 반영을 안 시키는 게 병목이었다(2026-08-24). 대상 작업의 claim 여부와
 무관하게 매 호출마다 돈다.
 
@@ -93,17 +93,17 @@ Phase 서브에이전트의 `PHASE_RESULT` 자기 신고는 **참고 신호일 �
    대상 저장소의 `docs/tasks/*/state.json` 중 `phase=reported` 전부(로컬 후보)에 더해, 원격 `origin/agent/*`
    브랜치 tip 의 state.json 중 브랜치 이름의 id8 과 `order` 가 일치하고 `phase` 가 `merged` 가 아닌 것(원격
    후보)을 본다. 같은 order 가 로컬과 원격에 모두 있으면 로컬 후보 하나로 합친다. 그 다음 `api_base` 가 현재
-   `DFLOW_API_BASE`(끝 `/` 제거)와 다르면 로컬이든 원격이든 "건너뜀(다른 D-Flow)" 로 집계하고, 원격에만 있는
+   `DFLOW_API_BASE`(끝 `/` 제거)와 다르면 로컬이든 원격이든 "건너뜀(다른 D'Flow)" 로 집계하고, 원격에만 있는
    후보는 값이 없어도 건너뛴다. 명령과 합치는 규칙은 `/dflow-merge` 1번의 것을 그대로 쓴다. 원격에만 있는
    후보의 머지 대상은 `origin/agent/<id8>-<slug>` 이다. 이유: Phase 06 가
    `reported` 를 커밋하므로 다른 브랜치로 옮긴 뒤에는 작업트리에서 그 state.json 이 빠져, 로컬만 보면
-   승인분을 놓친다. 스테이징 D-Flow DB 는 운영을 복제하므로 다른 인스턴스의 후보도 approved 로 보인다.
+   승인분을 놓친다. 스테이징 D'Flow DB 는 운영을 복제하므로 다른 인스턴스의 후보도 approved 로 보인다.
 2~5. **판정·순서·머지·뒷정리**: `/dflow-merge` SKILL.md(`.claude/skills/dflow-merge/SKILL.md`) 2~5번을 그대로 따른다.
    번호도 같아서, 이 문서의 "Phase 01-가 4번" 은 `/dflow-merge` 4번이다. 이유: 같은 머지 절차를 두 곳에 적으면
    한쪽만 고쳐져, 스윕이 충돌 상태나 push 안 된 커밋을 체크아웃에 남기는 결함이 되살아난다.
 6. **집계 보고**: 머지됨 / 승인 대기 / 건너뜀(사유) 을 한 줄씩 — 원래 요청받은 작업으로 넘어가기 전.
 
-머지 대상이 D-Flow 자신이면 G1~G4 훅 제약이 여기도 적용된다.
+머지 대상이 D'Flow 자신이면 G1~G4 훅 제약이 여기도 적용된다.
 
 ## Phase 01 — Claim·브랜치·기준선 (오케스트레이터 본인)
 
@@ -211,7 +211,7 @@ Phase 서브에이전트의 `PHASE_RESULT` 자기 신고는 **참고 신호일 �
      `failed detach`). 이유: 수동 사용자의 미커밋 변경이 기점과 부딪치면 switch 가 거부되는데, 그 상태로
      claim 하면 서버에는 claimed 가 남고 작업은 엉뚱한 HEAD 에서 시작한다. 거부된 switch 는 HEAD 를 옮기지
      않으므로 복귀할 것은 없다.
-   - claim 이 `PROJECT_MISMATCH`(exit 2)로 거부되면 그 주문은 이 리포에 바인딩된 D-Flow 프로젝트 밖이거나 리포에
+   - claim 이 `PROJECT_MISMATCH`(exit 2)로 거부되면 그 주문은 이 리포에 바인딩된 D'Flow 프로젝트 밖이거나 리포에
      바인딩(`.env` 의 `DFLOW_PROJECT_ID`·`DFLOW_PROJECT_MAP`)이 없다. 재시도하지 않고 원래 위치로 돌아가 중단·보고한다.
      워커는 `.result` 에 `failed project <메시지>` 를 쓴다. 이유: 한 사람이 여러 프로젝트에 속하면 서버 목록에 남의
      프로젝트 작업이 섞이며, 같은 TSK 번호를 쓰는 프로젝트끼리는 겉으로 구분되지 않는다.
@@ -309,7 +309,7 @@ Refactor 는 supervised 에서 기본 실행, 실패 시 Refactor 커밋만 되�
    위해서다. push 가 훅에 거부되면 우회하지 않고 보고한다. done 은 이미 보고됐으므로 되돌리지 않는다. 이
    push 가 실패해도 `/dflow-merge` 의 원격 후보 조건이 phase 에 기대지 않으므로 승인 반영은 막히지 않는다.
    사용자에게 **"승인 대기로 보고했습니다"** 로 전달(완료 아님).
-   **승인은 사람이 D-Flow 웹에서 하는 비동기 이벤트라 이 세션 안에서 못 기다린다** — main 반영은
+   **승인은 사람이 D'Flow 웹에서 하는 비동기 이벤트라 이 세션 안에서 못 기다린다** — main 반영은
    다음 `/dflow-dev` 호출의 Phase 01-가 스윕이나 `/dflow-merge` 가 처리하며, 둘 다 원격 agent 브랜치까지 본다.
    `/dflow-poll` 의 승인 감지(exit 9)는 현재 작업트리의 state.json 만 보므로, 다른 브랜치로 옮긴 뒤에는
    이 작업의 승인을 알리지 못한다.
@@ -425,6 +425,6 @@ origin/main 에 머지됐는데 트레일러가 0건이라 후속 3건 TSK-03-10
 
 현재 작업 디렉터리의 repo 에서 작업한다. 올바른 폴더에서 실행하는 것은 호출자 책임
 (저장소↔프로젝트 매핑 자동화는 보류된 설계 — 메모리 dflow-ops-structure 참조).
-D-Flow 자신이 대상이면 G1(마이그레이션 혼합)·G2(UI 위험 파일)·G4(마이그레이션 리허설)를
+D'Flow 자신이 대상이면 G1(마이그레이션 혼합)·G2(UI 위험 파일)·G4(마이그레이션 리허설)를
 사용자에게 사전 경고한다. 마이그레이션이 포함된 작업은 done 이후에도 스테이징 리허설 없이는
 main 에 못 간다는 것을 done 요약에 명시한다.

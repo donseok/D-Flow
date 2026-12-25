@@ -387,7 +387,7 @@ for (const c of CLI_CASES) {
   });
 }
 
-// 실제 WBS 스냅숏(dep-mdm-tasks-all.json)은 고객 자료라 공개 리포(D-Flow)에는 두지 않는다 — 없으면 real/ 기대값은 세지 않는다.
+// 실제 WBS 스냅숏(dep-mdm-tasks-all.json)은 고객 자료라 공개 리포(D'Flow)에는 두지 않는다 — 없으면 real/ 기대값은 세지 않는다.
 test('expected: 케이스 수가 기대값 파일과 같다(오래된 파일 방지)', () => {
   const keys = Object.keys(expected).filter((k) => HAS_SNAPSHOT || !k.startsWith('real/'));
   assert.equal(keys.length, CLI_CASES.length, `make-expected-dep.mjs 를 다시 실행(스냅숏 ${HAS_SNAPSHOT ? '있음' : `없음: ${SNAPSHOT}`})`);

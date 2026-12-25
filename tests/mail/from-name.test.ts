@@ -13,7 +13,7 @@ describe('mailFromName', () => {
     vi.stubEnv('NEXT_PUBLIC_BRAND_NAME', '')
     vi.stubEnv('MAIL_FROM_NAME', '   ')
     const { mailFromName } = await import('@/lib/mail/fromName')
-    expect(mailFromName()).toBe('D-Flow 알림')
+    expect(mailFromName()).toBe('D\'Flow 알림')
   })
 
   it('기본 발신명은 제품명을 따라간다', async () => {

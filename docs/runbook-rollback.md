@@ -1,9 +1,9 @@
 # 런북 — 롤백
 
-> **D-Flow 현황(2026-10-14)** — 운영 원격이 생겼다(Vercel `d-flow`·Supabase `dflow-prod`, 좌표는
+> **D'Flow 현황(2026-10-14)** — 운영 원격이 생겼다(Vercel `d-flow`·Supabase `dflow-prod`, 좌표는
 > `docs/runbook-staging.md` §5). 스테이징은 없다. 아래 "프로덕션 배포" 관련 절차 가운데 실제 운영에서 돌려 본 것은
 > `smoke:prod` 뿐이고(2026-10-14 통과), Vercel Instant Rollback·`mark:good`·원격 DB 롤백은 **아직 돌려 보지 않았다**.
-> 이 문서는 원본 리포의 원격 사고 기록이 아니라 D-Flow 자신의
+> 이 문서는 원본 리포의 원격 사고 기록이 아니라 D'Flow 자신의
 > 절차이고, 원본의 DB 좌표에는 접속하지 않는다(`CLAUDE.md` "원본 DB 금지",
 > `docs/fork-policy.md`).
 
@@ -31,7 +31,7 @@ npm run dev:bootstrap
 롤백 파일이 없는 마이그레이션은 손으로 역방향 SQL을 써야 한다 — 새 마이그레이션에는
 `supabase/rollbacks/NNNN_*_rollback.sql`을 함께 만드는 것이 규칙이다(`CLAUDE.md`).
 
-**D-Flow 운영 데이터가 생긴 뒤에는 그 데이터를 절대 훼손하지 않는다.** 파괴적 SQL은 먼저
+**D'Flow 운영 데이터가 생긴 뒤에는 그 데이터를 절대 훼손하지 않는다.** 파괴적 SQL은 먼저
 로컬 또는 전용 리허설 환경에서 검증한다.
 
 ---
@@ -56,7 +56,7 @@ delete from public.minute_files
 
 아래는 **첫 배포 이후에나 실행 가능한** 절차다. 원본 리포에서 2026-07-27
 사이드바·헤더 소실 사고 때 되돌릴 좌표를 아는 사람이 없어 복구가 지연된 경험을 바탕으로
-설계됐다(부록 참고) — D-Flow에도 같은 형태의 배포가 생기면 이 구조를 그대로 쓴다.
+설계됐다(부록 참고) — D'Flow에도 같은 형태의 배포가 생기면 이 구조를 그대로 쓴다.
 
 ### 2.0 먼저 30초 — 진짜 깨진 게 맞는가
 
@@ -205,7 +205,7 @@ SMOKE_URL=<배포 URL> npm run mark:good      # 정상 확인된 시점에 known
 
 ## 부록 — 원본 리포 2026-07-27 사고 요약
 
-D-Flow의 `src/app/globals.css` 끝에 있는 `@layer` 밖(unlayered) 반응형 display 유틸(`CLAUDE.md`
+D'Flow의 `src/app/globals.css` 끝에 있는 `@layer` 밖(unlayered) 반응형 display 유틸(`CLAUDE.md`
 "CSS — 반응형 안전망 주의")은 이 사고의 응급 대응을 그대로 물려받은 것이다. 근본원인은
 미확정이므로 원본 리포의 조사 기록을 참고용으로 남긴다.
 

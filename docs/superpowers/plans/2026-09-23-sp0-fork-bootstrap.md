@@ -4,7 +4,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** wbs-web 사본(D-Flow)을 운영 원본 고객사 와 완전히 절연하고, 로컬 Supabase 위에서 빈 DB 로 로그인→프로젝트 생성→WBS 엑셀 임포트→주간보고 PPT/엑셀 내보내기가 완주하며 원본 고객사·원본 고객사·구 브랜드명 브랜드가 화면·산출물에 나오지 않는 출발선을 만든다.
+**Goal:** wbs-web 사본(D'Flow)을 운영 원본 고객사 와 완전히 절연하고, 로컬 Supabase 위에서 빈 DB 로 로그인→프로젝트 생성→WBS 엑셀 임포트→주간보고 PPT/엑셀 내보내기가 완주하며 원본 고객사·원본 고객사·구 브랜드명 브랜드가 화면·산출물에 나오지 않는 출발선을 만든다.
 
 **Architecture:** (1) 스크립트의 DB 좌표를 `scripts/lib/targets.mjs` 하나로 모으고 wbs-web 두 ref 를 금지 목록으로 박는다. (2) 운영 스키마를 읽기 전용으로 **한 번만** 덤프해 `0000_baseline.sql`·`0001_storage_realtime.sql`·카탈로그 JSON 을 만들고, 이후 검증(`baseline-diff`)은 그 JSON 과 로컬 DB 만 비교한다. (3) 로컬 개발은 Supabase CLI(`supabase start`/`db reset`)가 정본이고 롤백 파일은 `supabase/rollbacks/` 로 분리한다. (4) 브랜드는 `src/lib/branding.ts` 단일 출처.
 
@@ -20,7 +20,7 @@
 - 마이그레이션 커밋 트레일러: `Staging-verified: local db reset <YYYY-MM-DD HH:MM>`. UI 위험 파일 커밋 트레일러: `Preview-checked: local <YYYY-MM-DD HH:MM> — <확인 화면>`.
 - 커밋 메시지는 한국어, "왜" 중심. 끝에 `Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>`.
 - **push 는 사용자 확인 후에만.** `origin` 은 `github.com/donseok/D-Flow`. 원격 브랜치가 아직 없다(`git branch -r` 빈 결과).
-- 제품명 기본값 `D-Flow`. AI 어시스턴트 표시명은 브랜드 중립 `AI 어시스턴트` / `AI Assistant`.
+- 제품명 기본값 `D'Flow`. AI 어시스턴트 표시명은 브랜드 중립 `AI 어시스턴트` / `AI Assistant`.
 - 에러 처리 3원칙: 조회 실패를 "없음"으로 위장하지 않는다 · 선행 조회 실패 시 중단 · 보안 가드는 fail-closed.
 - 각 Task 끝에서 `npx vitest run` 이 Task 1 기준선보다 나빠지지 않아야 한다(삭제된 테스트 제외).
 - Docker Desktop 실행 필요: Task 5·6·7·17.
@@ -169,7 +169,7 @@ describe('localEnvFromStatus', () => {
 
 ```js
 // scripts/lib/targets.mjs
-// DB 대상 좌표의 단일 출처. D-Flow 는 wbs-web 의 사본이라 원본 DB 좌표가 곳곳에 남아 있었다 —
+// DB 대상 좌표의 단일 출처. D'Flow 는 wbs-web 의 사본이라 원본 DB 좌표가 곳곳에 남아 있었다 —
 // 여기 금지 목록으로만 남기고, 어떤 경로로 들어온 값이든 금지 ref 를 담으면 멈춘다.
 // 순수 모듈(부작용 없음) — vitest 로 검증한다.
 
@@ -184,7 +184,7 @@ export const LOCAL_DSN = 'postgresql://postgres:postgres@127.0.0.1:54322/postgre
 export function assertNotForbidden(value, { allowForbidden } = {}) {
   if (allowForbidden === 'readonly-baseline') return
   const hit = FORBIDDEN_REFS.find((r) => String(value ?? '').includes(r))
-  if (hit) throw new Error(`금지된 wbs-web 좌표(${hit}) — D-Flow 는 원본 DB 에 접속하지 않는다`)
+  if (hit) throw new Error(`금지된 wbs-web 좌표(${hit}) — D'Flow 는 원본 DB 에 접속하지 않는다`)
 }
 
 export function resolveTarget(name, env = process.env) {
@@ -268,7 +268,7 @@ if (target === 'forbidden') {
   process.exit(1)
 }
 if (target === 'prod' && process.env.FORCE_PROD_DEV !== '1') {
-  console.error('\n████ 차단: .env.local 이 D-Flow 운영 DB 를 가리킵니다 ████')
+  console.error('\n████ 차단: .env.local 이 D\'Flow 운영 DB 를 가리킵니다 ████')
   console.error('  의도적 운영 접속만: FORCE_PROD_DEV=1 npm run dev\n')
   process.exit(1)
 }
@@ -376,7 +376,7 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 - [ ] **Step 1: `CLAUDE.md` 재작성** — 아래 구조로 쓴다(원문에서 유지되는 절은 그대로 옮기고, 삭제 대상은 옮기지 않는다).
 
 ```markdown
-# D-Flow — 작업 규칙
+# D'Flow — 작업 규칙
 
 범용 프로젝트 관리 플랫폼(가칭). wbs-web(구 브랜드명, 원본 고객사 운영)의 포크 — 컷오프 `wbs-web@77cf6785`.
 Next.js 15 (App Router) + Tailwind v4 + Supabase. 설계 정본: docs/superpowers/specs/2026-09-23-generic-platform-design.md,
@@ -430,7 +430,7 @@ wbs-web 의 Supabase `rglfgrwwwwdqejohdnty`(운영, 원본 고객사 데이터)�
 ```bash
 grep -n '\[' CLAUDE.md | grep -v '^\s*-\s*\[' | head     # 옮기기 지시 대괄호 잔존 0
 git add CLAUDE.md docs/fork-policy.md
-git commit -m "docs: CLAUDE.md 를 D-Flow 기준으로 다시 쓰고 포크 정책을 남긴다
+git commit -m "docs: CLAUDE.md 를 D'Flow 기준으로 다시 쓰고 포크 정책을 남긴다
 
 사본의 CLAUDE.md 는 원본 운영 ref·스테이징 절차를 안내해 따르면 원본 고객사 DB 로 향한다.
 로컬 우선 개발·원본 DB 금지·롤백 폴더 규약을 적고, 컷오프 좌표와 보안 픽스만 오가는
@@ -504,7 +504,7 @@ mkdir -p supabase/rollbacks && touch supabase/rollbacks/.gitkeep
 git commit -m "chore(db): wbs-web 마이그레이션 체인을 걷어낸다
 
 체인은 번호 공백 4개·0070 중복·운영 이메일 하드코딩·0058 시드가 있어 빈 DB 에 재생되지
-않는다. D-Flow 는 운영 스키마 덤프(0000_baseline)를 기준선으로 새로 시작한다.
+않는다. D'Flow 는 운영 스키마 덤프(0000_baseline)를 기준선으로 새로 시작한다.
 
 Staging-verified: local db reset n/a — 삭제만, 기준선은 다음 커밋들
 Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
@@ -650,7 +650,7 @@ describe('CATALOG_SQL', () => {
 - [ ] **Step 3: 구현** — `scripts/lib/baseline.mjs`
 
 ```js
-// scripts/lib/baseline.mjs — 운영 스키마 덤프를 D-Flow 기준선으로 가공하는 순수 함수(SP0 스펙 3절).
+// scripts/lib/baseline.mjs — 운영 스키마 덤프를 D'Flow 기준선으로 가공하는 순수 함수(SP0 스펙 3절).
 import { FORBIDDEN_REFS } from './targets.mjs'
 
 export const STANDARD_ROLES = Object.freeze([
@@ -964,7 +964,7 @@ node scripts/check-env-target.mjs    # "dev 대상: local"
 git add supabase/migrations/0000_baseline.sql supabase/migrations/0001_storage_realtime.sql supabase/rollbacks/0001_storage_realtime_rollback.sql docs/baseline/prod-catalog.json
 git commit -m "feat(db): 운영 스키마 기준선 0000 과 storage/realtime 0001
 
-wbs-web 체인은 재생되지 않아 운영 스키마 덤프를 D-Flow 의 출발점으로 삼는다(데이터 제외).
+wbs-web 체인은 재생되지 않아 운영 스키마 덤프를 D'Flow 의 출발점으로 삼는다(데이터 제외).
 pg_dump --schema=public 이 담지 않는 버킷·storage/realtime 정책은 운영 카탈로그에서 생성했다.
 카탈로그 JSON 은 이후 baseline-diff 의 기대값이다.
 
@@ -1427,10 +1427,10 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 afterEach(() => { vi.unstubAllEnvs(); vi.resetModules() })
 
 describe('BRAND', () => {
-  it('기본값은 D-Flow', async () => {
+  it('기본값은 D\'Flow', async () => {
     const { BRAND } = await import('@/lib/branding')
-    expect(BRAND.productName).toBe('D-Flow')
-    expect(BRAND.mailFromName).toBe('D-Flow 알림')
+    expect(BRAND.productName).toBe('D\'Flow')
+    expect(BRAND.mailFromName).toBe('D\'Flow 알림')
     expect(BRAND.copyright).toBe('')
   })
   it('env 로 덮어쓴다', async () => {
@@ -1443,7 +1443,7 @@ describe('BRAND', () => {
   it('공백 env 는 기본값', async () => {
     vi.stubEnv('NEXT_PUBLIC_BRAND_NAME', '  ')
     const { BRAND } = await import('@/lib/branding')
-    expect(BRAND.productName).toBe('D-Flow')
+    expect(BRAND.productName).toBe('D\'Flow')
   })
 })
 ```
@@ -1457,7 +1457,7 @@ describe('BRAND', () => {
 // NEXT_PUBLIC_* 은 클라이언트 번들에도 들어간다 — 비밀을 두지 않는다.
 const pick = (v: string | undefined, fallback: string) => (v && v.trim() ? v.trim() : fallback)
 
-const productName = pick(process.env.NEXT_PUBLIC_BRAND_NAME, 'D-Flow')
+const productName = pick(process.env.NEXT_PUBLIC_BRAND_NAME, 'D\'Flow')
 
 export const BRAND = {
   productName,
@@ -1498,9 +1498,9 @@ export const ASSISTANT_NAME = { ko: 'AI 어시스턴트', en: 'AI Assistant' } a
 - [ ] **Step 6: 주석·식별자 아닌 잔여 치환**
 
 ```bash
-# 주석·기타 — 구 브랜드명 → D-Flow, DK Flow 벤치마크 문구 제거, 고객명 주석 중립화
+# 주석·기타 — 구 브랜드명 → D'Flow, DK Flow 벤치마크 문구 제거, 고객명 주석 중립화
 grep -rlE "구 브랜드명" src public | grep -vE '^src/app/(layout\.tsx|globals\.css)$|^src/components/app/' \
-  | xargs sed -i '' "s/구 브랜드명/D-Flow/g"
+  | xargs sed -i '' "s/구 브랜드명/D'Flow/g"
 grep -rlE "구 봇 브랜드명" src | grep -vE '^src/components/app/|^src/app/\(app\)/layout\.tsx$' | xargs sed -i '' 's/구 봇 브랜드명/AI 어시스턴트/g'
 grep -rnE 'origincorp|원본 고객사|ORIGIN|원본 고객사' src public | grep -vE '^src/app/(layout\.tsx|globals\.css):|^src/components/app/'
 ```
@@ -1519,7 +1519,7 @@ grep -rnE 'origincorp|원본 고객사|ORIGIN|원본 고객사' src public | gre
 npx vitest run 2>&1 | tail -30
 ```
 
-사용자 노출 문자열을 단언하던 테스트(`tests/mail/project-invite.test.ts`, `tests/minutes/*`, `tests/agent/*`, `tests/ai/*` 등)는 기대값을 `BRAND.productName`/`ASSISTANT_NAME` import 로 바꾼다. 리터럴 `'D-Flow'` 로 바꾸지 않는다.
+사용자 노출 문자열을 단언하던 테스트(`tests/mail/project-invite.test.ts`, `tests/minutes/*`, `tests/agent/*`, `tests/ai/*` 등)는 기대값을 `BRAND.productName`/`ASSISTANT_NAME` import 로 바꾼다. 리터럴 `'D\'Flow'` 로 바꾸지 않는다.
 
 - [ ] **Step 8: 커밋** — 파일 목록은 `git diff --name-only` 로 뽑아 UI 위험 파일이 없는지 확인한 뒤 명시해 add 한다. 메시지 요지: "브랜드 단일 출처 — 사본에 박힌 구 브랜드명·구 봇 브랜드명·고객사명을 걷어낸다".
 
@@ -1742,7 +1742,7 @@ npx vitest run tests/report
   - `smoke-prod.mjs:24` → `const BASE = (process.env.SMOKE_URL ?? '').replace(/\/$/, '')`. 바로 아래에 추가: `if (!BASE) { console.error('SMOKE_URL 필수 — 예: SMOKE_URL=http://localhost:3000 npm run smoke:prod'); process.exit(2) }`
   - `mark-good.mjs:27` → 같은 방식으로 `PROD_URL`
   - `agent-harness-example.mjs:4` 사용법 주석의 예시 URL → `http://localhost:3000`
-  - `vercel-ignore-build.sh`: 머리 주석에서 wbs-web 프로젝트 설명을 지우고 "D-Flow 프로젝트는 첫 배포 SP 에서 생성" 으로 바꾼다. `dflow-staging*)` → `"${STAGING_PROJECT_PREFIX:-__unset__}"*)`
+  - `vercel-ignore-build.sh`: 머리 주석에서 wbs-web 프로젝트 설명을 지우고 "D'Flow 프로젝트는 첫 배포 SP 에서 생성" 으로 바꾼다. `dflow-staging*)` → `"${STAGING_PROJECT_PREFIX:-__unset__}"*)`
 
 - [ ] **Step 2: FLOOR 재측정**
 
@@ -1757,12 +1757,12 @@ SMOKE_URL=http://localhost:3000 npm run smoke:prod; echo "exit=$?"
   - `docs/runbook-staging.md`·`docs/runbook-rollback.md` 맨 위에 다음 절을 추가한다.
 
 ```markdown
-> **D-Flow 현황(2026-09-23)** — 원격 스테이징·운영·Vercel 미생성. 아래 본문은 원본 리포(wbs-web) 기록이며
+> **D'Flow 현황(2026-09-23)** — 원격 스테이징·운영·Vercel 미생성. 아래 본문은 원본 리포(wbs-web) 기록이며
 > 그 ref·URL 로 접속하지 않는다(CLAUDE.md "원본 DB 금지"). 현재 절차: 로컬 `npm run db:reset` 리허설,
 > 롤백은 `supabase/rollbacks/NNNN_*_rollback.sql` 을 로컬에 적용 후 `npm run db:reset` 으로 재검증.
 ```
 
-  - `README.md` 첫 문단: 제품명 D-Flow, "범용 프로젝트 관리 플랫폼 — wbs-web 포크", 로컬 시작 4줄(`npm ci` / `npm run db:start` / `npm run db:reset && npm run env:local && npm run dev:bootstrap` / `npm run dev`).
+  - `README.md` 첫 문단: 제품명 D'Flow, "범용 프로젝트 관리 플랫폼 — wbs-web 포크", 로컬 시작 4줄(`npm ci` / `npm run db:start` / `npm run db:reset && npm run env:local && npm run dev:bootstrap` / `npm run dev`).
 
 - [ ] **Step 4: 커밋** — 파일을 명시해 add. 메시지 요지: "운영 스크립트에서 원본 URL 기본값 제거, 로컬 기준 FLOOR 재측정, 문서 좌표 개정".
 
@@ -1844,7 +1844,7 @@ CI 가 실패하면 superpowers:systematic-debugging 으로 원인을 찾아 고
 - 테스트 픽스처: 고객사명·계열사명·고객 도메인 3종, 고객 MES 하위 프로젝트명 5종, 공장 지역·창고·제품·라인명 같은 고객 업무 문자열, 실제 회의록 제목, 테스트 제목의 `사내` 표현 → 중립값(`Acme Project`, `example.com`, `proj-a`, `Widget`). **5팀 코드(PMO/ERP/MES/가공/MDM)·주간 11구분·PI-I 코드는 SP4/SP5 어휘라 이 태스크에서 바꾸지 않는다.**
 - src 주석·플레이스홀더: 운영 실측치·사고 인용(`운영 최대 528행`, `2026-08-05 사고`), 고객 하위 프로젝트 리허설 언급, DRM 제품명, 사내 메일 핸들 관례, 특정 공장명 플레이스홀더 → 일반 표현.
 - scripts: 일회성 운영 스크립트 삭제(`scripts/apply-0028`~`apply-0050` 8개, `apply-legacybot-migration.*`, `wiki-rebuild.runner.ts`·`wiki-rebuild.vitest.ts` 와 이를 고정하는 `tests/lib/wiki-rebuild-loop.test.ts`, 관련 package.json 스크립트), `scripts/wbs/build-xlsx.mjs:7` 고객명, `kit/.env.example` 의 `dflow-staging.vercel.app` 기본값 제거(필수 env 로), `.claude/commands` 의 `/deploy` 가 `vercel ls wbs-web` 을 부르면 프로젝트명 env 화.
-- 스킬·킷: `.claude/skills/**`·`kit/**` 의 `구 브랜드명` → `D-Flow`(126곳), `wbs-web` → `원본 리포`/삭제, `dflow-wbs-nlevel` 의 업종 특화 MES 샘플 계약·`wbs-nlevel-parse.py` 의 구 브랜드명 문구 → 중립 샘플(가공/조업 코드 PLTCM·2CGL·ACCL 제거), 내부 사전 실측 인용 → 일반화. `tests/skills/*` 가 문구를 고정하므로 함께 갱신(단정 완화 금지).
+- 스킬·킷: `.claude/skills/**`·`kit/**` 의 `구 브랜드명` → `D'Flow`(126곳), `wbs-web` → `원본 리포`/삭제, `dflow-wbs-nlevel` 의 업종 특화 MES 샘플 계약·`wbs-nlevel-parse.py` 의 구 브랜드명 문구 → 중립 샘플(가공/조업 코드 PLTCM·2CGL·ACCL 제거), 내부 사전 실측 인용 → 일반화. `tests/skills/*` 가 문구를 고정하므로 함께 갱신(단정 완화 금지).
 - 검증: 고객사명·계열사명·고객 도메인·공장 지역·라인명·하위 프로젝트명·내부 사전명을 담은 grep 패턴(패턴 자체는 고객 식별자라 이 문서에 적지 않는다)으로 `src tests scripts .claude kit public` 0건(개인 식별자는 별도 목록으로 검사했다 — 문서에 남기지 않는다. `scripts/lib/targets.mjs` 의 금지 ref 2개와 그 테스트, `baseline-*.mjs` 의 운영 안전장치 문구만 예외 — 이 셋은 "원본 운영 DB" 로 표현을 바꾸고 ref 문자열은 유지). 전체 스위트 0 실패.
 
 ### Task 19: `legacybot` 식별자 계열 개명
@@ -1866,5 +1866,5 @@ CI 가 실패하면 superpowers:systematic-debugging 으로 원인을 찾아 고
 
 ### Task 17′ 추가: 깨끗한 루트 커밋
 
-- Task 17 의 push 직전: `git checkout --orphan sp0-clean`(index·worktree 보존 — `git switch --orphan` 은 트리를 비운다) → 트리가 리뷰한 커밋과 같은지 `git diff --cached --stat sp0/fork-bootstrap` 이 비어 있는지 확인 → `git commit -m "D-Flow 출발점 — wbs-web@77cf6785 포크의 SP0 결과" --trailer "Fork-of: wbs-web@77cf6785e088e65a35857ae69b4b5b040fa13bf3"` → `git branch -M sp0-clean main`(기존 `main` 은 먼저 `main-fork-history` 로 개명해 로컬 보관, push 금지) → 사용자 확인 후 **`SKIP_GUARD=1 git push --force-with-lease=refs/heads/main:<origin/main 현재 SHA> -u origin main`**(2026-09-24 실측: origin/main 에 f790e82 가 이미 올라가 있어 강제 교체 — 사용자 결정) → `git tag -a sp0-done` → `git push origin sp0-done`(태그 push 는 훅 대상 아님). `SKIP_GUARD=1` 이 정상 경로인 이유: squash 한 루트 커밋은 의도적으로 `supabase/migrations/` 와 `src/` 를 함께 담아 G1 에 걸린다(origin/main 이 없을 때는 G4 범위 계산도 실패한다). 바로 다음 push 부터는 훅이 정상으로 돈다.
+- Task 17 의 push 직전: `git checkout --orphan sp0-clean`(index·worktree 보존 — `git switch --orphan` 은 트리를 비운다) → 트리가 리뷰한 커밋과 같은지 `git diff --cached --stat sp0/fork-bootstrap` 이 비어 있는지 확인 → `git commit -m "D'Flow 출발점 — wbs-web@77cf6785 포크의 SP0 결과" --trailer "Fork-of: wbs-web@77cf6785e088e65a35857ae69b4b5b040fa13bf3"` → `git branch -M sp0-clean main`(기존 `main` 은 먼저 `main-fork-history` 로 개명해 로컬 보관, push 금지) → 사용자 확인 후 **`SKIP_GUARD=1 git push --force-with-lease=refs/heads/main:<origin/main 현재 SHA> -u origin main`**(2026-09-24 실측: origin/main 에 f790e82 가 이미 올라가 있어 강제 교체 — 사용자 결정) → `git tag -a sp0-done` → `git push origin sp0-done`(태그 push 는 훅 대상 아님). `SKIP_GUARD=1` 이 정상 경로인 이유: squash 한 루트 커밋은 의도적으로 `supabase/migrations/` 와 `src/` 를 함께 담아 G1 에 걸린다(origin/main 이 없을 때는 G4 범위 계산도 실패한다). 바로 다음 push 부터는 훅이 정상으로 돈다.
 - `docs/fork-policy.md` 에 "원본 이력은 로컬 보관 브랜치에만 있고 원격에는 없다" 를 적는다.

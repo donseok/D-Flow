@@ -519,7 +519,7 @@ function realWbsDocs() {
 
 const REAL = realWbsDocs();
 
-test('실제 WBS 문서가 최소 1개 있다', { skip: REAL.length === 0 && '이 리포에 실제 문서가 없다(D-Flow 정본 리포 — 실제 문서 비교는 스킬을 설치한 리포에서 돈다)' }, () => {
+test('실제 WBS 문서가 최소 1개 있다', { skip: REAL.length === 0 && '이 리포에 실제 문서가 없다(D\'Flow 정본 리포 — 실제 문서 비교는 스킬을 설치한 리포에서 돈다)' }, () => {
   assert.ok(REAL.length >= 1, 'docs/**/wbs*.md 가 없음');
 });
 
@@ -547,7 +547,7 @@ function realCases(file) {
 
 test('골든(python 대비): 실제 WBS 문서 전수 × 모드 12종 (상대 경로, cwd = 리포 루트)', async (t) => {
   if (!env.available) return t.skip('python3 를 찾지 못해 골든 비교를 건너뜀');
-  if (REAL.length === 0) return t.skip('이 리포에 실제 문서가 없다(D-Flow 정본 리포 — 실제 문서 비교는 스킬을 설치한 리포에서 돈다)');
+  if (REAL.length === 0) return t.skip('이 리포에 실제 문서가 없다(D\'Flow 정본 리포 — 실제 문서 비교는 스킬을 설치한 리포에서 돈다)');
   let total = 0;
   const diffs = [];
   for (const f of REAL) {

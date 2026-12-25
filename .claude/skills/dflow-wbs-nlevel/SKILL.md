@@ -1,6 +1,6 @@
 ---
 name: dflow-wbs-nlevel
-description: N단(5~8단) 대형 프로젝트의 wbs.md 를 levels 계약(frontmatter 단계 선언·접두어 판정·진도 역할·업로드 범위)으로 생성·검증할 때 사용. PMO 골격(--skeleton)과 PL 모듈 파일 두 모드. 트리거 - "/dflow-wbs-nlevel", "N단 WBS", "8단 WBS", "골격 WBS", "PL WBS", "levels frontmatter". 3~4단 단일 파일은 dflow-wbs 를 쓴다(같은 levels 계약 — 둘 다 D-Flow 웹 업로드로 바로 올라간다). 사용법 - /dflow-wbs-nlevel [--skeleton 시스템목록 | 모듈경로] [--programs 경로]
+description: N단(5~8단) 대형 프로젝트의 wbs.md 를 levels 계약(frontmatter 단계 선언·접두어 판정·진도 역할·업로드 범위)으로 생성·검증할 때 사용. PMO 골격(--skeleton)과 PL 모듈 파일 두 모드. 트리거 - "/dflow-wbs-nlevel", "N단 WBS", "8단 WBS", "골격 WBS", "PL WBS", "levels frontmatter". 3~4단 단일 파일은 dflow-wbs 를 쓴다(같은 levels 계약 — 둘 다 D'Flow 웹 업로드로 바로 올라간다). 사용법 - /dflow-wbs-nlevel [--skeleton 시스템목록 | 모듈경로] [--programs 경로]
 ---
 
 # /dflow-wbs-nlevel — N단 WBS 생성 (levels 계약)
@@ -12,7 +12,7 @@ description: N단(5~8단) 대형 프로젝트의 wbs.md 를 levels 계약(frontm
 > - `dflow-wbs`(3~4단 WSF)도 같은 levels 계약으로 출력한다(2026-10-19 동결 해제·표기 통일). 차이 = 범위:
 >   그쪽은 attach 없는 단일 파일(WP 최상위), 이쪽은 골격 + PL 분리 업로드(N단). 한 프로젝트에서 두 스킬의 파일을 섞지 않음.
 >
-> **업로드 게이트**: import v2.2(levels·attach·fold)는 D-Flow 서버에 구현돼 있다(기준선 스키마 포함).
+> **업로드 게이트**: import v2.2(levels·attach·fold)는 D'Flow 서버에 구현돼 있다(기준선 스키마 포함).
 > - 스테이징이 있으면 먼저 거기서 올려 확인한다.
 > - 업로드 전 `wbs-nlevel-parse.mjs validate` 통과 필수 (§검증·업로드).
 

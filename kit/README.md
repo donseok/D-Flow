@@ -1,10 +1,10 @@
-# dflow-kit — D-Flow 에이전트 스킬 배포 킷
+# dflow-kit — D'Flow 에이전트 스킬 배포 킷
 
-D-Flow(작업 관리) 와 Claude Code 를 잇는 스킬 묶음. **D-Flow 리포 없이** 어느 PC·어느 프로젝트 리포에서든
+D'Flow(작업 관리) 와 Claude Code 를 잇는 스킬 묶음. **D'Flow 리포 없이** 어느 PC·어느 프로젝트 리포에서든
 `/dflow-dev`, `/dflow-poll`, `/dflow-merge`, `/dflow-team`, `/dflow-wbs-nlevel`, `/dflow-export` 를 쓸 수 있게 한다.
 
-정본은 D-Flow 리포 `.claude/skills/dflow-*` 이고 이 킷은 `scripts/kit-build.sh` 가 만든 산출물이다.
-킷에서 스킬을 고치지 말 것 — 다음 빌드에 덮인다. 고칠 건 D-Flow 리포에.
+정본은 D'Flow 리포 `.claude/skills/dflow-*` 이고 이 킷은 `scripts/kit-build.sh` 가 만든 산출물이다.
+킷에서 스킬을 고치지 말 것 — 다음 빌드에 덮인다. 고칠 건 D'Flow 리포에.
 
 ## 처음 한 번만 연결하기
 
@@ -25,7 +25,7 @@ AI 설정 요청의 실행기는 약 2분 30초 동안 등록을 기다린다. �
 
 ### 팀 공통 개발 환경
 
-저장소의 `.dflow/project.json`에 명령별 인자 배열을 둔다. [D-Flow 자체의 설정](../.dflow/project.json)도 같은 형식이다.
+저장소의 `.dflow/project.json`에 명령별 인자 배열을 둔다. [D'Flow 자체의 설정](../.dflow/project.json)도 같은 형식이다.
 
 ```json
 {
@@ -45,9 +45,9 @@ test, build, start는 메뉴에서 이름을 입력하면 실행한다. AI 설�
 
 ## 기존 방식으로 연결 키 직접 입력
 
-설치는 연결 명령 한 줄이다. 킷은 D-Flow 서버가 직접 내려 주므로 따로 받아 둘 저장소나 폴더가 없다.
+설치는 연결 명령 한 줄이다. 킷은 D'Flow 서버가 직접 내려 주므로 따로 받아 둘 저장소나 폴더가 없다.
 
-1. D-Flow 웹에서 프로젝트의 **에이전트** 화면 → **내 PC 연결** 을 연다.
+1. D'Flow 웹에서 프로젝트의 **에이전트** 화면 → **내 PC 연결** 을 연다.
 2. **① 연결 키 만들기** — 이 PC 이름을 확인하고 **연결 키 만들기** 를 눌러 키를 복사한다. 키는 이 창에서 한 번만 보인다.
    키는 「조회」·「착수(claim)」 두 권한이 함께 든 개인 액세스 토큰(PAT)이며 이 프로젝트에만 쓸 수 있다(90일).
 3. **② 프로젝트 저장소 폴더에서 이 명령을 실행** — **명령 복사** 로 복사해 **프로젝트 리포 폴더 안에서** 실행한다:
@@ -73,10 +73,10 @@ test, build, start는 메뉴에서 이름을 입력하면 실행한다. AI 설�
 종료 코드: 0 연결 준비 완료 · 1 설치는 됐지만 점검에 문제(✗) · 2 사용법·환경(인자, 저장소 밖, 도구 없음, 키를 받을 길 없음, 키 형식, `.env` 가 git 추적 중, 키가 여럿인 `.env` 에 없는 키 …) · 6 킷을 받거나 설치하지 못함(시간 초과·로컬 파일 쓰기 실패 포함).
 `--server` 가 `localhost`·`127.0.0.1`·`[::1]` 이 아닌 `http://` 주소면 키와 스크립트가 암호화 없이 오간다는 경고(⚠)를 내고 계속한다 — `https://` 주소를 쓴다.
 
-`DFLOW_PROJECT_MAP` 으로 여러 프로젝트를 묶은 리포는 **내 PC 연결** 이 만드는 키(그 프로젝트 하나용)로는 점검을 통과하지 못한다 — D-Flow 웹 → 우상단 계정 → **「개인 액세스 토큰(PAT)」** 의 **새 토큰 발급** 에서 **허용 프로젝트** 에 그 프로젝트들을 모두 고르고 두 권한 칸을 켠 키를 만들어 쓴다.
+`DFLOW_PROJECT_MAP` 으로 여러 프로젝트를 묶은 리포는 **내 PC 연결** 이 만드는 키(그 프로젝트 하나용)로는 점검을 통과하지 못한다 — D'Flow 웹 → 우상단 계정 → **「개인 액세스 토큰(PAT)」** 의 **새 토큰 발급** 에서 **허용 프로젝트** 에 그 프로젝트들을 모두 고르고 두 권한 칸을 켠 키를 만들어 쓴다.
 
 `.env` 의 `DFLOW_PATS` 에 키가 둘 이상이면(`/dflow-team` 구성) 그 가운데 하나를 받았을 때는 토큰 줄과 `DFLOW_AS` 를 그대로 두고(`키가 여럿인 .env — 토큰 줄은 그대로 둡니다`), 어느 것과도 다른 키를 받으면 `.env 의 DFLOW_PATS 에 연결 키가 N개 있는데 받은 키는 그 어느 것과도 다릅니다` 로 아무것도 쓰지 않고 멈춘다(2) — 바꿀 키를 `.env` 의 `DFLOW_PATS` 에서 손으로 바꾸고 다시 실행하거나, 키를 그대로 두려면 키를 물을 때 입력을 비우고 Enter.
-점검 줄마다의 뜻과 할 일은 D-Flow 사용자 매뉴얼의 「내 PC 의 에이전트 연결하기」 「막혔을 때」 표에 있다.
+점검 줄마다의 뜻과 할 일은 D'Flow 사용자 매뉴얼의 「내 PC 의 에이전트 연결하기」 「막혔을 때」 표에 있다.
 
 저장소에 스킬을 처음 설치한 사람만 `다음: ① 바뀐 파일(.claude/skills · .claude/settings.json · .gitignore · .gitattributes)을 커밋해 팀과 공유합니다` 를 본다.
 `.claude/skills/` 는 리포에 커밋하고 기본 브랜치에 push 한다(`/dflow-team` 팀원 워크트리는 `origin` 의 스킬을 쓴다). 팀원은 클론만으로 같은 스킬을 쓰고, 연결 명령으로 자기 `.env` 와 훅만 만든다. `.env` 는 커밋하지 않는다.
@@ -96,7 +96,7 @@ install.sh 가 하는 일: 의존 명령 점검(필수 git curl jq · 일부 기
 
 그 다음 사람이 할 일:
 
-1. D-Flow 웹 → 우상단 계정 → **「개인 액세스 토큰(PAT)」** 에서 키를 발급한다. 권한 칸은 **조회(work:read)** 와 **claim/release/완료보고(work:claim)** 두 칸 모두 켠다 — 한 칸이라도 빠지면 목록을 못 보거나 착수하지 못한다(`doctor` 가 알려 준다).
+1. D'Flow 웹 → 우상단 계정 → **「개인 액세스 토큰(PAT)」** 에서 키를 발급한다. 권한 칸은 **조회(work:read)** 와 **claim/release/완료보고(work:claim)** 두 칸 모두 켠다 — 한 칸이라도 빠지면 목록을 못 보거나 착수하지 못한다(`doctor` 가 알려 준다).
 2. `<리포>/.env` 에 `DFLOW_API_BASE`(서버 주소) · `DFLOW_PATS`(위 키) · `DFLOW_PROJECT_ID`(프로젝트 주소 `/p/<UUID>/` 의 UUID) 기입. 키가 둘 이상이면 `DFLOW_AS=<prefix>` 로 이 리포의 키를 고정한다(prefix 는 `dflow.sh profiles` 로 확인. `/dflow-team` 은 비어 있으면 시작할 때 묻고 적는다)
 3. 확인: `cd <리포> && sh .claude/skills/dflow-work/scripts/dflow.sh doctor` — `.env` 는 `dflow.sh` 가 직접 읽는다(셸로 실행하지 않는다). 끝 줄이 `연결 준비 완료` 면 된다(경고만 있으면 `문제 0건 · 경고 M건` — 연결은 되며 ⚠ 줄의 할 일만 확인한다).
 4. Claude Code 를 **리포 루트에서** 연다 — 스킬은 프로젝트 스코프(`.claude/skills/`)라 cwd 가 리포 루트여야 한다
@@ -105,7 +105,7 @@ install.sh 가 하는 일: 의존 명령 점검(필수 git curl jq · 일부 기
 
 | 스킬 | 역할 |
 |---|---|
-| dflow-work | `dflow.sh` — D-Flow Agent API 래퍼(me/list/show/claim/progress/done/release/doctor). 다른 스킬의 기반 |
+| dflow-work | `dflow.sh` — D'Flow Agent API 래퍼(me/list/show/claim/progress/done/release/doctor). 다른 스킬의 기반 |
 | dflow-dev | 작업 1건 개발 사이클(착수 판정→설계→TDD→검증→보고). 규율 정본 `references/dev-discipline.md` 동봉 |
 | dflow-poll | `poll.sh` — 에이전트 위임(tags: agent) 작업 감시 → 자동 착수. 낮 시간 반자동 |
 | dflow-merge | 승인된 작업 브랜치를 main 에 반영(조상 순서, --no-ff) |
@@ -120,7 +120,7 @@ install.sh 가 하는 일: 의존 명령 점검(필수 git curl jq · 일부 기
 연결 명령 끝에 `--update-skills` 를 붙여 다시 실행한다(저장소에 이미 커밋된 스킬도 서버의 킷으로 다시 설치된다). 팀에서 한 사람이 하고 바뀐 파일을 커밋한다.
 손으로 설치했다면 서버에서 킷을 다시 받아 `install.sh` 를 다시 돌린다(위 「직접 설치」).
 
-`doctor` 가 계약 버전 불일치를 알리면 이 절차로 갱신한다. `VERSION` 파일에 빌드 원본(D-Flow 커밋) 이 있다.
+`doctor` 가 계약 버전 불일치를 알리면 이 절차로 갱신한다. `VERSION` 파일에 빌드 원본(D'Flow 커밋) 이 있다.
 
 ## 의존
 
@@ -161,7 +161,7 @@ Windows 직접 설치(Git for Windows — WSL 없음)는 GitHub 러너에서만 
 
 ## 좌석표 heartbeat 훅
 
-D-Flow 좌석표(`/w/<slug>/agents`)가 "진행 중/무응답/끊김"을 구분하려면 에이전트가 도구를 쓸 때마다 60초에 1회 신호가 서버에 닿아야 한다.
+D'Flow 좌석표(`/w/<slug>/agents`)가 "진행 중/무응답/끊김"을 구분하려면 에이전트가 도구를 쓸 때마다 60초에 1회 신호가 서버에 닿아야 한다.
 훅은 진행 중 작업(`docs/tasks/*/state.json` 의 phase 가 design/build/verify/refactor/rejected)이 있는 워크트리에서만 보내고,
 `.dflow-agent` 가 없으면 `agent/` 브랜치에서만 보낸다. 기본 브랜치의 팀장 세션에서는 아무것도 보내지 않는다.
 
@@ -174,11 +174,11 @@ D-Flow 좌석표(`/w/<slug>/agents`)가 "진행 중/무응답/끊김"을 구분�
    { "matcher": "*", "hooks": [ { "type": "command", "timeout": 5,
      "command": "if [ -x \"${HOME-}/.dflow/hooks/heartbeat.sh\" ]; then /bin/sh \"${HOME-}/.dflow/hooks/heartbeat.sh\"; else cat >/dev/null 2>&1 || :; fi" } ] }
    ```
-3. 확인: 작업 리포에서 `/dflow-dev` 를 한 사이클 돌리며 D-Flow `/w/<slug>/agents` 의 그 책상이 1~2분 간격으로 갱신되는지 본다.
+3. 확인: 작업 리포에서 `/dflow-dev` 를 한 사이클 돌리며 D'Flow `/w/<slug>/agents` 의 그 책상이 1~2분 간격으로 갱신되는지 본다.
 
 끄기: settings.json 에서 위 원소를 지운다. 훅은 `.env` 의 첫 PAT 를 쓰고 토큰을 출력하거나 기록하지 않는다.
 
-**중단**: D-Flow 화면에서 사람이 "중단" 을 누르면 서버가 그 주문의 heartbeat 에 `409 code=cancelled` 를 준다. 훅은 그때만
+**중단**: D'Flow 화면에서 사람이 "중단" 을 누르면 서버가 그 주문의 heartbeat 에 `409 code=cancelled` 를 준다. 훅은 그때만
 `~/.dflow/hb/<주문>.cancelled` 표식을 남기고 `{"continue": false, "stopReason": …}` 를 출력해 세션을 세우며, state.json 의
 phase 를 `cancelled` 로 바꾼다. 표식이 남아 있는 동안은 60초 절제와 무관하게 매 도구 호출마다 다시 세운다. 반응은 최대
 약 1분(절제 간격)이다. 네트워크 실패·다른 409·5xx 는 지금처럼 무시한다. 같은 주문을 다시 위임받아 이어 가려면 표식 파일을 지운다.
@@ -198,7 +198,7 @@ node "$HOME/.dflow/agent.mjs" --diagnose
 - PC를 바꾸기 전 진행 작업을 반납하고 변경 사항을 보관한다. 키를 잃은 경우 계정에서 폐기하고 위임을 중지한 뒤 다시 맡긴다. 이전 버전에서 착수한 작업은 반납할 때까지 계정 기준으로 호환한다. 팀장 잠금은 같은 사용자·프로젝트 단위이므로 여러 PC에서 독립 작업을 할 때는 개별 작업이나 `/dflow-poll`을 사용한다.
 - 프로젝트 관리자용 **PC 점검·테스트**는 각 설치의 마지막 점검과 연결 키 상태를 표시한다. 점검 후 24시간이 지나면 재점검을 권한다. **가상 테스트**는 브라우저 안에서 착수 경쟁, 키 격리, 통신 중단과 복귀, 반려·승인, 후속 작업 규칙을 실행한다.
 
-D-Flow 개발 저장소에서 담당자별 대수를 쉼표로 나열한다. 예시는 각각 2대, 1대, 4대를 사용하는 세 명이다.
+D'Flow 개발 저장소에서 담당자별 대수를 쉼표로 나열한다. 예시는 각각 2대, 1대, 4대를 사용하는 세 명이다.
 
 ```sh
 npm run test:pcs -- 2,1,4

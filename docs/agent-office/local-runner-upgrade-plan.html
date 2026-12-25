@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="D-Flow 로컬 에이전트의 실행 구조, ERP·MES·APS 통합 개발과 공장별 전환, 단계별 검증 기준을 정리한 계획서">
-<title>D-Flow WBS 에이전트 업그레이드 계획서</title>
+<meta name="description" content="D'Flow 로컬 에이전트의 실행 구조, ERP·MES·APS 통합 개발과 공장별 전환, 단계별 검증 기준을 정리한 계획서">
+<title>D'Flow WBS 에이전트 업그레이드 계획서</title>
 <style>
 :root {
   color-scheme: light;
@@ -115,7 +115,7 @@ footer a { color: #cbe3d5; }
 <body>
 <header>
   <div class="wrap hero">
-    <div class="mast"><strong>D-Flow · 에이전트 오피스</strong><time datetime="2026-12-02">2026년 12월 2일 · 검토안</time></div>
+    <div class="mast"><strong>D'Flow · 에이전트 오피스</strong><time datetime="2026-12-02">2026년 12월 2일 · 검토안</time></div>
     <h1>WBS 에이전트 업그레이드 계획</h1>
     <p>로컬 PC 한 대에서 연결과 위임을 검증한다. ERP·MES·APS 재구축에서는 팀별 개발을 병렬로 진행하고, 시스템 간 계약과 통합 증거를 확인한 뒤 공장별 전환을 결정한다.</p>
   </div>
@@ -127,11 +127,11 @@ footer a { color: #cbe3d5; }
 
   <section id="runner">
     <h2>PC 등록부터 WBS 검수까지</h2>
-    <p class="lead">현재 D-Flow에는 WBS 위임, 선행 판정, 검수·반려가 있다. 등록된 러너가 백그라운드에서 실행을 맡으면 프로젝트마다 PAT와 설정 파일을 수동으로 준비하는 단계가 줄어든다.</p>
+    <p class="lead">현재 D'Flow에는 WBS 위임, 선행 판정, 검수·반려가 있다. 등록된 러너가 백그라운드에서 실행을 맡으면 프로젝트마다 PAT와 설정 파일을 수동으로 준비하는 단계가 줄어든다.</p>
     <figure class="panel">
       <ol class="flow">
         <li><small>사용자 · 웹</small><h3>PC 연결</h3><p>브라우저에서 연결 승인. 로컬 저장소 선택 후 권한, 기본 브랜치, 실행 도구, 시험 작업을 확인한다.</p></li>
-        <li><small>D-Flow</small><h3>WBS 위임과 배정</h3><p>명세·입력·수용 기준을 기록하고, 선행 조건과 기기 접근 범위가 맞는 주문을 내보낸다.</p></li>
+        <li><small>D'Flow</small><h3>WBS 위임과 배정</h3><p>명세·입력·수용 기준을 기록하고, 선행 조건과 기기 접근 범위가 맞는 주문을 내보낸다.</p></li>
         <li class="test"><small>등록된 로컬 PC</small><h3>작업과 검증</h3><p>러너가 HTTPS로 주문을 가져온다. 실행별 작업 공간에서 변경하고 실제 테스트 결과를 수집한다.</p></li>
         <li class="review"><small>검수자 · 웹</small><h3>결과 확인과 승인</h3><p>명세 버전, 변경, 테스트 결과를 비교한다. 반려하면 사유를 다음 시도에 연결한다.</p></li>
       </ol>
@@ -155,8 +155,8 @@ footer a { color: #cbe3d5; }
         <article class="tile test"><h3>이관·통합 검증</h3><p>정확한 빌드와 테스트 데이터로 업무 흐름, 수불·금액, 변경 영향과 예외를 대조한다.</p></article>
         <article class="tile review"><h3>공장별 전환</h3><p>현업·운영이 전환 창, 복구 범위, 지원 인력과 진행 여부를 결정한다.</p></article>
       </div>
-      <p class="insight"><strong>첫 적용은 한 D-Flow 프로젝트 안에서 여러 저장소를 사용한다.</strong> 프로젝트가 나뉘는 조직에서는 양쪽 권한을 확인한 인계 기록으로 연결한다. 인계에는 수신할 계약 버전과 검증 증거가 필요하다.</p>
-      <p class="sources"><a href="../../supabase/migrations/0019_calendar.sql">현행 프로젝트 내부 의존성</a> · <a href="../../.claude/skills/dflow-wbs-nlevel/references/wbs-nlevel-md-contract.md">D-Flow 프로그램 WBS 규약</a></p>
+      <p class="insight"><strong>첫 적용은 한 D'Flow 프로젝트 안에서 여러 저장소를 사용한다.</strong> 프로젝트가 나뉘는 조직에서는 양쪽 권한을 확인한 인계 기록으로 연결한다. 인계에는 수신할 계약 버전과 검증 증거가 필요하다.</p>
+      <p class="sources"><a href="../../supabase/migrations/0019_calendar.sql">현행 프로젝트 내부 의존성</a> · <a href="../../.claude/skills/dflow-wbs-nlevel/references/wbs-nlevel-md-contract.md">D'Flow 프로그램 WBS 규약</a></p>
     </div>
   </section>
 
@@ -178,7 +178,7 @@ footer a { color: #cbe3d5; }
         <li><small>계약</small><h3>v2 승인</h3><p>생산·수신 팀이 호환 범위와 예제 거래를 확인한다.</p></li>
         <li><small>Git · CI</small><h3>반영된 빌드 확인</h3><p>보호 브랜치 반영 기록, 필수 검사, 산출물 해시를 확인한다.</p></li>
         <li class="test"><small>통합 환경</small><h3>지정 버전 배포</h3><p>환경에서 동작 중인 빌드와 데이터·계약 버전을 대조한다.</p></li>
-        <li class="review"><small>D-Flow</small><h3>시험 착수 허용</h3><p>버전이 일치해야 착수한다. 구버전이면 대기 사유를 표시한다.</p></li>
+        <li class="review"><small>D'Flow</small><h3>시험 착수 허용</h3><p>버전이 일치해야 착수한다. 구버전이면 대기 사유를 표시한다.</p></li>
       </ol>
       <figcaption>개발 검수, Git 반영, 시험 환경 배포, 운영 전환은 각각 증거를 남긴다. 입력이 변경되면 영향을 받는 미착수 주문을 보류하고 기존 검수 기록을 보존한다.</figcaption>
       <p class="sources"><a href="https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue">GitHub 머지 큐</a> · <a href="https://slsa.dev/spec/v1.2/provenance">SLSA 산출물 출처</a></p>

@@ -2,7 +2,7 @@
 
 > 출처: `SKILL.md` §"알려진 제약" 을 그대로 옮김. test 실행, E2E·`--push` 404 진단 때 읽음.
 
-- E2E 실사: 대상 D-Flow 서버에 `AGENT_API_ENABLED` 켜져 있어야 가능. 꺼져 있으면 `--push` = 404.
+- E2E 실사: 대상 D'Flow 서버에 `AGENT_API_ENABLED` 켜져 있어야 가능. 꺼져 있으면 `--push` = 404.
 - test: `node --test .claude/skills/dflow-export/tests/` — 통과 = 건강 기준선 (약 3분, 1,100여 건).
   - python 3 있으면 동결 원본(`tests/golden/legacy/*.legacy.py`)과 출력을 byte 까지 비교하는 golden test 도 같이 돎.
   - python 없으면(윈도우) 그 부분만 건너뜀. 미리 계산한 기대값 파일(`tests/golden/expected/`)과 비교.

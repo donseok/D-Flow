@@ -98,14 +98,14 @@ describe('minutes bulk export archive', () => {
 describe('minutesExportFileNames — 내려받기 파일명은 제품명을 따른다', () => {
   it('기본은 BRAND.productName 이다', () => {
     const { utf8Name, fallbackName } = minutesExportFileNames('2026-09-24')
-    expect(utf8Name).toBe(`${BRAND.productName.replace(/\s+/g, '_')}_회의록_전체_2026-09-24.zip`)
+    expect(utf8Name).toBe(`${BRAND.productName.replace(/\s+/g, '_').replace(/'/g, '')}_회의록_전체_2026-09-24.zip`)
     expect(fallbackName).toMatch(/^[A-Za-z0-9_-]+_minutes_all_2026-09-24\.zip$/)
   })
 
   it('ASCII 폴백과 UTF-8 이름을 함께 만든다', () => {
-    expect(minutesExportFileNames('2026-09-24', 'D-Flow')).toEqual({
-      utf8Name: 'D-Flow_회의록_전체_2026-09-24.zip',
-      fallbackName: 'D-Flow_minutes_all_2026-09-24.zip',
+    expect(minutesExportFileNames('2026-09-24', 'D\'Flow')).toEqual({
+      utf8Name: 'DFlow_회의록_전체_2026-09-24.zip',
+      fallbackName: 'DFlow_minutes_all_2026-09-24.zip',
     })
   })
 

@@ -1,4 +1,4 @@
-# D-Flow 에 들일 만한 Jira 기능 검토 (2026-11-26)
+# D'Flow 에 들일 만한 Jira 기능 검토 (2026-11-26)
 
 화이트보드: https://claude.ai/artifact/HwMGwLq5k1WvWJC5WP1M2n (비공개 — 공유 메뉴에서 열어야 다른 사람이 본다)
 
@@ -8,7 +8,7 @@
 
 ## 이미 있음 (Jira 대응)
 
-| Jira | D-Flow |
+| Jira | D'Flow |
 |---|---|
 | 에픽·계층 | N단 WBS + 가중 롤업 |
 | 타임라인·의존 | 간트, 선행 FS/SS·대기 영업일, 크리티컬 패스, 영향 검토 창 |

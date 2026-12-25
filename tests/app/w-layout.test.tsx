@@ -50,7 +50,7 @@ describe('/w/[slug] 레이아웃', () => {
   it('설정 조회가 실패해도 제목은 기본 제품명으로 나오고 로그를 남긴다', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     h.getWorkspaceConfig.mockRejectedValue(new Error('db down'))
-    expect(await generateMetadata({ params: Promise.resolve({ slug: 'alpha' }) })).toEqual({ title: TITLE('D-Flow') })
+    expect(await generateMetadata({ params: Promise.resolve({ slug: 'alpha' }) })).toEqual({ title: TITLE('D\'Flow') })
     expect(error).toHaveBeenCalledWith('[workspace layout] 브랜딩 판독 실패:', 'db down')
     error.mockRestore()
   })

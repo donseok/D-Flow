@@ -1,4 +1,4 @@
-# D-Flow — 작업 규칙
+# D'Flow — 작업 규칙
 
 범용 프로젝트 관리 플랫폼(가칭). wbs-web(원본 리포)의 포크 — 컷오프 `wbs-web@77cf6785`.
 Next.js 15 (App Router) + Tailwind v4 + Supabase. 설계 정본: docs/superpowers/specs/2026-09-23-generic-platform-design.md,

@@ -1,9 +1,9 @@
 ---
 name: verify
-description: How to verify D-Flow changes at runtime in this sandbox (no live browser to localhost)
+description: How to verify D'Flow changes at runtime in this sandbox (no live browser to localhost)
 ---
 
-# Verifying D-Flow changes
+# Verifying D'Flow changes
 
 The Claude-in-Chrome browser cannot reach `localhost` from this sandbox, and most
 routes require a real Supabase session (middleware redirects to `/login` otherwise),

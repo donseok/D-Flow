@@ -50,7 +50,7 @@ describe('회의록 Q&A 프롬프트의 제품 이름', () => {
   })
   it('워크스페이스를 받지 못한 문서 질문은 배포 기본 이름 — 설정을 읽지 않는다', async () => {
     await drain(await streamDocAnswer({ minuteId: 'm-1', message: '요약해줘', history: [] }))
-    expect(system()).toContain('너는 D-Flow 의 회의록 길잡이야')
+    expect(system()).toContain('너는 D\'Flow 의 회의록 길잡이야')
     expect(m.getWorkspaceConfig).not.toHaveBeenCalled()
   })
   it('AI 를 쓰지 않으면 이름을 읽으러 가지 않는다', async () => {

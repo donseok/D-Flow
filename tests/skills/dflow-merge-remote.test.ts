@@ -23,7 +23,7 @@ const orig = parseFixture(readFileSync(join(ROOT, 'tests/skills/fixtures/dflow-m
 /** 스펙 §6-1 수정 목록으로 의도적으로 바꾸는 원문 줄. 이 밖의 원문 줄은 같은 순서로 남아야 한다. */
 const CHANGED = [
   // 0. description: 팀장 전용 --on-report(승인 전 머지) 예외를 적는다(2026-09-19 DFLOW_AUTOMERGE)
-  "description: 승인(approved)된 D-Flow 작업의 agent 브랜치를 기본브랜치(main)에 반영. 스택 브랜치는 조상 순서대로, approved 확인 전 머지 금지. 트리거 - \"/dflow-merge\", \"승인된 작업 머지\", \"approved 반영\". 사용법 - /dflow-merge [<ref>...]",
+  "description: 승인(approved)된 D'Flow 작업의 agent 브랜치를 기본브랜치(main)에 반영. 스택 브랜치는 조상 순서대로, approved 확인 전 머지 금지. 트리거 - \"/dflow-merge\", \"승인된 작업 머지\", \"approved 반영\". 사용법 - /dflow-merge [<ref>...]",
   // 1. 인자 설명: 원격 후보를 포함한다
   '인자: `$ARGUMENTS` (선택 — ref 목록. 없으면 로컬 reported 전체가 후보)',
   // 2. 후보 식별(1번): 원격 후보·api_base 필터·전체 UUID 조회·show jq 축약
@@ -78,7 +78,7 @@ describe('/dflow-merge 수정(스펙 §6-4)', () => {
     expect(skill).toContain('순서는 중복 제거 → `api_base` 필터다')
     expect(skill).toContain('[$ref, .tsk, .order, .phase, (if (.api_base // "") == "" then "none"') // 원격 스캔도 값 없음을 가른다
     expect(skill).toContain('`api_base` 가 현재 `DFLOW_API_BASE`(끝 `/` 제거)와 다르면')
-    expect(skill).toContain('로컬이든 원격이든 "건너뜀(다른 D-Flow)" 로 보고한다')
+    expect(skill).toContain('로컬이든 원격이든 "건너뜀(다른 D\'Flow)" 로 보고한다')
     expect(skill).toContain('원격 후보는 값이 없어도 건너뛴다')
     expect(skill).toContain('값이 없는 로컬 후보')
     expect(skill).not.toContain('필터를 걸지 않는다')

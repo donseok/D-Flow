@@ -1,4 +1,4 @@
-# D-Flow 에이전트 오피스 2.0 설계와 개발 인계
+# D'Flow 에이전트 오피스 2.0 설계와 개발 인계
 
 2026-12-14 · 시작 리비전 `8197ee68` · 한국어 전용, 라이트 테마
 
@@ -24,7 +24,7 @@
 ### 1A. 좌석과 원본 작업 연결
 
 - `src/components/agents/DetailPanel.tsx`의 WBS 링크를 프로필과 공유한다. `/p/{projectId}/wbs?view=sheet&focus={itemId}`로 조상이 접힌 행도 찾아간다. 항목 ID가 없으면 WBS 목록으로 이동한다. 기존 `WbsGanttSheet`의 focus 동작을 재사용한다.
-- 화면에서 설계 → 구현 → 검증 → 보고 → 승인으로 읽히게 한다. `approved`는 D-Flow에서 승인된 상태다. Git 머지 성공으로 표시하지 않는다. heartbeat는 마지막 신호이며 실제 실행 로그로 확대 해석하지 않는다.
+- 화면에서 설계 → 구현 → 검증 → 보고 → 승인으로 읽히게 한다. `approved`는 D'Flow에서 승인된 상태다. Git 머지 성공으로 표시하지 않는다. heartbeat는 마지막 신호이며 실제 실행 로그로 확대 해석하지 않는다.
 - `src/lib/i18n/dict/agentsUi.ts`에 한국어 UI 문구를 둔다. 실제 보고는 텍스트로만 렌더링한다.
 
 ### 1B. 업무 일지와 프로필

@@ -16,7 +16,7 @@ const { requireProjectAdmin, resolveScope, getActor } = vi.hoisted(() => ({
 // 발신 표시명은 그 워크스페이스의 브랜딩 — 값을 고정해 getTransport 인자를 끝까지 단언한다.
 const { loadDisplayBranding } = vi.hoisted(() => ({
   loadDisplayBranding: vi.fn<(workspaceId: string) => Promise<{ productName: string; mailFromName: string }>>(
-    async () => ({ productName: 'D-Flow', mailFromName: '한빛 회의' })),
+    async () => ({ productName: 'D\'Flow', mailFromName: '한빛 회의' })),
 }))
 vi.mock('@/lib/auth', () => ({ getSession: vi.fn() }))
 vi.mock('@/lib/authz', () => ({ requireProjectAdmin, resolveScope, getActor }))

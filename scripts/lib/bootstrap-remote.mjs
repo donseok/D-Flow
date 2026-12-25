@@ -46,7 +46,7 @@ export function resolveBootstrapTarget(name, env = process.env) {
   if (parsed.username || parsed.password) throw new Error('Supabase 주소에 계정 정보(user:pass@)를 넣지 않는다')
   // 다른 대상의 ref 를 env 로 함께 주면 classify 가 그쪽으로 읽을 수 있다 — 두 ref 를 모두 넘겨 어긋남을 잡는다
   const kind = classifySupabaseUrl(url, { STAGING_REF: env.STAGING_REF, PROD_REF: env.PROD_REF })
-  if (kind === 'forbidden') throw new Error('금지된 원본 DB 좌표 — D-Flow 는 원본 DB 에 접속하지 않는다')
+  if (kind === 'forbidden') throw new Error('금지된 원본 DB 좌표 — D\'Flow 는 원본 DB 에 접속하지 않는다')
   if (kind === 'local') throw new Error('로컬 주소다 — 로컬은 npm run dev:bootstrap 을 쓴다')
   if (kind !== name) throw new Error(`Supabase 주소가 ${name} 의 ref 를 담고 있지 않다 — 대상(${name})과 주소가 어긋난다`)
   return { name, ref, url: parsed.origin, host: parsed.host }

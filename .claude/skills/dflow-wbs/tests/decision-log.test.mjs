@@ -340,7 +340,7 @@ for (const c of CASES) {
 // ---- 5) 실제 리포 decisions.md -------------------------------------------------
 
 const REAL = path.join(REPO, 'docs', 'mdm');
-const NO_REAL = !fs.existsSync(path.join(REAL, 'decisions.md')) && '이 리포에 실제 문서가 없다(D-Flow 정본 리포 — 실제 문서 비교는 스킬을 설치한 리포에서 돈다)';
+const NO_REAL = !fs.existsSync(path.join(REAL, 'decisions.md')) && '이 리포에 실제 문서가 없다(D\'Flow 정본 리포 — 실제 문서 비교는 스킬을 설치한 리포에서 돈다)';
 
 test('실제 docs/mdm/decisions.md: list·validate 가 python 판과 같다', { skip: NO_REAL }, (t) => {
   if (!env.available) return t.skip('python3 를 찾지 못해 골든 비교를 건너뜀');

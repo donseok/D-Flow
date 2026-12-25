@@ -10,7 +10,7 @@
 //            PERF 프로젝트의 대시보드·WBS·이슈 화면을 워밍업 3회 + N 회 순차 요청, 페르소나별 p50/p95 를
 //            JSON 으로 stdout 에 낸다: { label, n, personas: { admin: { routes }, member: { routes } } }.
 // 좌표는 scripts/lib/e2e.mjs(localClientEnv)·scripts/lib/targets.mjs(localAdminEnv) 로만 읽는다 — 원격
-// 좌표면 그 함수들이 throw 한다(원본 DB 금지, D-Flow CLAUDE.md).
+// 좌표면 그 함수들이 throw 한다(원본 DB 금지, D'Flow CLAUDE.md).
 // 사용:
 //   PERF_MEMBER_PASSWORD=… node scripts/perf-baseline.mjs seed
 //   BOOTSTRAP_EMAIL=admin@example.com BOOTSTRAP_PASSWORD=… PERF_MEMBER_PASSWORD=… \

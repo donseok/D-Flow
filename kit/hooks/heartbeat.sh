@@ -1,8 +1,8 @@
 #!/bin/sh
-# heartbeat.sh — Claude Code PostToolUse 훅. 진행 중인 D-Flow 작업의 "살아 있음"을 서버에 남긴다.
+# heartbeat.sh — Claude Code PostToolUse 훅. 진행 중인 D'Flow 작업의 "살아 있음"을 서버에 남긴다.
 # 설치: ~/.dflow/hooks/heartbeat.sh (kit/install.sh --hooks). 등록: ~/.claude/settings.json hooks.PostToolUse.
 # 규칙(좌석표 v1 스펙 §4-2): 조건이 하나라도 안 맞으면 조용히 exit 0. 출력 없음. 실패 무시. 60초에 1회.
-# 예외 하나(2026-09-19 중단 설계 §3): 사람이 D-Flow 에서 작업을 중단하면(서버 409 code=cancelled) 표식 파일
+# 예외 하나(2026-09-19 중단 설계 §3): 사람이 D'Flow 에서 작업을 중단하면(서버 409 code=cancelled) 표식 파일
 # ~/.dflow/hb/<order>.cancelled 를 남기고 {"continue":false,"stopReason":…} 를 출력해 세션을 세운다. 표식이 있는 동안은
 # 절제와 무관하게 매 호출 다시 세운다 — 서브에이전트 안의 continue:false 가 부모 세션까지 멈춘다는 보장이 없어서다.
 # 그 밖의 결과(네트워크 실패·다른 409·5xx)는 지금처럼 무시한다(fail-open). 확실한 중단 신호일 때만 세운다.
@@ -56,7 +56,7 @@ stop_now() {
     if "$JQ" $JQB '.phase = "cancelled"' "$1" > "$_tmp" 2>/dev/null; then mv -f "$_tmp" "$1" 2>/dev/null || rm -f "$_tmp"; else rm -f "$_tmp"; fi
   fi
   _id8=$(printf '%s' "$2" | cut -c1-8)
-  "$JQ" $JQB -nc --arg r "D-Flow 에서 이 작업이 중단되었습니다($_id8). 더 진행하지 말고 멈추세요." '{continue:false, stopReason:$r}'
+  "$JQ" $JQB -nc --arg r "D'Flow 에서 이 작업이 중단되었습니다($_id8). 더 진행하지 말고 멈추세요." '{continue:false, stopReason:$r}'
   exit 0
 }
 

@@ -76,7 +76,7 @@
 - [heartbeat] heartbeat 본문: agent(필수, 1~120자), phase(선택: design|build|verify|refactor|blocked|rejected|reported), note(500자 이하), model(선택, 영숫자로 시작하는 64자 이하). 형식 검사는 인증보다 먼저 해서 400 을 낸다.  (src/app/api/v1/agent/work/[id]/heartbeat/route.ts:15-38, src/lib/domain/seatState.ts:14)
 - [heartbeat] heartbeat 거절: 사람이 중단한 주문은 409 code=cancelled '작업이 중단되었습니다.'(점유자 판정보다 먼저), claimed 가 아니면 409 conflict 'heartbeat 가능한 상태가 아닙니다(현재: …).', 남의 점유면 403 not_claim_owner, 그새 상태가 바뀌면 409 conflict.  (src/app/api/v1/agent/work/[id]/heartbeat/route.ts:47-55,76-78)
 - [heartbeat 훅] 킷 훅(~/.dflow/hooks/heartbeat.sh, Claude Code PostToolUse)은 도구를 쓸 때마다 불리지만 주문마다 60초에 한 번만 보낸다. 진행 중 phase(design·build·verify·refactor·rejected)인 docs/tasks/*/state.json 이 있을 때만, .dflow-agent 가 없으면 agent/ 브랜치에서만 보낸다. curl 제한 1.5초, 실패는 무시한다(훅 timeout 5초).  (kit/hooks/heartbeat.sh:2-8,21-42,71-78,100-106, kit/README.md:68-72)
-- [heartbeat 훅] 훅이 409 code=cancelled 를 받으면 ~/.dflow/hb/<주문>.cancelled 표식을 남기고 state.json phase 를 cancelled 로 바꾼 뒤 Claude Code 세션을 세운다(문구 'D-Flow 에서 이 작업이 중단되었습니다(<주문 앞 8자>). 더 진행하지 말고 멈추세요.'). 표식이 있는 동안은 매 도구 호출마다 다시 세운다.  (kit/hooks/heartbeat.sh:44-63,107-111)
+- [heartbeat 훅] 훅이 409 code=cancelled 를 받으면 ~/.dflow/hb/<주문>.cancelled 표식을 남기고 state.json phase 를 cancelled 로 바꾼 뒤 Claude Code 세션을 세운다(문구 'D'Flow 에서 이 작업이 중단되었습니다(<주문 앞 8자>). 더 진행하지 말고 멈추세요.'). 표식이 있는 동안은 매 도구 호출마다 다시 세운다.  (kit/hooks/heartbeat.sh:44-63,107-111)
 - [heartbeat 훅] 훅이 토큰을 고르는 규칙: .env 의 DFLOW_AS(prefix)가 있으면 그 토큰만 쓰고 맞는 토큰이 없으면 보내지 않는다. 비어 있으면 DFLOW_PATS(없으면 DFLOW_PAT)의 첫 토큰.  (kit/hooks/heartbeat.sh:80-98)
 - [heartbeat 훅] 훅이 없으면 heartbeat 가 오지 않아 좌석은 착수·진행 보고·완료 보고·결재 시각만으로 판정되고(상세에 '마지막 신호 — 없음(훅 미설치 또는 옛 세션)'), 사람의 중단도 다음 progress·done 호출의 409 cancelled(dflow.sh exit 10)에서야 알게 된다.  (src/lib/domain/seatState.ts:36-43, src/app/api/v1/agent/work/[id]/report/route.ts:59-61, .claude/skills/dflow-work/scrip)
 - [heartbeat — 결정 대기] 에이전트가 dflow.sh heartbeat <id8> --phase blocked --note "<질문>" 을 보내면 좌석이 '결정 대기'가 되고 질문이 뜬다. 이 상태는 신호가 끊겨도 무응답·끊김으로 바뀌지 않는다. 다음 heartbeat(phase 가 blocked 아님)가 풀어 준다. 웹에는 답하는 칸이 없고 그 작업 PC 의 에이전트 세션에서 답한다.  (src/lib/domain/seatState.ts:53, src/app/api/v1/agent/work/[id]/heartbeat/route.ts:58,63, .claude/skills/dflow-work/SKILL)
@@ -168,7 +168,7 @@
 - 「허용 프로젝트 / 이 워크스페이스의 전체 프로젝트」 = 토큰 프로젝트 범위 선택  (src/lib/i18n/dict/adminUi.ts:74-75)
 - 「폐기 / 폐기됨 / 만료됨 / 최근 사용」 = 토큰 목록의 폐기 단추·상태 배지·마지막 인증 시각  (src/lib/i18n/dict/adminUi.ts:63,65-67)
 - 「작업이 중단되었습니다.」 = API 409 code=cancelled 문구(heartbeat·보고) — dflow.sh exit 10  (src/app/api/v1/agent/work/[id]/heartbeat/route.ts:49, src/app/api/v1/agent/work/)
-- 「D-Flow 에서 이 작업이 중단되었습니다(<주문 앞 8자>). 더 진행하지 말고 멈추세요.」 = 훅이 Claude Code 세션을 세울 때 보이는 이유  (kit/hooks/heartbeat.sh:53)
+- 「D'Flow 에서 이 작업이 중단되었습니다(<주문 앞 8자>). 더 진행하지 말고 멈추세요.」 = 훅이 Claude Code 세션을 세울 때 보이는 이유  (kit/hooks/heartbeat.sh:53)
 - 「담당자가 배정된 작업입니다. 담당자만 착수할 수 있습니다.」 = API 403 not_assignee  (src/app/api/v1/agent/work/[id]/claim/route.ts:52)
 - 「이미 다른 에이전트가 점유했거나 점유 불가 상태입니다.」 = API 409 conflict(claim)  (src/app/api/v1/agent/work/[id]/claim/route.ts:85)
 - 「선행 작업이 끝나지 않았습니다(검수 대기 이상도, 승인도, 실적 100% 도 아님).」 = API 403 dependency_not_met(기준 reached)  (src/lib/domain/agentWork.ts:38)
@@ -189,7 +189,7 @@
 - GUIDE: '개발 계정으로 시작하거나 담당한 작업을 같은 계정으로 승인할 수 없기 때문'(four-pc-guide 71행), '자기 담당이거나 자기 계정의 에이전트가 시작한 작업이면 승인할 수 없습니다'(558행), 용어집 '내가 담당이거나 내가 시작한 작업은 스스로 승인할 수 없습니다'(91-glossary 200행).
   REAL: 자기 승인 금지는 관리자가 아닌 상위 항목 담당자에게만 걸린다. 프로젝트 관리자(워크스페이스 관리자 포함)는 자기 담당·자기 토큰으로 착수한 작업도 승인할 수 있다. 계정 분리는 권장 운영일 뿐이며, 개발 계정이 멤버라면 원래 승인 권한이 없다. 예외: '단계마다 다른 승인자'가 켜진 다단계 승인은 관리자도 같은 검수의 두 단계를 승인 못 한다.  (src/lib/agent/subtreeManager.ts:57-72, src/lib/domain/authz.ts:389-396, src/app/actions/wbsAssign.ts:441-448, supabase/m)
 - GUIDE: 실습 WBS 머리말 'credits: default: { 대기: 0, 설계: 20, 구현중: 50, 구현완료: 70, 테스트완료: 90, 검수완료: 100 }'(demo-wbs 9-10행), wbs.md 계약 '`credit:키` | stage 크레딧 표 선택'(nlevel 계약 311행).
-  REAL: D-Flow 는 wbs.md 머리말 credits·credit 토큰으로 실적을 정하지 않는다(파서는 'credit 키 미정의' 경고에만 쓴다). 단계도 대기·설계·구현중·구현완료·테스트완료·검수완료가 아니라 미착수·할당됨(as)·작업 중(ip)·검수 대기(im)·완료(xx) 다섯이며, 실적은 프로젝트 설정 '단계 실적 크레딧' 표 하나(기본 as 0·ip 30·rw 50·im 80·xx 100)로만 정해진다.  (docs/agent-office/agent-office-demo-wbs.md:9-10, .claude/skills/dflow-wbs-nlevel/references/wbs-nlevel-md-contract.md:31)
+  REAL: D'Flow 는 wbs.md 머리말 credits·credit 토큰으로 실적을 정하지 않는다(파서는 'credit 키 미정의' 경고에만 쓴다). 단계도 대기·설계·구현중·구현완료·테스트완료·검수완료가 아니라 미착수·할당됨(as)·작업 중(ip)·검수 대기(im)·완료(xx) 다섯이며, 실적은 프로젝트 설정 '단계 실적 크레딧' 표 하나(기본 as 0·ip 30·rw 50·im 80·xx 100)로만 정해진다.  (docs/agent-office/agent-office-demo-wbs.md:9-10, .claude/skills/dflow-wbs-nlevel/references/wbs-nlevel-md-contract.md:31)
 - GUIDE: 오피스 좌석 '머지 완료 — 승인까지 끝나 결과가 합쳐진 좌석입니다'(11-agents 312행).
   REAL: '머지 완료'는 주문이 approved(최근 7일)라는 뜻일 뿐이다. 서버는 코드가 기본 브랜치에 합쳐졌는지 모른다 — 승인 직후 /dflow-merge 를 돌리기 전에도 '머지 완료'로 보인다.  (src/content/manual/11-agents.md:312, src/lib/domain/seatState.ts:49-52, src/lib/data/agentSeatmap.ts:18-19,50-52, src/li)
 - GUIDE: WBS 상세 '에이전트 진행 상황'의 현재 상태가 대기 중·작업 중·응답 없음·완료 보고 — 승인 대기·승인됨·반려됨 — 재작업 중·취소됨 중 하나(11-agents 354행).
@@ -222,7 +222,7 @@
   REAL: 약 1분은 heartbeat 훅이 설치돼 있고 에이전트가 도구를 쓰는 중일 때 얘기다(훅은 도구 사용 때 주문마다 60초에 한 번 보낸다). 훅이 없거나 사람 답을 기다리느라 도구를 안 쓰면, 다음 progress·done 호출의 409 cancelled 에서야 멈춘다. PC 의 작업 브랜치·워크트리는 지워지지 않는다.  (src/content/manual/11-agents.md:242, src/lib/i18n/dict/agentsUi.ts:37, kit/hooks/heartbeat.sh:2-8,71-78,107-111, src/app)
 ## DIAGRAM IDEAS
 - 주문 상태 기계: 상자 5개(ready·claimed·reported·approved·cancelled)를 왼쪽→오른쪽으로 놓고 화살표마다 사건 이름과 주체를 색으로 구분(PC/API=파랑: claim·완료 보고·반납, 웹 사람=주황: 승인·반려·승인 취소·재작업 요청·중단·위임 해제). cancelled 는 이중 테두리 종착점, approved→reported/claimed 는 점선 '되감기', approved/cancelled 에서 새 ready 로 가는 점선 '재발행(새 주문 ID)'. 각 상자 아래에 세 화면 이름(위임·승인 칩 / 오피스 좌석 / WBS 패널 칩)을 작게 병기.
-- 스윔레인 시퀀스(4줄: 관리자 웹 | D-Flow 서버 | 개발 PC의 Claude Code+킷+훅 | GitHub): 위임 체크 → poll(scope=assigned+agent 태그) → show(명세·선행 검사) → claim(단계 작업 중·30%) → heartbeat 60초 루프 → progress 보고 → push → done(검수 대기·80%) → 웹 승인(완료·100%) 또는 반려(작업 중·50%, 사유가 PC로) → /dflow-merge 로 기본 브랜치 합치기. '승인 ≠ 머지' 말풍선을 승인 화살표 옆에.
+- 스윔레인 시퀀스(4줄: 관리자 웹 | D'Flow 서버 | 개발 PC의 Claude Code+킷+훅 | GitHub): 위임 체크 → poll(scope=assigned+agent 태그) → show(명세·선행 검사) → claim(단계 작업 중·30%) → heartbeat 60초 루프 → progress 보고 → push → done(검수 대기·80%) → 웹 승인(완료·100%) 또는 반려(작업 중·50%, 사유가 PC로) → /dflow-merge 로 기본 브랜치 합치기. '승인 ≠ 머지' 말풍선을 승인 화살표 옆에.
 - 단계 사다리(가로 진행 막대): 미착수(—) → 할당됨 as 0% → 작업 중 ip 30% → 검수 대기 im 80% → 완료 xx 100%. 작업 중 위에 '반려·재작업 rw 50%' 되돌이 화살표, 검수 대기 안에 다단계 승인 칸(1/2 ✓ → 2/2 ✓). 칸마다 '누가 옮기나'(사람 배정 / PC 착수 / PC 완료 보고 / 사람 승인)와 자물쇠 아이콘(위임·점유 중 사람 직접 변경 금지).
 - 착수(claim) 관문 깔때기: 위에서 아래로 11칸(ID 형식 → 본문 → 토큰 인증 → work:claim → user_email 일치 → 주문·토큰 범위 → 멤버 → 에이전트 기능 → 담당자 → 선행 → ready 상태). 각 칸 오른쪽에 막히면 나오는 HTTP·code·dflow.sh exit 와 해결 한 줄. 옆에 별도 상자로 '킷만 하는 검사: 명세 본문·로컬 선행 커밋·프로젝트 바인딩·agent 태그(자동 감시)'.
 - 신호 타임라인: 마지막 신호 0분 ──5분(무응답)──30분(끊김) 띠 그래프. 위에 '결정 대기'는 시간과 무관하게 덮는 반투명 막, '반려 · 재작업'은 0~5분 구간에만. 아래 별도 축 두 개: 감시자 70분(감시 중→감시 없음), 착수 24시간(WBS 패널 '응답 없음'). 신호를 만드는 것 목록(heartbeat 훅·progress·완료 보고·결재)과 만들지 않는 것(이어서 시작).

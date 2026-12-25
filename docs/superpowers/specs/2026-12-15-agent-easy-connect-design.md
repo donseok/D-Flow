@@ -36,7 +36,7 @@
 **목표**
 - G1. 프로젝트 멤버가 운영자 도움 없이 자기 PC 의 에이전트를 붙인다. 사용자가 하는 일: ① 에이전트 화면 「내 PC 연결」에서 연결 키 만들기 ② 저장소 폴더에서 명령 한 줄 ③ 물으면 키 붙여 넣기.
 - G2. 막히면 **무엇을 어디서 고치라는 말**이 그 자리에 나온다(점검 명령·화면).
-- G3. 자체 설치(사내망) 배포에서도 같은 방식으로 된다 — 킷을 D-Flow 서버가 직접 내려 준다(GitHub 불필요).
+- G3. 자체 설치(사내망) 배포에서도 같은 방식으로 된다 — 킷을 D'Flow 서버가 직접 내려 준다(GitHub 불필요).
 - G4. 기존 손 설치 길(`install.sh` + `.env` 직접 작성)은 그대로 동작한다.
 
 **비목표**
@@ -90,10 +90,10 @@
 
 ```
 $ curl -fsSL https://d-flow.example/api/kit/connect.sh | sh -s -- --server https://d-flow.example --project 1a2b…
-D-Flow 에이전트 연결 — 저장소: /Users/me/work/mes
+D'Flow 에이전트 연결 — 저장소: /Users/me/work/mes
   ✓ 필요한 도구: git curl jq tar
   ✓ 스킬 설치: .claude/skills (dflow-work 외 6)
-D-Flow 연결 키를 붙여 넣고 Enter (화면에 보이지 않습니다):
+D'Flow 연결 키를 붙여 넣고 Enter (화면에 보이지 않습니다):
   ✓ .env 작성 (DFLOW_API_BASE · DFLOW_PROJECT_ID · DFLOW_PATS)
   ✓ 실시간 신호 훅 등록: ~/.claude/settings.json (백업: settings.json.dflow-bak)
   ✓ 서버 인증: me@example.com · 키 「맥북」
@@ -248,7 +248,7 @@ UI 위험 파일(`globals.css`·레이아웃·`src/components/app/*`)과 인증 
 ### 10.2 문서(§6.5 에 더한다)
 
 - 토큰 화면 이름을 실제 이름 「개인 액세스 토큰(PAT)」으로 통일하고, 권한은 두 칸이 모두 필요하다고 적는다(킷 안내서·`install.sh` 안내·`.env.example`·`dflow-work/README.md`·`troubleshooting.md`).
-- `.env.example` 의 프로젝트 ID 설명을 "이 저장소가 맡는 D-Flow 프로젝트 — 목록·착수·감시가 이 값으로 거른다"로 고친다.
+- `.env.example` 의 프로젝트 ID 설명을 "이 저장소가 맡는 D'Flow 프로젝트 — 목록·착수·감시가 이 값으로 거른다"로 고친다.
 - `dflow-work/README.md`: 계약 버전·스킬 수·출력 예시를 실제에 맞추고, 토큰이 찍히는 `env | grep DFLOW` 를 `dflow.sh profiles`(토큰 값을 내지 않는다)로 바꾼다. `troubleshooting.md` 의 빈 목록 표를 doctor 중심으로 고친다. tmux 의존과 없는 절 참조를 바로잡는다.
 
 ### 10.3 이번에 하지 않는 것

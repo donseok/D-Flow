@@ -1,4 +1,4 @@
-# D-Flow 클라이언트 troubleshooting
+# D'Flow 클라이언트 troubleshooting
 
 ## exit code 별 진단 및 해결
 
@@ -57,7 +57,7 @@
 - 다른 사람이 같은 작업을 동시에 claim/release
 - 작업 상태가 예기치 않게 변경됨
 - 이미 끝난 작업(바디 `code=item_finished`) 또는 지워진 작업(`code=wbs_item_missing`)의 주문 — 다시 시도해도 풀리지 않는다.
-  다른 작업으로 넘어간다. 다시 시켜야 하는 작업이면 사람이 D-Flow 화면에서 재작업을 요청하거나 단계·실적을 되돌린다
+  다른 작업으로 넘어간다. 다시 시켜야 하는 작업이면 사람이 D'Flow 화면에서 재작업을 요청하거나 단계·실적을 되돌린다
 
 **서버 선행 거부** (403 바디 `code=dependency_not_met`, `unmet[]` 동반):
 - 선행 항목 미충족(v2.3 `reached:false` — 검수 대기 이상도, 승인도, 실적 100% 도 아님) — stderr 로 흘러나온 바디의 `unmet[]` 로 어느 선행인지 확인
@@ -146,7 +146,7 @@ sh .claude/skills/dflow-work/scripts/dflow.sh me
 
 다음 중 하나:
 - API 기능이 꺼짐 (`AGENT_API_ENABLED ≠ 'true'`)
-- D-Flow 프로젝트가 미등록
+- D'Flow 프로젝트가 미등록
 - 작업이 없음
 
 **진단**:
@@ -159,7 +159,7 @@ sh .claude/skills/dflow-work/scripts/dflow.sh doctor
 
 | doctor 의 줄 | 의미 | 해결 |
 |---|---|---|
-| `이 주소(…)에 D-Flow 에이전트 API 가 없습니다(404)` | `DFLOW_API_BASE` 가 D-Flow 서버 주소가 아니거나 서버에서 기능이 꺼져 있다 | 주소 확인, 그래도 같으면 서버 운영자에게 문의 |
+| `이 주소(…)에 D'Flow 에이전트 API 가 없습니다(404)` | `DFLOW_API_BASE` 가 D'Flow 서버 주소가 아니거나 서버에서 기능이 꺼져 있다 | 주소 확인, 그래도 같으면 서버 운영자에게 문의 |
 | `프로젝트 xxxxxxxx 에서 에이전트를 쓸 수 없습니다 — ① … ④ …` | 조회 전용 권한 · 프로젝트의 에이전트 기능 꺼짐(프로젝트 설정 › 모듈·메뉴) · 키의 허용 프로젝트에 없음 · `.env` 의 프로젝트 ID 오타 | 줄이 적은 네 원인 순서대로 확인 |
 | 문제·경고 없음(`연결 준비 완료`)인데 목록이 비어 있다 | 연결은 정상이고 가져갈 작업이 없다 | 에이전트 화면 「위임·승인」 탭에서 그 작업의 **위임** 칸이 체크됐고 **담당자가 키 주인 본인**인지 확인 후 목록을 다시 조회 |
 
@@ -247,4 +247,4 @@ git commit --amend --trailer "DFlow-Order: <주문 UUID>"
    ```
    Network 줄은 서버에 닿는지만 본다 — 토큰 없이 부르므로 `401` 이 와도 정상이다(닿았다는 뜻).
 
-3. 조직의 D-Flow 관리자에게 보고 (exit code, 타임스탬프, 위 로그 포함)
+3. 조직의 D'Flow 관리자에게 보고 (exit code, 타임스탬프, 위 로그 포함)

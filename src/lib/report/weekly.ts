@@ -59,7 +59,7 @@ export interface WeeklyKpi {
   done: number
   inProgress: number
   notStarted: number
-  onHold: number             // D-Flow 미지원 → 0
+  onHold: number             // D'Flow 미지원 → 0
   delayed: number
   doneThisWeek: number
   doneRatio: number          // done/total %

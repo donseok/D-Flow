@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 프로젝트 멤버가 에이전트 화면에서 연결 키를 만들고 터미널에 명령 한 줄을 붙여 넣으면 자기 PC 의 Claude Code 가 D-Flow 에 연결되게 한다.
+**Goal:** 프로젝트 멤버가 에이전트 화면에서 연결 키를 만들고 터미널에 명령 한 줄을 붙여 넣으면 자기 PC 의 Claude Code 가 D'Flow 에 연결되게 한다.
 
-**Architecture:** D-Flow 서버가 킷(스킬 묶음)을 공개 라우트 `/api/kit/[file]` 로 내려 주고, 새 셸 스크립트 `connect.sh` 가 스킬 설치·`.env` 작성·훅 등록·점검을 한 번에 한다. 화면은 기존 서버 액션(`createAgentToken`·`listMyAgentTokens`)만 써서 키와 명령을 만들어 준다. `dflow.sh doctor` 는 기존 `/api/v1/agent/me` 응답으로 원인을 말해 준다.
+**Architecture:** D'Flow 서버가 킷(스킬 묶음)을 공개 라우트 `/api/kit/[file]` 로 내려 주고, 새 셸 스크립트 `connect.sh` 가 스킬 설치·`.env` 작성·훅 등록·점검을 한 번에 한다. 화면은 기존 서버 액션(`createAgentToken`·`listMyAgentTokens`)만 써서 키와 명령을 만들어 준다. `dflow.sh doctor` 는 기존 `/api/v1/agent/me` 응답으로 원인을 말해 준다.
 
 **Tech Stack:** POSIX sh + jq + curl(스크립트), Next.js 15 App Router 라우트 핸들러·클라이언트 컴포넌트(React 19, Tailwind v4), vitest(셸은 `spawnSync` + 가짜 curl, 화면은 jsdom).
 
@@ -268,7 +268,7 @@ it('목록이 비면 표준출력은 비우고, 안내는 표준오류로만 낸
 |---|---|---|
 | 서버에 닿지 않음(curl 실패·5xx) | 문제 | `서버에 닿지 않습니다`, 시도한 주소 |
 | 401 | 문제 | `연결 키`, `만료`, `내 PC 연결` |
-| 404 | 문제 | `주소`, `D-Flow` |
+| 404 | 문제 | `주소`, `D'Flow` |
 | 토큰이 `dflow_pat_` 로 시작하지 않음(서버를 부르기 전) | 문제 | `dflow_pat_` — 토큰 값은 찍지 않는다 |
 | `scopes` 에 `work:claim`(또는 옛 `work:report`) 없음 | 문제 | `착수`, `내 PC 연결` |
 | `scopes` 에 `work:read` 없음 | 문제 | `조회`, `내 PC 연결` |
@@ -418,7 +418,7 @@ it('파일이 없으면 빈 응답이 아니라 404 와 사유를 준다', async
   - `tests/gates/manifest.ts`: `[`${R('kit/[file]')}#GET`]: nul('public', '에이전트 킷 내려받기 — 무인증(연결 명령이 로그인 없이 받는다). 허용 이름 셋만, 빌드 때 묶은 정적 파일을 그대로 준다. 표·RPC 를 읽지 않는다')` 와 `CORE_ROUTE_ALLOW` 의 `'/api/kit/[file]': '운영 — 에이전트 킷 내려받기(무인증, 정적 파일)'`.
   - `next.config.ts`: `outputFileTracingIncludes` 에 `"/api/kit/[file]": ["./kit-dist/**"]`.
   - `.gitignore`: `/kit-dist/`.
-  - `kit/install.sh` 끝의 "다음 단계" 안내를 이렇게 바꾼다(첫 줄 `설치 완료: … dflow-team …` 은 그대로 — 테스트가 본다): ① D-Flow 웹 → 우상단 계정 → 「개인 액세스 토큰(PAT)」에서 발급(조회·claim 두 칸 모두) ② `<대상>/.env` 에 `DFLOW_API_BASE`·`DFLOW_PATS`·`DFLOW_PROJECT_ID` ③ `cd <대상> && sh .claude/skills/dflow-work/scripts/dflow.sh doctor` ④ Claude Code 를 그 폴더에서 열고 `/dflow-work` ⑤ 한 줄로 하려면: 프로젝트의 에이전트 화면 「내 PC 연결」의 명령.
+  - `kit/install.sh` 끝의 "다음 단계" 안내를 이렇게 바꾼다(첫 줄 `설치 완료: … dflow-team …` 은 그대로 — 테스트가 본다): ① D'Flow 웹 → 우상단 계정 → 「개인 액세스 토큰(PAT)」에서 발급(조회·claim 두 칸 모두) ② `<대상>/.env` 에 `DFLOW_API_BASE`·`DFLOW_PATS`·`DFLOW_PROJECT_ID` ③ `cd <대상> && sh .claude/skills/dflow-work/scripts/dflow.sh doctor` ④ Claude Code 를 그 폴더에서 열고 `/dflow-work` ⑤ 한 줄로 하려면: 프로젝트의 에이전트 화면 「내 PC 연결」의 명령.
 - [x] **Step 5: 통과를 본다** — 두 새 파일, `tests/skills/dflow-team-kit.test.ts`, `tests/gates/`(열거 게이트가 새 라우트를 본다), `tests/skills/api-paths-frozen.test.ts` PASS. `node scripts/kit-pack.mjs && ls kit-dist` 로 실제 저장소에서도 만들어지는지 본 뒤 `kit-dist/` 는 그대로 둔다(gitignore).
 - [x] **Step 6: 보고.**
 
@@ -435,7 +435,7 @@ it('파일이 없으면 빈 응답이 아니라 404 와 사유를 준다', async
 - Consumes: Task 2 `dflow.sh doctor --strict`, Task 3 킷 묶음(풀면 최상위에 `install.sh`·`hooks/heartbeat.sh`·`skills/`).
 - Produces: `sh connect.sh --server <URL> --project <UUID> [--no-hooks] [--update-skills]`. 표준입력으로 흘려도(`curl … | sh -s -- …`) 같다.
 - 종료 코드: 0 연결 준비 완료 / 1 설치는 됐지만 점검에 문제 / 2 사용법·환경(인자, 저장소 밖, 도구 없음, 토큰을 받을 길 없음, 토큰 형식, `.env` 가 git 추적 중) / 6 킷 내려받기 실패.
-- 토큰: 환경변수 `DFLOW_TOKEN` → 없으면 `/dev/tty` 에서 숨김 입력(안내는 `D-Flow 연결 키를 붙여 넣고 Enter (화면에 보이지 않습니다):`). 앞뒤 공백·줄바꿈·따옴표 한 쌍을 뗀다. `dflow_pat_` 로 시작하지 않으면 프롬프트에서는 세 번까지 다시 묻고, 환경변수면 바로 2.
+- 토큰: 환경변수 `DFLOW_TOKEN` → 없으면 `/dev/tty` 에서 숨김 입력(안내는 `D'Flow 연결 키를 붙여 넣고 Enter (화면에 보이지 않습니다):`). 앞뒤 공백·줄바꿈·따옴표 한 쌍을 뗀다. `dflow_pat_` 로 시작하지 않으면 프롬프트에서는 세 번까지 다시 묻고, 환경변수면 바로 2.
 - 훅 원소(없을 때만 `hooks.PostToolUse` 에 더한다 — 판정은 기존 원소의 `command` 에 `.dflow/hooks/heartbeat.sh` 가 들어 있는지):
   ```json
   { "matcher": "*", "hooks": [ { "type": "command", "timeout": 5,
@@ -626,7 +626,7 @@ it('화면에 번역 키가 그대로 보이지 않는다', async () => { /* 패
 - [x] **Step 2: `01-getting-started.md:505`** 의 참조가 새 절을 가리키게 하고, 토큰은 두 칸이 모두 필요하다는 한 문장을 넣는다. `90-faq.md` 에서 에이전트 연결을 "담당자에게 문의"로 끝내는 답을 새 절 링크로 바꾼다.
 - [x] **Step 3: `npm run manual:build`** → `chapters.generated.*` 갱신. `npx vitest run tests/manual tests/content` (있는 것만) PASS.
 - [x] **Step 4: `kit/README.md`** — `## 설치` 절을 연결 명령 중심으로 다시 쓴다: 「프로젝트의 에이전트 화면 → 내 PC 연결 → 명령을 저장소 폴더에서 실행」. 없는 저장소를 clone 하라는 줄을 지운다. 손 설치는 `## 직접 설치` 로 남기되 토큰은 「개인 액세스 토큰(PAT)」에서 조회·claim 두 칸 모두, doctor 는 `sh .claude/skills/dflow-work/scripts/dflow.sh doctor`. `## 갱신` 은 "연결 명령에 `--update-skills`". `## 의존` 은 필수 `git curl jq`, 일부 기능 `gh`·`node`·`tmux`(`/dflow-team` 의 터미널 백엔드). 훅 절은 "연결 명령이 등록한다 · 손으로 할 때는 아래"로. **유지할 것**(테스트가 본다): 표의 `| dflow-team |` 줄, `## Windows(Git Bash)` 제목.
-- [x] **Step 5: `kit/.env.example`** — 프로젝트 ID 설명을 "이 저장소가 맡는 D-Flow 프로젝트(주소 `/p/<UUID>/` 의 UUID). 작업 목록·착수·감시를 이 값으로 거른다"로. 토큰 설명에 화면 이름 「개인 액세스 토큰(PAT)」과 두 칸.
+- [x] **Step 5: `kit/.env.example`** — 프로젝트 ID 설명을 "이 저장소가 맡는 D'Flow 프로젝트(주소 `/p/<UUID>/` 의 UUID). 작업 목록·착수·감시를 이 값으로 거른다"로. 토큰 설명에 화면 이름 「개인 액세스 토큰(PAT)」과 두 칸.
 - [x] **Step 6: `.claude/skills/dflow-work/README.md`·`references/troubleshooting.md`** — 아래만 고친다(다시 쓰지 않는다): 토큰 화면 이름을 「개인 액세스 토큰(PAT)」으로 통일 · 계약 버전 표기를 `dflow.sh` 의 `CONTRACT_VERSION` 과 서버(2.5)에 맞춤 · 스킬 수 7 · `me`·`list` 출력 예시를 실제 출력으로(직접 돌려 붙인다 — 가짜 curl 로) · `env | grep DFLOW` 를 `sh .claude/skills/dflow-work/scripts/dflow.sh profiles` 로(토큰 값을 내지 않는다) · 예시 명령이 그대로 치면 되도록 경로를 붙임 · 빈 목록 표를 "`doctor` 를 돌린다 → 문제 줄대로" 로 · 착수 뒤 브랜치에 관한 서로 다른 두 문장을 실제(`SKILL.md`)에 맞춤 · 없는 절을 가리키는 참조를 실제 위치로.
 - [x] **Step 7: `agent-office-four-pc-guide.md`** 머리에 한 줄: "2026-12-15 부터 연결은 에이전트 화면의 「내 PC 연결」 한 줄 명령으로 한다 — 사용자 매뉴얼 「내 PC 의 에이전트 연결하기」. 아래는 그 전의 손 설치 기록이다."
 - [x] **Step 8: 확인** — `sh scripts/kit-build.sh <임시 폴더>` 가 통과한다(킷 밖 경로 검사). `npx vitest run tests/skills/dflow-team-kit.test.ts` PASS. `dflow-work/README.md` 와 `kit/README.md` 에서 `set -a; . ./.env` 를 없앴으면 `tests/skills/dflow-env-cmd.test.ts` 의 `dflow-work/README.md` 예외를 지우고 `kit/README.md`·`kit/install.sh` 를 검사 대상에 더한다 → PASS.

@@ -25,7 +25,7 @@ describe('BrandMark — 경로 판정 없이 마크 규칙 하나(C §5.4, ★8)
     expect(html).not.toContain('/api/brand/')
   })
   it('기본 제품명이면 flow 아이콘 — 모노그램 글자 없음', () => {
-    const html = renderToString(<BrandMark productName="D-Flow" hasMark={false} workspaceId={null} size={28} />)
+    const html = renderToString(<BrandMark productName="D'Flow" hasMark={false} workspaceId={null} size={28} />)
     expect(html).toContain('dflow-flow.svg')
   })
   it('워드마크는 호출부가 넘긴 제품 이름을 쓴다(env 브랜드가 아니라)', () => {

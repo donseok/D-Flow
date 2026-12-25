@@ -1,10 +1,10 @@
-# D-Flow 연동 표기 (dflow-wbs 에서 옮김)
+# D'Flow 연동 표기 (dflow-wbs 에서 옮김)
 
-> SKILL.md `## D-Flow 연동 표기` 절에서 분리. 원문 그대로. 절 제목 = 아래 `##`.
+> SKILL.md `## D'Flow 연동 표기` 절에서 분리. 원문 그대로. 절 제목 = 아래 `##`.
 
-## D-Flow 연동 표기 (정본: 부록 §2.5·§2.6·§7.2)
+## D'Flow 연동 표기 (정본: 부록 §2.5·§2.6·§7.2)
 
-생성물이 D-Flow import(웹 "WBS 마크다운" 탭 또는 `POST /api/v1/wbs/import`)로 올라간다는 전제. wbs.md 표면에 **넣는 것과 넣지 않는 것**이 정해져 있음. 표기 = references/output-format.md(levels 계약).
+생성물이 D'Flow import(웹 "WBS 마크다운" 탭 또는 `POST /api/v1/wbs/import`)로 올라간다는 전제. wbs.md 표면에 **넣는 것과 넣지 않는 것**이 정해져 있음. 표기 = references/output-format.md(levels 계약).
 
 ### 넣는 것
 
@@ -15,13 +15,13 @@
 | 프로그램 추적 키 | Task | 상세 블록 `  - prd-ref: program:{프로그램ID}` | 프로그램 리스트 모드 필수. 재생성 시 이 값으로 기존 Task 를 찾음. |
 
 ⚠️ **`assignee` 시드는 하류에서 자동 발행을 켠다.**
-- 업로드 시 담당자 매칭 성공한 **리프 Task = D-Flow 작업 주문 자동 생성** (부록 §2.8).
+- 업로드 시 담당자 매칭 성공한 **리프 Task = D'Flow 작업 주문 자동 생성** (부록 §2.8).
 - 그 주문은 **그 사람만 claim** 가능 (불일치 시 403 `not_assignee`).
 - 담당 컬럼 채우기 = 표기 아닌 배정 행위. 확정된 담당만 적음.
 
 ### ID 는 import 매칭 키다 — 재번호매김 금지
 
-ID(`WP-XX` · `ACT-XX-YY` 헤딩, `TSK-XX-YY[-ZZ]` Task 줄)와 frontmatter `module` 이 D-Flow `external_ref`(`{module}/{ID}`)가 된다. import upsert 가 이 값으로 기존 행을 찾음 (부록 §7.2-1).
+ID(`WP-XX` · `ACT-XX-YY` 헤딩, `TSK-XX-YY[-ZZ]` Task 줄)와 frontmatter `module` 이 D'Flow `external_ref`(`{module}/{ID}`)가 된다. import upsert 가 이 값으로 기존 행을 찾음 (부록 §7.2-1).
 
 wbs.md 는 import 후 은퇴. 이 규칙의 사정거리 = "재생성" 아닌 "재import". 그래도 필요함 — **초기 import 는 한 번에 성공 안 함.**
 - 담당자 미매칭·유형 미매핑·검증 실패로 고쳐 여러 번 돌림.
@@ -44,8 +44,8 @@ wbs.md 는 import 후 은퇴. 이 규칙의 사정거리 = "재생성" 아닌 "�
 
 - **실적·진척률** — 이미 금지 (`## 출력 형식` 말미). 재업로드해도 웹 값 보존.
 - **`[as]` 이상의 상태 시드** — `## 상태` 절 참조.
-- **D-Flow 식별자**(`project_id`·`wbs_item` UUID·주문 상태) — 업로드 **요청 파라미터**, 파일 필드 아님. 둘 곳은 아래 절.
-- **담당팀(`item_owners`)** — D-Flow 조직 축. 파일에 대응 개념 없음. 담당자(개인)와 혼동 금지.
+- **D'Flow 식별자**(`project_id`·`wbs_item` UUID·주문 상태) — 업로드 **요청 파라미터**, 파일 필드 아님. 둘 곳은 아래 절.
+- **담당팀(`item_owners`)** — D'Flow 조직 축. 파일에 대응 개념 없음. 담당자(개인)와 혼동 금지.
 - **branch·worktree 경로** — 넣지 않음. 이유 넷:
   1. **이미 파생값** — `wp-setup.py:257,269,270` 실측: `wt_name = {WP_ID}{suffix}` → worktree `.claude/worktrees/{wt_name}` · branch `dev/{wt_name}`. 계산되는 값을 파일에 복제하면 반드시 어긋남.
   2. **wbs.md 자체가 worktree 마다 복제됨** — WP당 worktree N개가 각자 사본을 가짐. `merge-wbs-status.py` 는 `status` 한 컬럼만 우선순위 merge(`:28-33,172`), 다른 필드엔 merge 규칙 없음.
@@ -58,15 +58,15 @@ wbs.md 는 import 후 은퇴. 이 규칙의 사정거리 = "재생성" 아닌 "�
 
   실행 시점 작업 위치를 남겨야 하면 자리는 둘:
   - **단일 PC(worktree 병렬)** — `docs/tasks/<ID>/state.json` (실행 정본, worktree 마다 값 달라도 정상, merge 대상 아님). **DEV-01 몫.**
-  - **분산 다인** — **서버**(D-Flow). 남의 PC 파일을 못 보므로 state.json 도 답 아님.
+  - **분산 다인** — **서버**(D'Flow). 남의 PC 파일을 못 보므로 state.json 도 답 아님.
 
   어느 쪽이든 **이 스킬 범위 아님.** 분산 추적에 대한 `/dflow-wbs` 기여 둘:
   - **안정적 ID** (서버 추적이 한 항목에 누적되려면 `external_ref` 불변).
   - **`assignee` 시드** (자동 발행 → 주문 → claim → 서버 추적의 진입점).
 
-### D-Flow 프로젝트 바인딩 — wbs.md 가 아니라 작업 리포의 `.env`
+### D'Flow 프로젝트 바인딩 — wbs.md 가 아니라 작업 리포의 `.env`
 
-**D-Flow 에 프로젝트 여러 개.** wbs.md 하나가 어느 D-Flow 프로젝트로 올라가는지 반드시 명시해야 함. 그 자리 = **작업 리포의 `.env`** (dflow-work 스킬과 같은 파일).
+**D'Flow 에 프로젝트 여러 개.** wbs.md 하나가 어느 D'Flow 프로젝트로 올라가는지 반드시 명시해야 함. 그 자리 = **작업 리포의 `.env`** (dflow-work 스킬과 같은 파일).
 
 wbs.md 에 안 넣는 이유: 파일은 git 으로 복제·branch 되고 test/운영 환경을 오감. 환경 결합을 박으면 **엉뚱한 프로젝트에 업로드되어 운영 데이터 오염.**
 
@@ -74,8 +74,8 @@ wbs.md 에 안 넣는 이유: 파일은 git 으로 복제·branch 되고 test/�
 DFLOW_API_BASE=https://<host>
 DFLOW_PATS=dflow_pat_<prefix>_<secret>[,dflow_pat_...]
 
-# 리포 ↔ D-Flow 프로젝트 바인딩
-DFLOW_PROJECT_ID=<D-Flow project uuid>             # 리포 전체가 한 프로젝트일 때
+# 리포 ↔ D'Flow 프로젝트 바인딩
+DFLOW_PROJECT_ID=<D'Flow project uuid>             # 리포 전체가 한 프로젝트일 때
 DFLOW_PROJECT_MAP=docs/c10=<uuid>,docs/m30=<uuid>  # DOCS_DIR 마다 프로젝트가 다를 때
 ```
 

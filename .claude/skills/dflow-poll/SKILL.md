@@ -1,6 +1,6 @@
 ---
 name: dflow-poll
-description: D-Flow 할당 작업 폴링 루프 — 백그라운드 스크립트가 에이전트 위임 태그(agent)가 붙은 ready 작업만 감시하고 발견 시 /dflow-dev 로 자동 착수, 사이클 종료 후 재감시. 태그 없는 작업은 수동(/dflow-dev 직접 지시) 몫. 낮 시간 반자동 전용(무인 야간 금지). 트리거 - "/dflow-poll", "폴링 시작", "작업 감시하다가 착수". 사용법 - /dflow-poll [--interval 300] [--until HH:MM] [--all]
+description: D'Flow 할당 작업 폴링 루프 — 백그라운드 스크립트가 에이전트 위임 태그(agent)가 붙은 ready 작업만 감시하고 발견 시 /dflow-dev 로 자동 착수, 사이클 종료 후 재감시. 태그 없는 작업은 수동(/dflow-dev 직접 지시) 몫. 낮 시간 반자동 전용(무인 야간 금지). 트리거 - "/dflow-poll", "폴링 시작", "작업 감시하다가 착수". 사용법 - /dflow-poll [--interval 300] [--until HH:MM] [--all]
 ---
 
 # /dflow-poll — 할당 작업 폴링 루프 (반자동)
@@ -17,7 +17,7 @@ description: D-Flow 할당 작업 폴링 루프 — 백그라운드 스크립트
 
 - 표준 기동은 `--require-tag agent` 고정. 사용자가 명시적으로 `--all` 이라고 하면
   필터 없이 기동한다(예전 동작) — 이때는 착수 전 판정이 유일한 방어선임을 통지한다.
-- 태그는 D-Flow 웹(WBS 편집)이나 wbs.md import 의 tags 필드로 단다.
+- 태그는 D'Flow 웹(WBS 편집)이나 wbs.md import 의 tags 필드로 단다.
 - **위임 태그와 담당자 배정은 별개다.** poll.sh 는 `list --scope assigned` 로만 조회하므로,
   태그만 달고 배정을 잊으면 그 작업은 **자동 루프에 영원히 안 걸린다** — 목록에 아예 안 떠서
   "선행 미충족"으로 오진하기 쉽다(2026-08-26 리허설에서 이 오진으로 수 시간을 굴렀다).
@@ -27,7 +27,7 @@ description: D-Flow 할당 작업 폴링 루프 — 백그라운드 스크립트
   개선은 러너 설계 개정 묶음의 후보다.
 
 > **위치 선언**: 이 스킬은 "깨어 있는 세션이 주기적으로 서버를 확인"하는 구조 — 자율 러너
-> 설계(D-Flow 리포 docs/superpowers/specs, 킷에는 미동봉)가 **무인용으로는
+> 설계(D'Flow 리포 docs/superpowers/specs, 킷에는 미동봉)가 **무인용으로는
 > 기각한 B안 구조임을 알고 쓴다.** 사람이 근처에 있는 낮 시간 반자동 전용이며, `--until` 상한
 > 없이 방치하는 사용을 금지한다. 무인 야간 실행은 러너(launchd)의 영역이다.
 >

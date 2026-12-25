@@ -1,4 +1,4 @@
-# 팀장 lease(계약 2.5) D-Flow 이식 — 팀장 PC 작업 지침
+# 팀장 lease(계약 2.5) D'Flow 이식 — 팀장 PC 작업 지침
 
 작성 2026-10-23. 이 문서만 보고 다른 PC(팀장 PC)에서 처음부터 끝까지 진행할 수 있게 썼다.
 각 단계에는 **완료 기준**과 **멈춤 조건**이 있다. 멈춤 조건에 걸리면 다음 단계로 가지 말고 사람에게 보고한다.
@@ -17,9 +17,9 @@
 ### 원인
 
 - `oranda/.claude/skills/dflow-*` 는 dmes-standard 스킬을 가리키는 심볼릭 링크다. 이 스킬은 wbs-web 의 **계약 2.11** 클라이언트다.
-- `oranda/.dflow` 의 `api_base` 는 D-Flow 운영(`https://d-flow-eight.vercel.app`)이다. D-Flow 는 wbs-web `77cf6785` 에서 갈라진 포크라
+- `oranda/.dflow` 의 `api_base` 는 D'Flow 운영(`https://d-flow-eight.vercel.app`)이다. D'Flow 는 wbs-web `77cf6785` 에서 갈라진 포크라
   **계약 2.4** 에 멈춰 있다(`src/lib/agent/externalApi.ts` 의 `AGENT_CONTRACT_VERSION`).
-- 그래서 "서버를 최신으로 다시 배포"해도 해결되지 않는다. D-Flow 어느 커밋에도 이 라우트가 없다. **옮겨 와야 한다.**
+- 그래서 "서버를 최신으로 다시 배포"해도 해결되지 않는다. D'Flow 어느 커밋에도 이 라우트가 없다. **옮겨 와야 한다.**
 
 ### 이 문서의 범위
 
@@ -28,13 +28,13 @@
 
 ### 왜 마이그레이션 없이 될 것으로 보는가 (가설 — §3-8·§3-9 가 증명한다)
 
-D-Flow 기준선(`supabase/migrations/0000_baseline.sql`)은 원본 운영 DB 에서 떠 왔고, 그 시점에 원본은 0101 을 이미 적용했다.
+D'Flow 기준선(`supabase/migrations/0000_baseline.sql`)은 원본 운영 DB 에서 떠 왔고, 그 시점에 원본은 0101 을 이미 적용했다.
 그래서 기준선에 다음이 들어 있다.
 
 - 표 `public.agent_lead_leases` (RLS 켜짐, 0011 이 세션 쓰기 회수)
 - 함수 `lead_lease_acquire(uuid, uuid[], text, text, text, boolean)` · `lead_lease_renew(uuid, text, jsonb)` ·
   `lead_lease_release(uuid, text, jsonb)` · `lead_lease_force_release(uuid, uuid)` · `lead_lease_ttl()` — 셋 다 service_role 실행권
-- 함수 본문은 `agent_lead_leases` 와 `lead_lease_ttl()` 만 참조한다(D-Flow 가 지운 `memberships`·`project_roles`·`agent_projects`·
+- 함수 본문은 `agent_lead_leases` 와 `lead_lease_ttl()` 만 참조한다(D'Flow 가 지운 `memberships`·`project_roles`·`agent_projects`·
   `agent_runners` 참조 없음 — 2026-10-23 grep 확인).
 
 PL/pgSQL 은 호출할 때 참조를 푼다. `db:reset` 이 통과해도 함수가 실제로 도는지는 모른다. 그래서 §3-8 의 로컬 실행 확인과
@@ -42,7 +42,7 @@ PL/pgSQL 은 호출할 때 참조를 푼다. `db:reset` 이 통과해도 함수�
 
 ## 1. 전제
 
-- D-Flow 클론, `main` 최신(`git pull`). **이 문서는 origin/main 만 전제한다** — 다른 PC 의 커밋 안 된 변경(스킬 교체 등)에 기대지 않는다.
+- D'Flow 클론, `main` 최신(`git pull`). **이 문서는 origin/main 만 전제한다** — 다른 PC 의 커밋 안 된 변경(스킬 교체 등)에 기대지 않는다.
 - Node `^22.13.0 || >=24`(package.json engines), Docker 런타임(Docker Desktop 또는 colima), `supabase` CLI 2.75.
 - `main` push 권한. **`main` push = 운영 배포**다.
 - 원본 코드를 읽을 wbs-web 클론(코드만 — 아래 금지 참조):
@@ -50,17 +50,17 @@ PL/pgSQL 은 호출할 때 참조를 푼다. `db:reset` 이 통과해도 함수�
   git clone https://github.com/donseok/wbs-web ../wbs-web-ref   # 이미 있으면 그 클론에서 git fetch
   ```
 
-지켜야 할 것(D-Flow CLAUDE.md 요약):
+지켜야 할 것(D'Flow CLAUDE.md 요약):
 
 - wbs-web 의 Supabase(`rglfgrwwwwdqejohdnty`·`abtyahghvvkcriawffty`)에 **접속하지 않는다.** 원본은 git 코드만 읽는다.
-- wbs-web 을 D-Flow 의 remote 로 더하거나 fetch·cherry-pick 하지 않는다. 원본 이력이 D-Flow 에 들어오면 pre-push G5 가
-  우회 없이 push 를 막는다. 원본 파일은 아래처럼 `git -C ../wbs-web-ref show … > <D-Flow 경로>` 로만 가져온다.
+- wbs-web 을 D'Flow 의 remote 로 더하거나 fetch·cherry-pick 하지 않는다. 원본 이력이 D'Flow 에 들어오면 pre-push G5 가
+  우회 없이 push 를 막는다. 원본 파일은 아래처럼 `git -C ../wbs-web-ref show … > <D'Flow 경로>` 로만 가져온다.
 - `git add -A` 금지 — 파일명을 적어 stage 한다.
 - push 는 사람 확인 뒤. `.env*`·`.dflow.local` 값(PAT)을 출력하거나 붙여넣지 않는다.
 
 ## 2. 원본 세 커밋
 
-아래 명령은 모두 **D-Flow 루트에서** 실행한다(`git -C` 로 원본 클론을 읽기만 한다).
+아래 명령은 모두 **D'Flow 루트에서** 실행한다(`git -C` 로 원본 클론을 읽기만 한다).
 
 ```bash
 W="git -C ../wbs-web-ref"
@@ -81,20 +81,20 @@ UI 위험 파일을 건드리지 않으므로 `main` 직행으로 해도 된다(
 
 ### 3-1. `src/lib/agent/leadLease.ts` — 원본 그대로
 
-D-Flow 루트에서 `git -C ../wbs-web-ref show bfea5805:src/lib/agent/leadLease.ts > src/lib/agent/leadLease.ts`
-(D-Flow 이력에는 원본 커밋이 없으므로 `git -C` 없이 `git show` 하면 실패한다). `isUuidLike` 는 D-Flow 의
+D'Flow 루트에서 `git -C ../wbs-web-ref show bfea5805:src/lib/agent/leadLease.ts > src/lib/agent/leadLease.ts`
+(D'Flow 이력에는 원본 커밋이 없으므로 `git -C` 없이 `git show` 하면 실패한다). `isUuidLike` 는 D'Flow 의
 `@/lib/domain/agentWork` 에도 있다. 파일 머리 주석의 스펙 경로는 원본 리포 문서이니 "원본 wbs-web" 이라고 밝혀 둔다.
 
 - 완료 기준: `npx tsc --noEmit` 이 이 파일로 오류를 내지 않는다.
 
-### 3-2. 라우트 `src/app/api/v1/agent/lead/lease/route.ts` — D-Flow 권한 구조로 옮긴다
+### 3-2. 라우트 `src/app/api/v1/agent/lead/lease/route.ts` — D'Flow 권한 구조로 옮긴다
 
 원본과 다른 점:
 
-| 원본(wbs-web) | D-Flow | 이유 |
+| 원본(wbs-web) | D'Flow | 이유 |
 |---|---|---|
-| `principal.kind === 'legacy'` 면 400 | 없앤다 | D-Flow 의 principal 은 PAT 하나뿐(SP7 §5.1.4) |
-| 범위 밖·멤버 아님 → 403 `forbidden_role` | **404** | D-Flow 존재 은닉 규칙(watch 와 같다) |
+| `principal.kind === 'legacy'` 면 400 | 없앤다 | D'Flow 의 principal 은 PAT 하나뿐(SP7 §5.1.4) |
+| 범위 밖·멤버 아님 → 403 `forbidden_role` | **404** | D'Flow 존재 은닉 규칙(watch 와 같다) |
 | `isAgentProjectMember(admin, uid, pid)` | `agentActorFromPrincipal` 스냅샷 + `isProjectMember(actor, pid)` | 자격증명의 워크스페이스로 좁힌 판정 |
 | 모듈 관문 없음 | `projectsWithModule(pids, 'agents', { client: admin, workspaceId })` 한 번 | `agent_lead_leases` 는 agents 토글 표(`tests/gates/_tables.ts`) |
 | renew 는 판정 없음 | 멤버에서 빠졌거나 agents 가 꺼진 프로젝트는 연장하지 않고 `lost` | 모듈 관문이 그 모듈의 쓰기를 닫는다. 클라이언트는 `LEASE_LOST` 로 물러난다 |
@@ -113,7 +113,7 @@ import { isProjectMember } from '@/lib/domain/authz'
 import { projectsWithModule } from '@/lib/modules/gate'
 
 /**
- * 팀장 lease(계약 2.5) — 신원+프로젝트당 /dflow-team 팀장 하나. 원본 wbs-web bfea5805 를 D-Flow 권한 구조로 옮겼다.
+ * 팀장 lease(계약 2.5) — 신원+프로젝트당 /dflow-team 팀장 하나. 원본 wbs-web bfea5805 를 D'Flow 권한 구조로 옮겼다.
  * 판정·CAS 는 기준선의 DB 함수(lead_lease_acquire·renew·release)가 행 잠금 안에서 한다. 여기서는 신원·스코프·멤버십·agents 관문만 거른다.
  * release 는 자기 lease 의 정리라 관문 앞에서 끝낸다(watch 의 stop 과 같다). acquire·renew 는 관문 뒤다.
  * 자격증명 범위 밖·멤버 아님·agents 꺼짐은 없는 프로젝트와 같은 404 다(원본의 403 forbidden_role 대신 — 존재 은닉).
@@ -205,7 +205,7 @@ export const OPTIONS = apiNotFound
 
 ### 3-3. watch 의 `holder` — `src/app/api/v1/agent/watch/route.ts`
 
-원본 `f27859b5` 와 `762457c7` 를 **둘 다** 반영한다. D-Flow 의 `loadResumeRequests` 는 인자가 원본과 다르다
+원본 `f27859b5` 와 `762457c7` 를 **둘 다** 반영한다. D'Flow 의 `loadResumeRequests` 는 인자가 원본과 다르다
 (`admin, userId, projectId, principal, allowedProjectIds`) — 마지막에 `holder: string | null` 을 더한다.
 
 1. POST 본문 파싱(`try` 앞)에서 `holder` 를 읽는다. 없거나 null 이면 null, 있으면 `HOLDER_RE`(`@/lib/agent/leadLease`)에 맞아야 하고
@@ -257,14 +257,14 @@ route 시험 케이스:
 `api-contract.md` 에 넣을 절:
 
 ```markdown
-## v2.5 변경점 (2026-10-23 — D-Flow 이식, 원본 wbs-web 2026-09-23)
+## v2.5 변경점 (2026-10-23 — D'Flow 이식, 원본 wbs-web 2026-09-23)
 
 - `POST /api/v1/agent/lead/lease` 신설 — 신원+프로젝트당 `/dflow-team` 팀장 하나. 본문 `op`:
   - `acquire` `{projects, holder, host, agent, takeover?}` → 200 `{ok, leases:[{project_id, generation, expires_at}]}` · 409 `lead_lease_held` + `held:[{project_id, host, agent, expires_at}]`
   - `renew` `{holder, leases:[{project_id, generation}]}` → 200 `{ok, expires_at, lost:[project_id]}` — 멤버에서 빠졌거나 agents 가 꺼진 프로젝트는 `lost`
   - `release` `{holder, leases}` → 200 `{ok, released}`
   - `holder` = `<PC ID uuid>:<리포 경로 cksum>`. TTL 180초. PAT 전용, `work:claim`.
-  - D-Flow 차이: 자격증명 범위 밖·멤버 아님·agents 꺼짐은 404 다(원본은 403 `forbidden_role`).
+  - D'Flow 차이: 자격증명 범위 밖·멤버 아님·agents 꺼짐은 404 다(원본은 403 `forbidden_role`).
 - `POST /api/v1/agent/watch` 에 선택 필드 `holder` — 주면 `resume_requests` 를 그 holder 로 쥔 유효 lease 의 프로젝트로 거른다. lease 조회 실패는 `resume_requests: null`.
 ```
 
@@ -317,7 +317,7 @@ npm run dev
 4. 끝나면 `npm run db:stop`.
 
 - 완료 기준: 위 네 응답이 기대대로 나온다.
-- 멈춤 조건: 500 이 나면 dev 서버 로그의 `[agent-api] lease … 실패:` 문구를 본다. 함수 본문이 D-Flow 스키마와 안 맞는 것이면
+- 멈춤 조건: 500 이 나면 dev 서버 로그의 `[agent-api] lease … 실패:` 문구를 본다. 함수 본문이 D'Flow 스키마와 안 맞는 것이면
   마이그레이션이 필요하다는 뜻이다 — 고치지 말고 보고한다.
 
 ### 3-9. 운영 DB 확인 (push 전 필수 — 멈춤 관문)
@@ -365,17 +365,17 @@ node .claude/skills/dflow-work/scripts/dflow.mjs lease release
 그다음 Claude 세션에서 `/dflow-team 18:00`(원하는 종료 시각)을 다시 실행한다.
 
 - `LEAD_LEASE_HELD …` 가 나오면 같은 신원의 다른 팀장이 살아 있다는 뜻이다. 그 팀장을 끝내거나 180초를 기다린다(`--takeover` 는 사람이 판단).
-- 404 가 나오면 토큰의 프로젝트 범위·멤버십·agents 모듈 셋 중 하나다(D-Flow 는 셋을 구분하지 않는다 — 존재 은닉).
+- 404 가 나오면 토큰의 프로젝트 범위·멤버십·agents 모듈 셋 중 하나다(D'Flow 는 셋을 구분하지 않는다 — 존재 은닉).
 - 멈춤 조건: lease 는 잡혔는데 `/dflow-team` 이 그 뒤 단계에서 멈추면, 실패한 명령·HTTP 코드·응답 본문을 그대로 적어 보고한다.
   그 자리에서 스킬이나 서버를 고치지 않는다. dmes 스킬(2.11)을 2.5 서버에 붙여 `/dflow-team` 을 끝까지 돌려 본 적은 아직 없다.
 
 ## 5. 1단계 뒤에도 남는 차이 (알고 쓰기)
 
-D-Flow 가 2.5 가 되어도 dmes 스킬(2.11)의 다음 기능은 꺼진 채다. 스킬 코드를 읽어 보면 계약 버전을 보고 건너뛰게 되어 있다
+D'Flow 가 2.5 가 되어도 dmes 스킬(2.11)의 다음 기능은 꺼진 채다. 스킬 코드를 읽어 보면 계약 버전을 보고 건너뛰게 되어 있다
 (`build-start`·`design-done`·`design-reopen` 은 코드로 확인, `/dflow-team` 의 2.11 대체 경로는 SKILL 문서로만 확인).
 실제로 돌려 확인한 것은 아니므로 §4 의 멈춤 조건을 따른다.
 
-| 기능 | D-Flow 에서 |
+| 기능 | D'Flow 에서 |
 |---|---|
 | 완료 보고의 결정 목록 `decisions`(2.6) | 저장 안 됨, 스킬이 경고만 |
 | 팀장의 머지 충돌 표시(2.7) | heartbeat 400 — 표시 안 됨 |
@@ -407,8 +407,8 @@ git -C ../wbs-web-ref log --oneline --reverse bfea5805..origin/main -- src/app/a
 
 진행 규칙(CLAUDE.md):
 
-- 마이그레이션은 D-Flow 다음 번호(현재 마지막 `0061`)로 다시 매기고, `supabase/rollbacks/` 에 롤백 파일을 함께 만든다.
+- 마이그레이션은 D'Flow 다음 번호(현재 마지막 `0061`)로 다시 매기고, `supabase/rollbacks/` 에 롤백 파일을 함께 만든다.
 - 마이그레이션 커밋과 코드 커밋을 나눈다(G1). `npm run db:reset` 으로 리허설하고 트레일러 `Staging-verified: local db reset <일시>`(G4).
 - 운영 DB 에 먼저 적용(`PROD_REF=aivjcfoeshnhqdrfteyq npm run db:apply -- <파일> --target prod`)하고 `schema_migrations` 행을 넣은 뒤 코드를 push 한다.
-- 원본 코드를 옮길 때마다 §3-2 표처럼 D-Flow 권한 구조(자격증명 범위 판정, 모듈 관문, 존재 은닉 404, 관문 매니페스트·RPC 표·불변식 시험)에 맞춘다.
+- 원본 코드를 옮길 때마다 §3-2 표처럼 D'Flow 권한 구조(자격증명 범위 판정, 모듈 관문, 존재 은닉 404, 관문 매니페스트·RPC 표·불변식 시험)에 맞춘다.
 - 계약 버전 단위로 나눠 커밋·배포한다.

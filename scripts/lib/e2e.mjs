@@ -105,12 +105,13 @@ export function dispositionFilename(header, fallback) {
 }
 
 /**
- * 산출물에 남으면 안 되는 원 고객사·인물 흔적(SP0 스펙 9절 + 플랜 부록 A 확장 grep, XML 엔티티 표기 포함) 28개.
+ * 산출물에 남으면 안 되는 원 고객사·인물 흔적(SP0 스펙 9절 + 플랜 부록 A 확장 grep, XML 엔티티 표기 포함) 25개.
+ * 원본의 옛 제품 이름은 2026-12-25 에 이 제품의 이름으로 다시 쓰기로 해 목록에서 뺐다.
  * base64 로 두는 이유: 평문으로 적으면 이 목록 자체가 트리 전수 grep 에 걸리는 흔적이 된다.
  * 대소문자 무시·부분일치 — 짧은 토막도 있으므로 적중은 사람이 확인한다(오탐이면 근거를 남긴다).
  */
 export const TRACE_WORDS = Object.freeze(Buffer.from(
-  'ZC1jdWJlCmRjdWJlCmRvbmdrdWsK64+Z6rWtCmQnZmxvdwpkJmFwb3M7ZmxvdwpkJiMzOTtmbG93CmRrYm90CmRrIGJvdApoZWVzZXVuZwpqYW5nCuyepeyiheydtQpka2dyb3VwCmRrY2hlbQrslKjsl6AK7KCc6rCVCu2ZgOuUqeyKpArsi5zsiqTthZzspogKamppbmllCmpqaS0K67aA7IKwCnRyYWNrMwptZXMtYmFzZQptZXMtcnVubG9nCm1lcy1za2VsCm1lcy1vcAptZXMtcWEKbWRtLWRpY3Q=',
+  'ZC1jdWJlCmRjdWJlCmRvbmdrdWsK64+Z6rWtCmRrYm90CmRrIGJvdApoZWVzZXVuZwpqYW5nCuyepeyiheydtQpka2dyb3VwCmRrY2hlbQrslKjsl6AK7KCc6rCVCu2ZgOuUqeyKpArsi5zsiqTthZzspogKamppbmllCmpqaS0K67aA7IKwCnRyYWNrMwptZXMtYmFzZQptZXMtcnVubG9nCm1lcy1za2VsCm1lcy1vcAptZXMtcWEKbWRtLWRpY3Q=',
   'base64',
 ).toString('utf8').split('\n'))
 

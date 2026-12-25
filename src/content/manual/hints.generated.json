@@ -731,7 +731,7 @@
     "screen": "ws.minutes"
    },
    {
-    "task": "D-Flow 사용법 찾기",
+    "task": "D'Flow 사용법 찾기",
     "screen": "ws.help"
    }
   ],
@@ -1003,7 +1003,7 @@
     "section": "승인하기"
    },
    {
-    "q": "내 컴퓨터 클로드 코드를 D-Flow랑 연결하려면",
+    "q": "내 컴퓨터 클로드 코드를 D'Flow랑 연결하려면",
     "section": "연결하는 세 단계"
    },
    {

@@ -34,7 +34,7 @@ console.log(`claim: ${order.item?.code} ${order.item?.name}`)
 await api(`/agent/work/${order.id}/claim`, { method: 'POST', body: JSON.stringify(actor) })
 
 const prompt = [
-  `너는 D-Flow WBS 작업을 수행하는 에이전트다. 아래 작업을 이 리포에서 구현하라.`,
+  `너는 D'Flow WBS 작업을 수행하는 에이전트다. 아래 작업을 이 리포에서 구현하라.`,
   `## WBS 항목`, `- 코드: ${order.item?.code}`, `- 이름: ${order.item?.name}`,
   `- 업무내용: ${order.item?.biz ?? '-'}`, `- 산출물: ${order.item?.deliverable ?? '-'}`,
   `## 지시문`, order.instructions || '(없음)',

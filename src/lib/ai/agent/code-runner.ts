@@ -1,5 +1,5 @@
 /**
- * run_code 도구 실행기 — 격리 샌드박스(iframe+Worker)와 D-Flow screen-ops 및 포털 통합 조회기를 연결한다.
+ * run_code 도구 실행기 — 격리 샌드박스(iframe+Worker)와 D'Flow screen-ops 및 포털 통합 조회기를 연결한다.
  * - fillField 는 예약했다가 실행 완료 또는 press 직전에 일괄 적용하고, 되돌리기(undo) 스택을 쌓는다.
  * - confirm 성격의 단추(저장·삭제·등록 등)는 autoRun 이 꺼져 있고 처음 누르는 작업이면 확인 카드로 사용자 승인을 받는다.
  */

@@ -216,7 +216,7 @@ export function _has_quant_or_vague(block) {
 }
 
 // ---------------------------------------------------------------------------
-// import 사전 검사 — D-Flow src/lib/agent/wbsImport.ts toRpcNode 의 거부 조건을 미리 잡는다.
+// import 사전 검사 — D'Flow src/lib/agent/wbsImport.ts toRpcNode 의 거부 조건을 미리 잡는다.
 // 값은 export(wbs-parse.mjs)가 읽는 방식 그대로 읽는다: 블록 안에서 `- 키:` 로 시작하는 첫 줄, 앞뒤 공백 제거,
 // 빈 값과 '-' 는 미지정. 그래서 META_LINE_RE 로 읽는 위 검사들과 값이 다를 수 있다.
 // ---------------------------------------------------------------------------

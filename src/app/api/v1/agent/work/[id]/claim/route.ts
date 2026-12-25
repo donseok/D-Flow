@@ -64,7 +64,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     // 크레딧으로 쓴다 — 끝난 작업에 남은 착수 대기 주문(승인 뒤 다시 생긴 주문·사람이 끝낸 작업의 상주 주문)을 PC 가 집으면 끝난 작업이
     // 다시 열리고 실적이 깎인다. 착수 사건의 호출처는 이 라우트 하나라 여기가 관문이다. 킷은 409 를 상태 충돌(exit 4)로 받는다.
     if (isFinishedWork({ stage: item.stage, actual_pct: actualPct })) {
-      return apiFail(409, 'item_finished', '이미 끝난 작업입니다(단계 완료 또는 실적 100%). 다시 하려면 D-Flow 에서 재작업 요청을 받거나, 단계·실적을 되돌린 뒤 착수하세요.')
+      return apiFail(409, 'item_finished', '이미 끝난 작업입니다(단계 완료 또는 실적 100%). 다시 하려면 D\'Flow 에서 재작업 요청을 받거나, 단계·실적을 되돌린 뒤 착수하세요.')
     }
 
     const depends = item.depends ?? []

@@ -57,7 +57,7 @@ const SPEC = {
   },
 };
 
-// 서버 POST /api/v1/wbs/import 의 거부 조건 (D-Flow 서버의 wbs import 라우트 route.ts)
+// 서버 POST /api/v1/wbs/import 의 거부 조건 (D'Flow 서버의 wbs import 라우트 route.ts)
 export const MODULE_RE = /^[A-Za-z0-9_-]{1,32}$/;
 export const MAX_NODES = 1000;
 

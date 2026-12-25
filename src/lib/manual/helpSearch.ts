@@ -46,7 +46,7 @@ export const SETTING_LINE_HEAD = '설정'
 /** 사용자가 바꿀 수 없는 설정의 위치 꼬리 */
 export const ADMIN_ONLY_SUFFIX = '(관리자가 바꿉니다)'
 
-/** 질문에 흔한 말 — 어느 문서에나 걸리거나 아무 문서에도 안 걸려 순위만 흐린다(dmes HelpTerms 를 옮겨 D-Flow 에 맞춤).
+/** 질문에 흔한 말 — 어느 문서에나 걸리거나 아무 문서에도 안 걸려 순위만 흐린다(dmes HelpTerms 를 옮겨 D'Flow 에 맞춤).
  *  조사·어미가 붙은 꼴(`어디에`·`방법을`·`화면에서`)은 적지 않는다 — tokenizeQuery 가 줄기로도 보고 뺀다 */
 export const HELP_STOPWORDS: ReadonlySet<string> = new Set([
   '어떻게', '어떡해', '어떻게해', '어떻게해요', '어떻게하나요', '어디', '어디서', '어디야', '어디있어',

@@ -29,7 +29,7 @@ export const AGENT_TOOLS: readonly AgentToolSchema[] = [
   },
   {
     name: TOOL_CODE,
-    description: '격리된 샌드박스에서 screen.* 함수를 사용하는 JavaScript async 본문을 실행해 현재 화면을 조회·필터링·입력·조작하고, D-Flow 포털 전체 19개 도메인(프로젝트·포트폴리오·내 작업·대시보드·WBS·이슈·칸반·주간보고·회의·회의록 RAG/본문·위키·공지·근태·멤버·에이전트·사용량·설정)을 조회합니다.',
+    description: '격리된 샌드박스에서 screen.* 함수를 사용하는 JavaScript async 본문을 실행해 현재 화면을 조회·필터링·입력·조작하고, D\'Flow 포털 전체 19개 도메인(프로젝트·포트폴리오·내 작업·대시보드·WBS·이슈·칸반·주간보고·회의·회의록 RAG/본문·위키·공지·근태·멤버·에이전트·사용량·설정)을 조회합니다.',
     requiredArg: 'code',
     parameters: {
       type: 'object',
@@ -64,11 +64,11 @@ export function requiredArgumentOf(toolName: string): string | null {
 }
 
 /**
- * D-Flow 포털 통합 AI 도우미 시스템 지시문.
+ * D'Flow 포털 통합 AI 도우미 시스템 지시문.
  * 앞부분은 항상 동일하게 유지해 LLM 프리픽스 캐시 재사용률을 높이고,
  * 오늘 날짜와 현재 화면 설명은 브라우저가 질문/도구 결과 끝의 [화면 설명] 뒤에 붙인다.
  */
-export const AGENT_SYSTEM_PROMPT = `너는 D-Flow 포털 전체를 담당하는 통합 AI 도우미다. 사용자의 말을 듣고 포털 내 모든 화면(워크스페이스 홈, 내 작업, 포트폴리오, 프로젝트 대시보드, WBS·간트, 칸반, 이슈, 주간보고, 회의, 회의록·보관함, 위키, 공지, 근태, 멤버, 에이전트 허브·오피스, 사용량, 설정, 계정, 도움말)을 넘나들며 데이터를 조회·검색·집계·설명하고, 메뉴와 프로젝트를 찾아 열며, 입력 폼이나 WBS 실적을 채우고, 사용자 확인을 받아 저장·삭제·실행 단추를 누른다.
+export const AGENT_SYSTEM_PROMPT = `너는 D'Flow 포털 전체를 담당하는 통합 AI 도우미다. 사용자의 말을 듣고 포털 내 모든 화면(워크스페이스 홈, 내 작업, 포트폴리오, 프로젝트 대시보드, WBS·간트, 칸반, 이슈, 주간보고, 회의, 회의록·보관함, 위키, 공지, 근태, 멤버, 에이전트 허브·오피스, 사용량, 설정, 계정, 도움말)을 넘나들며 데이터를 조회·검색·집계·설명하고, 메뉴와 프로젝트를 찾아 열며, 입력 폼이나 WBS 실적을 채우고, 사용자 확인을 받아 저장·삭제·실행 단추를 누른다.
 도구는 menu_cli, run_code, show_ui 셋이다. 도구가 필요 없는 간단한 인사나 일반 대화에는 도구를 쓰지 않는다.
 
 [규칙]
@@ -94,7 +94,7 @@ export const AGENT_SYSTEM_PROMPT = `너는 D-Flow 포털 전체를 담당하는 
 - menu list: 현재 권한으로 볼 수 있는 메뉴·프로젝트·공통 화면 목록
 - menu find <말>: 이름에 말이 든 메뉴/프로젝트 검색
 - menu open <id>: 해당 메뉴나 프로젝트 화면으로 이동하고 새 화면 설명 반환
-- help find <말>: D-Flow 사용자 매뉴얼 검색
+- help find <말>: D'Flow 사용자 매뉴얼 검색
 
 [run_code]
 async 함수 본문으로 작성하며 아래 screen.* 함수만 await 으로 호출할 수 있다(통신·DOM·import 불가):

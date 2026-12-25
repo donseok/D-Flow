@@ -8,7 +8,7 @@
 | 상태 | 초안 — 사용자 검토 대기 |
 | 상위 정본 | `docs/superpowers/specs/2026-09-23-generic-platform-design.md` 6.2 SP0(범위·done_when). 이 문서는 그 SP0 을 **로컬 우선 개발** 전제로 구체화하고, 아래 "상위 스펙 대비 변경" 표의 항목만 바꾼다 |
 | 컷오프 | `wbs-web@77cf6785e088e65a35857ae69b4b5b040fa13bf3`(첫 커밋 `c40de1a` 트레일러). 상위 스펙 6.6 은 "`origin/main` SHA" 라 적었으나 실제 컷오프는 staging 77cf6785 이다 — 2026-09-23 실측으로 77cf6785 는 wbs-web `origin/main` 의 조상이고 그 뒤 `supabase/migrations` 차이는 0건이므로 운영 스키마 = 컷오프 코드의 스키마다 |
-| 제품명 기본값 | `D-Flow`(env `BRAND_*` 로 교체 가능, SP3 에서 워크스페이스 설정으로 승격) |
+| 제품명 기본값 | `D'Flow`(env `BRAND_*` 로 교체 가능, SP3 에서 워크스페이스 설정으로 승격) |
 
 ## 1. 전제와 결정
 
@@ -18,7 +18,7 @@
 |---|---|---|
 | U1 | DB 는 SQLite 가 아니라 **로컬 Supabase**(`supabase start`, Docker) | 결정 2(Postgres·RLS·Auth·Storage·Realtime)·점진 포크 근거 유지. SQLite 는 supabase-js 122파일·RLS `auth.uid()` 142곳·`security definer` 54·RPC 42종·pgvector 7파일·Auth/Storage/Realtime 전면 재작성이라 기각 |
 | U2 | 개발 동안 웹서버는 로컬(`npm run dev`) | 새 클라우드 Supabase(staging·prod)·Vercel 프로젝트 생성은 **첫 배포 시점으로 연기**. SP0 done_when 은 로컬 실측 + CI 로 정의 |
-| U3 | 제품명 기본값 `D-Flow`, 로고는 텍스트 워드마크 | `src/lib/branding.ts` 기본값 |
+| U3 | 제품명 기본값 `D'Flow`, 로고는 텍스트 워드마크 | `src/lib/branding.ts` 기본값 |
 
 ### 1.2 상위 스펙 대비 변경
 
@@ -98,7 +98,7 @@
 
 ## 5. 탈-브랜드
 
-- `src/lib/branding.ts` 단일 출처: `productName`(기본 `D-Flow`), `shortName`, `mailFromName`, `logoText` — env `NEXT_PUBLIC_BRAND_NAME` 등으로 덮어쓰기. 로고는 `productName` 텍스트 워드마크 컴포넌트, `public/logo.png` 는 삭제 또는 중립 파비콘으로 교체.
+- `src/lib/branding.ts` 단일 출처: `productName`(기본 `D'Flow`), `shortName`, `mailFromName`, `logoText` — env `NEXT_PUBLIC_BRAND_NAME` 등으로 덮어쓰기. 로고는 `productName` 텍스트 워드마크 컴포넌트, `public/logo.png` 는 삭제 또는 중립 파비콘으로 교체.
 - 치환 대상(2026-09-23 실측): `"구 브랜드명"` 24파일(`src`+`public`), `origincorp|원본 고객사|ORIGIN|원본 고객사` 21파일, `README.md` 첫 문단, `MAIL_FROM_NAME` 기본값, 로그인 문구, `package.json` `name`(`d-flow`).
 - 초대 도메인: `DEFAULT_ALLOWED_DOMAINS = ['example-corp.com']`(`src/lib/domain/invites.ts:17`) 삭제. `parseAllowedDomains` 는 env `INVITE_EMAIL_DOMAINS` 가 비면 **빈 허용 목록 = 초대 거부**를 돌려주고 화면은 "초대 도메인이 설정되지 않았습니다" 를 표시한다. `*` 는 명시적 제한 없음. 테스트 3케이스(미설정 거부·목록 허용·`*`).
 - PPTX: `src/lib/report/assets/weekly-template.pptx`·`issue-analysis-template.pptx` 는 같은 경로·같은 레이아웃 유지, 로고 이미지·회사명 텍스트·브랜드 색만 제거/중립색 교체(JSZip 으로 XML 수정, 슬라이드 구조는 불변 — 렌더 코드 무수정이 조건). 기존 렌더 테스트가 초록이어야 한다.

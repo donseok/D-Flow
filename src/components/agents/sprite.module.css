@@ -1,4 +1,4 @@
-/* src/components/agents/sprite.module.css — D-Flow 실사 스튜디오 인물 포트레이트 & 상태 모션.
+/* src/components/agents/sprite.module.css — D'Flow 실사 스튜디오 인물 포트레이트 & 상태 모션.
    GPU 합성 속성(transform·opacity)만 써서 60fps 로 부드럽게 움직이고,
    data-still="1" 과 prefers-reduced-motion 에서는 정지 포즈로 멈춘다. */
 
@@ -182,7 +182,7 @@
   box-shadow: 0 3px 12px -4px rgba(16, 185, 129, 0.25), 0 0 0 2px rgba(16, 185, 129, 0.14);
 }
 
-/* 12) waiting (선행 대기) — D-Flow 코발트 블루프린트 글래스 실루엣 */
+/* 12) waiting (선행 대기) — D'Flow 코발트 블루프린트 글래스 실루엣 */
 .animWaiting .frame {
   border: 1.5px dashed #3B6CF5;
   background: #EAF0FF;

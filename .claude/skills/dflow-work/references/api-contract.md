@@ -1,4 +1,4 @@
-# D-Flow Agent API 계약 v2.9
+# D'Flow Agent API 계약 v2.9
 
 `contract_version: "2.9"` — v1(전역 시크릿) 계약은 불변 유지, v2는 PAT 축 추가. v2.1은 stage 워크플로 재설계(0082) 반영, v2.2는 그 뒤 버전을 안 올린 채 넓혀온 세 필드를 뒤늦게 반영. v2.3은 단계 전이 원자화(0096)·실적 크레딧·선행 충족 세 축을 반영. v2.4는 `/me` 에 토큰 이름·prefix 를 더했다.
 
@@ -62,14 +62,14 @@
 - `mine`의 착수 목록과 감시 응답의 재개 요청은 현재 키로 처리할 수 있는 건만 돌려준다. 담당자 목록은 계정 단위다. 같은 이름의 감시 신호는 워크스페이스, 프로젝트, 사용자, 키별로 분리한다. 팀장 잠금 범위는 유지한다.
 - `POST /api/v1/agent/diagnostics`는 `work:read`와 프로젝트 멤버 권한이 필요하다. 본문은 `project_id`와 `installation_id`(UUID), `os`(macos, windows, wsl, linux — `windows` 는 2.7 부터), `checks`(git, repo, kit, claude, codex, jq, curl, tar의 불리언)만 허용한다. 응답은 `{ok: true, can_claim: boolean}`이다. 프로젝트 안에서 동일 키를 다른 설치가 다시 등록하면 409 `pc_key_in_use`로 거부한다. 점검은 연결된 폴더에서 `node "$HOME/.dflow/agent.mjs" --diagnose`로 실행한다.
 
-## v2.5 변경점 (2026-10-23 — D-Flow 이식, 원본 wbs-web 2026-09-23)
+## v2.5 변경점 (2026-10-23 — D'Flow 이식, 원본 wbs-web 2026-09-23)
 
 - `POST /api/v1/agent/lead/lease` 신설 — 신원+프로젝트당 `/dflow-team` 팀장 하나. 본문 `op`:
   - `acquire` `{projects, holder, host, agent, takeover?}` → 200 `{ok, leases:[{project_id, generation, expires_at}]}` · 409 `lead_lease_held` + `held:[{project_id, host, agent, expires_at}]`
   - `renew` `{holder, leases:[{project_id, generation}]}` → 200 `{ok, expires_at, lost:[project_id]}` — 멤버에서 빠졌거나 agents 가 꺼진 프로젝트는 `lost`
   - `release` `{holder, leases}` → 200 `{ok, released}`
   - `holder` = `<PC ID uuid>:<리포 경로 cksum>`. TTL 180초. PAT 전용, `work:claim`.
-  - D-Flow 차이: 자격증명 범위 밖·멤버 아님·agents 꺼짐은 404 다(원본은 403 `forbidden_role`).
+  - D'Flow 차이: 자격증명 범위 밖·멤버 아님·agents 꺼짐은 404 다(원본은 403 `forbidden_role`).
 - `POST /api/v1/agent/watch` 에 선택 필드 `holder` — 주면 `resume_requests` 를 그 holder 로 쥔 유효 lease 의 프로젝트로 거른다. lease 조회 실패는 `resume_requests: null`.
 
 ## v2.4 변경점 (2026-09-18)
@@ -78,12 +78,12 @@
   minor 다. 이유: `.env` 에 토큰이 둘 이상이면 어느 키로 도는지 사람이 알아볼 수 없었고, 한 계정에 키가 둘이면
   이메일로도 갈리지 않는다. prefix 는 토큰 문자열 안에 평문으로 든 조회 키라 응답에 실어도 비밀이 늘지 않는다.
 - 클라이언트: `dflow.sh profiles`(토큰마다 한 줄 JSON) · `.env` 의 `DFLOW_AS=<prefix>`(리포가 쓸 키 고정) ·
-  `--as <prefix|email>`. 설계 정본: D-Flow 리포 docs/superpowers/specs(킷에는 미동봉).
+  `--as <prefix|email>`. 설계 정본: D'Flow 리포 docs/superpowers/specs(킷에는 미동봉).
 
 ## v2.3 변경점 (2026-09-15)
 
 단계 전이를 DB 트랜잭션 하나(`apply_workflow_event`, 마이그레이션 0096)로 묶고, 실적%를 사건 크레딧으로 지정한다
-(설계 정본: D-Flow 리포 docs/superpowers/specs, 킷에는 미동봉).
+(설계 정본: D'Flow 리포 docs/superpowers/specs, 킷에는 미동봉).
 엔드포인트·인증·요청 형식은 v2.2 와 같다.
 
 | # | 항목 | v2.2 | v2.3 |
@@ -99,7 +99,7 @@
 ⚠️ **`reached` 도 키 존재 여부로 지원을 가른다**(`'reached' in d`). 키가 없으면 v2.2 판정(stage ≥ im ∨ `order_approved`)으로
 폴백하고 그 사실을 한 줄 남긴다 — 실적 100 축이 없는 옛 서버에서는 사람이 끝낸 선행이 여전히 막힌다.
 
-크레딧 표는 프로젝트 설정 `workflow.stage_credits`(`project_settings.values` 의 키 — D-Flow 0012 이후. 옛 `project_settings.stage_credits`
+크레딧 표는 프로젝트 설정 `workflow.stage_credits`(`project_settings.values` 의 키 — D'Flow 0012 이후. 옛 `project_settings.stage_credits`
 열이 아니다)의 `default` 하나다(없으면 기본 `as 0 · ip 30 · rw 50 · im 80 · xx 100`). 표의 단위·최소 간격은 `workflow.credit_policy`
 (기본 `{step: 5, min_gap: 10}`, SP5b)가 정하고 저장 때만 검사한다. 항목의 `credit_key` 는 전이 계산에 쓰이지 않는다 — 카테고리별 표는
 2026-09-16(원본 리포 마이그레이션 0097)에 없앴다. 설정 저장은 소급하지 않는다.
@@ -303,7 +303,7 @@ UI 라벨 정본(`src/lib/domain/stageLabels.ts`): `as`=할당됨 · `ip`=작업
 | 400 | `identity_required` | PAT 전용 엔드포인트에 legacy 호출, 또는 legacy 읽기(GET work·work/{id}·wbs/structure)에 `user_email` 쿼리 없음 |
 | 400 | `unsupported_scope` | mine의 미지원 scope |
 | 401 | `unauthorized` | 시크릿·PAT 불일치/만료/폐기 |
-| 403 | `unknown_user` | legacy 의 `user_email` 이 D-Flow 계정 아님(쓰기 바디·읽기 쿼리) |
+| 403 | `unknown_user` | legacy 의 `user_email` 이 D'Flow 계정 아님(쓰기 바디·읽기 쿼리) |
 | 403 | `forbidden_role` | 멤버 아님(쓰기 경로 v1 관례) |
 | 403 | `not_claim_owner` | 점유 소유자 아님(교차 소유 포함) |
 | 403 | `insufficient_scope` | PAT 스코프 부족 |

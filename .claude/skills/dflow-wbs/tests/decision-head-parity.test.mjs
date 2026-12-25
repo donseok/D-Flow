@@ -33,7 +33,7 @@ function headRe() {
   assert.ok(m, 'decisions.mjs 에서 HRE 를 찾지 못했다');
   return new RegExp(m[1].slice(1, -1));
 }
-// dflow-merge 의 decisions.mjs 가 없는 리포(D-Flow 정본 — dflow-merge 는 아직 이 판이 아니다)에서는 그 스크립트와 맞대는 시험을 건너뛴다.
+// dflow-merge 의 decisions.mjs 가 없는 리포(D'Flow 정본 — dflow-merge 는 아직 이 판이 아니다)에서는 그 스크립트와 맞대는 시험을 건너뛴다.
 const NO_MERGE = !fs.existsSync(DECISIONS_MJS) && 'dflow-merge/scripts/decisions.mjs 가 없다(이 리포의 dflow-merge 는 그 스크립트를 동봉하지 않는다)';
 const HRE_RE = NO_MERGE ? null : headRe();
 

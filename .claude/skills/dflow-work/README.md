@@ -1,19 +1,19 @@
-# D-Flow 작업 처리 스킬 (dflow-work)
+# D'Flow 작업 처리 스킬 (dflow-work)
 
-D-Flow 작업을 Claude Code 에서 직접 조회, 착수, 진행 보고, 완료 보고할 수 있는 스킬입니다.
+D'Flow 작업을 Claude Code 에서 직접 조회, 착수, 진행 보고, 완료 보고할 수 있는 스킬입니다.
 
 - **SKILL.md** — 워크플로우·금지사항·명령 규약
 - **references/troubleshooting.md** — exit code 별 문제 해결
 
 ## 설치 (10분)
 
-가장 쉬운 길은 D-Flow 프로젝트의 **에이전트** 화면 → 「내 PC 연결」이다. 연결 키를 만들고, 나온 명령을 저장소 폴더에서
+가장 쉬운 길은 D'Flow 프로젝트의 **에이전트** 화면 → 「내 PC 연결」이다. 연결 키를 만들고, 나온 명령을 저장소 폴더에서
 실행하면 스킬 설치·`.env`·훅 등록·점검까지 한 번에 끝난다(킷 안내서 `kit/README.md` 의 「설치」). 아래는 그 길을 쓸 수 없을 때의
 손 설치다.
 
 ### 1단계: 개인 액세스 토큰(PAT) 발급
 
-1. D-Flow 웹 인터페이스에 로그인
+1. D'Flow 웹 인터페이스에 로그인
 2. `/account` 접속(우상단 계정)
 3. **「개인 액세스 토큰(PAT)」** 구역의 「새 토큰 발급」 폼에서 이름·워크스페이스·허용 프로젝트를 고른다
 4. 권한 두 칸을 **모두** 켠다(폼은 기본으로 둘 다 켜 둔다) — 한 칸이라도 빠지면 목록을 못 보거나 착수하지 못한다:
@@ -49,7 +49,7 @@ chmod 600 .env  # 파일 권한 제한
 스킬은 `~/.claude/skills/` 가 아니라 **대상 리포 안의 `.claude/skills/`** 에 설치한다
 (dflow-dev 등이 리포 루트 기준 경로로 동작한다). 경로 둘 중 하나:
 
-**A. 배포 킷 dflow-kit — 표준.** D-Flow 리포 클론이 없는 PC 는 이 방법으로 설치한다. 킷은 서버가 내려 준다:
+**A. 배포 킷 dflow-kit — 표준.** D'Flow 리포 클론이 없는 PC 는 이 방법으로 설치한다. 킷은 서버가 내려 준다:
 
 ```bash
 mkdir dflow-kit && curl -fsSL <서버 주소>/api/kit/dflow-kit.tgz | tar xz -C dflow-kit
@@ -59,7 +59,7 @@ sh dflow-kit/install.sh <대상 리포 경로>
 `install.sh` 가 `.claude/skills/dflow-*` 7종을 대상 리포에 복사하고, `.env` 초안 생성과
 `.gitignore` 보강까지 한다. 갱신도 같은 명령이다(스킬 폴더 단위로 통째 덮는다).
 
-**B. D-Flow 리포 클론이 있는 PC.** 정본 `.claude/skills/` 를 심볼릭 링크한다:
+**B. D'Flow 리포 클론이 있는 PC.** 정본 `.claude/skills/` 를 심볼릭 링크한다:
 
 ```bash
 ln -s /path/to/D-Flow/.claude/skills/dflow-work <대상리포>/.claude/skills/dflow-work
@@ -194,9 +194,9 @@ sh .claude/skills/dflow-work/scripts/dflow.sh done 1 "완료·테스트 통과·
 `--auto-links` 를 빼먹으면 `evidence` 가 `{}` 로 영구 고정된다 — 후속 작업의 선행 도달
 검사가 그 값을 쓴다.
 
-## D-Flow 리포 자체 작업 시 유의
+## D'Flow 리포 자체 작업 시 유의
 
-D-Flow 리포에서 작업할 때는 다음 규칙을 따릅니다:
+D'Flow 리포에서 작업할 때는 다음 규칙을 따릅니다:
 
 ### git 커밋
 
@@ -298,7 +298,7 @@ sh .claude/skills/dflow-work/scripts/dflow.sh show <순번>
 
 1. `sh .claude/skills/dflow-work/scripts/dflow.sh doctor` 출력 수집
 2. 키 확인 (토큰 값은 나오지 않는다): `sh .claude/skills/dflow-work/scripts/dflow.sh profiles`
-3. D-Flow 관리자에게 보고 (exit code, 타임스탐프, 위 정보 포함)
+3. D'Flow 관리자에게 보고 (exit code, 타임스탐프, 위 정보 포함)
 
 ---
 

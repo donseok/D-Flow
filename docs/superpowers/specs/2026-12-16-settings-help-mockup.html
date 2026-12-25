@@ -46,7 +46,7 @@
   .vp { position: relative; width: 100%; overflow: hidden; }
   .vp > .win { transform-origin: 0 0; }
 
-  /* ── D-Flow 화면(항상 밝게) ── */
+  /* ── D'Flow 화면(항상 밝게) ── */
   .df { color-scheme: light; font-family: "Pretendard Variable", Pretendard, system-ui, -apple-system, "Noto Sans KR", sans-serif; color: #101828; font-size: 14px; line-height: 20px; }
   .df [hidden] { display: none !important; }
   .df.win { background: #F4F6FA; border: 1px solid #C9D1DC; border-radius: 10px; overflow: hidden; }
@@ -333,7 +333,7 @@
     var side = sb ? '<div class="sb" style="width:' + sb + 'px">' + NAV.map(function (t) {
       return '<div class="nv' + (t === '설정' ? ' on' : '') + '"><i></i>' + (sb > 100 ? t : '') + '</div>'; }).join('') + '</div>' : '';
     var cols = phone ? 'minmax(0, 1fr)' : TOCW + 'px minmax(0, ' + MAXC + 'px)' + (mode === 'column' ? ' ' + HELPW + 'px' : '');
-    host.innerHTML = '<div class="df win" style="width:' + W + 'px"><div class="gb"><span class="gb-logo"></span><span class="gb-name">D-Flow</span>' +
+    host.innerHTML = '<div class="df win" style="width:' + W + 'px"><div class="gb"><span class="gb-logo"></span><span class="gb-name">D\'Flow</span>' +
       (phone ? '' : '<span class="gb-crumb">MES 재구축 · 설정</span>') + '<span class="gb-sp"></span><span class="gb-dot"></span><span class="gb-dot"></span></div>' +
       '<div class="row">' + side + '<div class="mn"><div class="ph">프로젝트 설정</div><div class="shell" style="grid-template-columns:' + cols + '">' + toc +
       '<div class="ct">' + body + '</div>' +

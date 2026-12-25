@@ -1,4 +1,4 @@
-# D-Flow 에이전트 작업 API 계약 v1.0
+# D'Flow 에이전트 작업 API 계약 v1.0
 
 > **2026-10-08 — 시크릿 인증 삭제됨(SP7 §5.1.4)**: 이 문서가 정의하는 배포 전역 시크릿(`AGENT_API_SECRET`) 인증과 그 신원 규칙
 > (`user_email`·`400 identity_required`)은 **삭제됐다**. 그 값으로 보낸 요청은 `401 unauthorized` 다. 에이전트 API 는 토큰(PAT — 계약 v2.x,
@@ -23,7 +23,7 @@
 ### 아키텍처
 
 ```
-사람(PM)                    D-Flow (관제탑)                     외부 에이전트
+사람(PM)                    D'Flow (관제탑)                     외부 에이전트
   │                            │                                  │
   ├─ WBS 리프에서 작업 발행 ──→ agent_work_orders (ready)          │
   │                            │ ←──── GET ready 목록 조회 ────────┤
@@ -38,9 +38,9 @@
 
 ### 완성 인지 원칙
 
-외부 에이전트(CLI·LLM)는 로컬 리포에서 작업을 수행하고, D-Flow 는 웹에서만 관제한다. 이 간극을 메우는 원칙:
+외부 에이전트(CLI·LLM)는 로컬 리포에서 작업을 수행하고, D'Flow 는 웹에서만 관제한다. 이 간극을 메우는 원칙:
 
-1. **Outbound-only 통신** — 에이전트가 API를 폴링·호출할 뿐, D-Flow는 로컬로 접근하지 않는다.
+1. **Outbound-only 통신** — 에이전트가 API를 폴링·호출할 뿐, D'Flow는 로컬로 접근하지 않는다.
 2. **보고가 유일한 완성 인지 채널** — 완료는 반드시 `completion` 보고로 신호해야 한다. 침묵은 멈춤으로 본다.
 3. **진실 원천은 git** — 승인자는 보고의 링크(커밋/PR)로 실물을 확인한다. 요약·자체검증은 판단 보조.
 4. **다중 개발자 식별** — 각 에이전트는 `user_email`(권한 대상) + `agent`(식별 라벨)로 보고. CAS 가 중복 수행을 막는다.
@@ -55,7 +55,7 @@
   - 미설정 시 모든 엔드포인트 404 (존재 은닉)
 - **요청 헤더**: `Authorization: Bearer <AGENT_API_SECRET>`
   - 상수시간 비교. 실패 시 401
-- **읽기 엔드포인트의 신원** (2026-09-26~): `GET` 목록·상세는 쿼리 `?user_email=<D-Flow 계정 이메일>` 필수 — 쓰기의 `user_email` 과 같은
+- **읽기 엔드포인트의 신원** (2026-09-26~): `GET` 목록·상세는 쿼리 `?user_email=<D'Flow 계정 이메일>` 필수 — 쓰기의 `user_email` 과 같은
   매칭·같은 멤버십 판정. 누락 `400 identity_required`, 미일치 `403 unknown_user`, 비멤버 `404`
 - **요청 바디 공통 필드** (쓰기 엔드포인트)
   ```json
@@ -64,7 +64,7 @@
     "agent": "claude-cli-dev1"
   }
   ```
-  - `user_email`: 필수. D-Flow 실제 계정 이메일. 권한 판정 대상.
+  - `user_email`: 필수. D'Flow 실제 계정 이메일. 권한 판정 대상.
   - `agent`: 필수. 에이전트 이름. 형식: 영숫자·`.`·`_`·`-` 1~64자. 식별 라벨일 뿐 권한 주체 아님.
 
 ### 권한 판정
@@ -90,7 +90,7 @@ ready 상태 작업 목록 조회.
 | 이름 | 타입 | 필수 | 설명 |
 |---|---|---|---|
 | `project_id` | UUID string | ✓ | 프로젝트 ID |
-| `user_email` | string | ✓(2026-09-26~) | 호출자 D-Flow 계정 이메일 — 그 프로젝트의 멤버 이상이어야 한다 |
+| `user_email` | string | ✓(2026-09-26~) | 호출자 D'Flow 계정 이메일 — 그 프로젝트의 멤버 이상이어야 한다 |
 
 **응답 200 OK**
 ```json
@@ -125,7 +125,7 @@ ready 상태 작업 목록 조회.
 | `validation_failed` | 400 | project_id 누락 또는 형식 오류 |
 | `identity_required` | 400 | `user_email` 쿼리 누락(2026-09-26~) |
 | `unauthorized` | 401 | Bearer 토큰 누락/불일치 |
-| `unknown_user` | 403 | `user_email` 이 D-Flow 계정 아님 |
+| `unknown_user` | 403 | `user_email` 이 D'Flow 계정 아님 |
 | (프로젝트 미등록·비멤버) | 404 | 미등록 또는 `user_email` 계정이 그 프로젝트의 멤버 아님(존재 은닉) |
 | (내부 오류) | 500 | DB 조회 실패 |
 
@@ -306,7 +306,7 @@ ready 상태 작업 목록 조회.
 
 작업 상태 폴링. 승인/반려 여부, 반려 사유, 보고 이력 조회.
 
-**쿼리 파라미터**: `user_email`(필수, 2026-09-26~) — 호출자 D-Flow 계정 이메일. 주문 프로젝트의 멤버 이상이어야 한다.
+**쿼리 파라미터**: `user_email`(필수, 2026-09-26~) — 호출자 D'Flow 계정 이메일. 주문 프로젝트의 멤버 이상이어야 한다.
 
 **응답 200 OK**
 ```json
@@ -375,7 +375,7 @@ ready 상태 작업 목록 조회.
 | `validation_failed` | 400 | 경로 id 형식 오류 |
 | `identity_required` | 400 | `user_email` 쿼리 누락(2026-09-26~) — 주문을 읽기 전에 판정 |
 | `unauthorized` | 401 | Bearer 토큰 오류 |
-| `unknown_user` | 403 | `user_email` 이 D-Flow 계정 아님 |
+| `unknown_user` | 403 | `user_email` 이 D'Flow 계정 아님 |
 | (작업 미등록·비멤버) | 404 | 작업 ID 없음, 프로젝트 미등록, 또는 `user_email` 계정이 그 프로젝트의 멤버 아님 |
 | (내부 오류) | 500 | 조회 실패 |
 

@@ -13,7 +13,7 @@
 **사용자 결정(2026-09-26, 구속 — 구현자가 바꾸지 않는다):**
 - 공휴일은 어디에도 기본으로 넣지 않는다(DC-07 과 같은 방향). CLI 와 웹 양식 모두 빈 목록에 헤더만 둔다.
 - 팔레트 전환(중립·코발트)과 다크 토글 재노출은 이후 디자인 시스템 SP 몫이다. 과제 12 는 **기존 토큰의 대비만** 고친다(`#6f645d`). 재테마하지 않는다.
-- 화이트라벨 기본값(D6-§13-whitelabel)은 권고안을 채택했다. `BRAND.portalIcon` 은 명시값이 없으면 제품명이 기본값 `D-Flow` 일 때 `'flow'`, 아니면 `'monogram'` 이다. `.env.local.example` 의 `NEXT_PUBLIC_BRAND_PORTAL_ICON` 은 빈 값으로 둔다.
+- 화이트라벨 기본값(D6-§13-whitelabel)은 권고안을 채택했다. `BRAND.portalIcon` 은 명시값이 없으면 제품명이 기본값 `D'Flow` 일 때 `'flow'`, 아니면 `'monogram'` 이다. `.env.local.example` 의 `NEXT_PUBLIC_BRAND_PORTAL_ICON` 은 빈 값으로 둔다.
 
 ## Global Constraints
 
@@ -1638,7 +1638,7 @@ describe('배포 스킬 dflow-wbs-nlevel — 도메인 중립', () => {
     - 상단에 "규범(축 중립)" 절을 새로 둔다: "인터페이스 Subsystem 은 상대 시스템별 또는 업무별로 묶을 수 있다. 한 부모 아래 축을 섞지 않는다. 짝을 이루는 구현은 `if-id` 를 공유할 수 있다."
     - `:3`("대형 제조·IT 프로젝트")를 중립화한다.
     - 기존 MES 축 규칙·표본(`:8-14`, `:57`, `:66`, `:141`, `:199-259`)은 `<!-- example:start -->`/`<!-- example:end -->` 로 감싸고 "예시 — 원본 설계 기록"이라는 머리를 단다.
-    - 원본 리포의 마이그레이션 번호·커밋 해시(`:13-14`, `:48`, `:81`, `:111`, `:114`, `:277-298`)는 지우거나 "원본 리포 기록"으로 표시한다(D-Flow 에는 없는 번호다).
+    - 원본 리포의 마이그레이션 번호·커밋 해시(`:13-14`, `:48`, `:81`, `:111`, `:114`, `:277-298`)는 지우거나 "원본 리포 기록"으로 표시한다(D'Flow 에는 없는 번호다).
   - `skeleton-sample.md`: 인터페이스가 없는 중립 예시로 교체한다. 인터페이스를 선언한 두 번째 예시가 필요하면 상대 시스템을 `외부 결재 시스템` 같은 일반명으로 쓴다.
   - `test_wbs_nlevel_parse.py:38,50`: 픽스처 문구를 중립화한다(파서 동작은 도메인 중립이라 단언은 그대로다).
   - `kit/README.md:37`: 스킬 설명에서 제조 축 표현을 뺀다.
@@ -1950,8 +1950,8 @@ Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"
 **Interfaces:**
 ```ts
 // src/lib/branding.ts
-export const DEFAULT_PRODUCT_NAME = 'D-Flow'
-/** 포털 아이콘 — 명시값 'flow'|'monogram' 이 우선이다. 비었거나 모르는 값이면 제품명이 기본(D-Flow)일 때만 flow(D 글리프),
+export const DEFAULT_PRODUCT_NAME = 'D\'Flow'
+/** 포털 아이콘 — 명시값 'flow'|'monogram' 이 우선이다. 비었거나 모르는 값이면 제품명이 기본(D'Flow)일 때만 flow(D 글리프),
  *  아니면 제품명 첫 글자 monogram 이다. 화이트라벨 배포가 D 글리프를 달고 나오지 않게 한다. */
 export function resolvePortalIcon(raw: string | undefined, productName: string): 'flow' | 'monogram'
 BRAND.portalIcon: 'flow' | 'monogram'   // = resolvePortalIcon(env, productName)
@@ -1966,10 +1966,10 @@ const PMO_ROLE_PHRASE = /PMO ?(관리자|admins?\b|만|전용)|담당 ?팀·PMO|
 - `tests/invariants/no-legacy-org.test.ts`: `PMO_ROLE_PHRASE` 와 `it("역할 표현 'PMO 관리자/만/전용'·'(PMO)' 0건 — 권한은 프로젝트 관리자·워크스페이스 관리자다", …)` 를 더한다(`findHits(files, PMO_ROLE_PHRASE)`).
 - `tests/ui/settings-page-teams.test.tsx`: `ReindexButton` mock 을 `mocks.ReindexButton = vi.fn(() => null)` 으로 바꾸고 케이스를 더한다. **슈퍼유저가 아닌 프로젝트 관리자**(`makeAdminActor('p1')`)에게 `ReindexButton` 이 그려지고, HTML 에 'PMO' 가 없어야 한다. 서버 가드가 이미 `requireProjectAdmin` 이다(`actions/chat.ts:14`, `api/chat/reindex/route.ts:19`).
 - `tests/ui/projects-home.test.tsx`: 프로젝트 4개 이상 케이스를 더한다. 각 카드(프로젝트 이름)가 HTML 에 한 번씩만 나오고 `recent-title` 이 없어야 한다.
-- `tests/lib/branding.test.ts`: 기존 '기본값은 D-Flow' 케이스에 `vi.stubEnv('NEXT_PUBLIC_BRAND_PORTAL_ICON', '')` 를 더하고 `portalIcon` 이 `'flow'` 인지 본다. `resolvePortalIcon` 단위 케이스 6개를 더한다:
+- `tests/lib/branding.test.ts`: 기존 '기본값은 D'Flow' 케이스에 `vi.stubEnv('NEXT_PUBLIC_BRAND_PORTAL_ICON', '')` 를 더하고 `portalIcon` 이 `'flow'` 인지 본다. `resolvePortalIcon` 단위 케이스 6개를 더한다:
   ```ts
   it.each([
-    [undefined, 'D-Flow', 'flow'], ['', 'D-Flow', 'flow'], ['monogram', 'D-Flow', 'monogram'],
+    [undefined, 'D\'Flow', 'flow'], ['', 'D\'Flow', 'flow'], ['monogram', 'D\'Flow', 'monogram'],
     ['', 'Acme PM', 'monogram'], ['flow', 'Acme PM', 'flow'], ['sparkle', 'Acme PM', 'monogram'],
   ])('resolvePortalIcon(%j, %s) → %s', async (raw, name, want) => {
     const { resolvePortalIcon } = await import('@/lib/branding')
@@ -2016,7 +2016,7 @@ const PMO_ROLE_PHRASE = /PMO ?(관리자|admins?\b|만|전용)|담당 ?팀·PMO|
 
 - [ ] **Step 6: 화이트라벨 기본값** — `src/lib/branding.ts`:
 ```ts
-export const DEFAULT_PRODUCT_NAME = 'D-Flow'
+export const DEFAULT_PRODUCT_NAME = 'D\'Flow'
 
 export function resolvePortalIcon(raw: string | undefined, productName: string): 'flow' | 'monogram' {
   const v = raw?.trim()
@@ -2033,7 +2033,7 @@ export const BRAND = {
   …(tagline·copyright 그대로)…
 } as const
 ```
-`.env.local.example:25-27` 은 `NEXT_PUBLIC_BRAND_PORTAL_ICON=`(빈 값)으로 둔다. 주석은 "메인 포털 아이콘: 비우면 제품명이 기본(D-Flow)일 때 flow(D 글리프), 아니면 monogram(제품명 첫 글자). flow/monogram 으로 고정할 수 있다. 파비콘은 SP3 branding 설정에서 다룬다."로 바꾼다. 파비콘·apple-icon(`src/app/icon.tsx:3`, `apple-icon.tsx`)의 D 고정은 **이 과제에서 고치지 않는다** — SP3 `branding.logo_storage_path` 에 묶는다(과제 14 가 스펙에 적는다).
+`.env.local.example:25-27` 은 `NEXT_PUBLIC_BRAND_PORTAL_ICON=`(빈 값)으로 둔다. 주석은 "메인 포털 아이콘: 비우면 제품명이 기본(D'Flow)일 때 flow(D 글리프), 아니면 monogram(제품명 첫 글자). flow/monogram 으로 고정할 수 있다. 파비콘은 SP3 branding 설정에서 다룬다."로 바꾼다. 파비콘·apple-icon(`src/app/icon.tsx:3`, `apple-icon.tsx`)의 D 고정은 **이 과제에서 고치지 않는다** — SP3 `branding.logo_storage_path` 에 묶는다(과제 14 가 스펙에 적는다).
 
 - [ ] **Step 7: 통과·회귀 + 눈확인** — `npx vitest run --reporter=dot 2>&1 | tail -3 && npm run typecheck && npm run lint`. `npm run dev -- -p 3101` 로 다음을 본다.
   - `/projects`: '최근 프로젝트' 섹션이 없고, 기본 제품명이면 D 글리프다. 라이트·다크(개발자 도구에서 `<html class="dark">`) × 390·768·1280px 로 본다 — 포털 아이콘 커밋(83a9f39)이 하지 않은 눈확인이다(종합 문서 §5-3).

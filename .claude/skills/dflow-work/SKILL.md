@@ -1,15 +1,15 @@
 ---
 name: dflow-work
-description: D-Flow 작업(내 작업 조회·착수·진행 보고·완료 보고)을 처리할 때 사용. "내 D-Flow 작업", "디플로우 작업", "작업 착수", "진행 보고", "작업 완료" 같은 요청에서 트리거.
+description: D'Flow 작업(내 작업 조회·착수·진행 보고·완료 보고)을 처리할 때 사용. "내 D'Flow 작업", "디플로우 작업", "작업 착수", "진행 보고", "작업 완료" 같은 요청에서 트리거.
 ---
 
-# D-Flow 작업 처리
+# D'Flow 작업 처리
 
 모든 호출은 대상 리포의 `.claude/skills/dflow-work/scripts/dflow.sh` 로 한다(리포 루트가 cwd. `DFLOW_SH` env 가 있으면 그것). 산문 파싱 금지 —
 **exit code 로 분기한다**: 0 성공 / 2 사용법·설정·push 미완료 / 3 인증 실패 /
 4 선행·상태로 인한 진행 불가 — 409 충돌·로컬 선행 차단·선행 미충족(403 바디 `code=dependency_not_met` 재매핑) /
 5 권한 부족(그 밖의 403) / 6 네트워크·서버·로컬 환경 실패(응답 파싱·파일 쓰기 포함) / 7 기능 꺼짐 /
-10 중단됨 — 사람이 D-Flow 에서 작업을 중단했다(409 바디 `code=cancelled`). 재시도하지 말고 즉시 멈춘다.
+10 중단됨 — 사람이 D'Flow 에서 작업을 중단했다(409 바디 `code=cancelled`). 재시도하지 말고 즉시 멈춘다.
 `sh` 가 없는 셸(Windows PowerShell 등)에서는 `node "$HOME/.dflow/agent.mjs" dflow <인자>` 로 같은 명령을 부른다 — 출력과 exit code 는 같다.
 
 ## 시작 절차 (매 세션 1회)
@@ -103,7 +103,7 @@ dflow.sh claim <순번>
 
 성공 시:
 - `docs/tasks/<TSK>/spec.md` 캐시가 생성된다 — **구현 전 반드시 읽는다**
-  (명세 정본은 D-Flow DB, 이 파일은 claim 시점 스냅샷. 스크립트가 끝에 `spec 캐시: <경로>` 를 출력한다).
+  (명세 정본은 D'Flow DB, 이 파일은 claim 시점 스냅샷. 스크립트가 끝에 `spec 캐시: <경로>` 를 출력한다).
   `<TSK>` 는 WBS 항목 `external_ref` 의 마지막 `/` 뒤다. 웹에서 만든 항목처럼 `external_ref` 가 없으면 주문 id8 이다.
   폴더 이름을 지어내지 않는다 — 스크립트가 출력한 경로의 폴더 이름이 그 작업의 `<TSK>` 다.
 
@@ -213,9 +213,9 @@ claim 했던 작업을 포기. 상태 -> ready 로 돌아감.
 - `--pct 100` 또는 `progress 100` 금지. approve 시도 금지(승인은 사람 몫).
 - 409 충돌을 재시도로 뚫지 않는다 — 상태를 `dflow.sh show <순번>` 으로 확인하고 사용자에게 보고.
 - 실패를 성공으로 요약하지 않는다 — 정직한 상태 전달.
-- git author 를 D-Flow 신원으로 바꾸지 않는다 — 커밋 author 는 PC 주인 그대로.
+- git author 를 D'Flow 신원으로 바꾸지 않는다 — 커밋 author 는 PC 주인 그대로.
 
-### 작업 대상이 D-Flow 자신이면
+### 작업 대상이 D'Flow 자신이면
 
 - `git add -A` 금지 — 항상 파일명을 명시해 stage 한다.
 - 마이그레이션과 코드를 같은 커밋에 담지 않는다(G1 pre-push 훅이 검사).

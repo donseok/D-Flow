@@ -1,5 +1,5 @@
 // scripts/lib/targets.mjs
-// DB 대상 좌표의 단일 출처. D-Flow 는 원본 리포의 사본이라 원본 DB 좌표가 곳곳에 남아 있었다 —
+// DB 대상 좌표의 단일 출처. D'Flow 는 원본 리포의 사본이라 원본 DB 좌표가 곳곳에 남아 있었다 —
 // 여기 금지 목록으로만 남기고, 어떤 경로로 들어온 값이든 금지 ref 를 담으면 멈춘다.
 // 순수 모듈(부작용 없음) — vitest 로 검증한다.
 
@@ -32,7 +32,7 @@ const forbiddenHit = (value) => {
 export function assertNotForbidden(value, { allowForbidden } = {}) {
   if (allowForbidden === 'readonly-baseline') return
   const hit = forbiddenHit(value)
-  if (hit) throw new Error(`금지된 원본 DB 좌표(${hit}) — D-Flow 는 원본 DB 에 접속하지 않는다`)
+  if (hit) throw new Error(`금지된 원본 DB 좌표(${hit}) — D'Flow 는 원본 DB 에 접속하지 않는다`)
 }
 
 /** @param {EnvBag} [env] */

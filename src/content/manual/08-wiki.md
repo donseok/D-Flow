@@ -9,7 +9,7 @@ screens:
     keywords: [위키, 지식 검색, 주제 문서, 결정 기록, 근거, 열린 질문, 검색 요약]
     notFor:
       - { task: "회의록 원본 올리기·정리", screen: ws.minutes }
-      - { task: "D-Flow 사용법 찾기", screen: ws.help }
+      - { task: "D'Flow 사용법 찾기", screen: ws.help }
     next: [ws.minutes, p.issues]
     tasks: [검색하기, 결과 요약 받기, 처음 쓰기, 고치기, 이전 버전으로 되돌리기, 질문 남기기]
     terms:

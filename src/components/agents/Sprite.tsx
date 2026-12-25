@@ -1,4 +1,4 @@
-// src/components/agents/Sprite.tsx — D-Flow 확장형 실사 20대 스튜디오 에이전트 렌더러.
+// src/components/agents/Sprite.tsx — D'Flow 확장형 실사 20대 스튜디오 에이전트 렌더러.
 // seed(agentId 등)가 주어지면 수십 명 규모로 확장 가능한 정적 풀(PORTRAIT_POOL)에서
 // FNV-1a 해시로 결정적 배정하고, 없으면 기존 CharacterName(5종) 기준 인물로 폴백한다.
 'use client'

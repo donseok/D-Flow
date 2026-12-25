@@ -1,5 +1,5 @@
 #!/bin/sh
-# poll.sh — D-Flow ready 작업 감시 루프 (dflow-poll 스킬 전용).
+# poll.sh — D'Flow ready 작업 감시 루프 (dflow-poll 스킬 전용).
 # ready 발견 시 stdout 에 "순번<TAB>id8<TAB>이름" 을 줄 단위로 내고 종료한다.
 # 승인 감지 시 stdout 에 "TSK<TAB>order-id" 를 줄 단위로 내고 exit 9 — 세션이 머지 스윕을 돌린다.
 # 반려 감지 시 stdout 에 "TSK<TAB>order-id<TAB>review_note" 를 내고 exit 10 — 세션이 재작업에 들어간다.
@@ -149,7 +149,7 @@ load_dflow_env() { # $1=파일. 읽을 수 없으면 1
 }
 # <<< load_dflow_env
 load_dflow_env "$ENV_FILE" || { echo "env 파일을 읽지 못했습니다: $ENV_FILE" >&2; exit 2; }
-# 리포 ↔ D-Flow 프로젝트 바인딩이 없으면 감시하지 않는다. /work/mine 은 PAT 주인이 속한 모든 프로젝트의 주문을
+# 리포 ↔ D'Flow 프로젝트 바인딩이 없으면 감시하지 않는다. /work/mine 은 PAT 주인이 속한 모든 프로젝트의 주문을
 # 돌려주므로, 바인딩 없이 돌면 다른 프로젝트의 ready 를 찾아 이 리포에서 착수하게 된다. 거르는 것은 dflow.sh list 다.
 [ -n "${DFLOW_PROJECT_ID:-}${DFLOW_PROJECT_MAP:-}" ] \
   || { echo "프로젝트 바인딩 없음: $ENV_FILE 에 DFLOW_PROJECT_ID 또는 DFLOW_PROJECT_MAP 을 넣으세요" >&2; exit 2; }

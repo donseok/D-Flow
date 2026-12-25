@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>D-Flow · WBS 기반 AI 에이전트 개발 완전 가이드</title>
+  <title>D'Flow · WBS 기반 AI 에이전트 개발 완전 가이드</title>
   <link rel="preconnect" href="https://cdn.jsdelivr.net" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css" />
   <style>
@@ -833,7 +833,7 @@
           <path d="M32 17H35C47 17 54 23 54 32C54 41 47 47 35 47H23L26.2 39H35C41.8 39 45 36.5 45 32C45 27.5 41.8 25 35 25H28.8L32 17Z" fill="white"/>
           <path d="M22 17H29L17 47H10L22 17Z" fill="url(#navStream)"/>
         </svg>
-        <span class="brand-title">D-Flow</span>
+        <span class="brand-title">D'Flow</span>
         <span class="brand-sub">WBS 에이전트 개발 가이드</span>
       </a>
       <nav class="nav-links" aria-label="섹션 바로가기">
@@ -857,7 +857,7 @@
       </div>
       <h1>WBS에서 코드 머지까지,<br />AI 에이전트 개발 한눈에 보기</h1>
       <p>
-        D-Flow 웹에서 WBS 작업을 <strong>배정·위임</strong>하면, 로컬 개발자 PC의 Claude Code가
+        D'Flow 웹에서 WBS 작업을 <strong>배정·위임</strong>하면, 로컬 개발자 PC의 Claude Code가
         <strong>설계 → 구현 → 테스트 → 브랜치 푸시 → 완료 보고</strong>를 자동으로 처리하고,
         관리자가 웹에서 <strong>승인</strong>한 뒤 <code class="inline">main</code>에 합치는 전체 흐름입니다.
       </p>
@@ -899,12 +899,12 @@
         <div>
           <span class="section-tag">01 · System Architecture</span>
           <h2 class="section-title">전체 시스템 구성도 — 웹 · GitHub · 로컬 PC가 연결되는 구조</h2>
-          <p class="section-desc">D-Flow 웹은 일감·상태·승인을 관리하고, 실제 코드는 각 로컬 개발 PC의 Claude Code가 작성해 GitHub 브랜치로 올립니다.</p>
+          <p class="section-desc">D'Flow 웹은 일감·상태·승인을 관리하고, 실제 코드는 각 로컬 개발 PC의 Claude Code가 작성해 GitHub 브랜치로 올립니다.</p>
         </div>
       </div>
 
       <div class="diagram-card">
-        <svg viewBox="0 0 1120 430" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="D-Flow 웹, GitHub, 로컬 개발자 PC 연결 구성도">
+        <svg viewBox="0 0 1120 430" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="D'Flow 웹, GitHub, 로컬 개발자 PC 연결 구성도">
           <defs>
             <marker id="arrBlue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#2456E6"/>
@@ -923,11 +923,11 @@
             </marker>
           </defs>
 
-          <!-- Background Zone 1: D-Flow Web -->
+          <!-- Background Zone 1: D'Flow Web -->
           <rect x="16" y="18" width="318" height="394" rx="16" fill="#F8FAFF" stroke="#C7D7FE" stroke-width="1.5"/>
           <rect x="16" y="18" width="318" height="44" rx="16" fill="#2456E6"/>
           <rect x="16" y="44" width="318" height="18" fill="#2456E6"/>
-          <text x="34" y="45" fill="#FFFFFF" font-size="14.5" font-weight="800">① D-Flow 웹 (관리자 / PM)</text>
+          <text x="34" y="45" fill="#FFFFFF" font-size="14.5" font-weight="800">① D'Flow 웹 (관리자 / PM)</text>
           <text x="318" y="44" fill="#DBEAFE" font-size="11" font-weight="600" text-anchor="end">Vercel 서버</text>
 
           <!-- Web sub-boxes -->
@@ -1067,7 +1067,7 @@
         </div>
         <div class="mini-card">
           <div class="mini-card-head"><span class="badge badge-emerald">원칙 2</span> Pull 방식 안전 구조</div>
-          <p>D-Flow 서버가 사내 PC로 접속하지 않습니다. 로컬 PC가 개인 PAT로 서버에 주기적으로 묻고(<code class="inline">dflow.sh</code>), 개발 후 GitHub 브랜치로 푸시합니다.</p>
+          <p>D'Flow 서버가 사내 PC로 접속하지 않습니다. 로컬 PC가 개인 PAT로 서버에 주기적으로 묻고(<code class="inline">dflow.sh</code>), 개발 후 GitHub 브랜치로 푸시합니다.</p>
         </div>
         <div class="mini-card">
           <div class="mini-card-head"><span class="badge badge-amber">원칙 3</span> 승인 ≠ 자동 머지</div>
@@ -1196,7 +1196,7 @@
         <!-- LEFT: WEB SETUP -->
         <div class="card">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
-            <h3 style="margin:0;font-size:17px;font-weight:800;">🌐 A. D-Flow 웹 설정 (관리자)</h3>
+            <h3 style="margin:0;font-size:17px;font-weight:800;">🌐 A. D'Flow 웹 설정 (관리자)</h3>
             <span class="badge badge-blue">STEP 1 ~ 2</span>
           </div>
 
@@ -1426,7 +1426,7 @@ sh "$HOME/dflow-kit/install.sh" "$HOME/work/office-demo" --hooks</pre>
 
           <!-- Heartbeat top rail -->
           <rect x="172" y="42" width="760" height="28" rx="14" fill="#ECFEFF" stroke="#A5F3FC"/>
-          <text x="552" y="60" fill="#0E7490" font-size="11.5" font-weight="700" text-anchor="middle">📡 PostToolUse heartbeat 훅: 도구 실행 시 최대 60초마다 생존 신호 &amp; 단계별 진행률(20%→50%→70%→90%)을 D-Flow 오피스로 자동 전송</text>
+          <text x="552" y="60" fill="#0E7490" font-size="11.5" font-weight="700" text-anchor="middle">📡 PostToolUse heartbeat 훅: 도구 실행 시 최대 60초마다 생존 신호 &amp; 단계별 진행률(20%→50%→70%→90%)을 D'Flow 오피스로 자동 전송</text>
 
           <!-- Stages -->
           <!-- 0. Sweep -->
@@ -1488,7 +1488,7 @@ sh "$HOME/dflow-kit/install.sh" "$HOME/work/office-demo" --hooks</pre>
           <text x="1025" y="114" fill="#B45309" font-size="10.5" font-weight="800" text-anchor="middle">PHASE 6 · 완료 보고</text>
           <text x="1025" y="134" fill="#92400E" font-size="13" font-weight="800" text-anchor="middle">Push &amp; 승인 대기</text>
           <text x="1025" y="153" fill="#78350F" font-size="10.5" text-anchor="middle">원격 브랜치 푸시 후</text>
-          <text x="1025" y="166" fill="#78350F" font-size="10.5" text-anchor="middle">D-Flow 웹 결재함 전송</text>
+          <text x="1025" y="166" fill="#78350F" font-size="10.5" text-anchor="middle">D'Flow 웹 결재함 전송</text>
 
           <!-- Heartbeat vertical pulse arrows -->
           <line x1="239" y1="92" x2="239" y2="73" stroke="#0EA5A4" stroke-width="1.5" stroke-dasharray="3 2" marker-end="url(#hbArr)"/>
@@ -1596,7 +1596,7 @@ sh "$HOME/dflow-kit/install.sh" "$HOME/work/office-demo" --hooks</pre>
         <div>
           <span class="section-tag">05 · Lifecycle &amp; Agent Office Signals</span>
           <h2 class="section-title">작업 상태 변화 &amp; 에이전트 오피스 시그널 도식</h2>
-          <p class="section-desc">작업 1건이 생성되어 완료·머지되기까지 D-Flow 에이전트 오피스에 표시되는 상태와 분기 처리입니다.</p>
+          <p class="section-desc">작업 1건이 생성되어 완료·머지되기까지 D'Flow 에이전트 오피스에 표시되는 상태와 분기 처리입니다.</p>
         </div>
       </div>
 
@@ -1937,7 +1937,7 @@ sh "$HOME/dflow-kit/install.sh" "$HOME/work/office-demo" --hooks</pre>
     </section>
 
     <footer>
-      <div>D-Flow · WBS 기반 AI 에이전트 개발 시각 가이드 (<code class="inline">docs/agent-office/agent-wbs-dev-guide.html</code>)</div>
+      <div>D'Flow · WBS 기반 AI 에이전트 개발 시각 가이드 (<code class="inline">docs/agent-office/agent-wbs-dev-guide.html</code>)</div>
       <div>기준 문서: <code class="inline">11-agents.md</code> · <code class="inline">agent-office-four-pc-guide.md</code> · <code class="inline">dflow-dev / poll / team / merge</code></div>
     </footer>
   </main>

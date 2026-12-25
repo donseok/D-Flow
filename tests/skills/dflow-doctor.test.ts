@@ -109,7 +109,7 @@ describe('dflow.sh doctor — 원인을 말한다', () => {
 
   it.each([
     ['401', { FAKE_CODE: '401', FAKE_BODY: '{"error":"인증이 필요합니다.","code":"unauthorized"}' }, [/연결 키/, /만료/, /내 PC 연결/]],
-    ['404', { FAKE_CODE: '404', FAKE_BODY: '{"error":"Not Found"}' }, [/주소/, /D-Flow/]],
+    ['404', { FAKE_CODE: '404', FAKE_BODY: '{"error":"Not Found"}' }, [/주소/, /D'Flow/]],
     ['네트워크', { FAKE_CURL_EXIT: '7' }, [/서버에 닿지 않습니다/, /https:\/\/x\.test/]],
     ['5xx', { FAKE_CODE: '502', FAKE_BODY: '<html>Bad Gateway</html>' }, [/서버에 닿지 않습니다/, /https:\/\/x\.test/]],
   ])('%s 는 서로 다른 말로 알린다', (_n, env, hints) => {
@@ -137,7 +137,7 @@ describe('dflow.sh doctor — 원인을 말한다', () => {
     const r = run(['doctor', '--strict'], { FAKE_BODY: '<html>proxy login</html>' })
     expect(r.status).toBe(1)
     expect(r.stdout).toContain('프로필 1: AAAAAAAAAAAA 확인 실패 [선택됨]\n')
-    expect(r.stdout).toMatch(/^ {2}✗ .*D-Flow.*DFLOW_API_BASE/m)
+    expect(r.stdout).toMatch(/^ {2}✗ .*D'Flow.*DFLOW_API_BASE/m)
     expect(r.stderr).toBe('')
     expect(last(r)).toBe('문제 1건 · 경고 0건')
   })

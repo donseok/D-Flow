@@ -138,7 +138,7 @@ describe('통합 AI 도우미 UI(dmes-standard 동등 기능)', () => {
             workspace={{ id: 'ws-1', slug: 'acme', name: 'Acme' }}
             projectId={PROJECT_ID}
             groups={GROUPS}
-            projects={[{ id: PROJECT_ID, name: 'D-Flow' }]}
+            projects={[{ id: PROJECT_ID, name: 'D\'Flow' }]}
             persist={false}
           />
           <BotPageContextProvider>
@@ -207,7 +207,7 @@ describe('통합 AI 도우미 UI(dmes-standard 동등 기능)', () => {
               workspace={{ id: wsId, slug: wsId === 'ws-1' ? 'acme' : 'beta', name: wsId === 'ws-1' ? 'Acme' : 'Beta' }}
               projectId={projectId}
               groups={GROUPS}
-              projects={[{ id: PROJECT_ID, name: 'D-Flow' }, { id: PROJECT_ID_2, name: 'ERP' }]}
+              projects={[{ id: PROJECT_ID, name: 'D\'Flow' }, { id: PROJECT_ID_2, name: 'ERP' }]}
               persist={false}
             />
             <BotPageContextProvider>
@@ -282,7 +282,7 @@ describe('통합 AI 도우미 UI(dmes-standard 동등 기능)', () => {
       root.render(
         <ShellScopeProvider>
           <ShellScope workspace={{ id: 'ws-1', slug: 'acme', name: 'Acme' }} projectId={PROJECT_ID} groups={GROUPS}
-            projects={[{ id: PROJECT_ID, name: 'D-Flow' }]} persist={false} />
+            projects={[{ id: PROJECT_ID, name: 'D\'Flow' }]} persist={false} />
           <BotPageContextProvider>
             <AssistantChat model="1" />
           </BotPageContextProvider>

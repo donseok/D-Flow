@@ -8,7 +8,7 @@ import { isProjectMember } from '@/lib/domain/authz'
 import { projectsWithModule } from '@/lib/modules/gate'
 
 /**
- * 팀장 lease(계약 2.5) — 신원+프로젝트당 /dflow-team 팀장 하나. 원본 wbs-web bfea5805 를 D-Flow 권한 구조로 옮겼다.
+ * 팀장 lease(계약 2.5) — 신원+프로젝트당 /dflow-team 팀장 하나. 원본 wbs-web bfea5805 를 D'Flow 권한 구조로 옮겼다.
  * 판정·CAS 는 기준선의 DB 함수(lead_lease_acquire·renew·release)가 행 잠금 안에서 한다. 여기서는 신원·스코프·멤버십·agents 관문만 거른다.
  * release 는 자기 lease 의 정리라 관문 앞에서 끝낸다(watch 의 stop 과 같다). acquire·renew 는 관문 뒤다.
  * 자격증명 범위 밖·멤버 아님·agents 꺼짐은 없는 프로젝트와 같은 404 다(원본의 403 forbidden_role 대신 — 존재 은닉).

@@ -2,7 +2,7 @@
 
 > 2026-10-19 전환: 출력은 **levels 계약 표기**다(frontmatter 단계 선언 + 헤딩 WP/ACT + 체크박스 Task + 들여쓴 상세 필드).
 > 계약 정본 = `.claude/skills/dflow-wbs-nlevel/references/wbs-nlevel-md-contract.md` 「쓰기 규칙」·「표기 규약」.
-> D-Flow 웹 파서(`src/lib/wbsmd/parse.ts`)와 스킬 검증기(`wbs-nlevel-parse.mjs`)가 같은 규칙으로 읽는다 —
+> D'Flow 웹 파서(`src/lib/wbsmd/parse.ts`)와 스킬 검증기(`wbs-nlevel-parse.mjs`)가 같은 규칙으로 읽는다 —
 > 이 형식이면 가져오기 화면의 "WBS 마크다운" 탭에 변환 없이 올라간다.
 > 옛 표기(`### TSK-` 헤딩 + 열 0 `- field:` 줄)는 웹 탭이 읽지 못한다. 쓰지 않는다.
 
@@ -82,7 +82,7 @@ levels:
 
 | 토큰 | 규칙 |
 |---|---|
-| `- [ ]` | 상태. 생성은 항상 `[ ]` (전이 정본 = D-Flow). `[x]` 는 SubTask(STK) 전용 |
+| `- [ ]` | 상태. 생성은 항상 `[ ]` (전이 정본 = D'Flow). `[x]` 는 SubTask(STK) 전용 |
 | `{TSK-ID}: {제목}` | ID 는 숫자 세그먼트만(`TSK-03-01`, 4단계 `TSK-03-01-01`). 제목에 `%`·` @`·` w:`·` ~YYYY-`·`YYYY-MM-DD~` 꼴을 넣지 않는다(토큰으로 떼어진다) |
 | `@{이메일}` | 담당이 **이메일일 때만**. 아니면 토큰을 생략하고 「담당 미매칭」 표에 원문을 남긴다(references/dflow-integration.md) |
 | `w:{N}` | 가중치 = 계획 영업일 수(일정 계산 결과). 0 보다 큰 수 |
@@ -113,7 +113,7 @@ levels:
   - `tech-spec`·`api-spec`·`data-model`·`ui-spec` → wbs.md 에 쓰지 않는다. TRD 가 정본이고 `prd-ref` 가 그 절을 가리킨다.
   - 입력 `note`(비고) → requirements 끝에 `비고: …`. model 을 올리고 내린 근거는 생성 리포트에 쓴다.
   - `status`·`assignee`·`schedule` 줄 → 체크박스·`@이메일`·`시작~종료` 토큰으로만 싣는다(줄로 쓰면 버려진다).
-  - `blocked-by` → 쓰지 않는다(차단은 D-Flow 가 관리한다).
+  - `blocked-by` → 쓰지 않는다(차단은 D'Flow 가 관리한다).
 - **SubTask** = Task 줄 밑 두 칸 들여쓴 `- [ ] STK-{Task ID 꼬리}-{n}: …`. 노드로 안 올라가고 부모 Task 의 acceptance 로 접힌다.
   생성하지 않는다 — 사람이 필요할 때 단다.
 

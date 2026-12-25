@@ -101,7 +101,7 @@ describe('/dflow-dev 원문 수정(스펙 §6-2, 수동·워커 공통)', () => 
   it('Phase 0-가: 후보를 로컬 + 원격으로 넓히고 판정~뒷정리는 /dflow-merge 2~5번에 맡긴다', () => {
     const sweep = between(manual, '## Phase 01-가', '## Phase 01 — Claim·브랜치·기준선')
     expect(sweep).toContain('`origin/agent/*`')
-    expect(sweep).toContain('"건너뜀(다른 D-Flow)"')
+    expect(sweep).toContain('"건너뜀(다른 D\'Flow)"')
     expect(sweep).toContain('로컬이든 원격이든')
     expect(sweep).toContain('같은 order 가 로컬과 원격에 모두 있으면 로컬 후보 하나로 합친다')
     expect(sweep).toContain('`origin/agent/<id8>-<slug>`')

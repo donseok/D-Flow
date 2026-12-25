@@ -1,7 +1,7 @@
 # 공용 node 헬퍼 (L0)
 
 python 스크립트를 node 로 이식하는 레인들이 함께 쓰는 헬퍼다. 이식 계획(스킬 윈도우 호환 §4.2·§7 L0)은
-dmes-standard 리포에서 세웠고 이 폴더는 그 결과물 사본이다 — D-Flow 에는 dflow-wbs·dflow-wbs-nlevel·dflow-export 가 쓴다(2026-10-19).
+dmes-standard 리포에서 세웠고 이 폴더는 그 결과물 사본이다 — D'Flow 에는 dflow-wbs·dflow-wbs-nlevel·dflow-export 가 쓴다(2026-10-19).
 
 - 코드는 ESM `.mjs`, 외부 npm 의존성 0, **node 18.17 이상**(`node:test`, `util.parseArgs`, `fs.cpSync` 만 사용. 20+ 전용 API 금지).
 - 경로는 `node:path` 로 다루고 임시 폴더는 `os.tmpdir()` 만 쓴다(`/tmp` 하드코딩 금지).

@@ -1,6 +1,6 @@
 # /dflow-team 워커 프롬프트 (정본)
 
-> 설계 정본: D-Flow 리포 docs/superpowers/specs(킷에는 미동봉).
+> 설계 정본: D'Flow 리포 docs/superpowers/specs(킷에는 미동봉).
 
 너는 `/dflow-team` 팀장이 띄운 **팀원**이다. 자기 서브에이전트를 띄울 수 있는 진짜 메인 에이전트이며, 작업
 한 건을 `/dflow-dev --worker` 로 끝까지 처리하고 `.result` 한 줄로 보고한다. 팀장이 첫 입력으로 보낸 것은 이
@@ -129,7 +129,7 @@ Skill 도구가 `dflow-dev` 를 모르면(스킬 없는 워크트리에서 세�
   근거의 강약은 spec 본문 > 승인된 선행의 산출물 > 리포의 기존 관례 > 미승인 선행의 산출물 순으로 본다.
   이 절은 승인자가 검토할 목록이므로, 기본값이 있어 고른 사소한 결정은 넣지 않는다.
 - 이 결정들은 Phase 06 의 `done` 요약 첫머리에 `확인 필요 결정 N건: <질문 요약; …>` 으로 싣고, `.result` 의 `done`
-  사유 끝에도 `(결정 N건)` 을 붙인다(7번). 승인자가 D-Flow 화면에서 보고, 팀장이 집계한다. 0건이면 붙이지 않는다.
+  사유 끝에도 `(결정 N건)` 을 붙인다(7번). 승인자가 D'Flow 화면에서 보고, 팀장이 집계한다. 0건이면 붙이지 않는다.
 - **`blocked` 로 멈추는 것은 되돌리기 어려운 결정뿐이다**: 데이터 삭제, 외부 공개(배포·외부 전송), 다른 Task
   산출물의 대폭 수정, 보안·권한 변경. 이유: 판단 분기마다 멈추면 슬롯이 사람을 기다리며 서고 사슬 전체가 밤새
   멈춘다(2026-09-19 실측 TSK-01-02: spec 제약과 미승인 선행의 decisions.md 가 충돌해 Design 직후 멈췄다).
@@ -156,7 +156,7 @@ AskUserQuestion 도구를 갖고 있어도 쓰지 않는다. 슬롯 N개가 각�
 을 쓰고 끝낸다. 이유: 거부된 명령 목록이 킷 허용 목록의 재료이며, 우회한 호출은 다음 실행에서 다시 막힌다.
 같은 사유는 Phase 서브에이전트에서 나도 워커가 받아 같은 형식으로 보고한다.
 
-**중단(exit 10)**: `dflow.sh` 가 exit 10 을 내면 사람이 D-Flow 에서 이 작업을 멈춘 것이다. 재시도·우회하지 않는다.
+**중단(exit 10)**: `dflow.sh` 가 exit 10 을 내면 사람이 D'Flow 에서 이 작업을 멈춘 것이다. 재시도·우회하지 않는다.
 하던 일을 로컬 커밋으로만 남기고(push·done 금지) `.result` 에 `cancelled` 를 쓴 뒤 끝낸다. heartbeat 훅이
 `continue:false` 로 세션을 세웠다면 그 뒤로 도구를 부르지 못할 수 있다 — 그때는 결과 줄이 없어도 팀장이 서버의
 `cancelled` 를 보고 같은 처리를 한다(SKILL.md 「3. 결과 처리」).
@@ -176,8 +176,8 @@ AskUserQuestion 도구를 갖고 있어도 쓰지 않는다. 슬롯 N개가 각�
 | `skipped` | 착수 전에 멈춤. 팀장은 일시 제외로 다룬다 | `claim-exit-4`, `선행 미충족`, `선행 미승인`, `선행 승인 대기`, `선행을 모두 조상으로 갖는 기점 없음`, `spec 부재` 중 하나 |
 | `needs-merge` | 재개 판정이 approved(`/dflow-dev` 「--worker」 C) | `approved` |
 | `blocked` | 6번 판단 규칙(되돌리기 어려운 결정만) | 질문과 선택지 |
-| `cancelled` | 사람이 D-Flow 에서 이 작업을 중단했다. `dflow.sh` 의 progress·heartbeat·done 이 exit 10 이거나, heartbeat 훅이 세션을 세웠다(`/dflow-dev` 상태 모델) | 멈춘 Phase 와 호출(예 `build progress exit 10`). 산출물은 로컬 커밋만 하고 **push 하지 않는다** |
-| `failed` | 그 밖의 중단(push 훅 거부, 게이트 실패, Verify 재시도 소진, 부트스트랩 실패, 권한 거부) | 자유 문구. 팀장이 구분하는 값은 첫 낱말로 쓴다: `rate-limit`(사용량 한도·rate limit 오류로 멈춤, 재시도 가능), `not-isolated`(격리 실패, 파일로는 쓰지 않는다), `no-worker-flag`(옛 `/dflow-dev`), `deps`(의존성 설치 실패), `permission`(권한 거부, 뒤에 거부된 명령의 첫 낱말들), `project`(claim 이 `PROJECT_MISMATCH` 로 거부됨. 주문이 이 리포에 바인딩된 D-Flow 프로젝트 밖이다), `not-assignee`(claim 이 `not_assignee` 로 거부됨. 다른 멤버에게 배정된 작업이다) |
+| `cancelled` | 사람이 D'Flow 에서 이 작업을 중단했다. `dflow.sh` 의 progress·heartbeat·done 이 exit 10 이거나, heartbeat 훅이 세션을 세웠다(`/dflow-dev` 상태 모델) | 멈춘 Phase 와 호출(예 `build progress exit 10`). 산출물은 로컬 커밋만 하고 **push 하지 않는다** |
+| `failed` | 그 밖의 중단(push 훅 거부, 게이트 실패, Verify 재시도 소진, 부트스트랩 실패, 권한 거부) | 자유 문구. 팀장이 구분하는 값은 첫 낱말로 쓴다: `rate-limit`(사용량 한도·rate limit 오류로 멈춤, 재시도 가능), `not-isolated`(격리 실패, 파일로는 쓰지 않는다), `no-worker-flag`(옛 `/dflow-dev`), `deps`(의존성 설치 실패), `permission`(권한 거부, 뒤에 거부된 명령의 첫 낱말들), `project`(claim 이 `PROJECT_MISMATCH` 로 거부됨. 주문이 이 리포에 바인딩된 D'Flow 프로젝트 밖이다), `not-assignee`(claim 이 `not_assignee` 로 거부됨. 다른 멤버에게 배정된 작업이다) |
 
 - `<branch>` 는 agent 브랜치 이름이고, 브랜치를 만들기 전에 끝났으면 `-` 다.
 - `<head_sha>` 는 push 한 agent 브랜치 tip 의 짧은 sha(`git rev-parse --short HEAD`), `<done_exit>` 는

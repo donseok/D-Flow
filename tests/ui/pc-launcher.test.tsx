@@ -26,7 +26,7 @@ const nonce = () => localStorage.getItem(pairingKey(P))!.split('.')[0]
 it('한 길 — 요청 복사 버튼이 첫 버튼이고 내려받기는 없다', () => {
   const { container } = draw()
   expect(container.querySelector('button')?.textContent).toContain('AI에게 보낼 설정 요청 복사')
-  expect(container.textContent).not.toMatch(/\.zip|WSL|D-Flow\.command/)
+  expect(container.textContent).not.toMatch(/\.zip|WSL|D'Flow\.command/)
   const details = container.querySelectorAll('details')
   expect(details).toHaveLength(2)
   expect(details[0].querySelector('summary')?.textContent).toBe('터미널에서 직접 실행하기')

@@ -1,14 +1,14 @@
-<!-- fixture: git show 77608ea57b8877b12d253119f53d3483416dae86:.claude/skills/dflow-dev/SKILL.md 수정 전 원문을 손으로 고친 사본이다 — 위 sha 는 원본 리포(포크 시점) 커밋이라 이 포크에서 풀리지 않고, 2026-09-24 탈-브랜드 때 스킬 본문과 같은 치환(구 브랜드 표기→D-Flow·원본 리포명→D-Flow 리포·사례 프로젝트명 제거)을 손으로 적용했다. 갱신 절차는 tests/skills/dflow-dev-worker.test.ts 머리 주석 -->
+<!-- fixture: git show 77608ea57b8877b12d253119f53d3483416dae86:.claude/skills/dflow-dev/SKILL.md 수정 전 원문을 손으로 고친 사본이다 — 위 sha 는 원본 리포(포크 시점) 커밋이라 이 포크에서 풀리지 않고, 2026-09-24 탈-브랜드 때 스킬 본문과 같은 치환(구 브랜드 표기→D'Flow·원본 리포명→D'Flow 리포·사례 프로젝트명 제거)을 손으로 적용했다. 갱신 절차는 tests/skills/dflow-dev-worker.test.ts 머리 주석 -->
 ---
 name: dflow-dev
-description: D-Flow 작업 1건의 전체 개발 사이클 실행 (승인 스윕→claim→설계→TDD구현→검증→완료보고). 시작 시 승인된(approved) 로컬 작업을 먼저 main 에 머지한다(/dflow-merge 흡수, 2026-08-24). 대화형 supervised 전용 — 무인 실행은 자율 러너 설계(2026-08-20)의 영역이다. 구현 규율 정본은 이 스킬의 references/dev-discipline.md. 트리거 - "/dflow-dev", "작업 구현해", "D-Flow 작업 개발". 사용법 - /dflow-dev <순번|TSK-ID> [--only design|build|verify|refactor] [--model opus|sonnet]
+description: D'Flow 작업 1건의 전체 개발 사이클 실행 (승인 스윕→claim→설계→TDD구현→검증→완료보고). 시작 시 승인된(approved) 로컬 작업을 먼저 main 에 머지한다(/dflow-merge 흡수, 2026-08-24). 대화형 supervised 전용 — 무인 실행은 자율 러너 설계(2026-08-20)의 영역이다. 구현 규율 정본은 이 스킬의 references/dev-discipline.md. 트리거 - "/dflow-dev", "작업 구현해", "D'Flow 작업 개발". 사용법 - /dflow-dev <순번|TSK-ID> [--only design|build|verify|refactor] [--model opus|sonnet]
 ---
 
-# /dflow-dev — D-Flow 작업 개발 사이클 (supervised)
+# /dflow-dev — D'Flow 작업 개발 사이클 (supervised)
 
 인자: `$ARGUMENTS` (`<순번|TSK-ID>` + 옵션)
 
-> **위치 선언**: 이 스킬은 자율 러너 설계(D-Flow 리포 docs/superpowers/specs, 킷에는 미동봉)의
+> **위치 선언**: 이 스킬은 자율 러너 설계(D'Flow 리포 docs/superpowers/specs, 킷에는 미동봉)의
 > **L0(supervised)** 대화형 경로다. 무인 루프는 러너의 영역이며 이 스킬은 사람이 기동·관찰하는
 > 세션에서만 쓴다. 구현 과정 규율(Phase 정의·TDD·게이트 기준선·모델 배정·공통 금지)의 정본은
 > **`.claude/skills/dflow-dev/references/dev-discipline.md`** — 먼저 읽고 그대로 따른다. 이 파일은 규율을
@@ -54,7 +54,7 @@ Phase 서브에이전트의 `PHASE_RESULT` 자기 신고는 **참고 신호일 �
 
 ## Phase 0-가 — 승인 스윕(머지, 오케스트레이터 본인)
 
-**claim 보다 먼저** 실행한다. `/dflow-merge` 의 절차를 그대로 흡수한 것 — 사람이 D-Flow 웹에서
+**claim 보다 먼저** 실행한다. `/dflow-merge` 의 절차를 그대로 흡수한 것 — 사람이 D'Flow 웹에서
 승인해 놓고 아무도 main 에 반영을 안 시키는 게 병목이었다(2026-08-24). 대상 작업의 claim 여부와
 무관하게 매 호출마다 돈다.
 
@@ -80,7 +80,7 @@ Phase 서브에이전트의 `PHASE_RESULT` 자기 신고는 **참고 신호일 �
    브랜치 삭제(로컬+원격). 미승인 후손 스택 브랜치는 그대로 둔다(제 차례에 깨끗이 머지됨).
 6. **집계 보고**: 머지됨 / 승인 대기 / 건너뜀(사유) 을 한 줄씩 — 원래 요청받은 작업으로 넘어가기 전.
 
-머지 대상이 D-Flow 자신이면 G1~G4 훅 제약이 여기도 적용된다.
+머지 대상이 D'Flow 자신이면 G1~G4 훅 제약이 여기도 적용된다.
 
 ## Phase 0 — Claim·브랜치·기준선 (오케스트레이터 본인)
 
@@ -186,7 +186,7 @@ Refactor 는 supervised 에서 기본 실행, 실패 시 Refactor 커밋만 되�
 3. `dflow.sh show <ref>` 로 spec 개정 여부 최종 확인(낡은 명세로 done 방지) →
    `dflow.sh done <ref> "<요약>" --auto-links`.
 4. state.json `phase=reported`. 사용자에게 **"승인 대기로 보고했습니다"** 로 전달(완료 아님).
-   **승인은 사람이 D-Flow 웹에서 하는 비동기 이벤트라 이 세션 안에서 못 기다린다** — main 반영은
+   **승인은 사람이 D'Flow 웹에서 하는 비동기 이벤트라 이 세션 안에서 못 기다린다** — main 반영은
    다음 `/dflow-dev` 호출의 Phase 0-가 스윕이 자동으로 처리한다(수동으로 지금 당장 머지만 하고
    싶으면 `/dflow-merge` 를 여전히 따로 쓸 수 있다).
 
@@ -200,6 +200,6 @@ Refactor 는 supervised 에서 기본 실행, 실패 시 Refactor 커밋만 되�
 
 현재 작업 디렉터리의 repo 에서 작업한다. 올바른 폴더에서 실행하는 것은 호출자 책임
 (저장소↔프로젝트 매핑 자동화는 보류된 설계 — 메모리 dflow-ops-structure 참조).
-D-Flow 자신이 대상이면 G1(마이그레이션 혼합)·G2(UI 위험 파일)·G4(마이그레이션 리허설)를
+D'Flow 자신이 대상이면 G1(마이그레이션 혼합)·G2(UI 위험 파일)·G4(마이그레이션 리허설)를
 사용자에게 사전 경고한다. 마이그레이션이 포함된 작업은 done 이후에도 스테이징 리허설 없이는
 main 에 못 간다는 것을 done 요약에 명시한다.

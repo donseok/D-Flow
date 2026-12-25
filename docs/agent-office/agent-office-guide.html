@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>D-Flow 에이전트 오피스 · 4대 PC 분산 개발 시각 가이드</title>
-<meta name="description" content="집에 있는 macOS·Windows 노트북과 데스크탑 4대에서 Claude Code와 D-Flow 에이전트 오피스로 WBS 작업을 분산 개발하는 법을 도식으로 쉽게 설명합니다.">
+<title>D'Flow 에이전트 오피스 · 4대 PC 분산 개발 시각 가이드</title>
+<meta name="description" content="집에 있는 macOS·Windows 노트북과 데스크탑 4대에서 Claude Code와 D'Flow 에이전트 오피스로 WBS 작업을 분산 개발하는 법을 도식으로 쉽게 설명합니다.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
@@ -21,7 +21,7 @@
   --ok:#2F7D49; --ok-wash:#E1F2E6; --ok-line:#AED9BC;
   --amber:#9A5A07; --amber-wash:#FCF0DE; --amber-line:#EFC98F;
   --stamp:#C8372D;
-  /* D-Flow 에이전트 오피스 제품 색 (seatmap.module.css · PhaseBadge.tsx) */
+  /* D'Flow 에이전트 오피스 제품 색 (seatmap.module.css · PhaseBadge.tsx) */
   --s-active:#5DB1E5; --s-wait:#F0B068; --s-empty:#E3E7E2; --s-reject:#F4C7BE; --s-warn:#D8563E; --s-ok:#3F8F58;
   --s-ink:#0B2436; --s-wait-ink:#472705; --s-reject-ink:#6A1C0F; --hatch:rgba(255,255,255,.5); --bar-track:rgba(11,36,54,.2);
   --ph-design:#A58BF0; --ph-build:#5DB1E5; --ph-verify:#4FC07E; --ph-refactor:#2FB8AC; --ph-blocked:#F2AA4C; --ph-rework:#EE7B6A;
@@ -503,8 +503,8 @@ footer.foot { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--r
 
 <!-- ===================== 0. 한눈에 보기 ===================== -->
 <header class="hero chapter" id="overview">
-  <p class="eyebrow">D-FLOW AGENT OFFICE · VISUAL GUIDE (4 PCs · macOS &amp; Windows)</p>
-  <h1>집 PC 4대로 D-Flow 에이전트 오피스 돌리기</h1>
+  <p class="eyebrow">D'FLOW AGENT OFFICE · VISUAL GUIDE (4 PCs · macOS &amp; Windows)</p>
+  <h1>집 PC 4대로 D'Flow 에이전트 오피스 돌리기</h1>
   <p class="lede">웹 WBS에서 작업을 맡기면 macOS·Windows 노트북과 데스크탑의 Claude Code가 각자 자기 담당 작업을 받아 개발하고 보고합니다. 사람은 에이전트 오피스에서 현황을 지켜보다가 결재하고, 전담 PC 1대에서 <code>main</code>에 합칩니다.</p>
   <ul class="meta" aria-label="기준 정보">
     <li>기준 코드 main e8ee14ae</li>
@@ -535,7 +535,7 @@ footer.foot { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--r
       <rect class="lane-web" x="0" y="34" width="1000" height="114" rx="10"/>
       <rect class="lane-pc" x="0" y="154" width="1000" height="114" rx="10"/>
       <rect class="lane-gh" x="0" y="274" width="1000" height="114" rx="10"/>
-      <text class="b t-web" x="14" y="84">D-Flow 웹</text><text class="sm" x="14" y="102">중앙 현황판(1곳)</text>
+      <text class="b t-web" x="14" y="84">D'Flow 웹</text><text class="sm" x="14" y="102">중앙 현황판(1곳)</text>
       <text class="b t-pc" x="14" y="204">개발 PC 1~4</text><text class="sm" x="14" y="222">Claude Code</text>
       <text class="b" x="14" y="324">GitHub</text><text class="sm" x="14" y="342">공통 저장소(1개)</text>
       <!-- 번호 머리 -->
@@ -599,21 +599,21 @@ footer.foot { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--r
 <section class="chapter" id="cast">
   <header>
     <h2><span class="no">01</span>집 PC 4대와 계정 구조</h2>
-    <p class="lede">혼자 PC 4대를 써도 <b>D-Flow 개발 계정만 4개</b>로 나누고, Claude 구독과 GitHub 계정은 기존 것을 공유합니다. 서버나 DB는 4대에 설치하지 않습니다.</p>
+    <p class="lede">혼자 PC 4대를 써도 <b>D'Flow 개발 계정만 4개</b>로 나누고, Claude 구독과 GitHub 계정은 기존 것을 공유합니다. 서버나 DB는 4대에 설치하지 않습니다.</p>
   </header>
 
   <figure class="fig">
     <p class="fig-t">집 PC 4대 연결 지도 (macOS + Windows · 노트북 + 데스크탑)</p>
     <p class="scroll-hint">← 그림을 옆으로 밀어 보세요 →</p>
     <div class="fig-scroll">
-    <svg class="sv" viewBox="0 0 1000 410" role="img" aria-label="중앙의 D-Flow 웹 1곳과 GitHub 저장소 1개를 4대 PC가 공유합니다. Mac 데스크탑은 관리자 웹과 머지 전담을 겸하고, Mac 노트북과 Windows 데스크탑·노트북은 각자 다른 DFLOW_PATS 토큰으로 자기 담당 작업을 개발합니다.">
+    <svg class="sv" viewBox="0 0 1000 410" role="img" aria-label="중앙의 D'Flow 웹 1곳과 GitHub 저장소 1개를 4대 PC가 공유합니다. Mac 데스크탑은 관리자 웹과 머지 전담을 겸하고, Mac 노트북과 Windows 데스크탑·노트북은 각자 다른 DFLOW_PATS 토큰으로 자기 담당 작업을 개발합니다.">
       <defs>
         <marker id="t-web" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="ah-web" d="M0,0 L10,5 L0,10 z"/></marker>
         <marker id="t-gh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker>
       </defs>
       <!-- 중앙 클라우드 -->
       <rect class="bx-web" x="150" y="16" width="320" height="86" rx="12"/>
-      <text class="lg t-web" x="310" y="45" text-anchor="middle">D-Flow 웹 서버 (공통 1곳)</text>
+      <text class="lg t-web" x="310" y="45" text-anchor="middle">D'Flow 웹 서버 (공통 1곳)</text>
       <text class="sm mono" x="310" y="66" text-anchor="middle">DFLOW_API_BASE · DFLOW_PROJECT_ID 동일</text>
       <text class="xs" x="310" y="85" text-anchor="middle">WBS · 작업 주문 · 에이전트 오피스 · 승인 관리</text>
 
@@ -637,7 +637,7 @@ footer.foot { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--r
       <rect class="bx-ok" x="16" y="192" width="228" height="150" rx="12"/>
       <text class="b t-ok" x="30" y="216">PC 1 · Mac 데스크탑 (추천 메인)</text>
       <text class="sm" x="30" y="236">역할: 관리자 웹 + 머지 전담 + 개발 1</text>
-      <text class="xs mono" x="30" y="258">D-Flow: dev-mac1 (PAT #1)</text>
+      <text class="xs mono" x="30" y="258">D'Flow: dev-mac1 (PAT #1)</text>
       <text class="xs" x="30" y="278">환경: macOS 터미널 · tmux/Orca</text>
       <text class="xs t-ok b" x="30" y="298">★ /dflow-merge 전담 추천</text>
       <text class="xs" x="30" y="320">전원: 자동 잠자기 끄기</text>
@@ -648,7 +648,7 @@ footer.foot { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--r
       <rect class="bx-pc" x="262" y="192" width="228" height="150" rx="12"/>
       <text class="b t-pc" x="276" y="216">PC 2 · Mac 노트북</text>
       <text class="sm" x="276" y="236">역할: 개발 워커 2</text>
-      <text class="xs mono" x="276" y="258">D-Flow: dev-mac2 (PAT #2)</text>
+      <text class="xs mono" x="276" y="258">D'Flow: dev-mac2 (PAT #2)</text>
       <text class="xs" x="276" y="278">환경: macOS 터미널 · tmux</text>
       <text class="xs" x="276" y="298">독립 clone · agent/ 브랜치 push</text>
       <text class="xs t-warn b" x="276" y="320">⚠ 뚜껑 닫으면 절전 → 열기 유지</text>
@@ -659,7 +659,7 @@ footer.foot { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--r
       <rect class="bx-pc" x="508" y="192" width="228" height="150" rx="12"/>
       <text class="b t-pc" x="522" y="216">PC 3 · Windows 데스크탑</text>
       <text class="sm" x="522" y="236">역할: 개발 워커 3</text>
-      <text class="xs mono" x="522" y="258">D-Flow: dev-win1 (PAT #3)</text>
+      <text class="xs mono" x="522" y="258">D'Flow: dev-win1 (PAT #3)</text>
       <text class="xs" x="522" y="278">환경: WSL2 Ubuntu (권장)</text>
       <text class="xs" x="522" y="298">~/work/ 리눅스 경로만 사용</text>
       <text class="xs" x="522" y="320">전원: 절전 시간 '안 함'</text>
@@ -670,7 +670,7 @@ footer.foot { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--r
       <rect class="bx-pc" x="754" y="192" width="230" height="150" rx="12"/>
       <text class="b t-pc" x="768" y="216">PC 4 · Windows 노트북</text>
       <text class="sm" x="768" y="236">역할: 개발 워커 4</text>
-      <text class="xs mono" x="768" y="258">D-Flow: dev-win2 (PAT #4)</text>
+      <text class="xs mono" x="768" y="258">D'Flow: dev-win2 (PAT #4)</text>
       <text class="xs" x="768" y="278">환경: WSL2 Ubuntu (권장)</text>
       <text class="xs" x="768" y="298">독립 clone · agent/ 브랜치 push</text>
       <text class="xs t-warn b" x="768" y="320">⚠ 전원 연결 + 덮개 절전 끄기</text>
@@ -698,7 +698,7 @@ footer.foot { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--r
   <div class="tbl-wrap"><table class="tbl">
     <thead><tr><th>계정 종류</th><th>역할</th><th>4대 PC 준비 수량</th><th>구독·권한 팁</th></tr></thead>
     <tbody>
-      <tr><td><b>D-Flow 계정</b></td><td>누가 어떤 WBS 작업을 맡았는지 구분</td><td><b>관리자 1 + 개발 계정 4</b><br><small>(처음 1대 검증은 관리자 1 + 개발 1로 시작)</small></td><td>관리자는 규칙상 자기 작업도 승인 가능하지만, PC별 업무 분산·오피스 표시·팀장 중복 방지를 위해 개발 계정을 나눕니다.</td></tr>
+      <tr><td><b>D'Flow 계정</b></td><td>누가 어떤 WBS 작업을 맡았는지 구분</td><td><b>관리자 1 + 개발 계정 4</b><br><small>(처음 1대 검증은 관리자 1 + 개발 1로 시작)</small></td><td>관리자는 규칙상 자기 작업도 승인 가능하지만, PC별 업무 분산·오피스 표시·팀장 중복 방지를 위해 개발 계정을 나눕니다.</td></tr>
       <tr><td><b>Claude 로그인</b></td><td>각 PC에서 Claude Code 실행</td><td><b>기존 구독 1개 공유</b></td><td>4대가 한 쿼터를 공유하므로 초기엔 <b>PC당 1작업</b>, 단순 구현은 <code>sonnet</code>, 복잡 설계만 <code>opus</code>로 조절하세요.</td></tr>
       <tr><td><b>GitHub 로그인</b></td><td>저장소 clone·브랜치 push·머지</td><td><b>기존 계정 1개 공유</b></td><td>4대 모두 <code>gh auth login</code>으로 같은 저장소에 쓰기 권한만 확보하면 됩니다.</td></tr>
     </tbody>
@@ -1032,17 +1032,17 @@ claude                 # Claude 구독 계정 로그인 후 /exit</pre></div>
   </div>
 
   <div class="stepcard">
-    <header><span class="sid pc">C2</span><h4>개발 저장소와 D-Flow 스킬 준비 (대상에 맞게 탭 선택)</h4></header>
+    <header><span class="sid pc">C2</span><h4>개발 저장소와 D'Flow 스킬 준비 (대상에 맞게 탭 선택)</h4></header>
     <div class="tabs-bar" role="tablist" data-tab-group="repo">
       <button class="tab-btn on" type="button" role="tab" data-tab="other">별도 프로젝트 리포 개발 (dflow-kit 설치)</button>
-      <button class="tab-btn" type="button" role="tab" data-tab="dflow">D-Flow 저장소 자체 개발</button>
+      <button class="tab-btn" type="button" role="tab" data-tab="dflow">D'Flow 저장소 자체 개발</button>
     </div>
 
     <div class="tab-panel on" data-tab-group="repo" data-tab="other">
       <figure class="fig" style="margin:8px 0 12px">
         <p class="fig-t">킷 조립 → 설치 → push → 나머지 3대 clone 흐름</p>
         <div class="flow">
-          <div class="fn gh"><div class="fh">1. D-Flow 원본</div><span><code>scripts/kit-build.sh</code> 실행<br><small>⚠ <code>kit/install.sh</code> 직행 금지!</small></span></div>
+          <div class="fn gh"><div class="fh">1. D'Flow 원본</div><span><code>scripts/kit-build.sh</code> 실행<br><small>⚠ <code>kit/install.sh</code> 직행 금지!</small></span></div>
           <div class="fa">→</div>
           <div class="fn pc"><div class="fh">2. 조립된 <code>~/dflow-kit</code></div><span><code>install.sh &lt;리포&gt; --hooks</code><br><small>스킬 7종 + <code>.gitattributes</code> + 훅 복사</small></span></div>
           <div class="fa">→</div>
@@ -1053,7 +1053,7 @@ claude                 # Claude 구독 계정 로그인 후 /exit</pre></div>
       </figure>
       <div class="code term"><div class="code-h"><span>최초 PC 1대에서 1회 · 킷 조립 후 대상 리포에 설치</span><button class="copy" type="button">복사</button></div><pre>mkdir -p "$HOME/work" &amp;&amp; cd "$HOME/work"
 git clone https://github.com/&lt;내ID&gt;/&lt;개발할-리포&gt;.git
-# D-Flow 사본에서 킷 조립 (이미 로컬에 D-Flow가 있으면 그 경로 사용)
+# D'Flow 사본에서 킷 조립 (이미 로컬에 D'Flow가 있으면 그 경로 사용)
 sh /경로/D-Flow/scripts/kit-build.sh "$HOME/dflow-kit"
 sh "$HOME/dflow-kit/install.sh" "$HOME/work/&lt;개발할-리포&gt;" --hooks
 
@@ -1063,8 +1063,8 @@ git clone https://github.com/&lt;내ID&gt;/&lt;개발할-리포&gt;.git</pre></d
     </div>
 
     <div class="tab-panel" data-tab-group="repo" data-tab="dflow">
-      <p>D-Flow 저장소 자체에는 <code>.claude/skills/dflow-*</code> 정본이 이미 들어 있습니다. 별도 <code>kit-build</code> 없이 4대 PC에서 D-Flow 저장소를 각각 clone한 뒤 <code>.env</code>와 heartbeat 훅만 설정하면 됩니다.</p>
-      <div class="code term"><div class="code-h"><span>4대 PC 공통 · D-Flow 리포 clone 및 훅 파일 복사</span><button class="copy" type="button">복사</button></div><pre>mkdir -p "$HOME/work" &amp;&amp; cd "$HOME/work"
+      <p>D'Flow 저장소 자체에는 <code>.claude/skills/dflow-*</code> 정본이 이미 들어 있습니다. 별도 <code>kit-build</code> 없이 4대 PC에서 D'Flow 저장소를 각각 clone한 뒤 <code>.env</code>와 heartbeat 훅만 설정하면 됩니다.</p>
+      <div class="code term"><div class="code-h"><span>4대 PC 공통 · D'Flow 리포 clone 및 훅 파일 복사</span><button class="copy" type="button">복사</button></div><pre>mkdir -p "$HOME/work" &amp;&amp; cd "$HOME/work"
 git clone https://github.com/donseok/D-Flow.git
 mkdir -p "$HOME/.dflow/hooks"
 cp "$HOME/work/D-Flow/kit/hooks/heartbeat.sh" "$HOME/.dflow/hooks/heartbeat.sh"
@@ -1232,7 +1232,7 @@ sh .claude/skills/dflow-work/scripts/dflow.sh list --scope assigned</pre></div>
 <section class="chapter" id="screens">
   <header>
     <h2><span class="no">05</span>위임·승인 &amp; 에이전트 오피스 화면 읽기</h2>
-    <p class="lede">실제 D-Flow 화면의 <b>위임·승인 탭</b>과 <b>에이전트 오피스 세 가지 보기(에이전트 · 평면도 · 상태 레인)</b>를 모형으로 한눈에 익힙니다.</p>
+    <p class="lede">실제 D'Flow 화면의 <b>위임·승인 탭</b>과 <b>에이전트 오피스 세 가지 보기(에이전트 · 평면도 · 상태 레인)</b>를 모형으로 한눈에 익힙니다.</p>
   </header>
 
   <h3>① 위임·승인 탭 — 맡기고 결재하는 곳</h3>
@@ -1568,7 +1568,7 @@ sh .claude/skills/dflow-work/scripts/dflow.sh list --scope assigned</pre></div>
     </div>
     <div class="castc">
       <h4>④ 같은 계정 팀장을 2대에 띄우지 말기</h4>
-      <p>셸 킷의 <code>/dflow-team</code>은 서버 lease API를 호출하지 않으므로 <b>다른 PC에서 같은 D-Flow 계정으로 팀장을 중복 실행해도 자동으로 막지 못합니다.</b> 반드시 PC마다 서로 다른 개발 계정(PAT)을 쓰세요.</p>
+      <p>셸 킷의 <code>/dflow-team</code>은 서버 lease API를 호출하지 않으므로 <b>다른 PC에서 같은 D'Flow 계정으로 팀장을 중복 실행해도 자동으로 막지 못합니다.</b> 반드시 PC마다 서로 다른 개발 계정(PAT)을 쓰세요.</p>
     </div>
   </div>
 </section>
@@ -1745,7 +1745,7 @@ TMUX= tmux -L dflow attach                                          # /dflow-tea
     <li><label><input type="checkbox" data-ck="c2"><span><b>[웹]</b> 개발 계정 1개를 프로젝트 권한 <b>「멤버」</b>로 만들고, 내 관리자 계정도 명단 권한 「관리자」로 확인했다.</span></label></li>
     <li><label><input type="checkbox" data-ck="c3"><span><b>[웹]</b> 첫 작업에 <b>명세 본문</b>, <b>개인 담당자</b>, <b>위임 체크</b>를 모두 설정했다.</span></label></li>
     <li><label><input type="checkbox" data-ck="c4"><span><b>[PAT]</b> 개발 계정으로 <b><code>work:read</code> + <code>work:claim</code> 두 스코프 모두 체크</b>해 토큰을 발급했다.</span></label></li>
-    <li><label><input type="checkbox" data-ck="c5"><span><b>[PC]</b> 킷 조립·설치(또는 D-Flow 클론) 후 <code>.claude/skills/</code>를 <code>origin/main</code>에 push하고 <code>.env</code> + heartbeat 훅을 설정했다.</span></label></li>
+    <li><label><input type="checkbox" data-ck="c5"><span><b>[PC]</b> 킷 조립·설치(또는 D'Flow 클론) 후 <code>.claude/skills/</code>를 <code>origin/main</code>에 push하고 <code>.env</code> + heartbeat 훅을 설정했다.</span></label></li>
     <li><label><input type="checkbox" data-ck="c6"><span><b>[PC]</b> <code>dflow.sh doctor</code> · <code>me</code> · <code>list --scope assigned</code>에서 올바른 이메일과 주문 ID 앞 8자리를 확인했다.</span></label></li>
     <li><label><input type="checkbox" data-ck="c7"><span><b>[실행]</b> Claude Code에서 <code>/dflow-dev &lt;주문8자&gt;</code>로 완료 보고까지 마치고 오피스에서 상태를 확인했다.</span></label></li>
     <li><label><input type="checkbox" data-ck="c8"><span><b>[결재]</b> 관리자 계정으로 웹에서 승인한 뒤 <code>/dflow-merge</code>로 <code>main</code> 반영과 테스트 통과를 확인했다.</span></label></li>
@@ -1789,7 +1789,7 @@ TMUX= tmux -L dflow attach                                          # /dflow-tea
 </section>
 
 <footer class="foot">
-  <p>기준 저장소: <code>D-Flow</code> (<code>main e8ee14ae</code> · Agent API 계약 2.5). 참고 문서: <code>docs/agent-office/agent-office-four-pc-guide.md</code>, <code>agent-office-pc-handoff.md</code>, <code>agent-office-demo-wbs.md</code>, <code>kit/README.md</code>.</p>
+  <p>기준 저장소: <code>D'Flow</code> (<code>main e8ee14ae</code> · Agent API 계약 2.5). 참고 문서: <code>docs/agent-office/agent-office-four-pc-guide.md</code>, <code>agent-office-pc-handoff.md</code>, <code>agent-office-demo-wbs.md</code>, <code>kit/README.md</code>.</p>
 </footer>
 
 </main>

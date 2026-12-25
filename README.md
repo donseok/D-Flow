@@ -1,4 +1,4 @@
-# D-Flow
+# D'Flow
 
 범용 프로젝트 관리 플랫폼(가칭) — 원본 리포의 [포크](docs/fork-policy.md). WBS·간트, 대시보드, 칸반,
 이슈, 주간업무 시트(실시간 동시편집), 회의 달력·회의록(AI 어시스턴트 RAG 검색), 위키, 공지,
@@ -43,7 +43,7 @@ Node.js 22.13 이상(22.x) 또는 24 이상에서 실행한다. `npm run setup`�
 채운 `.env.local`을 생성한다.
 
 - **`NEXT_PUBLIC_BRAND_NAME` / `NEXT_PUBLIC_BRAND_TAGLINE` / `NEXT_PUBLIC_BRAND_COPYRIGHT`**
-  (`src/lib/branding.ts`) — 비우면 기본값(제품명 D-Flow)으로 동작한다. 빌드 시 클라이언트
+  (`src/lib/branding.ts`) — 비우면 기본값(제품명 D'Flow)으로 동작한다. 빌드 시 클라이언트
   번들에 인라인되므로 비밀을 넣지 않는다.
 - **`GEMINI_API_KEY`** — AI 어시스턴트(회의록·위키 RAG 챗봇)용 Google AI Studio 키. 없어도
   봇은 구조화 질의 기반 결정형 답변으로 자동 폴백해 동작한다. OpenAI 호환 엔드포인트로

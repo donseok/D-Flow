@@ -57,7 +57,7 @@ beforeEach(() => {
 })
 afterEach(() => { vi.mocked(projectsWithModule).mockReset() })
 
-describe('POST /agent/lead/lease — D-Flow 계약 2.5', () => {
+describe('POST /agent/lead/lease — D\'Flow 계약 2.5', () => {
   it('잘못된 JSON 은 400 이고 인증·DB 를 부르지 않는다', async () => {
     const res = await POST(new NextRequest('http://l/api/v1/agent/lead/lease', { method: 'POST', body: '{' }))
     expect(res.status).toBe(400)

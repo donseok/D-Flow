@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// D-Flow Agent. Node.js 20+, macOS/Linux/WSL/Windows(Git for Windows). No npm dependencies.
+// D'Flow Agent. Node.js 20+, macOS/Linux/WSL/Windows(Git for Windows). No npm dependencies.
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { homedir, release } from 'node:os'
@@ -440,7 +440,7 @@ export async function main(args) {
   for (const k of ['test','build','start']) if (config[k]) console.log(k, JSON.stringify(config[k]))
   const mode = await ask('실행할 번호 또는 명령 이름')
   if (['test','build','start'].includes(mode) && config[mode]) run(config[mode])
-  else if (mode === '4') run(['codex', 'Read .claude/skills/dflow-work/SKILL.md. List my assigned D-Flow work in Korean using dflow.sh list --scope assigned. If this shell has no sh (Windows PowerShell), call the same command as: node "$HOME/.dflow/agent.mjs" dflow list --scope assigned. Do not print credentials, claim work or modify files.'])
+  else if (mode === '4') run(['codex', 'Read .claude/skills/dflow-work/SKILL.md. List my assigned D\'Flow work in Korean using dflow.sh list --scope assigned. If this shell has no sh (Windows PowerShell), call the same command as: node "$HOME/.dflow/agent.mjs" dflow list --scope assigned. Do not print credentials, claim work or modify files.'])
   else if (['1','2','3'].includes(mode)) {
     if (!has('claude')) stop('Claude Code를 설치하고 로그인한 뒤 실행기를 다시 여세요.')
     // Git Bash 는 / 로 시작하는 인자를 Windows 경로로 바꾼다 — 슬래시 명령이 깨지지 않게 그 변환을 끈다

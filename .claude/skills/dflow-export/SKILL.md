@@ -1,23 +1,23 @@
 ---
 name: dflow-export
-description: 로컬 wbs.md 를 검증하고 D-Flow /wbs/import 계약 v2.1 JSON 으로 export 한다 (부트스트랩 1회 import 경로). 트리거 - "/dflow-export", "wbs export", "D-Flow 로 올려", "import payload 만들어". 사용법 - /dflow-export [SUBPROJECT | wbs.md 절대경로] [--project-id UUID --module NAME] [--push]
+description: 로컬 wbs.md 를 검증하고 D'Flow /wbs/import 계약 v2.1 JSON 으로 export 한다 (부트스트랩 1회 import 경로). 트리거 - "/dflow-export", "wbs export", "D'Flow 로 올려", "import payload 만들어". 사용법 - /dflow-export [SUBPROJECT | wbs.md 절대경로] [--project-id UUID --module NAME] [--push]
 ---
 
 # dflow-export — WBS 부트스트랩 export
 
-로컬 `wbs.md`(옛 표기 — `### TSK-` 헤딩) → D-Flow `POST /api/v1/wbs/import` 요청 본문 생성 (+선택 전송). 새 표기(levels 계약)는 아래 「웹 탭과의 관계」 절.
+로컬 `wbs.md`(옛 표기 — `### TSK-` 헤딩) → D'Flow `POST /api/v1/wbs/import` 요청 본문 생성 (+선택 전송). 새 표기(levels 계약)는 아래 「웹 탭과의 관계」 절.
 **스크립트 정본**: 이 스킬 폴더 `.claude/skills/dflow-export/scripts/`. 다른 리포 사본과 무관. 수정은 여기서.
 **계약 정본**: `.claude/skills/dflow-work/references/api-contract.md` §"POST /wbs/import" — **v2.1**. 계약과 다르면 계약 우선.
 
 ## 인자
 
 - `SUBPROJECT` → `docs/{SUBPROJECT}/wbs.md` (예: `c10`, `bookloop`). 절대경로도 허용.
-- `--project-id <UUID>` `--module <이름>`: import 봉투 완성용. 없으면 아래 "D-Flow 프로젝트 바인딩" 순서로 해석.
+- `--project-id <UUID>` `--module <이름>`: import 봉투 완성용. 없으면 아래 "D'Flow 프로젝트 바인딩" 순서로 해석.
 - `--push`: 실제 전송. **기본 = dry-run** (payload 파일 생성까지).
 
-## D-Flow 프로젝트 바인딩
+## D'Flow 프로젝트 바인딩
 
-`dflow-wbs` 스킬(`.claude/skills/dflow-wbs/references/dflow-integration.md` §"D-Flow 프로젝트 바인딩")과 같은 규칙.
+`dflow-wbs` 스킬(`.claude/skills/dflow-wbs/references/dflow-integration.md` §"D'Flow 프로젝트 바인딩")과 같은 규칙.
 wbs.md 자체에 프로젝트 결합 넣지 않음. 파일이 git 으로 복제·branch 되므로 안에 박으면 엉뚱한 프로젝트로 업로드될 위험.
 
 해석 순서 (먼저 맞는 것 우선). 값은 작업 리포 `.env`(dflow-work 스킬과 같은 파일)의 `DFLOW_PROJECT_MAP`·`DFLOW_PROJECT_ID` 에서 읽는다.
@@ -51,7 +51,7 @@ PAT="$(echo "${DFLOW_PATS:-$DFLOW_PAT}" | cut -d',' -f1)"
 node .claude/skills/dflow-export/scripts/wbs-validate.mjs validate --wbs docs/{MOD}/wbs.md
 ```
 - 통과 조건: `ok: true` + `task_count` = 실제 Task 수. 0 이면 헤딩 형식 문제 — 진행 금지.
-- 이 게이트는 import 거부 조건을 미리 잡는다 (D-Flow `toRpcNode` 기준).
+- 이 게이트는 import 거부 조건을 미리 잡는다 (D'Flow `toRpcNode` 기준).
   - `missing_title`: Task·WP·ACT 헤딩에 제목 없음.
   - `invalid_priority`: `critical|high|medium|low` 가 아님. `-` 와 빈 값은 미지정.
   - `invalid_schedule`: `YYYY-MM-DD ~ YYYY-MM-DD` 또는 `~ YYYY-MM-DD` 가 아님. 없는 날짜도 포함.
@@ -106,7 +106,7 @@ curl -sS -X POST "$DFLOW_API_BASE/api/v1/wbs/import" \
 
 ## 웹 "WBS 마크다운" 탭과의 관계 — 표기가 갈린다
 
-- **이 스킬이 다루는 것 = 옛 표기 wbs.md**(`## WP-` 아래 `### TSK-` 헤딩 + 열 0 `- field:` 줄). D-Flow 웹 탭은 이 표기를 읽지 못한다
+- **이 스킬이 다루는 것 = 옛 표기 wbs.md**(`## WP-` 아래 `### TSK-` 헤딩 + 열 0 `- field:` 줄). D'Flow 웹 탭은 이 표기를 읽지 못한다
   ("levels 가 없습니다" 오류) — 이 스킬의 export(API) 경로로 올린다.
 - **`/dflow-wbs`(2026-10-19 이후)·`/dflow-wbs-nlevel` 이 만드는 새 표기(levels 계약)** 는 웹 탭에 그대로 올리거나
   `dflow-wbs-nlevel/scripts/wbs-nlevel-parse.mjs export` 로 payload 를 만든다. 이 스킬의 `wbs-parse.mjs` 는 새 표기를 읽지 못한다(`task_count` 0).
@@ -123,7 +123,7 @@ curl -sS -X POST "$DFLOW_API_BASE/api/v1/wbs/import" \
 
 ## 상태의 진실 원천
 
-- import 이후 정본 = **D-Flow DB**. `wbs.md` = 최초 작성·부트스트랩 전용.
+- import 이후 정본 = **D'Flow DB**. `wbs.md` = 최초 작성·부트스트랩 전용.
 - 실행 중 Task 는 `docs/tasks/<ID>/state.json` 이 로컬 정본. export 가 이 값으로 `- status:` 를 자동 덮어씀 (`wbs-parse.mjs` 가 `_wbs_status.mjs` 경유, 별도 조작 불요).
 - 이 경로 탐색은 스킬 폴더 `scripts/references/state-machine.json` 을 fallback 으로 참조. 스크립트만 옮기고 이 파일 빠뜨리면 깨짐.
 

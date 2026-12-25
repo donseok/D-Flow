@@ -159,14 +159,14 @@ describe('dispositionFilename', () => {
 
 describe('findTraces', () => {
   it('목록의 모든 낱말을 대소문자 무시로 잡는다', () => {
-    expect(TRACE_WORDS).toHaveLength(28)
+    expect(TRACE_WORDS).toHaveLength(25)
     for (const w of TRACE_WORDS) {
       expect(findTraces([{ name: 'x.xml', text: `앞 ${w.toUpperCase()} 뒤` }]), w).toEqual([{ name: 'x.xml', matches: [w.toUpperCase()] }])
       expect(findTraces([{ name: 'x.xml', text: `<a>${w}</a>` }]), w).toHaveLength(1)
     }
   })
   it('제품명·중립 문구는 적중하지 않는다', () => {
-    expect(findTraces([{ name: 'a.xml', text: 'D-Flow 주간보고 · 운영 팀 · Acme Project · example.com' }])).toEqual([])
+    expect(findTraces([{ name: 'a.xml', text: 'D\'Flow 주간보고 · 운영 팀 · Acme Project · example.com' }])).toEqual([])
   })
   it('이 검사기 자신(러너·순수 조각·이 테스트)의 원문에 흔적이 없다', () => {
     const files = ['scripts/lib/e2e.mjs', 'scripts/e2e-local.mjs', 'tests/scripts/e2e.test.ts']
@@ -1328,7 +1328,7 @@ describe('설정 반영 완주 — 확인용 값은 앱의 설정 정의를 그�
     expect(titlesOf(html)).toEqual([`프로젝트 · 기본 워크스페이스 | ${sp.product}`])
     expect(productInTitle(html, sp.product)).toBe(true)
     expect(productInTitle(`<title>${sp.product}</title>`, sp.product)).toBe(true)
-    expect(productInTitle('<title>프로젝트 · 기본 워크스페이스 | D-Flow</title>', sp.product)).toBe(false)
+    expect(productInTitle('<title>프로젝트 · 기본 워크스페이스 | D\'Flow</title>', sp.product)).toBe(false)
     expect(productInTitle('<p>제목 없음</p>', sp.product)).toBe(false)
     expect(titlesOf('<title>A &amp; B</title>')).toEqual(['A & B'])
     expect(iconHrefsOf(html)).toEqual(['/api/brand/w1/mark', '/icon.svg?a=1&b=2'])

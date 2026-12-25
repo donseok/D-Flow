@@ -56,7 +56,7 @@ service_role 실행 허용, authenticated·anon 실행 거부임을 확인했다
 
 ## 배포 전 확인
 
-Supabase Management API로 D-Flow 운영(`dflow-prod`, `aivjcfoeshnhqdrfteyq`)에 읽기 전용 쿼리만 실행했다.
+Supabase Management API로 D'Flow 운영(`dflow-prod`, `aivjcfoeshnhqdrfteyq`)에 읽기 전용 쿼리만 실행했다.
 `lead_lease_acquire`, `lead_lease_force_release`, `lead_lease_release`, `lead_lease_renew`, `lead_lease_ttl`의 5행을 확인했고,
 `agent_lead_leases`의 count 조회도 성공했다(0행). 운영 DB 쓰기는 실행하지 않았다.
 

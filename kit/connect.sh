@@ -1,5 +1,5 @@
 #!/bin/sh
-# connect.sh — 이 PC 의 Claude Code 를 D-Flow 서버에 한 번에 연결한다.
+# connect.sh — 이 PC 의 Claude Code 를 D'Flow 서버에 한 번에 연결한다.
 # 쓰임(프로젝트 저장소 폴더 안에서):
 #   curl -fsSL <서버>/api/kit/connect.sh | sh -s -- --server <서버> --project <프로젝트 ID> [--no-hooks] [--update-skills]
 #   (파일로 받아 sh connect.sh --server … 로 돌려도 같다)
@@ -36,8 +36,8 @@ fail() {
 usage_text() {
   cat <<'EOF'
 사용법: curl -fsSL <서버>/api/kit/connect.sh | sh -s -- --server <서버 주소> --project <프로젝트 ID> [--no-hooks] [--update-skills]
-  --server <주소>    D-Flow 서버 주소(http:// 또는 https://)
-  --project <ID>     이 저장소가 맡는 D-Flow 프로젝트 ID(UUID)
+  --server <주소>    D'Flow 서버 주소(http:// 또는 https://)
+  --project <ID>     이 저장소가 맡는 D'Flow 프로젝트 ID(UUID)
   --no-hooks         ~/.claude 의 실시간 신호 훅을 등록하지 않는다
   --update-skills    저장소에 커밋된 스킬도 서버의 킷으로 다시 설치한다(팀에서 한 사람이 갱신해 커밋할 때)
 EOF
@@ -128,7 +128,7 @@ warn_plain_http() {
 locate_repo() {
   command -v git >/dev/null 2>&1 || check_tools   # git 이 없으면 저장소인지 볼 수 없다 — 도구 안내로 끝낸다
   if C_TOP=$(git rev-parse --show-toplevel 2>/dev/null) && [ -n "$C_TOP" ] && [ -d "$C_TOP" ]; then
-    say "D-Flow 에이전트 연결 — 저장소: $C_TOP"
+    say "D'Flow 에이전트 연결 — 저장소: $C_TOP"
     return 0
   fi
   # 저장소가 아닌 것 말고 다른 이유로 git 이 거부했으면(소유자 불일치 등) 그 이유를 보여 준다 — "옮기세요"만으로는 풀 수 없다.
@@ -171,7 +171,7 @@ fetch_kit() {
   # 받은 것이 gzip 묶음인지 내용으로 본다 — 로그인 화면·오류 HTML 도 200 으로 올 수 있다.
   if ! tar tzf "$C_TMP/dflow-kit.tgz" >/dev/null 2>&1; then
     fail 6 "받은 것이 킷 묶음이 아닙니다(로그인 화면이나 오류 페이지인 것 같습니다): $_url" \
-           '  서버 주소(--server)가 D-Flow 서버 주소인지 확인하세요. 서버가 옛 판이면 운영자에게 알리세요.'
+           '  서버 주소(--server)가 D'\''Flow 서버 주소인지 확인하세요. 서버가 옛 판이면 운영자에게 알리세요.'
   fi
   mkdir "$C_KIT" && tar xzf "$C_TMP/dflow-kit.tgz" -C "$C_KIT" 2>/dev/null \
     || fail 6 "킷 묶음을 풀지 못했습니다($_url) — 잠시 뒤 다시 실행하고, 되풀이되면 운영자에게 알리세요."
@@ -317,9 +317,9 @@ prompt_token() {
   while [ "$_pt_try" -lt 3 ]; do
     _pt_try=$((_pt_try + 1))
     if [ -n "$C_OLD_TOKEN" ]; then
-      printf '%s ' 'D-Flow 연결 키를 붙여 넣고 Enter (화면에 보이지 않습니다. 비워 두면 .env 의 키를 그대로 씁니다):' >"$C_TTY" 2>/dev/null
+      printf '%s ' 'D'\''Flow 연결 키를 붙여 넣고 Enter (화면에 보이지 않습니다. 비워 두면 .env 의 키를 그대로 씁니다):' >"$C_TTY" 2>/dev/null
     else
-      printf '%s ' 'D-Flow 연결 키를 붙여 넣고 Enter (화면에 보이지 않습니다):' >"$C_TTY" 2>/dev/null
+      printf '%s ' 'D'\''Flow 연결 키를 붙여 넣고 Enter (화면에 보이지 않습니다):' >"$C_TTY" 2>/dev/null
     fi
     C_TOKEN=''
     IFS= read -r C_TOKEN <"$C_TTY" || :
@@ -452,7 +452,7 @@ ensure_gitignore() {
   if [ -f "$_g" ] && tr -d '\r' <"$_g" | grep -qxE '/?\.env'; then :; else
     {
       if [ -s "$_g" ] && [ -n "$(tail -c 1 "$_g")" ]; then printf '\n'; fi
-      printf '%s\n' '# D-Flow 에이전트 연결 키 — git 에 올리지 않는다' '.env'
+      printf '%s\n' '# D'\''Flow 에이전트 연결 키 — git 에 올리지 않는다' '.env'
     } >>"$_g" || fail 6 ".gitignore 에 .env 를 넣지 못했습니다($_g) — 연결 키를 쓰지 않고 멈춥니다. 권한을 확인하세요."
     ok '.gitignore 에 .env 추가'
   fi
@@ -511,7 +511,7 @@ render_env() {
     done < "$C_TOP/.env"
   fi
   if [ -n "$_re_base$_re_proj$_re_pats" ]; then
-    printf '%s\n' '# D-Flow 에이전트 연결(connect.sh) — 이 파일은 git 에 올리지 않는다' || return 1
+    printf '%s\n' '# D'\''Flow 에이전트 연결(connect.sh) — 이 파일은 git 에 올리지 않는다' || return 1
     if [ -n "$_re_base" ]; then printf 'DFLOW_API_BASE=%s\n' "$C_SERVER" || return 1; fi
     if [ -n "$_re_proj" ]; then printf 'DFLOW_PROJECT_ID=%s\n' "$C_PROJECT" || return 1; fi
     if [ -n "$_re_pats" ]; then printf 'DFLOW_PATS=%s\n' "$C_TOKEN" || return 1; fi

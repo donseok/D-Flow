@@ -1,5 +1,5 @@
 #!/bin/sh
-# kit-build.sh — D-Flow 정본(.claude/skills/dflow-*)에서 dflow-kit 배포 킷을 조립한다.
+# kit-build.sh — D'Flow 정본(.claude/skills/dflow-*)에서 dflow-kit 배포 킷을 조립한다.
 # 사용법: scripts/kit-build.sh <출력 폴더>   (예: ~/dflow-kit — 그 폴더가 git 리포면 커밋·push 는 사람이)
 # 출력: <출력>/skills/dflow-* · skills/_shared · install.sh · connect.sh · .env.example · README.md · VERSION
 # VERSION 첫 줄의 출처: DFLOW_KIT_SOURCE → git rev-parse --short HEAD → unknown (Vercel 빌드에는 .git 이 없을 수 있다)
@@ -43,7 +43,7 @@ printf 'source: d-flow %s\nbuilt: %s\nskills: %s\n' "$SRC" "$(date +%Y-%m-%d)" "
 
 # 킷 밖을 가리키는 경로(리포 문서·개발자 PC 의 절대경로)가 남아 있으면 빌드 실패 — 다른 PC 에서 깨진다.
 if grep -rn 'docs/superpowers\|docs/agent/claude-skill\|~/project/\|/Users/\|/home/' "$OUT/skills" "$OUT/hooks" --include='*.md' --include='*.sh' \
-   | grep -v '킷에는 미동봉\|D-Flow 리포 docs/superpowers\|정본은 `D-Flow/.claude/skills/` 뿐이다' ; then
+   | grep -v '킷에는 미동봉\|D'\''Flow 리포 docs/superpowers\|정본은 `D-Flow/.claude/skills/` 뿐이다' ; then
   echo "위: 킷 밖 참조가 남아 있다 — SKILL.md 를 고치고 다시 빌드" >&2; exit 1
 fi
 

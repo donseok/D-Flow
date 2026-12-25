@@ -327,7 +327,7 @@ test('golden: nlevel export 샘플(동결 입력 문서) × 두 variant', { skip
 test('golden: 리포의 실제 WBS(docs/**/wbs*.md)의 export 봉투 × 두 variant', { skip: NO_PY }, (t) => {
   const docs = walkSorted(path.join(REPO, 'docs'), { extensions: ['.md'], skipDirs: ['node_modules', '.git'] })
     .filter((p) => /^wbs.*\.md$/.test(path.basename(p)));
-  if (docs.length === 0) return t.skip('이 리포에 실제 문서가 없다(D-Flow 정본 리포 — 실제 문서 비교는 스킬을 설치한 리포에서 돈다)');
+  if (docs.length === 0) return t.skip('이 리포에 실제 문서가 없다(D\'Flow 정본 리포 — 실제 문서 비교는 스킬을 설치한 리포에서 돈다)');
   let compared = 0;
   for (const rel of docs) {
     const abs = path.isAbsolute(rel) ? rel : path.join(REPO, 'docs', rel);

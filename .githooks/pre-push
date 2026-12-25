@@ -1,6 +1,6 @@
 #!/bin/sh
 #
-# pre-push 가드 — D-Flow (1층 관문)
+# pre-push 가드 — D'Flow (1층 관문)
 #
 # 설치: npm install 이 자동으로 `git config core.hooksPath .githooks` 를 건다
 #       (package.json 의 prepare 스크립트). 리포에 커밋되므로 모든 PC 에 따라간다.
@@ -112,7 +112,7 @@ while read -r local_ref local_oid remote_ref remote_oid; do
   # 검사 단위는 커밋이 아니라 push 범위 — 이미 원격에 있는 커밋은 amend 가 불가능해
   # 커밋 단위 강제는 '고칠 수 없는 차단 → SKIP_GUARD 상습화'를 낳는다(G2 헤더 참조).
   # 컷오프 0001: 모든 신규 마이그레이션이 스테이징 리허설을 거치도록 강제한다.
-  # D-Flow 는 프로덕션 스키마 덤프(0000_baseline)로 시작하므로 이전 컷오프는 없다.
+  # D'Flow 는 프로덕션 스키마 덤프(0000_baseline)로 시작하므로 이전 컷오프는 없다.
   if [ "$remote_ref" = "refs/heads/main" ]; then
     if ! g4_range=$($GIT rev-list "$local_oid" --not "refs/remotes/$REMOTE/main" 2>&1); then
       {

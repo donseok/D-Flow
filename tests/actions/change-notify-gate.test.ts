@@ -19,7 +19,7 @@ vi.mock('@/lib/data/changes', () => ({ getChangePost }))
 vi.mock('@/lib/data/members', () => ({ getProjectRoster }))
 vi.mock('@/lib/mail/transport', () => ({ getTransport }))
 vi.mock('@/lib/settings/displayBranding', () => ({
-  loadDisplayBranding: vi.fn(async () => ({ productName: 'D-Flow', mailFromName: '한빛 변화관리' })),
+  loadDisplayBranding: vi.fn(async () => ({ productName: 'D\'Flow', mailFromName: '한빛 변화관리' })),
 }))
 
 import { requireModule } from '@/lib/modules/gate'

@@ -101,11 +101,11 @@ cat <<EOF
 설치 완료: $TARGET/.claude/skills/ (dflow-work · dflow-dev · dflow-poll · dflow-merge · dflow-team · dflow-export · dflow-wbs-nlevel)
 
 다음 단계
-  1. D-Flow 웹 → 우상단 계정 → 「개인 액세스 토큰(PAT)」 에서 발급한다(조회·claim 두 칸 모두).
+  1. D'Flow 웹 → 우상단 계정 → 「개인 액세스 토큰(PAT)」 에서 발급한다(조회·claim 두 칸 모두).
   2. $TARGET/.env 에 DFLOW_API_BASE · DFLOW_PATS · DFLOW_PROJECT_ID 를 기입한다(토큰은 다른 곳에 붙여넣지 말 것).
   3. cd "$TARGET" && sh .claude/skills/dflow-work/scripts/dflow.sh doctor   (.env 는 dflow.sh 가 직접 읽는다)
   4. Claude Code 를 $TARGET 에서 열고 /dflow-work 를 쓴다. 스킬 킷은 리포에 커밋해 팀과 공유한다.
-  5. 한 줄로 하려면: D-Flow 프로젝트의 에이전트 화면 「내 PC 연결」 에 나오는 명령을 그대로 붙여 넣는다.
+  5. 한 줄로 하려면: D'Flow 프로젝트의 에이전트 화면 「내 PC 연결」 에 나오는 명령을 그대로 붙여 넣는다.
   참고(Windows·Git Bash): .gitattributes 로 스킬 줄끝을 LF 로 고정했다. 이미 CRLF 로 받은 클론이면 git add --renormalize . 뒤 커밋한다.
   참고(좌석표 heartbeat 훅): ./install.sh <리포> --hooks 뒤 README 「좌석표 heartbeat 훅」 대로 settings.json 에 등록한다.
 EOF

@@ -29,7 +29,7 @@ const solid = '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>'
 const line = w => `<a:ln w="${w}" cap="flat" cmpd="sng" algn="ctr">${solid}<a:prstDash val="solid"/></a:ln>`
 const THEME_COLORS = { dk1: '1F2937', lt1: 'FFFFFF', dk2: '243247', lt2: 'E8EEF5', accent1: '2563EB', accent2: '0F766E', accent3: 'D97706', accent4: '7C3AED', accent5: 'DC2626', accent6: '64748B', hlink: '0563C1', folHlink: '954F72' }
 const fonts = '<a:latin typeface="Arial"/><a:ea typeface="맑은 고딕"/><a:cs typeface=""/>'
-const THEME = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="D-Flow"><a:themeElements><a:clrScheme name="D-Flow">${Object.entries(THEME_COLORS).map(([k, v]) => `<a:${k}><a:srgbClr val="${v}"/></a:${k}>`).join('')}</a:clrScheme><a:fontScheme name="D-Flow"><a:majorFont>${fonts}</a:majorFont><a:minorFont>${fonts}</a:minorFont></a:fontScheme><a:fmtScheme name="D-Flow"><a:fillStyleLst>${solid.repeat(3)}</a:fillStyleLst><a:lnStyleLst>${line(6350)}${line(12700)}${line(19050)}</a:lnStyleLst><a:effectStyleLst>${'<a:effectStyle><a:effectLst/></a:effectStyle>'.repeat(3)}</a:effectStyleLst><a:bgFillStyleLst>${solid.repeat(3)}</a:bgFillStyleLst></a:fmtScheme></a:themeElements><a:objectDefaults/><a:extraClrSchemeLst/></a:theme>`
+const THEME = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="D'Flow"><a:themeElements><a:clrScheme name="D'Flow">${Object.entries(THEME_COLORS).map(([k, v]) => `<a:${k}><a:srgbClr val="${v}"/></a:${k}>`).join('')}</a:clrScheme><a:fontScheme name="D'Flow"><a:majorFont>${fonts}</a:majorFont><a:minorFont>${fonts}</a:minorFont></a:fontScheme><a:fmtScheme name="D'Flow"><a:fillStyleLst>${solid.repeat(3)}</a:fillStyleLst><a:lnStyleLst>${line(6350)}${line(12700)}${line(19050)}</a:lnStyleLst><a:effectStyleLst>${'<a:effectStyle><a:effectLst/></a:effectStyle>'.repeat(3)}</a:effectStyleLst><a:bgFillStyleLst>${solid.repeat(3)}</a:bgFillStyleLst></a:fmtScheme></a:themeElements><a:objectDefaults/><a:extraClrSchemeLst/></a:theme>`
 
 function weeklySlides(width) {
   const title = '{{report.project_name}} · 주간보고'
@@ -99,7 +99,7 @@ async function presentation(kind) {
 
 async function workbook(kind) {
   const book = new ExcelJS.Workbook()
-  book.creator = 'D-Flow'
+  book.creator = 'D\'Flow'
   book.created = new Date('2026-10-05T00:00:00Z')
   book.modified = book.created
   const weekly = kind === 'weekly_report_xlsx'

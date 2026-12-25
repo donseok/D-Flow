@@ -402,7 +402,7 @@ it('PC 점검 OS — windows 는 받고 목록 밖 값은 23514 로 거부한다
 
 | 키 | 값 |
 |---|---|
-| `agentStart.setupPrompt` | `이 저장소를 D-Flow에 연결해 줘. 먼저 이 Git 저장소의 위치와 아래 명령의 서버 주소를 나에게 알려 줘. 저장소에 .dflow/project.json이 있으면 그 안의 setup 명령을 보여 주고 내 동의를 받은 뒤 실행해. 그다음 아래 명령을 그대로 실행하고 끝날 때까지 기다려. jq가 없으면 실행기가 Windows에서는 winget, macOS에서는 brew로 설치한다. 실행기가 출력한 확인 번호를 나에게 보여 줘. 브라우저가 열리지 않으면 실행기가 출력한 연결 주소를 보여 줘. 이미 연결된 저장소면 실행기가 점검만 한다. 다른 연결을 덮어쓰지 마. 키와 .env 내용은 출력하지 마. 끝나면 실행기가 출력한 결과와 내 작업 목록을 그대로 전해 줘. 작업을 시작하거나 병합하지 마.` |
+| `agentStart.setupPrompt` | `이 저장소를 D'Flow에 연결해 줘. 먼저 이 Git 저장소의 위치와 아래 명령의 서버 주소를 나에게 알려 줘. 저장소에 .dflow/project.json이 있으면 그 안의 setup 명령을 보여 주고 내 동의를 받은 뒤 실행해. 그다음 아래 명령을 그대로 실행하고 끝날 때까지 기다려. jq가 없으면 실행기가 Windows에서는 winget, macOS에서는 brew로 설치한다. 실행기가 출력한 확인 번호를 나에게 보여 줘. 브라우저가 열리지 않으면 실행기가 출력한 연결 주소를 보여 줘. 이미 연결된 저장소면 실행기가 점검만 한다. 다른 연결을 덮어쓰지 마. 키와 .env 내용은 출력하지 마. 끝나면 실행기가 출력한 결과와 내 작업 목록을 그대로 전해 줘. 작업을 시작하거나 병합하지 마.` |
 | `agentStart.require` | `Node.js 20 이상, Git, Claude Code 또는 Codex가 필요합니다. Windows(Git for Windows)는 확인 중입니다.` |
 | `agentStart.launch` | `개발 폴더의 터미널에 아래 명령을 붙여 넣으세요. macOS·Linux 터미널과 Windows PowerShell·Git Bash에서 같은 명령을 씁니다. 10분 안에 같은 브라우저에서 연결을 허용하세요.` |
 | `agentStart.check` (새 키) | `이미 연결한 PC 점검하기` |
@@ -415,7 +415,7 @@ it('PC 점검 OS — windows 는 받고 목록 밖 값은 23514 로 거부한다
 it('한 길 — 요청 복사 버튼이 첫 버튼이고 내려받기는 없다', async () => {
   // render <LocaleProvider><PcLauncher projectId={P} /></LocaleProvider>
   expect(document.querySelector('button')?.textContent).toContain('AI에게 보낼 설정 요청 복사')
-  expect(document.body.textContent).not.toMatch(/\.zip|WSL|D-Flow\.command/)
+  expect(document.body.textContent).not.toMatch(/\.zip|WSL|D'Flow\.command/)
   expect(document.querySelectorAll('details')).toHaveLength(2)
   expect(document.body.textContent).not.toMatch(/\b(pcLab|agentStart|agentHub)\.[a-zA-Z.]+/)   // 풀리지 않은 키 없음
 })

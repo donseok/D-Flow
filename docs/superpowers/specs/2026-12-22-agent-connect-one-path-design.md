@@ -168,7 +168,7 @@ PowerShell 에서는 `sh` 가 없어 `dflow.sh` 를 직접 부를 수 없다(Win
 이 개발 환경에는 Windows PC 가 없다. 그래서 세 겹으로 본다.
 
 1. **단위 테스트** — 명령 한 줄의 금지 문자, 셸 찾기, OS 판정, jq 해시 검증, 화면(실제 `LocaleProvider`)을 지금 테스트 묶음에 더한다.
-2. **GitHub Actions — `windows-latest` · `macos-latest` · `ubuntu-latest`**: 가짜 D-Flow 서버를 띄우고 **진짜** 킷 스크립트로 연결 전 과정을 돌린다
+2. **GitHub Actions — `windows-latest` · `macos-latest` · `ubuntu-latest`**: 가짜 D'Flow 서버를 띄우고 **진짜** 킷 스크립트로 연결 전 과정을 돌린다
    (명령 한 줄 → 실행기 → 승인 흉내 → `connect.sh` → `dflow.sh doctor` → PC 점검 전송 → `dflow.sh list`).
    Windows 에서는 같은 명령을 Git Bash · Windows PowerShell 5.1 · PowerShell 7 세 셸에서 돌린다.
    러너에는 jq 가 깔려 있으므로, PATH 에서 jq 를 뺀 경우도 한 번 돌려 §5.3 을 확인한다.

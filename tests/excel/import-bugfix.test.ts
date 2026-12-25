@@ -262,7 +262,7 @@ describe('BUG-02 — 가중치 단위: 화면과 가져오기가 같은 값을 �
   })
 
   it('양식 파일(예시 행)의 가중치는 % 서식 칸이다 — 0.5 가 50% 로 보이고 50% 로 들어온다', () => {
-    const buf = buildWbsTemplateWorkbook('D-Flow')
+    const buf = buildWbsTemplateWorkbook('D\'Flow')
     const d = detect(buf, [])
     const rows = parse(buf, d.profile).rows
     expect(rows.find((r) => r.code === '1.1.1')?.weight).toBe(0.5)

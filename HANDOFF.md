@@ -1,4 +1,4 @@
-# HANDOFF — D-Flow 현재 상태 (운영 배포 기준)
+# HANDOFF — D'Flow 현재 상태 (운영 배포 기준)
 
 > **최종 갱신 2026-10-28.** 이 파일은 짧은 인계 메모다 — 운영에 배포된 것이 무엇이고 어디까지 맞춰져 있는지만 적는다. 상세 기록은 `docs/`(런북·스펙·계획·보고서)와 git 이력이 정본이다.
 > 사용자 응답은 **항상 한국어**. 작업 규칙은 `/Users/jerry/D-Flow/CLAUDE.md`.
@@ -44,7 +44,7 @@
 
 ## 1. 전체 목표와 완료 기준
 
-- **D-Flow** = 범용 프로젝트 관리 플랫폼(가칭, wbs-web 포크). Next.js 15 App Router + Tailwind v4 + Supabase(로컬 Docker/colima). 규칙 정본 `/Users/jerry/D-Flow/CLAUDE.md`.
+- **D'Flow** = 범용 프로젝트 관리 플랫폼(가칭, wbs-web 포크). Next.js 15 App Router + Tailwind v4 + Supabase(로컬 Docker/colima). 규칙 정본 `/Users/jerry/D-Flow/CLAUDE.md`.
 - 설계 정본 `docs/superpowers/specs/2026-09-23-generic-platform-design.md` + 개정 `2026-09-27-platform-revision-configurability-design.md`. SP 별 스펙·계획은 `docs/superpowers/{specs,plans}/`.
 - **단계 완료 기준(SP/Phase 공통)**: 스펙 §7 완료 조건 → 공통 묶음(`db:reset`→`dev:bootstrap`→`settings:verify`→`test:rls` 건너뜀 0→`test`·`lint`·`typecheck`·`build`) + 로컬 E2E(`next start`) + 합성 게이트 + 눈확인(헤드리스 라이트·다크) → 최종 리뷰 초록 → 로컬 태그 → **사용자 확인 뒤** main ff·push → GitHub CI 초록.
 - 로드맵: SP0~SP2(기반)·SP3a(설정 엔진)·SP3b(셸/IA: UI-0·1·2·**3**)·SP4(주간·팀)·SP5(달력 A, 이슈 B1, 회의록 첨부 B3, 어휘 B4, 회의록 팀·마감 B2)·SP6~SP9.

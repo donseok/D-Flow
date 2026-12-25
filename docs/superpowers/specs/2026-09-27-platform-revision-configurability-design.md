@@ -842,8 +842,8 @@ export const effectiveModules = cache(async (scope: { workspaceId: string; proje
 | `modules.allowed` | P | `ModuleId[]`(비core) · `[]`(= core 만 — 계약은 명시. 새 워크스페이스의 허용 모듈은 플랫폼 관리자가 고르고, 로컬 `dev:bootstrap` 은 `BOOTSTRAP_MODULES` 로 기록한다 — 2.2.1) | 레지스트리 id ⊆ 비core | immediate/recompute | — | SP3a | 2.7, 새 모듈 편입은 2.6.2 R6 |
 | `ai.enabled` | W | `boolean` · `true` | — | immediate/none | — | SP3a | 정본 `:1466` |
 | `invites.allowed_domains` | W | `string[]` · 미설정 → 배포 기본값 `INVITE_ALLOWED_DOMAINS` → `[]`(초대 불가). `[]` 명시 = 초대 불가 | `isAllowedInviteDomain`(서브도메인 불허, `invites.ts`) | immediate/none. 발급된 초대도 수락 시 재판정한다(`inviteRedeem.ts:32-39`) | — | SP2 칸 → SP3a values | S2 |
-| `branding.product_name` | W | `string` 1~40 · 미설정 → `NEXT_PUBLIC_BRAND_NAME` → `'D-Flow'` | 길이 | immediate/none | — | SP3a | 로그인처럼 워크스페이스가 정해지지 않은 화면은 env(`branding.ts:6-14`) |
-| `branding.logo` | W | `{ full: string \| null; full_dark: string \| null; mark: string \| null }`(Storage 경로) · 모두 null → 제품명이 'D-Flow' 면 흐름 아이콘, 아니면 제품명 첫 글자 모노그램 | SVG/PNG, 256KB 이하. `full` 은 박스 136×28, `mark` 는 28×28 에 contain(D6-§5-branding). `full_dark` 가 없으면 다크에서 로고 뒤에 중립 배경판을 둔다 | immediate/none | — | SP3a | `NEXT_PUBLIC_BRAND_PORTAL_ICON`·favicon·apple-icon 을 이 키로 흡수한다(과제 7 후속, §5.11.2) |
+| `branding.product_name` | W | `string` 1~40 · 미설정 → `NEXT_PUBLIC_BRAND_NAME` → `'D\'Flow'` | 길이 | immediate/none | — | SP3a | 로그인처럼 워크스페이스가 정해지지 않은 화면은 env(`branding.ts:6-14`) |
+| `branding.logo` | W | `{ full: string \| null; full_dark: string \| null; mark: string \| null }`(Storage 경로) · 모두 null → 제품명이 'D\'Flow' 면 흐름 아이콘, 아니면 제품명 첫 글자 모노그램 | SVG/PNG, 256KB 이하. `full` 은 박스 136×28, `mark` 는 28×28 에 contain(D6-§5-branding). `full_dark` 가 없으면 다크에서 로고 뒤에 중립 배경판을 둔다 | immediate/none | — | SP3a | `NEXT_PUBLIC_BRAND_PORTAL_ICON`·favicon·apple-icon 을 이 키로 흡수한다(과제 7 후속, §5.11.2) |
 | `branding.accent` | W | `{ base: hex; light: AccentSet; dark: AccentSet } \| null`, `AccentSet = { bg; fg; hover; pressed; soft; focus }` · `null` = 제품 **중립·코발트** 토큰(결정 6. 옛 크림·틸로 폴백하지 않는다) | 서버가 `base` 에서 파생 세트를 계산해 저장한다(§5.11.2 파생 규칙). 라이트·다크 각각 fg/bg ≥ 4.5:1, focus 링/캔버스 ≥ 3:1, 상태색과 hue 가 가까우면 거부. 실패하면 거부하므로 저장값은 늘 마지막 유효값이다 | immediate/none | — | SP3a(키) · SP3b UI-1(토큰 소비) | D6-§5-branding |
 | `branding.mail_from_name` | W | `string` 1~40 · 미설정 → `MAIL_FROM_NAME` → `branding.product_name` | 길이·개행 금지 | immediate/none | — | SP3a | `fromName.ts` |
 | `navigation.menu` | W | `{ order: NavItemId[]; labels: Partial<Record<NavItemId, string>> }`(`NavItemId` 는 §5.3.5) · `{order:[],labels:{}}` = 레지스트리 순서·i18n 라벨 | order 유일·등록된 id. 그룹 안 순서만 바꾼다(그룹 이동 불가). 라벨 1~20자·꺾쇠 금지. **숨김 키는 두지 않는다** — 숨김은 모듈 비활성으로만 한다(숨김≠권한 회수, D5-§3) | immediate/none | — | SP3a(키·`navFor` 순수 함수) · SP3b(셸 소비, UI-2) | §5.3.5 |
@@ -2995,7 +2995,7 @@ live-region 은 변경을 묶어 읽는다(5.10.2). SPU1 done_when 에 두 항�
 
 ```text
 ┌──────────────┬─────────────────────────────────────────────────────────┐
-│ D-Flow       │ 연구 워크스페이스        [현재: 워크스페이스 전체 ⌘K]  🔔 AI 👤 │
+│ D'Flow       │ 연구 워크스페이스        [현재: 워크스페이스 전체 ⌘K]  🔔 AI 👤 │
 │ 워크스페이스▾├─────────────────────────────────────────────────────────┤
 │ ● 홈         │ 오늘의 업무                               [업무 만들기 ▾] │
 │   내 업무  3 │ 9월 26일 토요일 · 워크스페이스 시간대 UTC                 │
@@ -3230,7 +3230,7 @@ export const IMPACT_PREVIEW: Partial<Record<SettingKey, (ctx: { projectId: strin
 3. 거부 조건: `danger`·`success` 와 OKLCH hue 거리가 20° 미만이면서 C > 0.08 이다(상태 의미 혼동). 파생 세트 중 한 쌍이라도 5.5.3 하한 미달이면 거부한다.
 4. 거부 응답은 실패한 샘플 쌍과 대비값을 돌려준다. 저장이 거부되므로 마지막 유효 설정이 그대로 남는다. 설정 화면은 적용 전에 preview(버튼·링크·선택 행·포커스)와 '기본값으로 되돌리기'를 제공한다.
 
-**env 흡수.** `NEXT_PUBLIC_BRAND_PORTAL_ICON`(과제 7 이후 제품명 연동 기본값)과 고정 D 파비콘(`src/app/icon.tsx`·`apple-icon.tsx`)은 SP3a 에서 `branding.logo.mark` 로 흡수한다. 마크가 없으면 `product_name === 'D-Flow'` 일 때 흐름 아이콘, 아니면 제품명 첫 글자 모노그램이다. 공개 화면(로그인·초대·공유)은 계속 env `BRAND_*` 를 쓴다(정본 :1462).
+**env 흡수.** `NEXT_PUBLIC_BRAND_PORTAL_ICON`(과제 7 이후 제품명 연동 기본값)과 고정 D 파비콘(`src/app/icon.tsx`·`apple-icon.tsx`)은 SP3a 에서 `branding.logo.mark` 로 흡수한다. 마크가 없으면 `product_name === 'D\'Flow'` 일 때 흐름 아이콘, 아니면 제품명 첫 글자 모노그램이다. 공개 화면(로그인·초대·공유)은 계속 env `BRAND_*` 를 쓴다(정본 :1462).
 
 #### 5.11.3 개인 설정(`UiPrefs`)
 

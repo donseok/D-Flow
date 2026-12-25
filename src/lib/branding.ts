@@ -3,7 +3,7 @@
 // 메일 발신명(MAIL_FROM_NAME, 서버 전용)은 여기 두지 않는다 — src/lib/mail/fromName.ts.
 const pick = (v: string | undefined, fallback: string) => (v && v.trim() ? v.trim() : fallback)
 
-export const DEFAULT_PRODUCT_NAME = 'D-Flow'
+export const DEFAULT_PRODUCT_NAME = 'D\'Flow'
 
 const productName = pick(process.env.NEXT_PUBLIC_BRAND_NAME, DEFAULT_PRODUCT_NAME)
 

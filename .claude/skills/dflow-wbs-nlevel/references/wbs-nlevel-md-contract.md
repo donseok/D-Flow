@@ -47,7 +47,7 @@ wbs.md 한 파일로 표현하기 위한 계약 초안. 코드 구현 전 설계
 
 ### 업로드 범위 — 층별 `upload` (2026-08-21 추가)
 
-파일엔 세밀하게 쪼개되 D-Flow 엔 관리 단위까지만 올리는 경우를 위해 층별 `upload` 를 선언한다.
+파일엔 세밀하게 쪼개되 D'Flow 엔 관리 단위까지만 올리는 경우를 위해 층별 `upload` 를 선언한다.
 
 | 값 | 의미 |
 |---|---|
@@ -121,7 +121,7 @@ payload 확장 — `POST /api/v1/wbs/import` (PAT·관리자, 기존 필드는 v
   서버는 그 노드를 아예 받지 않는다(acceptance jsonb 는 이미 수용한다). 서버 변경 없음.
 - **rollup-leaf 는 서버 비차단**: 분리 업로드 특성상 골격 단독 시점의 SYS leaf 는 정상 과도기.
   차단하면 골격 선행이 불가능해진다. 합본 기준 검증은 스킬 검증기 몫.
-- **스키마**(원본 리포 기록: 마이그레이션 0089 — D-Flow 는 기준선 `0000` 에 포함한다): wbs_items 에 `level_idx smallint`·`milestone boolean`·`credit_key text`·
+- **스키마**(원본 리포 기록: 마이그레이션 0089 — D'Flow 는 기준선 `0000` 에 포함한다): wbs_items 에 `level_idx smallint`·`milestone boolean`·`credit_key text`·
   `if_id text` 추가. RPC `import_wbs_upsert` 에 `p_attach_id uuid default null` 파라미터 추가
   (구 2인자 시그니처는 drop — PostgREST 오버로드 모호성 방지).
 - **PAT 읽기 엔드포인트** `GET /api/v1/wbs/structure`: PL 스킬의 서버 직조회 원천 —
@@ -313,7 +313,7 @@ credits:
 
 ## 구현 범위와 진행 상태 (2026-08-21 착수 — 원본 리포 기록)
 
-원본 리포에서의 구현 순서다. 커밋 해시는 지웠고, 남은 마이그레이션 번호는 원본 리포의 것이라 D-Flow 에는 없다.
+원본 리포에서의 구현 순서다. 커밋 해시는 지웠고, 남은 마이그레이션 번호는 원본 리포의 것이라 D'Flow 에는 없다.
 
 1. ✅ **프로젝트 설정 level_labels·max_depth 편집** — domain/levelSettings(검증·treeMaxDepth) +
    updateLevelSettings 액션 + LevelSettingsManager + 설정 페이지 섹션. 축소 fail-closed.
@@ -324,7 +324,7 @@ credits:
    if_id + RPC p_attach_id, 스테이징 리허설 완료) + import 라우트(levels 시드/일치 검증·attach 해석·
    input 층 발행 일반화·종료일 단독 schedule) + `GET /api/v1/wbs/structure`(PL 서버 직조회).
    스킬: `wbs-nlevel-parse.mjs`(validate/export — fold 접기·마일스톤·토큰 파싱. 처음엔 python 판, 2026-10 node 로 이식) +
-   SKILL.md 조회 사슬·업로드 절차. D-Flow 는 이 스키마를 기준선(0000)에 포함한다.
+   SKILL.md 조회 사슬·업로드 절차. D'Flow 는 이 스키마를 기준선(0000)에 포함한다.
 4. ⏸ **stage→크레딧·weight 롤업** — 데이터(weight·credit_key·level_idx)는 3에서 랜딩됨. 계산·표시만 남음.
 
 의도적 보류 (실사 결과):

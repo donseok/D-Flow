@@ -19,7 +19,7 @@ const PILLARS: readonly {
 ]
 
 /**
- * 데스크톱 로그인 왼쪽 쇼케이스 — D-Flow 의 WBS·간트·협업(회의록·이슈·AI) 흐름을
+ * 데스크톱 로그인 왼쪽 쇼케이스 — D'Flow 의 WBS·간트·협업(회의록·이슈·AI) 흐름을
  * 의미 토큰만으로 그려 내는 인터랙티브 제품 미리보기. h1 을 두지 않는다.
  */
 export function LoginShowcase() {

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// scripts/connect-e2e.mjs — 「내 PC 연결」 전 과정을 가짜 D-Flow 서버 + 진짜 킷 스크립트로 돌린다.
+// scripts/connect-e2e.mjs — 「내 PC 연결」 전 과정을 가짜 D'Flow 서버 + 진짜 킷 스크립트로 돌린다.
 // 사용법: npm run test:connect -- --shell <sh|bash|zsh|pwsh|powershell> [--no-jq] [--keep]
 //   통과하면 종료 0 과 `CONNECT_E2E_OK <os> <shell>` 한 줄. 어긋나면 그 단계 이름을 찍고 종료 1.
 // 하는 일: 킷 묶기 → 가짜 서버 → 공백·한글이 든 임시 홈과 임시 저장소 → 화면이 주는 명령 한 줄(+ --guided)을 그 셸로 실행

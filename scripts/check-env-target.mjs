@@ -19,7 +19,7 @@ if (verdict === 'ambiguous') {
   process.exit(1)
 }
 if (verdict === 'prod' && process.env.FORCE_PROD_DEV !== '1') {
-  console.error(`\n████ 차단: ${source} 의 NEXT_PUBLIC_SUPABASE_URL 이 D-Flow 운영 DB 를 가리킵니다 ████`)
+  console.error(`\n████ 차단: ${source} 의 NEXT_PUBLIC_SUPABASE_URL 이 D'Flow 운영 DB 를 가리킵니다 ████`)
   console.error('  의도적 운영 접속만: FORCE_PROD_DEV=1 npm run dev\n')
   process.exit(1)
 }

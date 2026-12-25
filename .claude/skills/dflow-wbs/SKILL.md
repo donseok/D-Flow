@@ -1,6 +1,6 @@
 ---
 name: dflow-wbs
-description: PRD/TRD 또는 프로그램 리스트(json/yaml/csv/md/xlsx)로 WBS 를 Water-Scrum-Fall 샌드위치 구조로 생성한다. 선행 공정(초기화·기본설계) → 애자일 기능 Task → 후행 통합테스트. 프로그램 1개 = fullstack Task 1개(수직 슬라이스). category 7종(dev/defect/infra/feat/design/research/itest). 출력 wbs.md 는 levels 계약 표기(frontmatter 단계 선언 + 체크박스 Task + 상세 블록)라 D-Flow 가져오기 화면의 WBS 마크다운 탭에 그대로 올라간다. 생성 상태는 항상 [ ] — 상태 전이는 D-Flow(stage)가 정본이며 wbs.md 는 import 부트스트랩용이다. 사용법 /dflow-wbs [SUBPROJECT | /absolute/path/to/wbs.md] [--programs 경로] [--scale large|medium] [--start-date YYYY-MM-DD] [--estimate-only] [--export-xlsx [경로]]
+description: PRD/TRD 또는 프로그램 리스트(json/yaml/csv/md/xlsx)로 WBS 를 Water-Scrum-Fall 샌드위치 구조로 생성한다. 선행 공정(초기화·기본설계) → 애자일 기능 Task → 후행 통합테스트. 프로그램 1개 = fullstack Task 1개(수직 슬라이스). category 7종(dev/defect/infra/feat/design/research/itest). 출력 wbs.md 는 levels 계약 표기(frontmatter 단계 선언 + 체크박스 Task + 상세 블록)라 D'Flow 가져오기 화면의 WBS 마크다운 탭에 그대로 올라간다. 생성 상태는 항상 [ ] — 상태 전이는 D'Flow(stage)가 정본이며 wbs.md 는 import 부트스트랩용이다. 사용법 /dflow-wbs [SUBPROJECT | /absolute/path/to/wbs.md] [--programs 경로] [--scale large|medium] [--start-date YYYY-MM-DD] [--estimate-only] [--export-xlsx [경로]]
 ---
 
 # /dflow-wbs - PRD/TRD·프로그램 리스트 기반 WBS 생성 (Water-Scrum-Fall)
@@ -9,11 +9,11 @@ description: PRD/TRD 또는 프로그램 리스트(json/yaml/csv/md/xlsx)로 WBS
 
 > 상대 경로 = 리포 루트 cwd 전제, node 18.17+.
 > - 구조·경계·게이트 규칙 정본 = 대상 리포 `docs/wbs-workflow.md`. 있으면 생성 전 Read. 이 파일과 다르면 그 문서 우선.
-> - **상태·전이·배정·진척 정본 = D-Flow.** 이 스킬은 상태를 `[ ]` 로만 생성.
-> - wbs.md = 최초 작성·사람 검수·import 부트스트랩 전용. import 후 실행 상태는 D-Flow DB 에서 읽음.
+> - **상태·전이·배정·진척 정본 = D'Flow.** 이 스킬은 상태를 `[ ]` 로만 생성.
+> - wbs.md = 최초 작성·사람 검수·import 부트스트랩 전용. import 후 실행 상태는 D'Flow DB 에서 읽음.
 > - **출력 표기 = levels 계약 (2026-10-19 전환).** 정본 = `.claude/skills/dflow-wbs-nlevel/references/wbs-nlevel-md-contract.md` 「쓰기 규칙」.
 >   - 이 스킬은 그 계약의 **3~4단 단일 파일**(attach 없음, WP 가 최상위)을 만든다. 검증·export = `dflow-wbs-nlevel/scripts/wbs-nlevel-parse.mjs`.
->   - D-Flow 웹 파서(`src/lib/wbsmd/parse.ts`)와 같은 규칙 → 가져오기 화면 "WBS 마크다운" 탭에 변환 없이 올라감.
+>   - D'Flow 웹 파서(`src/lib/wbsmd/parse.ts`)와 같은 규칙 → 가져오기 화면 "WBS 마크다운" 탭에 변환 없이 올라감.
 >   - 옛 표기(`### TSK-` 헤딩 + 열 0 `- field:` 줄)는 웹 탭이 못 읽음. 새로 쓰지 않음. 옛 파일은 `/dflow-export`(API)로만 올라감.
 
 ## 참조 — references/ Read 시점
@@ -158,20 +158,20 @@ Phase → WP → [ACT(4단계만)] → Task → [Sub Task 수동]
   - 2+ 기능 공유 → `infra` 선행 분리.
   - 1개 전용 → 해당 기능 Task 에 흡수.
 
-## 상태 — 생성은 `[ ]` 하나 (전이 정본: D-Flow)
+## 상태 — 생성은 `[ ]` 하나 (전이 정본: D'Flow)
 
 - **WBS 생성 시 모든 Task 줄은 `- [ ]`** — 담당자를 알아도 동일. `[x]` 는 SubTask 전용(Task 에 쓰면 검증 에러).
 - 진행 중 WBS 를 `dep-analysis` 로 재분석하면 `--docs-dir {DOCS_DIR}` 필수 (근거: references/toolchain-constraints.md 끝).
-- 담당 = **입력이 email 을 줄 때만** Task 줄에 `@{email}` 토큰. 그 외 토큰 생략 (규칙: `## D-Flow 연동 표기` 절).
+- 담당 = **입력이 email 을 줄 때만** Task 줄에 `@{email}` 토큰. 그 외 토큰 생략 (규칙: `## D'Flow 연동 표기` 절).
 
-## D-Flow 연동 표기 (정본: 부록 §2.5·§2.6·§7.2)
+## D'Flow 연동 표기 (정본: 부록 §2.5·§2.6·§7.2)
 
 → references/dflow-integration.md 요지:
 - ID(WP·ACT 헤딩, Task 줄) = import 매칭 키(`{module}/{ID}`) → 재번호매김 금지. frontmatter `module` 도 바꾸지 않음.
 - import 성공 후 wbs.md 재생성 금지.
 - 사라진 ID 재사용·중간 삽입으로 번호 밀기 금지.
 - wbs.md 에 `project_id`·UUID·branch·worktree 경로·`item_owners`·실적% 넣지 않음.
-- 작업 리포 `.env`(D-Flow 바인딩·PAT) 는 생성·수정 금지, 값 출력 금지.
+- 작업 리포 `.env`(D'Flow 바인딩·PAT) 는 생성·수정 금지, 값 출력 금지.
 
 ## depends 규칙 (정본: wbs-workflow.md §2)
 
@@ -228,7 +228,7 @@ depends 기반 시작/종료일 산출. 산출 후 FS+겹침 검증식 통과 �
 ## Dev Config — 쓰지 않는다
 
 levels 표기 wbs.md 에는 `## Dev Config` 블록을 두지 않는다(2026-10-19). 그 블록의 소비자는 옛 표기 툴체인
-(`wbs-parse.mjs --dev-config`·`wbs-validate.mjs`)뿐이었고, D-Flow import 는 읽지 않는다. 품질 명령·설계 지침은
+(`wbs-parse.mjs --dev-config`·`wbs-validate.mjs`)뿐이었고, D'Flow import 는 읽지 않는다. 품질 명령·설계 지침은
 대상 리포의 문서(TRD·`docs/wbs-workflow.md`)가 정본이다.
 
 ## 실행 플로우
@@ -264,7 +264,7 @@ levels 표기 wbs.md 에는 `## Dev Config` 블록을 두지 않는다(2026-10-1
     - 다섯 표 전부 작성: 유형 미매핑 · 난이도 미매핑 · 담당 미매칭 · depends 미해결 · route 파생.
     - 해당 없는 표 = "해당 없음" 명시. 비워두지 않음.
 12. 출력 검증 — `### 출력 검증` 절 명령(`wbs-nlevel-parse.mjs validate --role skeleton`). errors 0 이 될 때까지 고친다.
-13. **`.env` 바인딩 확인** — `## D-Flow 연동 표기` 의 프로젝트 바인딩 절 그대로.
+13. **`.env` 바인딩 확인** — `## D'Flow 연동 표기` 의 프로젝트 바인딩 절 그대로.
     - 키 유무만 보고 (값 출력 금지).
     - 해석 결과(업로드 가능 / `업로드 불가 — .env 에 DFLOW_PROJECT_ID 또는 DFLOW_PROJECT_MAP 필요`)를 생성 리포트에 남김.
     - 없어도 생성 정상 완료 (fail-closed 는 업로드에만).
@@ -325,7 +325,7 @@ levels:
 
 - WP·ACT 헤딩 아래 필드 줄 금지 (일정·진척은 Task 집계로 파생).
 - 보고 장(`## 입력 매핑 리포트`·`## 의존 그래프`)은 표·문단·mermaid 만 — 체크박스·들여쓴 `- key:` 줄 금지.
-- 진척율·실적은 입력 안 함 — import 후 진척·실적 정본 = D-Flow. 재업로드해도 웹 값 보존.
+- 진척율·실적은 입력 안 함 — import 후 진척·실적 정본 = D'Flow. 재업로드해도 웹 값 보존.
 
 ## 성공 기준
 

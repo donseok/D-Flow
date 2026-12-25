@@ -365,7 +365,7 @@ describe('connect.sh — 한 줄 연결', () => {
     expect(r.status, r.stdout + r.stderr).toBe(0)
     expect(readEnv()).toBe(
       `# 앱 설정\nAPP=1\n\nexport DFLOW_API_BASE=https://x.test\nDFLOW_PATS=${TOKEN}\nDFLOW_AS=\nSPACED = keep  me \nLAST=z\n` +
-      `# D-Flow 에이전트 연결(connect.sh) — 이 파일은 git 에 올리지 않는다\nDFLOW_PROJECT_ID=${P}\n`)
+      `# D'Flow 에이전트 연결(connect.sh) — 이 파일은 git 에 올리지 않는다\nDFLOW_PROJECT_ID=${P}\n`)
     expect(modeOf(join(repo, '.env'), 0o600, statSync)).toBe(0o600)
   }, 60_000)
 

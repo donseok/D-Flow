@@ -1,7 +1,7 @@
 # 스테이징 운영 runbook
 
-> **D-Flow 현황(2026-10-14)** — 운영 원격이 생겼다(Vercel `d-flow`·Supabase `dflow-prod` — §5). **원격 스테이징은
-> 여전히 없다.** 아래는 **원본 리포의 원격 스테이징 기록이 아니라 D-Flow 자신의 절차**다.
+> **D'Flow 현황(2026-10-14)** — 운영 원격이 생겼다(Vercel `d-flow`·Supabase `dflow-prod` — §5). **원격 스테이징은
+> 여전히 없다.** 아래는 **원본 리포의 원격 스테이징 기록이 아니라 D'Flow 자신의 절차**다.
 > 마이그레이션 "스테이징 리허설"은 지금도 로컬 `npm run db:reset`으로 하고, 통과한 뒤 운영에 적용한다(§5). 원본의 원격 DB(금지 ref 목록: `CLAUDE.md` "원본 DB 금지"·
 > `scripts/lib/targets.mjs` FORBIDDEN_REFS)에는 접속하지 않는다(`docs/fork-policy.md`).
 

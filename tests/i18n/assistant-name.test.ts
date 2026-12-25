@@ -46,7 +46,7 @@ describe('길잡이 이름 바꾸기', () => {
 
   it('패널 제목·인사·단추 이름이 길잡이다', () => {
     expect(KO['chat.panel.title']).toBe('길잡이')
-    expect(KO['chat.welcome.greeting']).toBe('안녕하세요, D-Flow 길잡이입니다.')
+    expect(KO['chat.welcome.greeting']).toBe('안녕하세요, D\'Flow 길잡이입니다.')
     expect(KO['chat.open']).toBe('길잡이 열기')
     expect(KO['module.chatbot']).toBe('길잡이')
     expect(KO['min.chat.archive.title']).toBe('회의록 길잡이')
@@ -55,7 +55,7 @@ describe('길잡이 이름 바꾸기', () => {
   })
 
   it('지시문 첫 줄의 자기 이름과 대화 내보내기 제목이 길잡이다', () => {
-    expect(AGENT_SYSTEM_PROMPT.startsWith('너는 D-Flow 포털 전체를 담당하는 길잡이(AI 도우미)다.')).toBe(true)
+    expect(AGENT_SYSTEM_PROMPT.startsWith('너는 D\'Flow 포털 전체를 담당하는 길잡이(AI 도우미)다.')).toBe(true)
     const html = chatHtml([], new Date('2026-12-20T00:00:00Z'))
     expect(html).toContain('<title>길잡이 대화')
     expect(html).not.toMatch(/AI 도우미|AI 어시스턴트|챗봇/)

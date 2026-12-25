@@ -13,7 +13,7 @@ const h = vi.hoisted(() => {
     resolveMailStatus: vi.fn(),
     transportFromSettings: vi.fn<(...a: unknown[]) => { ok: true; send: typeof send }>(() => ({ ok: true as const, send })),
     send,
-    loadDisplayBranding: vi.fn<(...a: unknown[]) => Promise<{ productName: string; mailFromName: string }>>(async () => ({ productName: 'D-Flow', mailFromName: '우리 팀 메일' })),
+    loadDisplayBranding: vi.fn<(...a: unknown[]) => Promise<{ productName: string; mailFromName: string }>>(async () => ({ productName: 'D\'Flow', mailFromName: '우리 팀 메일' })),
   }
 })
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))

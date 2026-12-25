@@ -1767,7 +1767,7 @@ export function AssistantChat({ model = '', defaultOpen = false }: { model?: str
       )}
       {/* 대화 로그 */}
       <div ref={scrollRef} aria-live="polite" className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-canvas px-3.5 py-3.5">
-        {/* 빈 대화 안내(D-Flow 카드 + 현황 지표 + 프로액티브 인사이트 + 빠른 질문) */}
+        {/* 빈 대화 안내(D'Flow 카드 + 현황 지표 + 프로액티브 인사이트 + 빠른 질문) */}
         {messages.length === 0 && (
           <div className="space-y-3">
             {mode === 'work' && ctx?.currentProject && (
@@ -2000,7 +2000,7 @@ export function AssistantChat({ model = '', defaultOpen = false }: { model?: str
         </div>
       )}
 
-      {/* 입력 영역 — D-Flow 통합 컴포저 */}
+      {/* 입력 영역 — D'Flow 통합 컴포저 */}
       <footer
         onDragOver={onDragOver}
         onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false) }}

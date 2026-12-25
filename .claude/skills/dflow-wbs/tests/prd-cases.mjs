@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-// 실제 문서 사본(PRD.mdm.md·TRD.mdm.md)은 고객 자료라 공개 리포(D-Flow)에는 두지 않는다 — 없으면 null 이고 그 사례를 뺀다.
+// 실제 문서 사본(PRD.mdm.md·TRD.mdm.md)은 고객 자료라 공개 리포(D'Flow)에는 두지 않는다 — 없으면 null 이고 그 사례를 뺀다.
 const input = (name) => {
   const p = path.join(HERE, 'golden', 'inputs', name);
   return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null;

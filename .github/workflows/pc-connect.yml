@@ -1,5 +1,5 @@
 name: pc-connect
-# 「내 PC 연결」을 진짜 셸에서 끝까지 돌린다 — 가짜 D-Flow 서버 + 진짜 킷(scripts/connect-e2e.mjs).
+# 「내 PC 연결」을 진짜 셸에서 끝까지 돌린다 — 가짜 D'Flow 서버 + 진짜 킷(scripts/connect-e2e.mjs).
 # Windows 를 직접 설치(Git for Windows)한 PC 에서 도는지 볼 수 있는 유일한 자동 검사다(단위 테스트는 셸을 흉내 낸다).
 on:
   workflow_dispatch:

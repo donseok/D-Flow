@@ -6,7 +6,7 @@
 
 | 일 | 도구 | 비고 |
 |---|---|---|
-| 구조·표기 검증 | `node .claude/skills/dflow-wbs-nlevel/scripts/wbs-nlevel-parse.mjs validate --wbs {wbs} --role skeleton` | D-Flow 웹 파서(`src/lib/wbsmd/parse.ts`)와 같은 규칙. 서버 상태(기존 트리 깊이·같은 module 의 기존 항목)는 못 본다 — 웹 미리보기가 마지막 관문 |
+| 구조·표기 검증 | `node .claude/skills/dflow-wbs-nlevel/scripts/wbs-nlevel-parse.mjs validate --wbs {wbs} --role skeleton` | D'Flow 웹 파서(`src/lib/wbsmd/parse.ts`)와 같은 규칙. 서버 상태(기존 트리 깊이·같은 module 의 기존 항목)는 못 본다 — 웹 미리보기가 마지막 관문 |
 | import payload | `… wbs-nlevel-parse.mjs export --wbs {wbs}` | 검증 게이트 내장(에러면 JSON 안 나옴). 봉투 `{schema_version: "2.2", module, levels, nodes}` |
 | 의존 분석 | export JSON → 어댑터(SKILL.md 10번) → `node .claude/skills/dflow-export/scripts/dep-analysis.mjs {tasks.json} --graph-stats` | 어댑터가 Task 노드를 `{tsk_id, depends, status: "[ ]"}` 로 바꾼다 |
 | 엑셀 보고본 | export JSON → 행 배열 → `xlsx-write.mjs` | references/xlsx-export.md |
@@ -27,4 +27,4 @@
 | Task ID 는 숫자 세그먼트만(`TSK-03-01`) | 웹 파서는 `TSK-02-01a` 도 받지만 ID 안정성 규칙상 쓰지 않는다 — 분할은 새 숫자 ID + `tags: split-from-XX` |
 | 파서는 코드 펜스를 따로 보지 않는다 | 펜스 안이어도 `- [ ] …`·들여쓴 `- key:` 줄은 읽힌다 — 보고 장은 표·문단·mermaid 만 |
 | ID 없는 헤딩은 파서 상태를 끊지 않는다 | 보고 장 첫 헤딩 뒤 두 칸 들여쓴 `- key: value` 는 마지막 Task 필드로 붙을 수 있다 |
-| `dep-analysis.mjs` 완료 판정 기본값이 `[xx]` 단독 | 생성 시점엔 전 Task `[ ]` 라 영향 없음. 진행 중 상태는 D-Flow 가 정본 — 파일로 재분석하지 않는다 |
+| `dep-analysis.mjs` 완료 판정 기본값이 `[xx]` 단독 | 생성 시점엔 전 Task `[ ]` 라 영향 없음. 진행 중 상태는 D'Flow 가 정본 — 파일로 재분석하지 않는다 |

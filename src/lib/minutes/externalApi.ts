@@ -26,7 +26,7 @@ export const EXTERNAL_ID_MAX = 128
 /** Vercel serverless 바디 한도(~4.5MB) 이내의 공표용 제한값 — meta 응답에 노출. */
 export const MINUTES_API_MAX_REQUEST_BYTES = 4_194_304
 
-/** D-Flow 자신의 uuid PK 참조(meeting_id·minute_id·project_id) 형식 검증 — 비형식은 DB에서
+/** D'Flow 자신의 uuid PK 참조(meeting_id·minute_id·project_id) 형식 검증 — 비형식은 DB에서
  *  22P02(500)가 되므로 계약 §6 '형식 오류=400'에 맞게 사전 거절한다. external_id는 불투명(§4.6) — 적용 금지. */
 export function isUuid(value: string): boolean {
   return UUID_RE.test(value)
@@ -47,7 +47,7 @@ export function minutesApiEnabled(): boolean {
  * 꺼져 있으면 `folder_path` 를 **키 부재와 완전히 동일하게** 취급한다(검증 400 조차 내지 않는다).
  *
  * 왜 스위치가 필요한가: 진짜 위험은 W3(등록 편철)가 아니라 **W5(재전송 폴더 동기화)** 다.
- * folder_path 가 실려 오기 시작하면 재전송 1건마다 D-Flow 위치가 덮이고, 또박또박에서 폴더에
+ * folder_path 가 실려 오기 시작하면 재전송 1건마다 D'Flow 위치가 덮이고, 또박또박에서 폴더에
  * 안 들어 있는 회의는 `[]` 를 보내므로 **사람이 정리해 둔 편철이 팀 루트로 평평화**된다.
  * `overwrite_manual` 은 배치에만 걸리는 플래그라 이 경로를 못 막는다.
  * 배치(W6)와 보관 상태 노출(W24)은 이 스위치·설정과 **무관하게 항상 활성**이다.
@@ -129,7 +129,7 @@ export interface ResolvedUser {
 }
 
 /**
- * user_email → D-Flow 계정 매칭 — 계약 §3.3. lower(trim()) 정규화(0019 관례).
+ * user_email → D'Flow 계정 매칭 — 계약 §3.3. lower(trim()) 정규화(0019 관례).
  * 계정 표는 profiles(0003) — email 은 lower(btrim()) CHECK + unique 라 한 건 조회로 끝나고,
  * 삭제된 계정은 auth.users cascade 로 행이 없다. 이름은 profiles.display_name 이 정본이다.
  * 조회 실패는 '사용자 없음(403)'과 구별해야 하므로 throw(fail-loud) — 호출부가 500으로 변환.

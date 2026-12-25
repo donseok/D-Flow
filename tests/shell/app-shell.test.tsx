@@ -36,7 +36,7 @@ const base = (over: Partial<ShellProps> = {}): ShellProps => ({
   project: null, projects: [{ id: P1, name: '하나', status: 'active', isAdmin: false }, { id: P2, name: '둘', status: 'active', isAdmin: false }],
   projectsFailed: false, favoriteIds: [P2], recentIds: [P1],
   identity: { displayName: 'alice', roleLabel: '멤버', teamCodes: null },
-  brand: { productName: 'D-Flow', workspaceId: WS.id, hasFull: false, hasMark: false },
+  brand: { productName: 'D\'Flow', workspaceId: WS.id, hasFull: false, hasMark: false },
   accentCss: '', degraded: false, configDegraded: false, canEditSettings: false, ...over,
 })
 const shell = (p: ShellProps) => render(<ShellEnvProvider value={{ staging: false, sidebarCollapsed: null }}><AppShell {...p}><p data-body>본문</p></AppShell></ShellEnvProvider>)
@@ -139,7 +139,7 @@ describe('AppShell', () => {
     expect(last(h.globalBar).crumbs).toEqual({ scope: 'project', workspace: { name: 'Acme', href: '/w/acme' }, project: { name: '하나', href: `/p/${P1}/dashboard` }, screen: 't:nav.dashboard' })
     // 전역 검색(⌘K)에는 사이드 내비와 같은 해석 결과를 내린다 — 프로젝트 범위는 두 메뉴(프로젝트·워크스페이스), 제품 이름은 셸의 브랜드
     expect(last(h.globalBar).searchNav).toEqual({ workspace: wsGroups, project: pGroups })
-    expect(last(h.globalBar).brand.productName).toBe('D-Flow')
+    expect(last(h.globalBar).brand.productName).toBe('D\'Flow')
     expect(last(h.globalBar).projectSwitcher).toBeTruthy()          // AA1 — 브레드크럼 프로젝트 칸의 전환기
     expect(typeof last(h.pNav).onToggleCollapsed).toBe('function')     // AA2 — 접기 토글이 계정 키 setter 를 받는다
   })

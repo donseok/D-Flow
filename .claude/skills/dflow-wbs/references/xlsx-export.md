@@ -8,7 +8,7 @@
 
 **용도 = "import 전 사람 검수" 하나.**
 - wbs.md 는 import 후 은퇴 → wbs.md 기준 엑셀 = import 시점 snapshot, 곧 낡음.
-- 운영·대외 보고본 = D-Flow export (DB 기준).
+- 운영·대외 보고본 = D'Flow export (DB 기준).
 - 검수 결과 수정 = **입력 프로그램 리스트나 wbs.md 를 고쳐 재생성.** 엑셀 수정 금지.
 
 ### 데이터 출처 — export JSON 한 번
@@ -25,14 +25,14 @@ node .claude/skills/dflow-wbs-nlevel/scripts/wbs-nlevel-parse.mjs export --wbs {
 - SubTask(STK)는 노드로 안 나오고 부모 Task 의 `acceptance` 에 `[ ] …` 항목으로 접혀 있다.
 - export 가 실패하면(검증 오류) 엑셀을 만들지 않고 그 오류를 리포트에 남긴다.
 - 옛 표기 wbs.md(VIEW_MODE)는 levels 선언이 없어 export 가 실패한다 → "옛 표기 — 새 표기로 다시 만든 뒤 export" 를 리포트하고 끝낸다.
-- ⚠️ 상태는 파일에서 읽지 않는다. 생성물은 전 Task `- [ ]` 이고 진행 상태의 정본은 D-Flow 다.
+- ⚠️ 상태는 파일에서 읽지 않는다. 생성물은 전 Task `- [ ]` 이고 진행 상태의 정본은 D'Flow 다.
 
 ### 컬럼
 
 | # | 컬럼 | 출처 |
 |---|---|---|
 | 1 | 레벨 (`WP`/`ACT`/`TSK`) | `levels[level].prefix` |
-| 2 | ID | `id` (= D-Flow `external_ref` 의 `{module}/` 뒤) |
+| 2 | ID | `id` (= D'Flow `external_ref` 의 `{module}/` 뒤) |
 | 3 | 제목 | `title` |
 | 4 | category | `category` |
 | 5 | domain | `domain` |
@@ -64,7 +64,7 @@ node .claude/skills/dflow-wbs-nlevel/scripts/wbs-nlevel-parse.mjs export --wbs {
   - 하위 없는 WP/ACT = 10-12·17 비우고 리포트에 나열.
 - **실적%·진행률 사람 입력 컬럼 만들지 않음.**
 - **1행 = 헤더 고정** (도구 호환 — 위에 주석 행 금지). 디스클레이머 = **마지막 데이터 행 다음 한 줄** A열:
-  `import 전 검수용이다 — wbs.md 기준이며 D-Flow 실적·배정은 반영되지 않는다. 운영 보고본은 D-Flow export 를 쓴다. 이 파일을 고쳐도 정본에 반영되지 않는다.`
+  `import 전 검수용이다 — wbs.md 기준이며 D'Flow 실적·배정은 반영되지 않는다. 운영 보고본은 D'Flow export 를 쓴다. 이 파일을 고쳐도 정본에 반영되지 않는다.`
 
 ### 쓰기 — 의존성 0
 

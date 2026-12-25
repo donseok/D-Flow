@@ -1,14 +1,14 @@
-<!-- fixture: git show 77608ea57b8877b12d253119f53d3483416dae86:.claude/skills/dflow-merge/SKILL.md 수정 전 원문을 손으로 고친 사본이다 — 위 sha 는 원본 리포(포크 시점) 커밋이라 이 포크에서 풀리지 않고, 2026-09-24 탈-브랜드 때 스킬 본문과 같은 치환(구 브랜드 표기→D-Flow·원본 리포명→D-Flow 리포·사례 프로젝트명 제거)을 손으로 적용했다. 갱신 절차는 tests/skills/dflow-merge-remote.test.ts 머리 주석 -->
+<!-- fixture: git show 77608ea57b8877b12d253119f53d3483416dae86:.claude/skills/dflow-merge/SKILL.md 수정 전 원문을 손으로 고친 사본이다 — 위 sha 는 원본 리포(포크 시점) 커밋이라 이 포크에서 풀리지 않고, 2026-09-24 탈-브랜드 때 스킬 본문과 같은 치환(구 브랜드 표기→D'Flow·원본 리포명→D'Flow 리포·사례 프로젝트명 제거)을 손으로 적용했다. 갱신 절차는 tests/skills/dflow-merge-remote.test.ts 머리 주석 -->
 ---
 name: dflow-merge
-description: 승인(approved)된 D-Flow 작업의 agent 브랜치를 기본브랜치(main)에 반영. 스택 브랜치는 조상 순서대로, approved 확인 전 머지 금지. 트리거 - "/dflow-merge", "승인된 작업 머지", "approved 반영". 사용법 - /dflow-merge [<ref>...]
+description: 승인(approved)된 D'Flow 작업의 agent 브랜치를 기본브랜치(main)에 반영. 스택 브랜치는 조상 순서대로, approved 확인 전 머지 금지. 트리거 - "/dflow-merge", "승인된 작업 머지", "approved 반영". 사용법 - /dflow-merge [<ref>...]
 ---
 
 # /dflow-merge — 승인된 작업의 main 반영
 
 인자: `$ARGUMENTS` (선택 — ref 목록. 없으면 로컬 reported 전체가 후보)
 
-> **위치 선언**: /dflow-dev 는 done(reported, 승인 대기)에서 끝난다. 사람이 D-Flow 웹에서
+> **위치 선언**: /dflow-dev 는 done(reported, 승인 대기)에서 끝난다. 사람이 D'Flow 웹에서
 > approve 한 뒤 그 브랜치를 main 에 합치는 것이 이 스킬이다. 이게 없으면 후속 작업의 선행
 > 게이트(`merge-base --is-ancestor` 검사)가 영원히 거짓이고 스택 브랜치가 무한히 깊어진다.
 > 서버 통신은 dflow.sh, exit code 분기, dflow-work 금지사항 상속.
@@ -42,4 +42,4 @@ description: 승인(approved)된 D-Flow 작업의 agent 브랜치를 기본브�
 - approved 아닌 작업의 머지(reported·claimed 포함). 서버 approve 시도.
 - force push. 훅 우회(SKIP_GUARD).
 - 머지 순서 뒤집기(후손 먼저).
-- 대상 저장소가 D-Flow 자신이면 G1~G4 훅 제약을 사용자에게 사전 경고.
+- 대상 저장소가 D'Flow 자신이면 G1~G4 훅 제약을 사용자에게 사전 경고.

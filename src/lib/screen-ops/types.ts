@@ -1,5 +1,5 @@
 /**
- * D-Flow 화면 조작 등록소(screen-ops) 타입.
+ * D'Flow 화면 조작 등록소(screen-ops) 타입.
  * 각 업무 화면은 useScreenOps() 로 읽기/필터/폼/단추 어댑터를 올리고, 구독 없이 호출 시점에만 읽는다.
  */
 

@@ -543,7 +543,7 @@ describe('getInvitePreview', () => {
         accountExists: false,
         teamNames: [],
         // 제품 이름은 그 워크스페이스의 설정(branding.product_name) — 값이 없으면 배포 기본 이름
-        productName: 'D-Flow',
+        productName: 'D\'Flow',
       },
     })
     // 계정 유무는 profiles(email) 단건 — 전 계정 목록을 훑지 않는다.

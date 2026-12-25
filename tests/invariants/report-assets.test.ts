@@ -67,7 +67,7 @@ describe('보고서 양식 자산 — default/ 의 4종뿐', () => {
   it('생성 스크립트는 다른 파일을 읽지 않는다 — 테마·슬라이드 크기까지 스크립트 안에 있다', () => {
     const script = readFileSync('scripts/forms/build-defaults.mjs', 'utf8')
     expect(script).not.toMatch(/\breadFile(Sync)?\b|loadAsync|xlsx\.readFile|\.load\(/)
-    expect(script).toContain('name="D-Flow"')
+    expect(script).toContain('name="D\'Flow"')
   })
 })
 
@@ -106,16 +106,16 @@ describe.each(KINDS)('기본 양식 %s 중립성', (kind) => {
     expect(colored).toEqual([])
     if (FORM_FORMAT[kind] === 'pptx') {
       const theme = await zip.file('ppt/theme/theme1.xml')!.async('string')
-      expect(theme).toMatch(/<a:theme\b[^>]*\bname="D-Flow"/)
-      expect(theme).toContain('<a:clrScheme name="D-Flow">')
-      expect(theme).toContain('<a:fontScheme name="D-Flow">')
-      expect(theme).toContain('<a:fmtScheme name="D-Flow">')
+      expect(theme).toMatch(/<a:theme\b[^>]*\bname="D'Flow"/)
+      expect(theme).toContain('<a:clrScheme name="D\'Flow">')
+      expect(theme).toContain('<a:fontScheme name="D\'Flow">')
+      expect(theme).toContain('<a:fmtScheme name="D\'Flow">')
       expect(theme).not.toContain('themeFamily')                    // 물려받은 Office 테마 계보(GUID)를 싣지 않는다
       expect(Object.keys(zip.files).filter((n) => n.startsWith('docProps/'))).toEqual([])   // 작성자·편집 이력 파트 자체가 없다
       expect([...theme.matchAll(/typeface="([^"]*)"/g)].map((m) => m[1]).filter(Boolean).sort()).toEqual(['Arial', 'Arial', '맑은 고딕', '맑은 고딕'])
     } else {
       const core = await zip.file('docProps/core.xml')!.async('string')
-      expect(core.match(/<dc:creator>([^<]*)<\/dc:creator>/)?.[1]).toBe('D-Flow')
+      expect(core.match(/<dc:creator>([^<]*)<\/dc:creator>/)?.[1].replace('&apos;', "'")).toBe('D\'Flow')
     }
   })
 })

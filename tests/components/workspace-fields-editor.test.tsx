@@ -18,7 +18,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }))
 import { WorkspaceFieldsEditor, type WorkspaceField } from '@/components/settings/WorkspaceFieldsEditor'
 
 const general: WorkspaceField[] = [
-  { key: 'branding.product_name', label: '제품 이름', description: '', kind: 'text', value: 'D-Flow', source: 'product' },
+  { key: 'branding.product_name', label: '제품 이름', description: '', kind: 'text', value: 'D\'Flow', source: 'product' },
   { key: 'branding.mail_from_name', label: '메일 발신 이름', description: '', kind: 'text', value: '', source: 'product' },
 ]
 

@@ -84,7 +84,7 @@ GIF 녹화(`sp0-e2e.gif`)는 하지 않았다.
 
 | 시각 | 화면 | 스크린샷(`<tmp>/e2e/final/browser/`) |
 |---|---|---|
-| 08:56 | `/login`: D-Flow 로고·제품명. 브라우저 자동완성 값은 지우고 찍었다 | `01-login.jpg` |
+| 08:56 | `/login`: D'Flow 로고·제품명. 브라우저 자동완성 값은 지우고 찍었다 | `01-login.jpg` |
 | 08:56 | `/projects`: 로그인 상태, 프로젝트 1개(`E2E 샘플 프로젝트 202609232355`) | `02-projects.jpg` |
 | 08:57 | `/p/<id>/wbs`: 5행(설계 > 요구 분석 > 요구사항 정리, 화면 설계 > 화면 정의), 단계 칩 1·2·3, 실적%·간트 막대 | `03-wbs-imported.jpg` |
 | 08:57 | `/p/<id>/import` 엑셀 탭: 임포트 마법사 1단계(양식 다운로드·파일 선택) | `04-import-wizard-xlsx.jpg` |
@@ -101,7 +101,7 @@ GIF 녹화(`sp0-e2e.gif`)는 하지 않았다.
 | 러너 `trace-scan`(`TRACE_WORDS` 28개, 모든 항목) | 적중 0 |
 | 커밋된 양식 2개(`src/lib/report/assets/*.pptx`, HEAD blob)의 모든 항목 | 0 |
 | XML 구조 | python `zipfile.testzip()` 오류 없음. 모든 `.xml`·`.rels` 파싱 오류 0(PPT 80개 · 주간 엑셀 11 · WBS 엑셀 11). 슬라이드 2장. 시트는 주간 엑셀 `1.공정보고`·`2.WBS`, WBS 엑셀 `WBS`·`Holiday` |
-| 라이브러리로 열기 | python-pptx 1.0.2: 슬라이드 2장, 2번 슬라이드 표 머리(구분·전주·금주 주요활동). `docProps/core.xml` 제목 `주간보고 양식`, 작성자·수정자 `D-Flow`. openpyxl 3.1.5: 모든 시트 로드(공정보고 26행·WBS 8행 / WBS 8행·Holiday 3행) |
+| 라이브러리로 열기 | python-pptx 1.0.2: 슬라이드 2장, 2번 슬라이드 표 머리(구분·전주·금주 주요활동). `docProps/core.xml` 제목 `주간보고 양식`, 작성자·수정자 `D'Flow`. openpyxl 3.1.5: 모든 시트 로드(공정보고 26행·WBS 8행 / WBS 8행·Holiday 3행) |
 | 렌더 | macOS Quick Look(`qlmanage -t`)이 셋 다 썸네일을 그렸다 |
 | LibreOffice PDF 변환 | **못 함**. `/opt/homebrew/bin/soffice` 래퍼가 가리키는 앱이 설치돼 있지 않다. 위의 파서·Quick Look 검사로 대신했다 |
 
