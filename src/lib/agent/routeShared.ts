@@ -16,6 +16,8 @@ type OrderRow = {
   id: string; project_id: string; status: string
   claimed_by_credential_id?: string | null
   claimed_by: string | null; claimed_by_user_id: string | null; wbs_item_id: string | null
+  /** 직전 신호 — 심박 라우트가 결정 대기로 바뀌는 순간을 가려 알린다(src/lib/domain/humanGate.ts) */
+  heartbeat_phase?: string | null; heartbeat_note?: string | null; last_heartbeat_at?: string | null; updated_at?: string | null
 }
 
 /** 주문 조회 공통부. claimed_by_user_id 미선택·구행(0072 이전)은 undefined 로 온다 — null 과 동일하게 다룬다(무소유). */
@@ -24,7 +26,7 @@ async function fetchOrderRow(admin: AdminClient, id: string): Promise<
 > {
   const { data: order, error } = await admin
     .from('agent_work_orders')
-    .select('id, project_id, status, claimed_by, claimed_by_user_id, claimed_by_credential_id, wbs_item_id')
+    .select('id, project_id, status, claimed_by, claimed_by_user_id, claimed_by_credential_id, wbs_item_id, heartbeat_phase, heartbeat_note, last_heartbeat_at, updated_at')
     .eq('id', id).maybeSingle()
   if (error) {
     console.error('[agent-api] 주문 조회 실패:', error.message)

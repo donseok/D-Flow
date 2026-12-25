@@ -139,6 +139,8 @@ describe('dflow-team worker-prompt.md 계약(스펙 §5)', () => {
     expect(line, 'heartbeat 줄이 있어야 한다').toBeTruthy()
     expect(line!.trimEnd().endsWith('|| :')).toBe(true)
     expect(p()).toContain('`.result` 를 쓰기\n전에 좌석표에 손 든 상태를 알린다')
+    // 이 뒤에 커밋·push 를 하면 훅의 신호가 손 든 상태를 지운다(tests/skills/heartbeat-blocked-holds.test.ts)
+    expect(p()).toContain('커밋·push → 이 heartbeat → `.result` → 멈춤')
   })
 })
 

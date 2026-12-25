@@ -549,6 +549,12 @@ cmd_heartbeat() {
     '{agent:$a} + (if $p != "" then {phase:$p} else {} end) + (if $n != "" then {note:$n} else {} end)
      + (if $m != "" then {model:$m} else {} end)')
   _body=$(TOKEN="$TOK" api_raw POST "/api/v1/agent/work/$_id/heartbeat" "$_json") || exit $?
+  # 결정 대기를 알린 바로 이 명령이 끝나면 훅(PostToolUse)이 돈다. 훅은 state.json 의 phase(design·build …)를 보내므로 그대로 두면
+  # 방금 든 손을 곧바로 내린다. 훅의 60초 절제 파일을 새로 찍어 그 신호를 쉬게 한다 — 답을 받아 이어 가면 훅이 다시 보내 결정 대기를 푼다.
+  if [ "$_phase" = blocked ]; then
+    _hbd="${HOME:-/tmp}/.dflow/hb"
+    { mkdir -p "$_hbd" && : > "$_hbd/$_id"; } 2>/dev/null || :
+  fi
   printf '%s' "$_body" | jq -r '.last_heartbeat_at'
 }
 

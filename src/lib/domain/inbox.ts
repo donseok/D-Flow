@@ -18,6 +18,8 @@ export const NOTIFICATION_CATALOG = {
   'work.released':       { category: 'work',   defaultOn: true,  required: false },
   'work.revoked':        { category: 'work',   defaultOn: true,  required: false },
   'work.unblocked':      { category: 'work',   defaultOn: true,  required: false },
+  // 2026-12-25: 에이전트가 사람의 답을 기다리며 멈춤(화면의 "결정 대기") — 받는 사람은 work.offline 과 같다.
+  // 발행은 심박 라우트가 결정 대기로 바뀌는 순간(src/lib/agent/humanGateAlert.ts).
   'work.human_gate':     { category: 'work',   defaultOn: true,  required: false },
   // 2026-12-23: 작업을 쥔 에이전트의 신호가 30분 넘게 없음(화면의 "끊김") — 담당자·점유자·프로젝트 관리자에게 끊김마다 한 번.
   // 발행은 src/lib/agent/offlineAlert.ts(화면을 열 때 훑는다). 회수는 사람이 한다 — 알림만이다.

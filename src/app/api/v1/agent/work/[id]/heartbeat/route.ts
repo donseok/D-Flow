@@ -1,15 +1,18 @@
 import { ownsPcClaim } from '@/lib/domain/agentPc'
-import { NextRequest, NextResponse } from 'next/server'
+import { after, NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { isUuidLike } from '@/lib/domain/agentWork'
 import { HEARTBEAT_PHASES } from '@/lib/domain/seatState'
 import { apiBadRequest, apiFail, apiInternalError, apiNotFound } from '@/lib/agent/externalApi'
 import { loadGatedOrderForUser, resolveWriteActor } from '@/lib/agent/routeShared'
+import { alertHumanGate } from '@/lib/agent/humanGateAlert'
+import { isNewHumanGate } from '@/lib/domain/humanGate'
 
 /**
  * heartbeat — 좌석표 v1 스펙 §3-2. 진행 중 주문의 "살아 있음"을 서버에 남긴다.
- * report 와 달리 보고 행·스냅샷·알림·revalidate 가 없다: 60초마다 오는 신호가 행을 늘리면
+ * report 와 달리 보고 행·스냅샷·revalidate 가 없다: 60초마다 오는 신호가 행을 늘리면
  * 승인 화면의 이력이 오염되고 디스크가 찬다(과거 장애 경로). 열 4개 touch 뿐이다.
+ * 알림은 하나다 — 결정 대기(phase=blocked)로 바뀌거나 질문이 달라진 순간에만 사람을 부른다. 60초마다 오는 신호는 알리지 않는다.
  */
 export const dynamic = 'force-dynamic'
 
@@ -59,12 +62,13 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     if (order.claimed_by_user_id !== actor.userId) return apiFail(403, 'not_claim_owner', '본인이 점유한 주문만 처리할 수 있습니다.')
 
     const now = new Date().toISOString()
+    const gateNote = phase === 'blocked' && note ? note : null
     // phase 를 생략하면 null — 사람이 답한 뒤 팀원의 다음 heartbeat 가 BLOCKED 를 푼다(훅은 항상 phase 를 보낸다).
     const update = admin
       .from('agent_work_orders')
       .update({
         last_heartbeat_at: now, updated_at: now, heartbeat_agent: agent,
-        heartbeat_phase: phase, heartbeat_note: phase === 'blocked' && note ? note : null,
+        heartbeat_phase: phase, heartbeat_note: gateNote,
         // 재개 요청(0099)은 워커가 다시 숨을 쉬면 해소된다 — 사람이 따로 지우지 않아도
         // 좌석의 「재개 요청됨」 표시와 팀장 watch 목록에서 같이 사라진다.
         resume_requested_at: null, resume_requested_by: null, resume_requested_host: null,
@@ -82,6 +86,12 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     }
     if (!updated || (updated as unknown[]).length === 0) {
       return apiFail(409, 'conflict', '주문 상태가 바뀌어 heartbeat 를 기록하지 못했습니다.')
+    }
+    if (isNewHumanGate(order, phase, gateNote)) {
+      // 응답 뒤에 알린다 — 워커를 기다리게 하지 않고, 알림이 실패해도 신호는 기록된 것이다.
+      after(() => alertHumanGate(order, { agent, note: gateNote }).catch((e: unknown) => {
+        console.error('[agent-api] 결정 대기 알림 실패:', e instanceof Error ? e.message : e)
+      }))
     }
     return NextResponse.json({ ok: true, last_heartbeat_at: now })
   } catch (e) {

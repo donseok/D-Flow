@@ -136,7 +136,8 @@ Skill 도구가 `dflow-dev` 를 모르면(스킬 없는 워크트리에서 세�
   잘못 고른 결정은 반려 재작업으로 고칠 수 있지만, 멈춘 시간은 돌아오지 않는다.
 
 멈출 때는 `.result` 를 쓰기
-전에 좌석표에 손 든 상태를 알린다. 실패해도 진행을 막지 않는다.
+전에 좌석표에 손 든 상태를 알린다. 이 신호로 담당자·프로젝트 관리자에게 알림도 간다. 실패해도 진행을 막지 않는다.
+순서는 **커밋·push → 이 heartbeat → `.result` → 멈춤** 이다. 이유: heartbeat 뒤 60초가 지나 도구를 또 쓰면 훅의 신호가 손 든 상태를 지운다.
 ```bash
 .claude/skills/dflow-work/scripts/dflow.sh heartbeat {ID8} --phase blocked --note "<질문 한 줄>" || :
 ```
