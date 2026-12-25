@@ -73,7 +73,7 @@ npm run dev:bootstrap     # db:reset은 계정도 지운다 — 첫 슈퍼유저
 | Vercel | 팀 `leedonseoks-projects`(Hobby) · 프로젝트 `d-flow` · https://d-flow-eight.vercel.app · 리전 `icn1` |
 | 배포 | GitHub `donseok/D-Flow` 연결 — `main` push = 운영 배포, 그 밖의 브랜치 push = Preview 배포 |
 | Supabase | `dflow-prod` · ref `aivjcfoeshnhqdrfteyq` · 조직 `dflow-staging`(무료 플랜) · 서울 |
-| 스키마 | 기준선 + 0001~0072 (첫 배포 0058, 0059 `workspace_mail_settings`, 0060 `weekly_columns`, 0061 `minute_wbs_links`, 0062~, 0063 `chat_models`, 0064 `ai_chat_feedback`, 0065 `change_posts`, 0066 `rpc_conflict_sqlstate`, 0067 `change_posts_project_scope`, 0068 `agent_pcs`, 0069 `agent_pc_windows`, 0070 `force_complete_project`, 0071 `project_read_scope` — 코드 배포 뒤에 적용했다. 이유는 그 파일 머리 주석, 0072 `assignee_actual` — 코드 배포 앞에 적용했다. 되돌릴 때는 코드를 먼저 되돌린다: DB 만 옛 규칙이면 담당자에게 입력 칸은 열리는데 저장이 거부된다) |
+| 스키마 | 기준선 + 0001~0073 (첫 배포 0058, 0059 `workspace_mail_settings`, 0060 `weekly_columns`, 0061 `minute_wbs_links`, 0062~, 0063 `chat_models`, 0064 `ai_chat_feedback`, 0065 `change_posts`, 0066 `rpc_conflict_sqlstate`, 0067 `change_posts_project_scope`, 0068 `agent_pcs`, 0069 `agent_pc_windows`, 0070 `force_complete_project`, 0071 `project_read_scope` — 코드 배포 뒤에 적용했다. 이유는 그 파일 머리 주석, 0072 `assignee_actual` — 코드 배포 앞에 적용했다. 되돌릴 때는 코드를 먼저 되돌린다: DB 만 옛 규칙이면 담당자에게 입력 칸은 열리는데 저장이 거부된다, 0073 `issue_risk_links` — 코드 배포 앞에 적용했다. 되돌릴 때는 코드를 먼저 되돌린다. 롤백 SQL 은 연결 행이 있으면 거부한다) |
 
 비밀값(DB 비밀번호·`CRON_SECRET`)은 리포에 없다 — 배포한 사람의 PC 와 Vercel 환경변수에만 있다.
 
