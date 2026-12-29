@@ -1,0 +1,8 @@
+# scripts/portraits/build-live.py 가 쓰는 것 — 2026-12-30 에 Python 3.9(macOS arm64)에서 돌려 본 버전
+numpy==2.0.2
+pillow==11.3.0
+opencv-python-headless==5.1.0.95
+mediapipe==1.5.0
+onnxruntime==1.19.2
+rembg==2.0.59
+huggingface_hub==1.8.0
