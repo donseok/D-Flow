@@ -25,6 +25,7 @@ export const PORTRAIT_POOL: readonly PortraitProfile[] = [
     id: 'p01', // bot — 지우 (스카이블루 셔츠 · 화이트 헤드폰)
     work: '/agent-portraits/bot-work.webp',
     relax: '/agent-portraits/bot-relax.webp',
+    blocked: '/agent-portraits/bot-blocked.webp',
   },
   {
     id: 'p02', // cat — 하린 (세이지 틸 가디건 · 슬림 안경 · 4종 포즈)
@@ -43,6 +44,7 @@ export const PORTRAIT_POOL: readonly PortraitProfile[] = [
     id: 'p06', // 수아 (웨이브 중단발 · 크림 니트 가디건)
     work: '/agent-portraits/p06-work.webp',
     relax: '/agent-portraits/p06-relax.webp',
+    blocked: '/agent-portraits/p06-blocked.webp',
   },
   {
     id: 'p08', // 지민 (블랙 칼단발 · 더스티 라벤더 셔츠 · 4종 포즈)
